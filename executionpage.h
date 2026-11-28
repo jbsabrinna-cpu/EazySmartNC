@@ -46,6 +46,8 @@ public:
     void updateTool(int tNum, int hNum, const QString &nom = QString());
     void updateMessages(const QString &msg);
     void setLigneCourante(int ligne, bool enCours);      // ligne du .nc exécutée (1 = première)
+    const QVector<GCodeLine> &lignes() const { return m_lignes; }
+    int  ligneCourante() const { return m_ligne; }
 
     QString currentNcPath() const { return m_ncPath; }
     void    setNcPath(const QString &p) { m_ncPath = p; }
@@ -60,6 +62,7 @@ public:
 
 signals:
     void requestOpenFile();
+    void lignesChargees();                               // nouveau programme (vue 3D de la page Manuel)
     void cycleStartRequested();
     void feedHoldRequested();
     void cycleStopRequested();

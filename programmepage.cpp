@@ -42,6 +42,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <cmath>
 #include <QJsonArray>
 #include <QSignalBlocker>
 #include <QDebug>
@@ -66,6 +67,47 @@
 // ═══════════════════════════════════════════════════════════════
 //  Sérialisation JSON PocheData / TrouData
 // ═══════════════════════════════════════════════════════════════
+// ─────────────────────────────────────────────────────────────
+//  decalerZ — Z départ d'un bloc (surface ≠ 0) : tous les Z du bloc
+//  sont décalés de dz (approche, passes, fond…), sauf le plan de saut
+//  de bride qui reste absolu (sécurité). Pour les cycles de perçage
+//  (G73/G81/G82/G83) le plan R suit aussi. Les arcs « R » ne bougent pas.
+// ─────────────────────────────────────────────────────────────
+static void decalerZ(QVector<GCodeLine> &lines, int depuis, double dz, double zSautBride)
+{
+    if (std::fabs(dz) < 1e-9) return;
+    static const QRegularExpression reZ(R"(\bZ\s*(-?\d+(?:\.\d*)?))");
+    static const QRegularExpression reR(R"(\bR\s*(-?\d+(?:\.\d*)?))");
+    static const QRegularExpression reCycle(R"(\bG(?:73|8[1-9])\b)");
+    static const QRegularExpression reG53(R"(\bG53\b)");
+    auto fmt = [](double v){ QString s = QString::number(v, 'f', 4);
+        while (s.contains('.') && (s.endsWith('0'))) s.chop(1); if (s.endsWith('.')) s.chop(1);
+        return s == "-0" ? QString("0") : s; };
+    for (int i = qMax(0, depuis); i < lines.size(); ++i) {
+        GCodeLine &l = lines[i];
+        if (l.type == GCodeLine::Comment || l.type == GCodeLine::Blank || l.code.isEmpty()) continue;
+        if (l.code.contains(reG53)) continue;
+        QString s = l.code;
+        auto decale = [&](const QRegularExpression &re, QChar lettre) {
+            QString r; int last = 0;
+            auto it = re.globalMatch(s);
+            while (it.hasNext()) {
+                const auto m = it.next();
+                const double v = m.captured(1).toDouble();
+                r += s.mid(last, m.capturedStart() - last);
+                if (lettre == 'Z' && std::fabs(v - zSautBride) < 1e-6) r += m.captured(0);   // saut de bride : absolu
+                else r += QString(lettre) + fmt(v + dz);
+                last = m.capturedEnd();
+            }
+            r += s.mid(last);
+            s = r;
+        };
+        decale(reZ, 'Z');
+        if (s.contains(reCycle)) decale(reR, 'R');
+        l.code = s;
+    }
+}
+
 static QJsonObject pocheToJson(const PocheData &d)
 {
     QJsonObject o;
@@ -111,6 +153,7 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["origineDefinie"] = d.origineDefinie;
     o["approcheLocal"]      = d.approcheLocal;
     o["sautBrideLocal"]     = d.sautBrideLocal;
+    o["sautBrideInc"]       = d.sautBrideInc;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
@@ -124,6 +167,7 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["positionMode"]   = d.positionMode;
     o["posX"]           = d.posX;
     o["posY"]           = d.posY;
+    o["posZ"]           = d.posZ;
     o["ligneP1X"]       = d.ligneP1X;
     o["ligneP1Y"]       = d.ligneP1Y;
     o["ligneP2X"]       = d.ligneP2X;   // Z départ
@@ -197,6 +241,7 @@ static PocheData pocheFromJson(const QJsonObject &o)
     // Drapeaux "valeur locale" (true = modifié, ignore BLK FORM)
     d.approcheLocal      = o["approcheLocal"].toBool(false);
     d.sautBrideLocal     = o["sautBrideLocal"].toBool(false);
+    d.sautBrideInc       = o["sautBrideInc"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
@@ -211,6 +256,7 @@ static PocheData pocheFromJson(const QJsonObject &o)
     d.positionMode     = o.contains("positionMode") ? o["positionMode"].toInt() : 0;
     d.posX             = o["posX"].toDouble();
     d.posY             = o["posY"].toDouble();
+    d.posZ             = o["posZ"].toDouble();
     d.ligneP1X         = o["ligneP1X"].toDouble();
     d.ligneP1Y         = o["ligneP1Y"].toDouble();
     d.ligneP2X         = o["ligneP2X"].toDouble();
@@ -279,6 +325,7 @@ static QJsonObject trouToJson(const TrouData &d)
     o["origineDefinie"] = d.origineDefinie;
     o["approcheLocal"]      = d.approcheLocal;
     o["sautBrideLocal"]     = d.sautBrideLocal;
+    o["sautBrideInc"]       = d.sautBrideInc;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
@@ -287,6 +334,8 @@ static QJsonObject trouToJson(const TrouData &d)
     o["fichierPoints"]  = d.fichierPoints;
     // ── Positions ──────────────────────────────────────────
     o["positionMode"]   = d.positionMode;
+    o["posX"]           = d.posX;       o["posY"]     = d.posY;     o["posZ"] = d.posZ;
+    o["grilleOZ"]       = d.grilleOZ;   o["cercleZ"]  = d.cercleZ;
     o["ligneP1X"]       = d.ligneP1X;   o["ligneP1Y"] = d.ligneP1Y;
     o["ligneP2X"]       = d.ligneP2X;   o["ligneP2Y"] = d.ligneP2Y;
     o["ligneNbPts"]     = d.ligneNbPts;
@@ -337,6 +386,7 @@ static TrouData trouFromJson(const QJsonObject &o)
     d.origineDefinie   = o["origineDefinie"].toBool(false);
     d.approcheLocal      = o["approcheLocal"].toBool(false);
     d.sautBrideLocal     = o["sautBrideLocal"].toBool(false);
+    d.sautBrideInc       = o["sautBrideInc"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
@@ -345,6 +395,9 @@ static TrouData trouFromJson(const QJsonObject &o)
     d.fichierPoints    = o["fichierPoints"].toString();
     // ── Positions ──────────────────────────────────────────
     d.positionMode  = o["positionMode"].toInt(0);
+    d.posX          = o["posX"].toDouble();       d.posY      = o["posY"].toDouble();
+    d.posZ          = o["posZ"].toDouble();
+    d.grilleOZ      = o["grilleOZ"].toDouble();   d.cercleZ   = o["cercleZ"].toDouble();
     d.ligneP1X      = o["ligneP1X"].toDouble();   d.ligneP1Y  = o["ligneP1Y"].toDouble();
     d.ligneP2X      = o["ligneP2X"].toDouble();   d.ligneP2Y  = o["ligneP2Y"].toDouble();
     d.ligneNbPts    = o["ligneNbPts"].toInt(2);
@@ -400,6 +453,7 @@ static QJsonObject contourToJson(const ContourData &d)
     o["origineDefinie"] = d.origineDefinie;
     o["approcheLocal"]      = d.approcheLocal;
     o["sautBrideLocal"]     = d.sautBrideLocal;
+    o["sautBrideInc"]       = d.sautBrideInc;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
@@ -409,6 +463,8 @@ static QJsonObject contourToJson(const ContourData &d)
     o["plongeeRapide"]  = d.plongeeRapide;
     o["typeEntree"]     = d.typeEntree;
     o["paramEntree"]    = d.paramEntree;
+    o["angleApproche"]  = d.angleApproche;
+    o["distAux"]        = d.distAux;
     o["typeSortie"]     = d.typeSortie;
     o["paramSortie"]    = d.paramSortie;
     o["contourName"]    = d.contourName;
@@ -479,6 +535,7 @@ static ContourData contourFromJson(const QJsonObject &o)
     d.origineDefinie = o["origineDefinie"].toBool(false);
     d.approcheLocal      = o["approcheLocal"].toBool(false);
     d.sautBrideLocal     = o["sautBrideLocal"].toBool(false);
+    d.sautBrideInc       = o["sautBrideInc"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
@@ -488,6 +545,8 @@ static ContourData contourFromJson(const QJsonObject &o)
     d.plongeeRapide = o["plongeeRapide"].toBool(true);
     d.typeEntree    = o["typeEntree"].toInt(0);
     d.paramEntree   = o["paramEntree"].toDouble(5.0);
+    d.angleApproche = o["angleApproche"].toDouble(90.0);
+    d.distAux       = o["distAux"].toDouble(d.paramEntree);   // anciens .enc : la longueur d'entrée
     d.typeSortie    = o["typeSortie"].toInt(0);
     d.paramSortie   = o["paramSortie"].toDouble(5.0);
     d.contourName   = o["contourName"].toString();
@@ -562,7 +621,7 @@ static QJsonObject fraisageTrouToJson(const FraisageTrouData &d)
     }
     o["approche"]=d.approche; o["sautBride"]=d.sautBride;
     o["zLiaison"]=d.zLiaison; o["avanceLiaison"]=d.avanceLiaison;
-    o["approcheLocal"]=d.approcheLocal; o["sautBrideLocal"]=d.sautBrideLocal;
+    o["approcheLocal"]=d.approcheLocal; o["sautBrideLocal"]=d.sautBrideLocal; o["sautBrideInc"]=d.sautBrideInc;
     o["zLiaisonLocal"]=d.zLiaisonLocal; o["avanceLiaisonLocal"]=d.avanceLiaisonLocal;
     o["origine"]=d.origine; o["origineDefinie"]=d.origineDefinie;
     o["origineLocal"]=d.origineLocal;
@@ -608,7 +667,7 @@ static FraisageTrouData fraisageTrouFromJson(const QJsonObject &o)
     }
     d.approche=o["approche"].toDouble(2.0); d.sautBride=o["sautBride"].toDouble(50.0);
     d.zLiaison=o["zLiaison"].toDouble(5.0); d.avanceLiaison=o["avanceLiaison"].toDouble();
-    d.approcheLocal=o["approcheLocal"].toBool(); d.sautBrideLocal=o["sautBrideLocal"].toBool();
+    d.approcheLocal=o["approcheLocal"].toBool(); d.sautBrideLocal=o["sautBrideLocal"].toBool(); d.sautBrideInc=o["sautBrideInc"].toBool();
     d.zLiaisonLocal=o["zLiaisonLocal"].toBool(); d.avanceLiaisonLocal=o["avanceLiaisonLocal"].toBool();
     d.origine=o["origine"].toInt(); d.origineDefinie=o["origineDefinie"].toBool();
     d.origineLocal=o["origineLocal"].toBool();
@@ -657,6 +716,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     bool    gOrigineDefinie = false;
     int     gOrigine        = 0;
     double  gZSautBride     = 50.0;
+    bool    gZSautBrideInc  = false;   // I : au-dessus du Z départ de chaque bloc
     double  gZLiaison       = 5.0;
     double  gZApproche      = 2.0;
     double  gAvanceLiaison  = 0.0;
@@ -671,6 +731,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             gOrigineDefinie = b.data["origineDefinie"].toBool(false);
             gOrigine        = b.data["origine"].toInt(0);
             gZSautBride     = b.data["zSautBride"].toDouble(50.0);
+            gZSautBrideInc  = b.data["zSautBrideInc"].toBool(false);
             gZLiaison       = b.data["zLiaison"].toDouble(5.0);
             gZApproche      = b.data["zApproche"].toDouble(2.0);
             gAvanceLiaison  = b.data["avanceLiaison"].toDouble(0.0);
@@ -710,6 +771,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
         c.code    = "( " + c.comment + " )";
         lines << c;
     };
+    // Saut de bride en I : cote absolue = Z départ du bloc + valeur
+    auto sautBrideAbs = [](double val, bool inc, double zDep){ return inc ? zDep + val : val; };
     Progression::nbBlocs = int(blocks.size());
     int iBloc = 0;
     for (const BlockData &b : std::as_const(blocks)) {
@@ -775,7 +838,19 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             }
             // Héritage BLK FORM : injecter les valeurs globales si non modifiées localement
             if (!d.approcheLocal)      d.approche      = gZApproche;
-            if (!d.sautBrideLocal)     d.sautBride     = gZSautBride;
+            if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; }
+            {
+                double zDep = 0.0;   // Z départ selon le mode de position
+                switch (d.positionMode) {
+                case 0: zDep = d.posZ; break;
+                case 1: zDep = d.ligneP2X; break;
+                case 2: zDep = d.grilleOZ; break;
+                case 3: zDep = d.cercleZ; break;
+                case 4: { bool p = true; for (const auto &tp : d.tableauPts) { zDep = p ? tp.z : qMax(zDep, tp.z); p = false; } break; }
+                default: break;
+                }
+                d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, zDep);
+            }
             if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
             if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
             // ── Architecture Strategy : un generateur par cycle ──
@@ -803,7 +878,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             TrouData td = trouFromJson(b.data);
             // Héritage BLK FORM : injecter les valeurs globales si non modifiées localement
             if (!td.approcheLocal)      td.approche      = gZApproche;
-            if (!td.sautBrideLocal)     td.sautBride     = gZSautBride;
+            if (!td.sautBrideLocal)   { td.sautBride     = gZSautBride; td.sautBrideInc = gZSautBrideInc; }
             if (!td.zLiaisonLocal)      td.zLiaison      = gZLiaison;
             if (!td.avanceLiaisonLocal) td.avanceLiaison = gAvanceLiaison;
             qDebug() << "[buildGCode] Trou id=" << b.id
@@ -842,7 +917,17 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             d.avanceRetrait       = td.avanceRetrait;
             d.tempoFond           = td.tempoFond;
             d.approche         = td.approche;
-            d.sautBride        = td.sautBride;
+            {
+                double zDep = 0.0;   // même Z départ que plus bas (decalerZ)
+                switch (td.positionMode) {
+                case 0: zDep = td.posZ; break;
+                case 1: zDep = td.ligneP2X; break;
+                case 2: zDep = td.grilleOZ; break;
+                case 3: zDep = td.cercleZ; break;
+                default: break;
+                }
+                d.sautBride    = sautBrideAbs(td.sautBride, td.sautBrideInc, zDep);
+            }
             d.positionnementG0 = td.positionnementG0;
             d.positionnementF  = td.positionnementF;
             // ── Positions ──────────────────────────────────────────────
@@ -865,14 +950,31 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             d.mode = PercageData::Foret;
             if (b.type == BlockType::PercageDebourr)
                 d.cycle = 2;   // bloc dédié débourrage -> G83
+            // Point : X/Y saisis (avant : ignorés, perçage en X0 Y0)
+            d.posX = td.posX; d.posY = td.posY;
             // ── Architecture Strategy : cycle perçage ──
             PercageGenerator gen(d);
+            const int debut = lines.size();
             lines << gen.generate(b.id);
+            // Z départ selon le mode de position (Point / Ligne / Grille / Cercle)
+            {
+                double zDep = 0.0;
+                switch (td.positionMode) {
+                case 0: zDep = td.posZ; break;
+                case 1: zDep = td.ligneP2X; break;      // Ligne : « Z départ »
+                case 2: zDep = td.grilleOZ; break;
+                case 3: zDep = td.cercleZ; break;
+                default: break;
+                }
+                if (!td.fichierPoints.isEmpty()) zDep = (td.positionMode == 0 ? td.posZ : zDep);
+                decalerZ(lines, debut, zDep, d.sautBride);
+            }
         } else if (b.type == BlockType::FraisageTrou) {
             if (b.data.isEmpty()) { skipNote(b, "aucune donnee"); continue; }
             FraisageTrouData ftd = fraisageTrouFromJson(b.data);
             if (!ftd.approcheLocal)      ftd.approche      = gZApproche;
-            if (!ftd.sautBrideLocal)     ftd.sautBride     = gZSautBride;
+            if (!ftd.sautBrideLocal)   { ftd.sautBride     = gZSautBride; ftd.sautBrideInc = gZSautBrideInc; }
+            ftd.sautBride = sautBrideAbs(ftd.sautBride, ftd.sautBrideInc, ftd.zSurface);
             if (!ftd.zLiaisonLocal)      ftd.zLiaison      = gZLiaison;
             if (!ftd.avanceLiaisonLocal) ftd.avanceLiaison = gAvanceLiaison;
             if (ftd.profondeur <= 0) { skipNote(b, "profondeur nulle"); continue; }
@@ -908,7 +1010,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             }
             // Héritage BLK FORM
             if (!cd.approcheLocal)      cd.approche      = gZApproche;
-            if (!cd.sautBrideLocal)     cd.sautBride     = gZSautBride;
+            if (!cd.sautBrideLocal)   { cd.sautBride     = gZSautBride; cd.sautBrideInc = gZSautBrideInc; }
+            cd.sautBride = sautBrideAbs(cd.sautBride, cd.sautBrideInc, cd.origineZ);
             if (!cd.zLiaisonLocal)      cd.zLiaison      = gZLiaison;
             if (!cd.avanceLiaisonLocal) cd.avanceLiaison = gAvanceLiaison;
             // ── Brut BLK FORM (necessaire pour l'ebauche adaptative) ──
@@ -917,7 +1020,33 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             cd.blkXmax  = gBlkXmax;
             cd.blkYmin  = gBlkYmin;
             cd.blkYmax  = gBlkYmax;
+            // Contour hors du brut : on le signale dans le G-code
+            if (gBlkValid) {
+                ContourFile cfv;
+                if (cfv.load(cd.contourFile) && cfv.resolve().closed()) {   // ouvert : sortir du brut est normal
+                    double x0=1e30, x1=-1e30, y0=1e30, y1=-1e30;
+                    for (const auto &s : cfv.toSegments(64))
+                        for (const QPointF &q : s.pts) {
+                            x0 = qMin(x0, q.x()); x1 = qMax(x1, q.x());
+                            y0 = qMin(y0, q.y()); y1 = qMax(y1, q.y());
+                        }
+                    QStringList hors;
+                    if (x0 < gBlkXmin - 0.01) hors << QString("X- %1").arg(gBlkXmin - x0, 0, 'f', 3);
+                    if (x1 > gBlkXmax + 0.01) hors << QString("X+ %1").arg(x1 - gBlkXmax, 0, 'f', 3);
+                    if (y0 < gBlkYmin - 0.01) hors << QString("Y- %1").arg(gBlkYmin - y0, 0, 'f', 3);
+                    if (y1 > gBlkYmax + 0.01) hors << QString("Y+ %1").arg(y1 - gBlkYmax, 0, 'f', 3);
+                    if (!hors.isEmpty()) {
+                        GCodeLine w;
+                        w.type    = GCodeLine::Comment;
+                        w.comment = QString("!! ATTENTION : CONTOUR %1 HORS DU BRUT (%2 mm) !!")
+                                        .arg(cd.contourName.toUpper(), hors.join(", "));
+                        w.code    = "( " + w.comment + " )";
+                        lines << w;
+                    }
+                }
+            }
             // ── Architecture Strategy : cycle contournage ──
+            const int debut = lines.size();
             if (b.type == BlockType::PocheContour) {
                 cd.typeCycle = 1;
                 PocheContourGenerator gen(cd);
@@ -926,6 +1055,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 ContourGenerator gen(cd);
                 lines << gen.generate(b.id);
             }
+            decalerZ(lines, debut, cd.origineZ, cd.sautBride);   // Z départ du contour
         }
     }
     lines << engine.generateEndProgram(0, gM25RetourOrigine);
@@ -957,117 +1087,57 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
 // ─────────────────────────────────────────────────────────────
 void ProgrammePage::importCadFile(const QString &cadPath)
 {
-    QString name = QFileInfo(cadPath).baseName();
-    QString ext  = QFileInfo(cadPath).suffix().toLower();
-
-    // ── 1. Charger le fichier CAD ─────────────────────────────
-    CadImporter importer;
-    CadDocument doc = importer.load(cadPath);
-
-    if (doc.contours.isEmpty()) {
-        QMessageBox::warning(this, "Import CAD",
-                             QString("Aucun contour trouv\u00e9 dans\n%1").arg(QFileInfo(cadPath).fileName()));
-        return;
-    }
-
-    // ── 2. Afficher la CadViewWidget pour sélection visuelle ────
-    // Fenêtre modale avec la visionneuse DXF
+    // Même convertisseur que le gestionnaire de fichiers (calques, origine,
+    // chaînage, Export .cnt / .pnt). Le fichier exporté va directement dans
+    // le bloc courant. (Avant : une fenêtre simplifiée, sans origine, qui
+    // fusionnait tout en un seul contour aux coordonnées brutes du DXF.)
+    const bool blocContour = m_currentIndex >= 0 && m_currentIndex < m_blocks.size()
+        && (m_blocks[m_currentIndex].type == BlockType::Contour
+            || m_blocks[m_currentIndex].type == BlockType::PocheContour);
     QDialog dlg(this);
-    dlg.setWindowTitle(QString("Sélectionner les contours — %1").arg(QFileInfo(cadPath).fileName()));
-    dlg.resize(1000, 700);
-
+    dlg.setWindowTitle(QString::fromUtf8("Convertisseur CAO — ") + QFileInfo(cadPath).fileName());
+    dlg.installEventFilter(new SansEchap(&dlg));
     auto *dlgLay = new QVBoxLayout(&dlg);
-    dlgLay->setContentsMargins(4,4,4,4);
-    dlgLay->setSpacing(4);
-
-    // Label d'instruction
-    auto *lblInstr = new QLabel(
-        "Cliquez sur les contours à usiner (orange = sélectionné)  —  "
-        "Clic droit pour désélectionner");
-    lblInstr->setStyleSheet("color:#cccccc;background:#1a1a2e;padding:4px;font-size:10pt;");
+    dlgLay->setContentsMargins(2, 2, 2, 2);
+    dlgLay->setSpacing(2);
+    auto *lblInstr = new QLabel(blocContour
+        ? QString::fromUtf8("1. Origine  →  2. Choisir / chaîner le contour  →  3. Export .cnt : le contour est mis dans le bloc")
+        : QString::fromUtf8("1. Origine  →  2. Choisir les trous ou points  →  3. Export .pnt : les positions sont mises dans le bloc"));
+    lblInstr->setStyleSheet("color:#FFFF77;background:#1a1a2e;padding:6px;font-size:11pt;font-weight:bold;");
     dlgLay->addWidget(lblInstr);
-
-    // Visionneuse DXF
     auto *cadView = new CadViewWidget(&dlg);
-    cadView->loadDocument(doc);
     dlgLay->addWidget(cadView, 1);
+    QString cntPath, pntPath;
+    connect(cadView, &CadViewWidget::cntExported, &dlg, [&](const QString &p){
+        if (!blocContour) return;
+        cntPath = p; dlg.accept();
+    });
+    connect(cadView, &CadViewWidget::pntExported, &dlg, [&](const QString &p){
+        if (blocContour) return;
+        pntPath = p; dlg.accept();
+    });
+    dlg.resize(1200, 760);
+    cadView->loadFile(cadPath);
+    dlg.setWindowState(Qt::WindowMaximized);
+    dlg.exec();
 
-    // Boutons OK / Annuler
-    auto *btnRow = new QHBoxLayout;
-    auto *btnOk  = new QPushButton("✓  Valider la sélection");
-    auto *btnAll = new QPushButton("Tout sélectionner");
-    auto *btnAnn = new QPushButton("Annuler");
-    btnOk->setStyleSheet("QPushButton{background:#006600;color:white;font-weight:bold;"
-                         "padding:6px 16px;border-radius:4px;}"
-                         "QPushButton:hover{background:#008800;}");
-    btnRow->addWidget(btnAll);
-    btnRow->addStretch();
-    btnRow->addWidget(btnAnn);
-    btnRow->addWidget(btnOk);
-    dlgLay->addLayout(btnRow);
-
-    connect(btnAll, &QPushButton::clicked, cadView, &CadViewWidget::selectAll);
-    connect(btnAnn, &QPushButton::clicked, &dlg, &QDialog::reject);
-    connect(btnOk,  &QPushButton::clicked, &dlg, &QDialog::accept);
-
-    if (dlg.exec() != QDialog::Accepted) return;
-
-    QVector<int> selIds = cadView->selectedContourIds();
-    if (selIds.isEmpty()) {
-        // Si rien sélectionné → prendre tout
-        cadView->selectAll();
-        selIds = cadView->selectedContourIds();
-    }
-
-    // ── 3. Convertir les contours sélectionnés en ContourFile ─
-    ContourFile cf;
-    cf.name = name;
-
-    // Fonction locale de conversion d'un CadContour
-    auto convertContour = [&](const CadContour &cc) {
-        for (const CadSegment &seg : std::as_const(cc.segments)) {
-            ContourElement e;
-            if (seg.type == CadSegment::Line) {
-                e.type = ContourElement::L;
-                e.x2   = seg.x2;
-                e.y2   = seg.y2;
-            } else if (seg.type == CadSegment::Arc) {
-                e.type   = ContourElement::CR;
-                e.x2     = seg.x2;
-                e.y2     = seg.y2;
-                e.r      = seg.radius;
-                e.drPlus = seg.ccw;
-            } else if (seg.type == CadSegment::Circle) {
-                ContourElement ecc;
-                ecc.type = ContourElement::CC;
-                ecc.cx = seg.x1; ecc.cy = seg.y1;
-                cf.elements << ecc;
-                e.type   = ContourElement::CR;
-                e.x2     = seg.x1 + seg.radius;
-                e.y2     = seg.y1;
-                e.r      = seg.radius;
-                e.drPlus = true;
-            }
-            cf.elements << e;
+    // Positions -> bloc (perçage, poches, fraisage de trou)
+    if (!pntPath.isEmpty() && m_currentIndex >= 0 && m_currentIndex < m_blocks.size()) {
+        BlockData &b = m_blocks[m_currentIndex];
+        if (b.type == BlockType::FraisageTrou) {
+            FraisageTrouData ftd = b.data.isEmpty() ? FraisageTrouData{} : fraisageTrouFromJson(b.data);
+            clearDirectPositionFields(ftd);
+            ftd.fichierPoints = pntPath;
+            b.data = fraisageTrouToJson(ftd);
+            m_editor->loadFraisageTrou(ftd);
+        } else {
+            m_editor->setPointFile(pntPath);
         }
-    };
-
-    for (const CadContour &c : std::as_const(doc.contours)) {
-        if (selIds.contains(c.id))
-            convertContour(c);
-    }
-
-    if (cf.elements.isEmpty()) {
-        QMessageBox::warning(this, "Import CAD", "Contour vide après conversion.");
+        saveCurrentBlock();
         return;
     }
-
-    // ── 4. Sauvegarder en .cnt ────────────────────────────────
-    QString dir = m_currentPath.isEmpty()
-                      ? QDir::homePath()
-                      : QFileInfo(m_currentPath).absolutePath();
-    QString cntPath = dir + "/" + name + ".cnt";
-    cf.save(cntPath);
+    if (cntPath.isEmpty()) return;
+    const QString name = QFileInfo(cntPath).completeBaseName();
 
     // ── 5. Mémoriser dans le bloc courant (sans déclencher dataChanged) ──
     if (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()
@@ -1502,6 +1572,20 @@ private:
     HighlightFace m_highlight = NoHighlight;
 };
 
+// Bouton « I » (incrémental), même aspect partout
+static QPushButton* boutonI(const QString &tip)
+{
+    auto *b = new QPushButton("I");
+    b->setCheckable(true);
+    b->setFixedSize(48, 48);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setToolTip(tip);
+    b->setStyleSheet("QPushButton{background:#FFFFFF;color:#555555;border:2px solid #A0A0A0;border-radius:6px;"
+                     "font-size:15pt;font-weight:bold;}"
+                     "QPushButton:checked{background:#E08A00;color:#FFFFFF;border-color:#B06A00;}");
+    return b;
+}
+
 BlkFormWidget::BlkFormWidget(QWidget *parent) : QWidget(parent) { setupUi(); }
 
 void BlkFormWidget::setupUi()
@@ -1629,6 +1713,21 @@ QWidget* BlkFormWidget::buildDimensionsTab()
     grid->addWidget(m_zMinus, 3, 2);
     grid->addWidget(makeSign("+", true), 3, 3);
     grid->addWidget(m_zPlus, 3, 4);
+
+    // I sur la valeur max : on tape la dimension du brut depuis le min
+    // (comme le point MAX du BLK FORM de la TNC, absolu ou incrémental)
+    for (int k = 0; k < 3; ++k) {
+        m_incPlus[k] = boutonI(QString::fromUtf8("I : la valeur max est la dimension du brut\n(comptée depuis la valeur min)"));
+        grid->addWidget(m_incPlus[k], k + 1, 5);
+        connect(m_incPlus[k], &QPushButton::toggled, this, [this, k](bool on){
+            // Bascule de l'affichage : absolu <-> dimension, même brut
+            QDoubleSpinBox *mx = spPlus(k), *mn = spMinus(k);
+            const QSignalBlocker bl(mx);
+            mx->setValue(on ? mx->value() - mn->value() : mn->value() + mx->value());
+            updatePlusPrefix(mx);
+            emit dataChanged();
+        });
+    }
 
     mainLay->addLayout(grid);
 
@@ -1765,8 +1864,13 @@ QWidget* BlkFormWidget::buildParamsTab()
     connect(m_spZSautBride, qOverload<double>(&QDoubleSpinBox::valueChanged),
             this, [this](double){ emit dataChanged(); });
 
+    m_iSautBride = boutonI(QString::fromUtf8("I : saut de bride au-dessus du Z départ de chaque bloc\n(sinon : cote Z absolue)"));
+    connect(m_iSautBride, &QPushButton::toggled, this, [this](bool){ emit dataChanged(); });
+    auto *sbWrap = new QWidget;
+    auto *sbLay  = new QHBoxLayout(sbWrap); sbLay->setContentsMargins(0,0,0,0); sbLay->setSpacing(8);
+    sbLay->addWidget(m_spZSautBride, 1); sbLay->addWidget(m_iSautBride);
     grid->addWidget(makeLabel("Z saut de bride"), 1, 0);
-    grid->addWidget(m_spZSautBride,               1, 1);
+    grid->addWidget(sbWrap,                       1, 1);
     grid->addWidget(makeBadgeG("Z haut pour déplacements sécurisés au-dessus des brides"), 1, 2);
 
     // ══════════════════════════════════════════════════════════
@@ -1887,11 +1991,21 @@ bool BlkFormWidget::eventFilter(QObject *obj, QEvent *event)
         if (widget && widget->property("isDroSpinBox").toBool()) {
             auto *sb = static_cast<DroSpinBox*>(widget);
             auto *ke = static_cast<QKeyEvent*>(event);
+            // Point ou virgule : toujours le séparateur décimal du champ
+            // (en français la virgule ; avant, le « . » était refusé et
+            // -32.5 devenait -325)
             if (ke->key() == Qt::Key_Period || ke->key() == Qt::Key_Comma) {
-                QString sel = sb->le()->selectedText(), txt = sb->le()->text();
-                if (sel == txt || txt.isEmpty()) {
-                    sb->le()->setText("0."); sb->le()->setCursorPosition(2); return true;
+                const QString dp = sb->locale().decimalPoint();
+                QLineEdit *le = sb->le();
+                const QString sel = le->selectedText(), txt = le->text();
+                if (sel == txt || txt.trimmed().isEmpty() || txt.trimmed() == "+" || txt.trimmed() == "-") {
+                    const QString signe = txt.trimmed().startsWith('-') && sel != txt ? QString("-") : QString();
+                    le->setText(signe + "0" + dp); le->setCursorPosition(le->text().size()); return true;
                 }
+                QString sansSel = txt; if (!sel.isEmpty()) sansSel.remove(le->selectionStart(), sel.size());
+                if (sansSel.contains(dp)) return true;          // déjà une décimale
+                le->insert(dp);
+                return true;
             }
         }
     }
@@ -1899,19 +2013,45 @@ bool BlkFormWidget::eventFilter(QObject *obj, QEvent *event)
 }
 
 void BlkFormWidget::updatePlusPrefix(QDoubleSpinBox *sb)
-{ QString p=(sb->value()>0.0)?"+":" "; if(sb->prefix()!=p) sb->setPrefix(p); }
+{
+    // (pas de lettre « I » dans le champ : elle gênait la sélection à la saisie,
+    //  le bouton I orange suffit)
+    QString p = (sb->value()>0.0) ? "+" : " ";
+    if(sb->prefix()!=p) sb->setPrefix(p);
+}
 
-// ── Accesseurs Dimensions ─────────────────────────────────────
+QDoubleSpinBox* BlkFormWidget::spPlus(int k)  const { return k == 0 ? m_xPlus  : k == 1 ? m_yPlus  : m_zPlus; }
+QDoubleSpinBox* BlkFormWidget::spMinus(int k) const { return k == 0 ? m_xMinus : k == 1 ? m_yMinus : m_zMinus; }
+bool BlkFormWidget::incPlus(int k) const { return k >= 0 && k < 3 && m_incPlus[k] && m_incPlus[k]->isChecked(); }
+void BlkFormWidget::setIncPlus(int k, bool inc)
+{
+    if (k < 0 || k > 2 || !m_incPlus[k]) return;
+    const double abs = spPlus(k)->value() + (incPlus(k) ? spMinus(k)->value() : 0.0);
+    { const QSignalBlocker b(m_incPlus[k]); m_incPlus[k]->setChecked(inc); }
+    const QSignalBlocker b2(spPlus(k));
+    spPlus(k)->setValue(inc ? abs - spMinus(k)->value() : abs);
+    updatePlusPrefix(spPlus(k));
+}
+bool BlkFormWidget::zSautBrideInc() const { return m_iSautBride && m_iSautBride->isChecked(); }
+void BlkFormWidget::setZSautBrideInc(bool inc)
+{ if (m_iSautBride) { const QSignalBlocker b(m_iSautBride); m_iSautBride->setChecked(inc); } }
+
+// ── Accesseurs Dimensions (valeurs absolues, même si saisies en I) ──
 double BlkFormWidget::xMinus() const { return m_xMinus->value(); }
-double BlkFormWidget::xPlus()  const { return m_xPlus->value();  }
+double BlkFormWidget::xPlus()  const { return m_xPlus->value() + (incPlus(0) ? m_xMinus->value() : 0.0); }
 double BlkFormWidget::yMinus() const { return m_yMinus->value(); }
-double BlkFormWidget::yPlus()  const { return m_yPlus->value();  }
+double BlkFormWidget::yPlus()  const { return m_yPlus->value() + (incPlus(1) ? m_yMinus->value() : 0.0); }
 double BlkFormWidget::zMinus() const { return m_zMinus->value(); }
-double BlkFormWidget::zPlus()  const { return m_zPlus->value();  }
+double BlkFormWidget::zPlus()  const { return m_zPlus->value() + (incPlus(2) ? m_zMinus->value() : 0.0); }
 
 void BlkFormWidget::setValues(double xm,double xp,double ym,double yp,double zm,double zp)
-{ m_xMinus->setValue(xm); m_xPlus->setValue(xp); m_yMinus->setValue(ym);
-    m_yPlus->setValue(yp);  m_zMinus->setValue(zm); m_zPlus->setValue(zp); }
+{
+    // valeurs absolues : affichées en dimension si le I est actif
+    m_xMinus->setValue(xm); m_yMinus->setValue(ym); m_zMinus->setValue(zm);
+    m_xPlus->setValue(incPlus(0) ? xp - xm : xp);
+    m_yPlus->setValue(incPlus(1) ? yp - ym : yp);
+    m_zPlus->setValue(incPlus(2) ? zp - zm : zp);
+}
 
 // ── Accesseurs Paramètres Généraux ────────────────────────────
 bool   BlkFormWidget::origineDefinie() const { return m_chkDefineOrigin && m_chkDefineOrigin->isChecked(); }
@@ -2080,7 +2220,15 @@ void ProgrammePage::setupUi()
                 dlg->installEventFilter(new DlgFilter());
                 btnRow->addStretch(); btnRow->addWidget(btnAnn); btnRow->addWidget(btnOk);
                 lay->addLayout(btnRow);
-                connect(btnAnn, &QPushButton::clicked, dlg, &QDialog::reject);
+                connect(editor, &ContourEditor::contourChanged, dlg, [dlg]{ dlg->setProperty("modifie", true); });
+                connect(btnAnn, &QPushButton::clicked, dlg, [this, dlg]{
+                    if (dlg->property("modifie").toBool()
+                        && QMessageBox::question(this, QString::fromUtf8("Éditeur de contour"),
+                               QString::fromUtf8("Le contour a été modifié.\nFermer sans sauvegarder ?"),
+                               QMessageBox::Yes | QMessageBox::No, QMessageBox::No) != QMessageBox::Yes)
+                        return;
+                    dlg->reject();
+                });
                 connect(btnOk,  &QPushButton::clicked, this, [this, editor, dlg]{
                     // Demander un nom si pas encore défini
                     QString nm = editor->contourName();
@@ -2093,7 +2241,7 @@ void ProgrammePage::setupUi()
                     }
                     // Sauvegarder dans le dossier du programme
                     QString dir = m_currentPath.isEmpty()
-                                      ? QDir::homePath()
+                                      ? QStringLiteral("C:/cncm/ncfiles")
                                       : QFileInfo(m_currentPath).absolutePath();
                     QString path = dir + "/" + nm + ".cnt";
                     if (editor->save(path)) {
@@ -2102,6 +2250,7 @@ void ProgrammePage::setupUi()
                     }
                     dlg->accept();
                 });
+                dlg->setWindowState(dlg->windowState() | Qt::WindowMaximized);
                 dlg->exec();
                 dlg->deleteLater();
             });
@@ -2276,7 +2425,9 @@ void ProgrammePage::setupUi()
     // dataChanged → save mémoire immédiat (fluide, zéro disque)
     // Signal DXF/STEP/IGES → ouvrir fichier + importer dans le ContourEditor actif
     connect(m_editor, &UnitEditor::openDxfImport, this, [this]{
-        QString dir2 = m_currentPath.isEmpty() ? QDir::homePath() : QFileInfo(m_currentPath).absolutePath();
+        // Nouveau programme pas encore enregistré : on part du dossier des programmes CNC12
+        QString dir2 = m_currentPath.isEmpty() ? (QDir("C:/cncm/ncfiles").exists() ? QString("C:/cncm/ncfiles") : QDir::homePath())
+                                               : QFileInfo(m_currentPath).absolutePath();
         QString path = EazyFileDialog::ouvrir(this, "Importer fichier CAO", dir2,
                                               {"dxf", "step", "stp", "iges", "igs"}, "CAO");
         if (path.isEmpty()) return;
@@ -2627,6 +2778,10 @@ void ProgrammePage::saveCurrentBlock()
             o["origineDefinie"]= m_blkForm->origineDefinie();
             o["origine"]       = m_blkForm->origine();
             o["zSautBride"]    = m_blkForm->zSautBride();
+            o["zSautBrideInc"] = m_blkForm->zSautBrideInc();
+            o["xPlusInc"] = m_blkForm->incPlus(0);
+            o["yPlusInc"] = m_blkForm->incPlus(1);
+            o["zPlusInc"] = m_blkForm->incPlus(2);
             o["zLiaison"]      = m_blkForm->zLiaison();
             o["zApproche"]     = m_blkForm->zApproche();
             o["avanceLiaison"] = m_blkForm->avanceLiaison();
@@ -3049,6 +3204,7 @@ void ProgrammePage::showBlockInEditor(int index)
             m_blkForm->zLiaison(),
             m_blkForm->zApproche(),
             m_blkForm->avanceLiaison());
+        m_editor->setHeritedSautBrideInc(m_blkForm->zSautBrideInc());
     }
 
     if (b.type == BlockType::BlkForm) {
@@ -3062,6 +3218,10 @@ void ProgrammePage::showBlockInEditor(int index)
             // du fichier avec les valeurs encore affichees (programme precedent).
             const QJsonObject bd = b.data;
             const QSignalBlocker blkSignals(m_blkForm);
+            m_blkForm->setIncPlus(0, bd["xPlusInc"].toBool(false));
+            m_blkForm->setIncPlus(1, bd["yPlusInc"].toBool(false));
+            m_blkForm->setIncPlus(2, bd["zPlusInc"].toBool(false));
+            m_blkForm->setZSautBrideInc(bd["zSautBrideInc"].toBool(false));
             m_blkForm->setValues(
                 bd["xMinus"].toDouble(-5),  bd["xPlus"].toDouble(200),
                 bd["yMinus"].toDouble(-5),  bd["yPlus"].toDouble(150),

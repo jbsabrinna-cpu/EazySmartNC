@@ -2,6 +2,7 @@
 #pragma execution_character_set("utf-8")
 
 #include <QWidget>
+#include <QPushButton>
 #include <QSet>
 #include <QListWidget>
 #include <QSplitter>
@@ -52,6 +53,10 @@ public:
     bool   origineDefinie() const;  // true = écrire G54-G59 dans le G-code
     int    origine()       const;   // 0=G54 … 5=G59
     double zSautBride()    const;
+    bool   zSautBrideInc() const;              // I : au-dessus du Z départ
+    void   setZSautBrideInc(bool inc);
+    bool   incPlus(int axe) const;             // I : valeur max = dimension (depuis le min)
+    void   setIncPlus(int axe, bool inc);
     double zLiaison()      const;
     double zApproche()     const;
     double avanceLiaison() const;   // 0 = G0 (rapide)
@@ -89,6 +94,10 @@ private:
     QCheckBox      *m_chkDefineOrigin = nullptr; // active G54-G59 dans G-code
     QComboBox      *m_cbOrigine      = nullptr;  // G54-G59
     QDoubleSpinBox *m_spZSautBride   = nullptr;
+    QPushButton    *m_iSautBride     = nullptr;
+    QPushButton    *m_incPlus[3]     = {nullptr, nullptr, nullptr};
+    QDoubleSpinBox* spPlus(int axe) const;
+    QDoubleSpinBox* spMinus(int axe) const;
     QDoubleSpinBox *m_spZLiaison     = nullptr;
     QDoubleSpinBox *m_spZApproche    = nullptr;
     QDoubleSpinBox *m_spAvanceLiaison= nullptr;

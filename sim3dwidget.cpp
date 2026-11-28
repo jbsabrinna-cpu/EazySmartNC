@@ -38,6 +38,8 @@
 #endif // WITH_OCC
 
 #include "sim3dwidget.h"
+#include "machinegeo.h"
+#include "machinemodel.h"
 #include <QFutureWatcher>
 #include <climits>
 #include <QMouseEvent>
@@ -47,6 +49,7 @@
 #include <QThreadPool>
 #include <QDebug>
 #include <QPainter>
+#include <QFontMetrics>
 #include <QToolButton>
 #include <QSlider>
 #include <QLabel>
@@ -144,6 +147,8 @@ public:
         m_moves.clear();
         prescanPassColors(lines);
         reset();
+        const MachineGeo geo = MachineGeo::i();     // copie : la lecture peut tourner dans un autre fil
+        static const QRegularExpression reM6(R"(\bM0*6\b)"), reTnum(R"(\bT(\d+))"), reG53(R"(\bG53\b)");
 
         static const QRegularExpression
             reG00(R"(\bG0*0\b)"), reG01(R"(\bG0*1\b)"),
@@ -176,6 +181,32 @@ public:
                 if (m.hasMatch()) m_lastCommentR = m.captured(1).toDouble();
                 else { auto m2=reDiam.match(raw); if(m2.hasMatch()) m_lastCommentR=m2.captured(1).toDouble()/2.0; }
                 continue;
+            }
+            // Changement d'outil : la macro M6 emmène l'outil sur le palpeur puis
+            // remonte en G53 Z0 -> le parcours repart de là (si la machine est connue)
+            {
+                const QString upm = gl.code.toUpper();
+                if (reM6.match(upm).hasMatch()) {
+                    auto mt = reTnum.match(upm);
+                    if (mt.hasMatch()) m_T = mt.captured(1).toInt();
+                    if (!m_firstMove && geo.offOk && geo.palpOk && geo.coursesOk) {
+                        // trajet de la macro : remontée en G53 Z0, puis au-dessus du palpeur
+                        const double zH = geo.cMax[2] + geo.off.z();
+                        auto ajoute = [&](double x, double y, double z) {
+                            ParsedMove mv;
+                            mv.kind = ParsedMove::Rapid;
+                            mv.x = x; mv.y = y; mv.z = z;
+                            mv.toolT = m_T; mv.lineIdx = li; mv.plane = m_plane;
+                            mv.f = m_f;
+                            mv.passColor = (li < m_lpc.size()) ? m_lpc[li] : PassColor::Normal;
+                            m_moves.append(mv);
+                            m_x = x; m_y = y; m_z = z;
+                        };
+                        if (std::fabs(m_z - zH) > 1e-6) ajoute(m_x, m_y, zH);
+                        ajoute(geo.palpX + geo.off.x(), geo.palpY + geo.off.y(), zH);
+                    }
+                    continue;
+                }
             }
             if (gl.type==GCodeLine::Spindle||gl.type==GCodeLine::MFunction) continue;
 
@@ -227,8 +258,17 @@ public:
             if(parseParam(code,'X',px)){ m_nx=m_g91?m_x+au(px):au(px); hx=true; } else m_nx=m_x;
             if(parseParam(code,'Y',py)){ m_ny=m_g91?m_y+au(py):au(py); hy=true; } else m_ny=m_y;
             if(parseParam(code,'Z',pz)){ m_nz=m_g91?m_z+au(pz):au(pz); hz=true; } else m_nz=m_z;
+            const bool g53 = up.contains(reG53);
+            if (g53) {
+                // G53 = coordonnées machine : converties si le décalage est connu,
+                // sinon la ligne est ignorée (on ne descend pas à Z0 pièce)
+                if (!geo.offOk) continue;
+                if (hx) m_nx = au(px) + geo.off.x();
+                if (hy) m_ny = au(py) + geo.off.y();
+                if (hz) m_nz = au(pz) + geo.off.z();
+            }
             // Appliquer rotation G68 autour de l'origine
-            if(m_rotAngle!=0.0 && (hx||hy)){
+            if(!g53 && m_rotAngle!=0.0 && (hx||hy)){
                 double cosA=cos(m_rotAngle), sinA=sin(m_rotAngle);
                 double rx=m_nx*cosA - m_ny*sinA;
                 double ry=m_nx*sinA + m_ny*cosA;
@@ -254,7 +294,7 @@ public:
             if(isG00) m_modalG1=false;
             if(isG01) m_modalG1=true;
             bool isArc  =(isG02||isG03);
-            bool isRapid=isG00||(gl.type==GCodeLine::Rapid&&!isArc&&!isG01&&!m_modalG1);
+            bool isRapid=g53||isG00||(gl.type==GCodeLine::Rapid&&!isArc&&!isG01&&!m_modalG1);
 
             ParsedMove mv;
             mv.kind      = isRapid?ParsedMove::Rapid:isG02?ParsedMove::ArcCW:isG03?ParsedMove::ArcCCW:ParsedMove::Cut;
@@ -1023,7 +1063,10 @@ void Sim3DWidget::setSpeed(int v)
     // Courbe de vitesse CONTINUE et progressive (aucun saut) :
     //   pas d'avance exponentiel. Lent et fin en bas, très rapide en haut.
     double tnorm = double(m_speed - 1) / 299.0;          // 0..1
-    m_stepMM = float(0.02 * std::pow(7500.0, tnorm));     // 0.02 → 150 mm
+    // 0.05 → 500 mm par image : une seule courbe de 1x à 300x
+    // (avant, au-dessus de 60x on enchaînait en plus des pas pendant
+    // 12 ms à chaque image : ça faisait un palier, ça accélérait d'un coup)
+    m_stepMM = float(0.05 * std::pow(10000.0, tnorm));   // 0.05 → 500 mm
     m_animTimer->setInterval(16);                         // 60 fps affichage
     m_hmapRealtime = false;
     m_stepMM = qMax(0.01f, m_stepMM);
@@ -1047,7 +1090,17 @@ QString Sim3DWidget::resolutionInfo() const
 { int r=m_hmapRes; return QString("%1×%2  —  %3 MB").arg(r).arg(r).arg(float(r)*float(r)*4.f/1024.f/1024.f,0,'f',1); }
 void Sim3DWidget::fitAll()
 {
-    if(!m_stock.valid) return;
+    if(!m_stock.valid) {
+        // Pas de programme : on cadre la machine (courses), fraise comprise
+        const MachineGeo &g = MachineGeo::i();
+        if (!g.coursesOk) return;
+        const QVector3D a(float(g.cMin[0]) + g.off.x(), float(g.cMin[1]) + g.off.y(), float(g.cMin[2]) + g.off.z());
+        const QVector3D b(float(g.cMax[0]) + g.off.x(), float(g.cMax[1]) + g.off.y(), float(g.cMax[2]) + g.off.z());
+        m_dist = (b - a).length() * (m_ortho ? 1.0f : 1.6f); m_azimuth = 225.f; m_elevation = 35.f;
+        m_pivot = (a + b) * 0.5f;
+        rebuildCamera(); update();
+        return;
+    }
     float d=sqrtf(powf(m_stock.xMax-m_stock.xMin,2)+powf(m_stock.yMax-m_stock.yMin,2)+powf(m_stock.zMax-m_stock.zMin,2));
     m_dist=d*(m_ortho ? 1.1f : 2.0f); m_azimuth=225.f; m_elevation=35.f;
     m_pivot={(m_stock.xMin+m_stock.xMax)/2.f,(m_stock.yMin+m_stock.yMax)/2.f,(m_stock.zMin+m_stock.zMax)/2.f};
@@ -1067,12 +1120,7 @@ void Sim3DWidget::onAnimTick()
     if(m_moves.isEmpty()){pause();return;}
     QElapsedTimer tickT; tickT.start();
     m_rapidCollision = false;
-    if (m_speed <= 60) {
-        advanceAnimation();
-    } else {
-        QElapsedTimer t; t.start();
-        do { advanceAnimation(); if(!m_playing) break; } while(t.elapsed() < 12);
-    }
+    advanceAnimation();
     m_perfTickNs += tickT.nsecsElapsed(); ++m_perfTicks;
     m_rapidCollisionShown = m_rapidCollision;
     emitAnimStatus(false);
@@ -1213,8 +1261,8 @@ void Sim3DWidget::paintGL()
     rebuildCamera();
     glMatrixMode(GL_PROJECTION); glLoadMatrixf(m_proj.constData());
     glMatrixMode(GL_MODELVIEW);  glLoadMatrixf(m_view.constData());
-    drawAxes();
     glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE);
+    drawMachine();
 
     // ── Affichage brut (bloc + surface usinée) ─────────────────
     // Le bouton "Brut" (m_showStock) contrôle TOUT ce qui représente
@@ -1231,6 +1279,7 @@ void Sim3DWidget::paintGL()
         if(m_gpuOk){
             // Nouveau rendu : texture GPU + éclairage au pixel
             drawHeightmapGPU();
+            drawEdgeLines();
         } else {
             // Ancien rendu (secours si les shaders ne compilent pas)
             drawHeightmap();
@@ -1248,6 +1297,9 @@ void Sim3DWidget::paintGL()
     if(!m_faceRegion.isEmpty()) drawFaceHighlight();
     if(m_measureMode||!m_measurePts.isEmpty()) drawMeasurePoints();
     if(m_measureMode && m_hoverValid) drawHoverProbe();
+    drawAxes();                       // repères par-dessus tout (après la table et la pièce)
+    drawEtiquettesOrigines();
+    drawAlertesTexte();
 
     // ── Chronométrage : résumé une fois par seconde pendant la simu ──
     glFinish();                       // attendre la carte graphique (mesure réelle)
@@ -1392,6 +1444,37 @@ vec3 toolTint(int t) {
     if (k == 5) return vec3(0.92, 0.82, 0.30);
     if (k == 6) return vec3(0.88, 0.40, 0.45);
     return vec3(0.50, 0.68, 0.55);
+}
+// Arête sur une face à plat, testée à une distance px (coord. texture)
+// autour du point : 1 = sur l'arête, 0 = non
+float edgeFlat(vec2 tc, float h0, vec2 px) {
+    float n1 = texture(uHeight, tc + vec2( px.x, 0.0)).r;
+    float n2 = texture(uHeight, tc + vec2(-px.x, 0.0)).r;
+    float n3 = texture(uHeight, tc + vec2(0.0,  px.y)).r;
+    float n4 = texture(uHeight, tc + vec2(0.0, -px.y)).r;
+    float n5 = texture(uHeight, tc + px).r;
+    float n6 = texture(uHeight, tc - px).r;
+    float n7 = texture(uHeight, tc + vec2(px.x, -px.y)).r;
+    float n8 = texture(uHeight, tc + vec2(-px.x, px.y)).r;
+    float lo = min(min(min(n1, n2), min(n3, n4)), min(min(n5, n6), min(n7, n8)));
+    float hi = max(max(max(n1, n2), max(n3, n4)), max(max(n5, n6), max(n7, n8)));
+    float wMM = max(px.x * uCell.x * uRes, px.y * uCell.y * uRes);
+    float thr = max(0.08, 2.2 * wMM);
+    const float eps = 0.04;
+    // Marche (haut / pied de paroi) : tracée en vraies lignes fines et
+    // lisses (drawEdgeLines), pas ici -> pas de trait « éponge »
+    if (hi - lo > thr) return 0.0;
+    // Cassure de pente sans marche (dessus -> chanfrein 45°, chanfrein
+    // -> fond...) : la pente change d'un coup -> trait aussi.
+    // Sur une forme courbe (boule, congé) la pente varie doucement : pas de trait.
+    {
+        float hc0 = texture(uHeight, tc).r;
+        float d2  = max(abs(n1 + n2 - 2.0 * hc0), abs(n3 + n4 - 2.0 * hc0));
+        float dd  = max(abs(n5 + n6 - 2.0 * hc0), abs(n7 + n8 - 2.0 * hc0)) * 0.5;
+        if (max(d2, dd) > max(0.55 * wMM, 0.003)) return 1.0;
+    }
+
+    return 0.0;
 }
 // Gradient de hauteur (Sobel) avec un pas d (en coordonnées texture)
 vec2 sobelDir(vec2 tc, float d) {
@@ -1577,39 +1660,17 @@ void main(){
         // (monte) brusquement à côté -> arête, trait d'épaisseur constante
         // Rayon d'analyse : 1 pixel, mais jamais moins de 0,6 case -> en zoom
         // serré le trait reste continu (avant : pointillé entre les cases)
-        vec2  px = max(fwidth(vTC), vec2(0.6 / uRes));
-        float h0 = vWorld.z;
-        float n1 = texture(uHeight, vTC + vec2( px.x, 0.0)).r;
-        float n2 = texture(uHeight, vTC + vec2(-px.x, 0.0)).r;
-        float n3 = texture(uHeight, vTC + vec2(0.0,  px.y)).r;
-        float n4 = texture(uHeight, vTC + vec2(0.0, -px.y)).r;
-        float n5 = texture(uHeight, vTC + px).r;
-        float n6 = texture(uHeight, vTC - px).r;
-        float n7 = texture(uHeight, vTC + vec2(px.x, -px.y)).r;
-        float n8 = texture(uHeight, vTC + vec2(-px.x, px.y)).r;
-        float lo = min(min(min(n1, n2), min(n3, n4)), min(min(n5, n6), min(n7, n8)));
-        float hi = max(max(max(n1, n2), max(n3, n4)), max(max(n5, n6), max(n7, n8)));
-        float wMM = max(px.x * uCell.x * uRes, px.y * uCell.y * uRes);
-        float thr = max(0.08, 2.2 * wMM);
-        const float eps = 0.04;
-        if (h0 >= hi - eps && h0 - lo > thr) edge = 1.0;          // arête du haut
-        else if (h0 <= lo + eps && hi - h0 > thr) edge = 1.0;     // arête du bas
-        // Cassure de pente sans marche (dessus -> chanfrein 45°, chanfrein
-        // -> fond...) : la pente change d'un coup -> trait aussi.
-        // Sur une forme courbe (boule, congé) la pente varie doucement : pas de trait.
-        if (edge < 0.5) {
-            float hc0 = texture(uHeight, vTC).r;
-            float d2  = max(abs(n1 + n2 - 2.0 * hc0), abs(n3 + n4 - 2.0 * hc0));
-            float dd  = max(abs(n5 + n6 - 2.0 * hc0), abs(n7 + n8 - 2.0 * hc0)) * 0.5;
-            if (max(d2, dd) > max(0.55 * wMM, 0.003)) edge = 1.0;
-        }
+        // Trait net et bien noir : cœur testé à ~1 pixel, puis liseré
+        // testé à ~2 pixels en demi-teinte -> le trait est plus épais,
+        // continu (moins « éponge ») et ses bords sont adoucis.
+        vec2 pxB = fwidth(vTC);
+        vec2 pxMin = vec2(0.6 / uRes);
+        float e1 = edgeFlat(vTC, vWorld.z, max(pxB * 1.0, pxMin));
+        // Près d'une grande marche, ce sont les vraies lignes qui tracent :
+        // ici on ne mettrait que des points parasites
+        edge = (hi3 - lo3 > 1.0) ? 0.0 : e1;
     }
-    if (steepWall) {
-        // Sur la paroi : trait en tête et au pied (~1 pixel de haut)
-        float zw = min(max(fwidth(vWorld.z), 1e-4), 0.15 * (hi3 - lo3));
-        if (vWorld.z - lo3 < zw || hi3 - vWorld.z < zw) edge = 1.0;
-    }
-    col = mix(col, vec3(0.06, 0.06, 0.07), edge * 0.75);
+    col = mix(col, vec3(0.01, 0.01, 0.015), edge * 0.97);
     // Mode transparent : le brut s'efface, les usinages restent bien visibles
     float aOut = uAlpha;
     if (uAlpha < 0.999) aOut = (tNum > 0) ? max(uAlpha, 0.88) : min(uAlpha, 0.30);
@@ -1746,6 +1807,7 @@ void Sim3DWidget::drawHeightmapGPU()
         QMutexLocker lk(&m_hmapMutex);
         R = m_hmap.res;
         if (R < 2 || int(m_hmap.data.size()) < R*R) return;
+        if (m_hmap.hasDirty() || R != m_edgeRes) m_edgeDirty = true;
         QElapsedTimer up; up.start();
         uploadHeightmapTexture();
         m_perfUploadNs += up.nsecsElapsed();
@@ -1959,13 +2021,89 @@ void Sim3DWidget::drawHeightmapGPU()
 // ═══════════════════════════════════════════════════════════════
 void Sim3DWidget::drawAxes()
 {
-    glDisable(GL_LIGHTING);
-    float len=m_stock.valid?qMax(m_stock.xMax-m_stock.xMin,m_stock.yMax-m_stock.yMin)*0.12f:20.f;
-    glLineWidth(2.f); glBegin(GL_LINES);
-    glColor3f(.90f,.20f,.20f);glVertex3f(0,0,0);glVertex3f(len,0,0);
-    glColor3f(.20f,.75f,.20f);glVertex3f(0,0,0);glVertex3f(0,len,0);
-    glColor3f(.30f,.55f,.90f);glVertex3f(0,0,0);glVertex3f(0,0,len);
-    glEnd(); glLineWidth(1.f); glEnable(GL_LIGHTING);
+    // Repères bien visibles (dessinés par-dessus tout) :
+    //  - origine pièce : trièdre X rouge / Y vert / Z bleu + cible orange
+    //  - origine machine : trièdre plus petit et plus pâle + carré gris
+    const MachineGeo &g = MachineGeo::i();
+    float L = 30.f;
+    if (m_stock.valid) L = qMax(m_stock.xMax - m_stock.xMin, m_stock.yMax - m_stock.yMin) * 0.15f;
+    else if (g.valide()) L = float(qMax(g.tableL, g.tableW)) * 0.07f;
+    L = qMax(L, 15.f);
+    m_axeLen = L;
+    glDisable(GL_LIGHTING); glDisable(GL_DEPTH_TEST);
+    glEnable(GL_LINE_SMOOTH);
+    auto triedre = [&](const QVector3D &o, float l, float w, float k) {
+        const QVector3D ax[3] = {{1,0,0},{0,1,0},{0,0,1}};
+        const float col[3][3] = {{.95f,.25f,.22f},{.30f,.85f,.30f},{.35f,.60f,.98f}};
+        glLineWidth(w);
+        glBegin(GL_LINES);
+        for (int i = 0; i < 3; ++i) {
+            glColor4f(col[i][0], col[i][1], col[i][2], k);
+            const QVector3D b = o + ax[i] * l;
+            glVertex3f(o.x(), o.y(), o.z()); glVertex3f(b.x(), b.y(), b.z());
+            // pointe de flèche
+            const QVector3D n = ax[(i + 1) % 3] * (l * 0.08f), d = ax[i] * (l * 0.16f);
+            const QVector3D p1 = b - d + n, p2 = b - d - n;
+            glVertex3f(b.x(), b.y(), b.z()); glVertex3f(p1.x(), p1.y(), p1.z());
+            glVertex3f(b.x(), b.y(), b.z()); glVertex3f(p2.x(), p2.y(), p2.z());
+        }
+        glEnd();
+    };
+    // Origine machine
+    if (g.afficher && g.valide() && g.prisOrigine) {
+        const QVector3D m(g.off.x(), g.off.y(), g.off.z());
+        triedre(m, L * 0.7f, 2.0f, 0.75f);
+        const float c = L * 0.10f;
+        glColor4f(.80f, .82f, .86f, .9f); glLineWidth(2.f);
+        glBegin(GL_LINE_LOOP);
+        glVertex3f(m.x() - c, m.y() - c, m.z()); glVertex3f(m.x() + c, m.y() - c, m.z());
+        glVertex3f(m.x() + c, m.y() + c, m.z()); glVertex3f(m.x() - c, m.y() + c, m.z());
+        glEnd();
+    }
+    // Origine pièce : cible (cercle + croix) dans le plan XY
+    {
+        const float r = L * 0.18f;
+        glColor4f(1.f, .60f, .18f, 1.f); glLineWidth(2.2f);
+        glBegin(GL_LINE_LOOP);
+        for (int i = 0; i < 40; ++i) { const float a = float(i) / 40 * 2.f * float(M_PI); glVertex3f(r * cosf(a), r * sinf(a), 0.f); }
+        glEnd();
+        glBegin(GL_LINES);
+        glVertex3f(-r * 1.3f, 0, 0); glVertex3f(r * 1.3f, 0, 0);
+        glVertex3f(0, -r * 1.3f, 0); glVertex3f(0, r * 1.3f, 0);
+        glEnd();
+    }
+    triedre(QVector3D(0, 0, 0), L, 3.2f, 1.f);
+    glLineWidth(1.f); glEnable(GL_DEPTH_TEST); glEnable(GL_LIGHTING);
+}
+
+// Noms des axes et des origines (texte à l'écran, au bout des repères)
+void Sim3DWidget::drawEtiquettesOrigines()
+{
+    const QMatrix4x4 pv = m_proj * m_view;
+    auto ecran = [&](const QVector3D &p, QPointF &out) {
+        const QVector4D c = pv * QVector4D(p, 1.f);
+        if (c.w() <= 1e-6f) return false;
+        out = QPointF((c.x() / c.w() + 1.f) * 0.5f * width(), (1.f - c.y() / c.w()) * 0.5f * height());
+        return true;
+    };
+    const float L = m_axeLen;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    QFont f = p.font(); f.setPointSizeF(10); f.setBold(true); p.setFont(f);
+    auto texte = [&](const QVector3D &pt, const QString &t, const QColor &c, int dx = 4, int dy = -4) {
+        QPointF s; if (!ecran(pt, s)) return;
+        p.setPen(QColor(0, 0, 0, 170)); p.drawText(s + QPointF(dx + 1, dy + 1), t);
+        p.setPen(c); p.drawText(s + QPointF(dx, dy), t);
+    };
+    texte(QVector3D(L * 1.08f, 0, 0), "X", QColor(255, 90, 80));
+    texte(QVector3D(0, L * 1.08f, 0), "Y", QColor(110, 230, 110));
+    texte(QVector3D(0, 0, L * 1.08f), "Z", QColor(120, 170, 255));
+    QFont f2 = f; f2.setPointSizeF(8.5); p.setFont(f2);
+    texte(QVector3D(0, 0, 0), QString::fromUtf8("Origine pièce"), QColor(255, 170, 70), 8, 16);
+    const MachineGeo &g = MachineGeo::i();
+    if (g.afficher && g.valide() && g.prisOrigine)
+        texte(QVector3D(g.off.x(), g.off.y(), g.off.z()), "Origine machine", QColor(215, 220, 228), 8, 16);
+    p.end();
 }
 void Sim3DWidget::drawStock()
 {
@@ -2628,6 +2766,162 @@ QVector<QPointF> Sim3DWidget::extractIsoContour(float zSeuil) const
 //   - un en haut, posé sur le palier supérieur (zHaut + 0.05)
 //   - un en bas, posé sur le palier inférieur (zBas + 0.05)
 // → ressemble au style TNC640 : rebord du haut ET pied de paroi soulignés.
+// ── Traits noirs des marches (haut et pied des parois) ───────────
+// Vraies lignes (iso-contours Marching Squares) : fines, nettes et
+// lisses grâce à l'anti-crénelage MSAA. Calculées seulement quand la
+// matière a changé (et au plus toutes les 0,3 s pendant l'animation).
+void Sim3DWidget::rebuildEdgeLines()
+{
+    QMutexLocker lk(&m_hmapMutex);
+    m_edgeVerts.clear();
+    const int R = m_hmap.res;
+    m_edgeRes = R;
+    if (R < 2 || (int)m_hmap.data.size() < R * R) return;
+    const float zMinBrut = m_stock.zMin, zMaxBrut = m_stock.zMax;
+    const float histRange = zMaxBrut - zMinBrut;
+    if (histRange < 0.1f) return;
+    const int histN = 400;
+    std::vector<int> hist(histN, 0);
+    for (float z : m_hmap.data) {
+        int b = int((z - zMinBrut) / histRange * (histN - 1) + 0.5f);
+        hist[qBound(0, b, histN - 1)]++;
+    }
+    const int threshold = qMax(20, R * R / 1000);   // palier : > 0,1 % des cases
+    QVector<float> paliers;
+    for (int b = 0; b < histN; b++) {
+        if (hist[b] < threshold) continue;
+        float z = zMinBrut + float(b) / (histN - 1) * histRange;
+        if (!paliers.isEmpty() && qAbs(z - paliers.last()) < 0.3f) continue;
+        paliers.append(z);
+        if (paliers.size() >= 16) break;
+    }
+    if (paliers.size() < 2) return;
+    const float cellMM = (m_hmap.xMax - m_hmap.xMin) / float(R - 1);
+    const float probe  = 2.5f * cellMM;
+    // Pied de paroi : on se pose 1,5 case côté fond. Plus près, la surface
+    // remonte encore vers la paroi (interpolation) et cachait le trait.
+    const float inset  = qMax(0.08f, 1.5f * cellMM);
+    auto sampleZ = [&](float wx, float wy) -> float {
+        int ix = qBound(0, int((wx - m_hmap.xMin) / (m_hmap.xMax - m_hmap.xMin) * (R - 1) + 0.5f), R - 1);
+        int iy = qBound(0, int((wy - m_hmap.yMin) / (m_hmap.yMax - m_hmap.yMin) * (R - 1) + 0.5f), R - 1);
+        return m_hmap.data[size_t(ix) * R + iy];
+    };
+    // Même règle que le vertex shader (« parois nettes ») : un sommet à
+    // moitié coupé est posé en haut ou en bas et glissé à l'horizontale.
+    // Les traits suivent donc EXACTEMENT le bord dessiné (pas de décalage).
+    const float cwX = (m_hmap.xMax - m_hmap.xMin) / float(R - 1);
+    const float chY = (m_hmap.yMax - m_hmap.yMin) / float(R - 1);
+    const float cellLen = 0.5f * (cwX + chY);
+    auto Hd = [&](int i, int j) -> float {
+        return m_hmap.data[size_t(qBound(0, i, R - 1)) * R + qBound(0, j, R - 1)];
+    };
+    struct Snap { float x, y, z; };
+    auto snap = [&](int i, int j, float upx, float upy) -> Snap {
+        const float h = Hd(i, j);
+        float hmax = h, hmin = h;
+        for (int di = -1; di <= 1; ++di)
+            for (int dj = -1; dj <= 1; ++dj) {
+                const float v = Hd(i + di, j + dj);
+                hmax = qMax(hmax, v); hmin = qMin(hmin, v);
+            }
+        Snap s{ m_hmap.xMin + i * cwX, m_hmap.yMin + j * chY, h };
+        const float span = hmax - hmin;
+        if (span > 3.0f * cellLen) {
+            const float f = (hmax - h) / span;
+            if (f > 0.02f && f < 0.98f) {
+                s.x += upx * (f - 0.5f) * cellLen;
+                s.y += upy * (f - 0.5f) * cellLen;
+                s.z = (f < 0.5f) ? hmax : hmin;
+            }
+        }
+        return s;
+    };
+    // Point d'iso-contour (sur une arête de la grille) -> point du haut et
+    // point du pied tels que dessinés. (sx,sy) = direction vers le bas.
+    auto placer = [&](float x, float y, float sx, float sy, float zMid,
+                      float &tx, float &ty, float &fx, float &fy) {
+        const float gx = (x - m_hmap.xMin) / cwX, gy = (y - m_hmap.yMin) / chY;
+        int ia, ja, ib, jb;
+        if (qAbs(gx - std::round(gx)) < 1e-3f) { ia = ib = int(std::round(gx)); ja = int(std::floor(gy)); jb = ja + 1; }
+        else                                    { ja = jb = int(std::round(gy)); ia = int(std::floor(gx)); ib = ia + 1; }
+        const Snap A = snap(ia, ja, -sx, -sy), B = snap(ib, jb, -sx, -sy);
+        auto proj = [&](const Snap &s) { return s.x * sx + s.y * sy; };
+        tx = x; ty = y; fx = x; fy = y;
+        bool hasT = false, hasF = false; float bestT = 0, bestF = 0;
+        for (const Snap *s : {&A, &B}) {
+            if (s->z >= zMid) {   // en haut : le plus avancé vers le bas = le bord
+                if (!hasT || proj(*s) > bestT) { hasT = true; bestT = proj(*s); tx = s->x; ty = s->y; }
+            } else {              // en bas : le plus avancé vers le haut = le pied
+                if (!hasF || proj(*s) < bestF) { hasF = true; bestF = proj(*s); fx = s->x; fy = s->y; }
+            }
+        }
+    };
+    auto push = [&](float x, float y, float z) {
+        m_edgeVerts.push_back(x); m_edgeVerts.push_back(y); m_edgeVerts.push_back(z);
+    };
+    for (int p = 0; p + 1 < paliers.size(); p++) {
+        const float zSeuil = (paliers[p] + paliers[p + 1]) * 0.5f;
+        const QVector<QPointF> segs = extractIsoContour(zSeuil);
+        for (int k = 0; k + 1 < segs.size(); k += 2) {
+            const float ax = float(segs[k].x()),   ay = float(segs[k].y());
+            const float bx = float(segs[k+1].x()), by = float(segs[k+1].y());
+            const float ex = bx - ax, ey = by - ay, l = std::sqrt(ex*ex + ey*ey);
+            if (l < 1e-6f) continue;
+            const float nx = -ey / l, ny = ex / l;
+            const float mx = (ax + bx) * 0.5f, my = (ay + by) * 0.5f;
+            const float zP = sampleZ(mx + nx*probe, my + ny*probe);
+            const float zM = sampleZ(mx - nx*probe, my - ny*probe);
+            const float zH = qMax(zP, zM), zB = qMin(zP, zM);
+            if (zH - zB < 0.1f) continue;
+            // Si la marche traverse plusieurs paliers, un seul trait par
+            // marche : celui de l'iso-contour juste sous le haut
+            if (zSeuil < zH - (paliers[p + 1] - paliers[p])) {
+                bool dejaTrace = false;
+                for (int q = p + 1; q + 1 < paliers.size(); ++q)
+                    if ((paliers[q] + paliers[q + 1]) * 0.5f < zH - 0.01f) { dejaTrace = true; break; }
+                if (dejaTrace) continue;
+            }
+            const float sx = (zP < zM) ? nx : -nx, sy = (zP < zM) ? ny : -ny;  // vers le bas
+            const float zMid = 0.5f * (zH + zB);
+            float tax, tay, fax, fay, tbx, tby, fbx, fby;
+            placer(ax, ay, sx, sy, zMid, tax, tay, fax, fay);
+            placer(bx, by, sx, sy, zMid, tbx, tby, fbx, fby);
+            // Haut de la paroi (rebord), posé sur le dessus
+            push(tax, tay, zH + 0.04f); push(tbx, tby, zH + 0.04f);
+            // Pied de la paroi, posé sur le fond (légèrement au-dessus,
+            // sinon le fond le cache)
+            push(fax + sx*inset*0.3f, fay + sy*inset*0.3f, zB + 0.08f);
+            push(fbx + sx*inset*0.3f, fby + sy*inset*0.3f, zB + 0.08f);
+        }
+    }
+}
+
+void Sim3DWidget::drawEdgeLines()
+{
+    if (m_edgeDirty && (!m_playing || !m_edgeTimer.isValid() || m_edgeTimer.elapsed() > 300)) {
+        rebuildEdgeLines();
+        m_edgeDirty = false;
+        m_edgeTimer.restart();
+    }
+    if (m_edgeVerts.empty()) return;
+    glUseProgram(0);
+    glDisable(GL_LIGHTING);
+    glDisable(GL_TEXTURE_2D);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnable(GL_LINE_SMOOTH);
+    glColor4f(0.0f, 0.0f, 0.0f, 1.0f);
+    glLineWidth(1.3f);
+    glBegin(GL_LINES);
+    const size_t n = m_edgeVerts.size();
+    for (size_t i = 0; i + 2 < n; i += 3)
+        glVertex3f(m_edgeVerts[i], m_edgeVerts[i+1], m_edgeVerts[i+2]);
+    glEnd();
+    glLineWidth(1.f);
+    glEnable(GL_LIGHTING);
+}
+
 void Sim3DWidget::drawHeightmapWireframe()
 {
     QMutexLocker lk(&m_hmapMutex);
@@ -2958,15 +3252,8 @@ void Sim3DWidget::drawContours()
 }
 void Sim3DWidget::drawTool()
 {
-    if(m_moves.isEmpty()) return;
-    // Outil toujours affiché, même hors brut XY
-    // Fin de programme : on garde le dernier outil (avant, on retombait
-    // sur l'outil 0 = rayon par défaut, d'où l'outil qui rapetissait)
-    int mi = qMin(m_curMove, (int)m_moves.size()-1);
-    // Les derniers déplacements (dégagement après la fin) peuvent ne plus
-    // porter de numéro d'outil : on remonte jusqu'au dernier outil connu
-    while (mi > 0 && m_moves[mi].toolT <= 0) --mi;
-    int toolT = m_moves[mi].toolT;
+    if (m_moves.isEmpty() && m_liveToolT <= 0 && !m_liveClock.isValid()) return;
+    const int toolT = outilAffiche();
     ToolInfo ti=resolveToolInfo(toolT);
 
     // ── Couleur outil 3D : gris uniforme, peu importe l'outil ──
@@ -3086,7 +3373,44 @@ void Sim3DWidget::drawTool()
         glVertex3f(r*cosf(a),r*sinf(a),0.f);
     }
     glEnd();
-    glLineWidth(1.f); glEnable(GL_LIGHTING); glPopMatrix();
+    glLineWidth(1.f); glEnable(GL_LIGHTING);
+    // Machine dessinée : queue de la fraise jusqu'au nez de broche (sortie sous pince)
+    if (MachineModel::i().pret() && ti.sortie > len + 0.1f) {
+        glColor4f(0.72f, 0.74f, 0.77f, 1.f);
+        glPushMatrix(); glTranslatef(0, 0, len);
+        drawCylinder(ti.rQueue, ti.sortie - len);
+        glPopMatrix();
+    }
+    // Écrou de pince entre le nez de broche et le corps de broche (24 mm)
+    if (MachineModel::i().pret()) {
+        const float s = qMax(ti.sortie, len);
+        glColor4f(0.25f, 0.26f, 0.28f, 1.f);
+        glPushMatrix(); glTranslatef(0, 0, s);
+        drawCylinder(17.f, 24.f);
+        glPopMatrix();
+    }
+    // Vue « en direct » (page Manuel, Exécution) : nez de broche au-dessus de
+    // l'outil, sinon une petite fraise est invisible quand on voit toute la table
+    if (m_liveClock.isValid() && !MachineModel::i().pret()) {
+        const float rb = qMax(18.f, 3.f * r);
+        glColor4f(0.62f, 0.66f, 0.70f, 1.f);
+        glPushMatrix(); glTranslatef(0, 0, len);
+        drawCylinder(qMax(r * 1.6f, 5.f), 12.f);                 // pince
+        glTranslatef(0, 0, 12.f);
+        glColor4f(0.45f, 0.49f, 0.54f, 1.f);
+        drawCylinder(rb, 90.f);                                  // broche
+        glTranslatef(0, 0, 90.f);
+        glColor4f(0.38f, 0.42f, 0.46f, 1.f); drawDisk(rb);
+        glPopMatrix();
+        // Repère vertical jusqu'à la table : on voit où tombe l'outil en XY
+        glDisable(GL_LIGHTING);
+        glEnable(GL_LINE_STIPPLE); glLineStipple(2, 0xAAAA);
+        glColor4f(0.95f, 0.60f, 0.18f, 0.9f); glLineWidth(1.4f);
+        const float zTable = (m_stock.valid ? m_stock.zMin : 0.f) - m_toolPos.z();
+        glBegin(GL_LINES); glVertex3f(0, 0, 0); glVertex3f(0, 0, zTable); glEnd();
+        glDisable(GL_LINE_STIPPLE); glLineWidth(1.f); glEnable(GL_LIGHTING);
+    }
+    glPopMatrix();
 }
 void Sim3DWidget::drawCylinder(float r,float len)
 {
@@ -3120,6 +3444,13 @@ ToolInfo Sim3DWidget::resolveToolInfo(int T) const
         if(td->Routil  > 0.01) ti.r   = float(td->Routil);
         if(td->Lu > 0.1) ti.len = float(td->Lu);
         else ti.len = ti.r * 10.f;
+        // Tableau outil : sortie sous pince (sinon longueur utile, sinon
+        // longueur totale) et rayon de queue -> la fraise va jusqu'au nez de broche
+        ti.sortie = td->LsousPince > 0.1 ? float(td->LsousPince)
+                  : td->Long > 0.1      ? float(td->Long) * 0.7f
+                                        : ti.len;
+        ti.sortie = qMax(ti.sortie, ti.len);
+        ti.rQueue = td->rayonQueue > 0.01 ? float(td->rayonQueue) : ti.r;
         // ── Géométrie de la pointe depuis toolType + Routil2 ──────────
         // Convention Routil2 dans le tableau outil EazyNC :
         //   Routil2 = 0            → fraise plane (fond plat)
@@ -3450,6 +3781,7 @@ void Sim3DWidget::buildMovesOnlyAsync(const QVector<GCodeLine> &lines,double rDe
 void Sim3DWidget::appliquerParcours(Parcours &&p)
 {
     m_moves = std::move(p.moves);
+    ++m_movesGen;
     m_ebaucheContour = std::move(p.eb);
     m_finitionContour = std::move(p.fin);
     // Position initiale : au-dessus du brut (zMax + longueur outil)
@@ -3952,6 +4284,39 @@ void Sim3DWidget::seekToLine(int lineIdx)
     seekToMove(idx);
 }
 
+// Position réelle de la machine (~40 lectures/s). Entre deux lectures, la
+// fraise glisse de l'ancienne position vers la nouvelle (une image toutes
+// les 16 ms) : le mouvement est fluide au lieu d'avancer par petits sauts.
+void Sim3DWidget::setLiveToolPos(const QVector3D &p)
+{
+    if (m_playing) { if (m_liveTimer) m_liveTimer->stop(); return; }
+    if (!m_liveClock.isValid()) m_liveClock.start();
+    const qint64 now = m_liveClock.elapsed();
+    if (!m_liveTimer) {
+        m_liveTimer = new QTimer(this);
+        m_liveTimer->setTimerType(Qt::PreciseTimer);
+        m_liveTimer->setInterval(16);
+        connect(m_liveTimer, &QTimer::timeout, this, [this]{
+            if (m_playing) { m_liveTimer->stop(); return; }
+            const qint64 t = m_liveClock.elapsed();
+            const float f = qBound(0.f, float(t - m_liveTRecu) / float(qMax(1, m_liveDt)), 1.f);
+            const QVector3D np = m_livePrev + (m_liveCur - m_livePrev) * f;
+            if ((np - m_toolPos).lengthSquared() > 1e-10f) { m_toolPos = np; update(); }
+            if (f >= 1.f && t - m_liveTRecu > 400) m_liveTimer->stop();   // machine arrêtée
+        });
+    }
+    if ((p - m_liveCur).lengthSquared() < 1e-8f && m_liveTimer->isActive()) return;   // même position
+    if ((p - m_toolPos).lengthSquared() < 1e-8f && !m_liveTimer->isActive()) { m_liveCur = m_livePrev = p; return; }
+    // Saut (premier affichage, changement d'origine…) : pas de glissement
+    const bool saut = (p - m_toolPos).length() > 50.f;
+    m_livePrev = saut ? p : m_toolPos;
+    m_liveCur  = p;
+    m_liveDt   = int(qBound(qint64(10), qint64(now - m_liveTRecu), qint64(60)));
+    m_liveTRecu = now;
+    if (saut) { m_toolPos = p; update(); }
+    if (!m_liveTimer->isActive()) m_liveTimer->start();
+}
+
 void Sim3DWidget::goToStart()
 {
     stopRewind(false);
@@ -4411,4 +4776,265 @@ void Sim3DWidget::drawHoverProbe()
     glBegin(GL_POINTS); glColor4f(0.92f, 0.94f, 1.f, 1.f); glVertex3f(ball.x(), ball.y(), ball.z()); glEnd();
     glPointSize(1.f); glLineWidth(1.f);
     glEnable(GL_DEPTH_TEST);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Machine : table, courses, palpeur d'outil (repère pièce)
+//   pièce = machine + décalage de l'outil en broche (MachineGeo::off)
+//   Le dessus de la table = dessous du brut (le brut est posé dessus).
+// ═══════════════════════════════════════════════════════════════
+void Sim3DWidget::majAlertesMachine()
+{
+    const MachineGeo &g = MachineGeo::i();
+    const float zt = m_stock.valid ? m_stock.zMin : 0.f;
+    if (m_geoVersion == g.version && m_alertGen == m_movesGen && std::fabs(m_alertZt - zt) < 1e-4f) return;
+    m_geoVersion = g.version; m_alertGen = m_movesGen; m_alertZt = zt;
+    m_alertPts.clear(); m_alertLignes.clear(); m_alertPalpeur = false;
+    if (!g.valide() || m_moves.isEmpty()) return;
+    const float ox = g.off.x(), oy = g.off.y();
+    const float xMin = float(g.cMin[0]) + ox, xMax = float(g.cMax[0]) + ox;
+    const float yMin = float(g.cMin[1]) + oy, yMax = float(g.cMax[1]) + oy;
+    const float pcx = float(g.palpX) + ox, pcy = float(g.palpY) + oy;
+    const float pr = float(g.palpD) * 0.5f, pTop = zt + float(g.palpH);
+    // en haut (G53 Z0, outil courant) : c'est la position de la macro M6 au-dessus du palpeur
+    const float zHaut = g.coursesOk ? float(g.cMax[2]) + g.off.z() - 0.5f : 1e9f;
+    int nCourse = 0, nPalp = 0;
+    for (const SimMove &mv : std::as_const(m_moves)) {
+        if (mv.pts.size() < 2) continue;
+        const float r = resolveToolInfo(mv.toolT).r;
+        bool hors = false, palp = false; QVector3D ph, pp;
+        for (int k = 1; k < mv.pts.size() && !(hors && palp); ++k) {
+            const QVector3D a = mv.pts[k - 1], b = mv.pts[k];
+            const int n = qBound(1, int((b - a).length() / 2.0f) + 1, 400);
+            for (int s = 0; s <= n; ++s) {
+                const QVector3D q = a + (b - a) * (float(s) / float(n));
+                if (!hors && g.coursesOk &&
+                    (q.x() < xMin - 0.05f || q.x() > xMax + 0.05f || q.y() < yMin - 0.05f || q.y() > yMax + 0.05f)) {
+                    hors = true; ph = q;
+                }
+                if (!palp && g.palpOk && q.z() < pTop - 0.05f && q.z() < zHaut &&
+                    std::hypot(q.x() - pcx, q.y() - pcy) < pr + r) {
+                    palp = true; pp = q;
+                }
+            }
+        }
+        if (hors) {
+            if (m_alertPts.size() < 200) m_alertPts << ph;
+            if (++nCourse <= 3) m_alertLignes << QString::fromUtf8("Ligne %1 : hors des courses de la machine").arg(mv.lineIdx + 1);
+        }
+        if (palp) {
+            m_alertPalpeur = true;
+            if (m_alertPts.size() < 200) m_alertPts << pp;
+            if (++nPalp <= 3) m_alertLignes << QString::fromUtf8("Ligne %1 : T%2 descend sur le palpeur d'outil").arg(mv.lineIdx + 1).arg(mv.toolT);
+        }
+    }
+    const int reste = (nCourse - qMin(nCourse, 3)) + (nPalp - qMin(nPalp, 3));
+    if (reste > 0) m_alertLignes << QString::fromUtf8("… et %1 autre(s)").arg(reste);
+}
+
+void Sim3DWidget::drawMachine()
+{
+    majAlertesMachine();
+    const MachineGeo &g = MachineGeo::i();
+    if (!g.afficher || !g.valide()) return;
+    const float ox = g.off.x(), oy = g.off.y(), oz = g.off.z();
+    float zt = m_stock.valid ? m_stock.zMin : 0.f;
+    // Machine réelle : la table est à sa vraie hauteur (nez de broche à
+    // « nezHaut » au-dessus de la table quand Z machine = 0), pas sous le brut
+    if (MachineModel::i().pret()) {
+        // Table fixe : référence = outil en broche de CNC12 (celui qui a servi
+        // à prendre l'origine Z) ; seul l'ensemble broche bouge si l'outil change
+        const int tRef = m_liveToolT > 0 ? m_liveToolT : outilAffiche();
+        zt = oz + resolveToolInfo(tRef).sortie - MachineModel::i().nezHaut;
+    }
+    glDisable(GL_LIGHTING); glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
+    glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE);
+
+    // ── Machine réelle (assemblage Fusion) : bâti, portique, chariot, Z, table M12 ──
+    const bool modele = MachineModel::i().pret();
+    if (modele) drawModeleMachine(ox, oy, oz, zt);
+    // ── Table (le dessus un poil sous le brut : pas de scintillement) ──
+    if (!modele) {
+        const float x0 = float(g.coinX()) + ox, x1 = x0 + float(g.tableL);
+        const float y1 = float(g.coinY()) + oy, y0 = y1 - float(g.tableW);
+        const float z1 = zt - 0.05f, z0 = zt - float(qMax(1.0, g.tableEp));
+        glBegin(GL_QUADS);
+        glColor3f(0.62f, 0.55f, 0.43f);                                  // dessus
+        glVertex3f(x0, y0, z1); glVertex3f(x1, y0, z1); glVertex3f(x1, y1, z1); glVertex3f(x0, y1, z1);
+        glColor3f(0.48f, 0.42f, 0.33f);                                  // chants
+        glVertex3f(x0, y0, z0); glVertex3f(x1, y0, z0); glVertex3f(x1, y0, z1); glVertex3f(x0, y0, z1);
+        glVertex3f(x0, y1, z0); glVertex3f(x1, y1, z0); glVertex3f(x1, y1, z1); glVertex3f(x0, y1, z1);
+        glColor3f(0.42f, 0.37f, 0.29f);
+        glVertex3f(x0, y0, z0); glVertex3f(x0, y1, z0); glVertex3f(x0, y1, z1); glVertex3f(x0, y0, z1);
+        glVertex3f(x1, y0, z0); glVertex3f(x1, y1, z0); glVertex3f(x1, y1, z1); glVertex3f(x1, y0, z1);
+        glColor3f(0.30f, 0.27f, 0.22f);                                  // dessous
+        glVertex3f(x0, y0, z0); glVertex3f(x0, y1, z0); glVertex3f(x1, y1, z0); glVertex3f(x1, y0, z0);
+        glEnd();
+        glColor3f(0.20f, 0.18f, 0.15f); glLineWidth(1.2f);
+        glBegin(GL_LINE_LOOP); glVertex3f(x0, y0, z1); glVertex3f(x1, y0, z1); glVertex3f(x1, y1, z1); glVertex3f(x0, y1, z1); glEnd();
+    }
+
+    // ── Courses (boîte en pointillé, position de la pointe de l'outil en broche) ──
+    if (g.coursesOk) {
+        const float a[3] = {float(g.cMin[0]) + ox, float(g.cMin[1]) + oy, float(g.cMin[2]) + oz};
+        const float b[3] = {float(g.cMax[0]) + ox, float(g.cMax[1]) + oy, float(g.cMax[2]) + oz};
+        glEnable(GL_LINE_STIPPLE); glLineStipple(3, 0xAAAA);
+        glColor3f(0.55f, 0.75f, 0.95f); glLineWidth(1.0f);
+        glBegin(GL_LINES);
+        for (int j = 0; j < 2; ++j) for (int k = 0; k < 2; ++k) {
+            const float X = j ? b[0] : a[0], Y = j ? b[1] : a[1], Yk = k ? b[1] : a[1], Z = k ? b[2] : a[2];
+            glVertex3f(a[0], Y, Z);  glVertex3f(b[0], Y, Z);      // arêtes en X
+            glVertex3f(X, a[1], Z);  glVertex3f(X, b[1], Z);      // arêtes en Y
+            glVertex3f(X, Yk, a[2]); glVertex3f(X, Yk, b[2]);     // arêtes en Z
+        }
+        glEnd();
+        glDisable(GL_LINE_STIPPLE);
+    }
+
+    // ── Palpeur d'outil (cylindre ; rouge si un outil descend dessus) ──
+    if (g.palpOk) {
+        const float cx = float(g.palpX) + ox, cy = float(g.palpY) + oy;
+        const float r = float(g.palpD) * 0.5f, h0 = zt, h1 = zt + float(g.palpH);
+        const int N = 32;
+        if (m_alertPalpeur) glColor3f(0.90f, 0.20f, 0.18f); else glColor3f(0.85f, 0.45f, 0.20f);
+        glBegin(GL_QUAD_STRIP);
+        for (int i = 0; i <= N; ++i) {
+            const float t = float(i) * 2.f * float(M_PI) / N;
+            const float sh = 0.75f + 0.25f * std::cos(t - 0.8f);
+            if (m_alertPalpeur) glColor3f(0.90f * sh, 0.20f * sh, 0.18f * sh); else glColor3f(0.85f * sh, 0.45f * sh, 0.20f * sh);
+            glVertex3f(cx + r * std::cos(t), cy + r * std::sin(t), h0);
+            glVertex3f(cx + r * std::cos(t), cy + r * std::sin(t), h1);
+        }
+        glEnd();
+        glColor3f(m_alertPalpeur ? 1.0f : 0.95f, m_alertPalpeur ? 0.45f : 0.65f, 0.40f);
+        glBegin(GL_TRIANGLE_FAN);
+        glVertex3f(cx, cy, h1);
+        for (int i = 0; i <= N; ++i) {
+            const float t = float(i) * 2.f * float(M_PI) / N;
+            glVertex3f(cx + r * std::cos(t), cy + r * std::sin(t), h1);
+        }
+        glEnd();
+    }
+
+    // ── Points en alerte ──
+    if (!m_alertPts.isEmpty()) {
+        glDisable(GL_DEPTH_TEST);
+        glPointSize(9.f); glColor3f(1.0f, 0.15f, 0.15f);
+        glBegin(GL_POINTS);
+        for (const QVector3D &p : std::as_const(m_alertPts)) glVertex3f(p.x(), p.y(), p.z());
+        glEnd();
+        glPointSize(1.f);
+        glEnable(GL_DEPTH_TEST);
+    }
+    glLineWidth(1.f);
+    glEnable(GL_LIGHTING);
+}
+
+// Longueur de l'outil en broche (pour placer le nez de broche au-dessus)
+// Outil affiché : en direct (Manuel/Exécution) l'outil en broche de CNC12,
+// en simulation celui du programme au déplacement courant. Le même sert à
+// dessiner la fraise ET à placer le nez de broche (sinon la broche flotte).
+int Sim3DWidget::outilAffiche() const
+{
+    const bool direct = m_liveClock.isValid();
+    if (m_moves.isEmpty()) return m_liveToolT;
+    if (direct && m_liveToolT > 0) return m_liveToolT;
+    int mi = qMin(m_curMove, int(m_moves.size()) - 1);
+    while (mi > 0 && m_moves[mi].toolT <= 0) --mi;
+    if (m_moves[mi].toolT > 0) return m_moves[mi].toolT;
+    for (int k = mi; k < m_moves.size(); ++k)            // début : premier outil appelé
+        if (m_moves[k].toolT > 0) return m_moves[k].toolT;
+    return 0;
+}
+
+float Sim3DWidget::longueurOutilCourant() const
+{
+    return resolveToolInfo(outilAffiche()).sortie;
+}
+
+// Machine de Jb : pièces exportées de Fusion (machine/*.ezm). Le portique suit
+// Y machine, le chariot X, l'ensemble broche Z ; le nez de broche tombe pile
+// au-dessus de la fraise. La table est placée d'après le palpeur (G30 P3).
+void Sim3DWidget::drawModeleMachine(float ox, float oy, float oz, float zt)
+{
+    MachineModel &mm = MachineModel::i();
+    const MachineGeo &g = MachineGeo::i();
+    // Envoi des maillages à la carte graphique (une fois par vue)
+    if (m_mmVersion != mm.version) {
+        for (int k = 0; k < MachineModel::NbPieces; ++k) {
+            const MachineModel::Maillage &m = mm.pieces[k];
+            if (m.i.isEmpty()) { m_mmN[k] = 0; continue; }
+            if (!m_mmVbo[k]) { glGenBuffers(1, &m_mmVbo[k]); glGenBuffers(1, &m_mmIbo[k]); }
+            glBindBuffer(GL_ARRAY_BUFFER, m_mmVbo[k]);
+            glBufferData(GL_ARRAY_BUFFER, m.v.size() * sizeof(float), m.v.constData(), GL_STATIC_DRAW);
+            glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_mmIbo[k]);
+            glBufferData(GL_ELEMENT_ARRAY_BUFFER, m.i.size() * sizeof(quint32), m.i.constData(), GL_STATIC_DRAW);
+            m_mmN[k] = m.i.size();
+            m_mmPas[k] = m.pas;
+        }
+        glBindBuffer(GL_ARRAY_BUFFER, 0); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+        m_mmVersion = mm.version;
+    }
+    // Centre de la table (repère machine) : d'après le palpeur s'il est connu
+    QVector2D tc;
+    if (g.palpOk) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
+    else          tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
+    const QVector3D T(tc.x() + ox, tc.y() + oy, zt);                 // centre du dessus de table (repère pièce)
+    const QVector3D mach = m_toolPos - QVector3D(ox, oy, oz);         // position machine de l'outil
+    const float Xs = mm.nez.x() + tc.x(), Ys = mm.nez.y() + tc.y();   // position machine du modèle Fusion
+    const float dz = (m_toolPos.z() + longueurOutilCourant()) - (mm.nez.z() + zt);
+    const QVector3D dep[MachineModel::NbPieces] = {
+        {0, 0, 0},                                        // bâti
+        {0, mach.y() - Ys, 0},                            // portique : Y
+        {mach.x() - Xs, mach.y() - Ys, 0},                // chariot : X (+ Y)
+        {mach.x() - Xs, mach.y() - Ys, dz},               // broche : Z
+        {0, 0, 0}, {0, 0, 0.02f}, {0, 0, 0.02f} };        // table, taraudages, chanfreins
+    const float coul[MachineModel::NbPieces][3] = {
+        {0.40f, 0.43f, 0.47f}, {0.64f, 0.68f, 0.73f}, {0.55f, 0.59f, 0.64f},
+        {0.30f, 0.32f, 0.35f}, {0.56f, 0.58f, 0.62f}, {0.10f, 0.10f, 0.11f},     // table acier
+        {0.78f, 0.80f, 0.83f} };
+    glEnable(GL_LIGHTING); glEnable(GL_COLOR_MATERIAL); glEnable(GL_NORMALIZE);
+    glEnable(GL_DEPTH_TEST);
+    glEnableClientState(GL_VERTEX_ARRAY); glEnableClientState(GL_NORMAL_ARRAY);
+    for (int k = 0; k < MachineModel::NbPieces; ++k) {
+        if (m_mmN[k] <= 0) continue;
+        glColor3f(coul[k][0], coul[k][1], coul[k][2]);
+        glPushMatrix();
+        glTranslatef(T.x() + dep[k].x(), T.y() + dep[k].y(), T.z() + dep[k].z());
+        glBindBuffer(GL_ARRAY_BUFFER, m_mmVbo[k]);
+        const int st = m_mmPas[k] * 4;
+        glVertexPointer(3, GL_FLOAT, st, reinterpret_cast<void*>(0));
+        glNormalPointer(GL_FLOAT, st, reinterpret_cast<void*>(12));
+        if (m_mmPas[k] >= 9) {                       // couleur de chaque pièce (rails, vis, patins…)
+            glEnableClientState(GL_COLOR_ARRAY);
+            glColorPointer(3, GL_FLOAT, st, reinterpret_cast<void*>(24));
+        } else glDisableClientState(GL_COLOR_ARRAY);
+        glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, m_mmIbo[k]);
+        glDrawElements(GL_TRIANGLES, m_mmN[k], GL_UNSIGNED_INT, nullptr);
+        glPopMatrix();
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, 0); glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
+    glDisableClientState(GL_VERTEX_ARRAY); glDisableClientState(GL_NORMAL_ARRAY);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisable(GL_NORMALIZE);
+    glDisable(GL_LIGHTING);
+}
+
+void Sim3DWidget::drawAlertesTexte()
+{
+    if (m_alertLignes.isEmpty() || !MachineGeo::i().afficher) return;
+    QPainter p(this);
+    QFont f = p.font(); f.setPointSizeF(10.5); f.setBold(true); p.setFont(f);
+    const QFontMetrics fm(f);
+    int w = 0;
+    for (const QString &s : std::as_const(m_alertLignes)) w = qMax(w, fm.horizontalAdvance(s));
+    const int h = fm.height() * int(m_alertLignes.size() + 1) + 12;
+    const QRect r(10, 10, w + 24, h);
+    p.fillRect(r, QColor(120, 10, 10, 215));
+    p.setPen(QColor(255, 230, 120));
+    int y = r.top() + 6 + fm.ascent();
+    p.drawText(r.left() + 12, y, QString::fromUtf8("⚠ ALERTE MACHINE"));
+    p.setPen(Qt::white);
+    for (const QString &s : std::as_const(m_alertLignes)) { y += fm.height(); p.drawText(r.left() + 12, y, s); }
+    p.end();
 }

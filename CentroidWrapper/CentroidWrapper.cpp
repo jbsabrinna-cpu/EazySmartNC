@@ -6,6 +6,7 @@
 #include "CentroidWrapper.h"
 #include <msclr/marshal_cppstd.h>
 #include <string>
+#include <cstring>
 
 using namespace System;
 using namespace System::Runtime::InteropServices;
@@ -31,20 +32,147 @@ static void StringToChar(String^ src, char* dest, int bufferSize)
 }
 
 // ============================================================
+// EVENEMENTS CNC12 (MessageReceived / PipeDisconnected)
+// ------------------------------------------------------------
+// Chaque message recu est marque Handled = true tout de suite :
+// sinon l'API le garde dans sa pile "unhandled" (~1000 max,
+// conseil d'Andrew Peters). Les messages utiles sont ranges dans
+// une file ; EazyNC vient les lire avec CNC_PopEvent depuis son
+// propre thread (pas de rappel depuis le thread de l'API).
+// Les DRO_UPDATE et KEEP_PIPE_ALIVE ne sont pas mis en file
+// (le DRO est lu par CNC_Dro_GetDroPositions) : on garde
+// seulement la derniere position recue.
+// ============================================================
+static volatile bool g_pipeLost = false;
+static double g_lastDro[8] = { 0 };
+static volatile bool g_lastDroValid = false;
+
+static int TypeVersCode(CNCPipe::InboundComm::CommunicationTypes t)
+{
+    typedef CNCPipe::InboundComm::CommunicationTypes CT;
+    switch (t) {
+    case CT::DRO_UPDATE:             return CNC_EVT_DRO_UPDATE;
+    case CT::CNC12_SHUT_DOWN:        return CNC_EVT_CNC12_SHUT_DOWN;
+    case CT::PC_SHUT_DOWN:           return CNC_EVT_PC_SHUT_DOWN;
+    case CT::MESSAGE_WINDOW_MESSAGE: return CNC_EVT_MESSAGE;
+    case CT::JOB_INFO:               return CNC_EVT_JOB_INFO;
+    case CT::KEEP_PIPE_ALIVE:        return CNC_EVT_KEEP_ALIVE;
+    case CT::JOB_CONCLUDED:          return CNC_EVT_JOB_CONCLUDED;
+    case CT::M2XX_MESSAGE_ACTIVE:    return CNC_EVT_M2XX_ACTIVE;
+    case CT::M2XX_MESSAGE_CLEARED:   return CNC_EVT_M2XX_CLEARED;
+    default:                         return -1;
+    }
+}
+
+ref class EventHub
+{
+public:
+    static System::Collections::Concurrent::ConcurrentQueue<CNCPipe::InboundComm::CommPacket>^ file;
+    literal int MAX_FILE = 2000;
+
+    static EventHub()
+    {
+        file = gcnew System::Collections::Concurrent::ConcurrentQueue<CNCPipe::InboundComm::CommPacket>();
+    }
+
+    static void OnMessage(Object^ sender, MessageReceivedEventArgs^ e)
+    {
+        if (e == nullptr) return;
+        e->Handled = true;                       // jamais dans la pile "unhandled"
+        try {
+            CNCPipe::InboundComm::CommPacket p = e->Data;
+            const int code = TypeVersCode(p.CommunicationType);
+            if (code == CNC_EVT_KEEP_ALIVE) return;
+            if (code == CNC_EVT_DRO_UPDATE) {
+                if (p.Positions != nullptr) {
+                    for (int i = 0; i < 8 && i < p.Positions->Length; i++) g_lastDro[i] = p.Positions[i];
+                    g_lastDroValid = true;
+                }
+                return;
+            }
+            // file pleine (EazyNC ne lit plus) : on jette les plus anciens
+            CNCPipe::InboundComm::CommPacket vieux;
+            while (file->Count >= MAX_FILE && file->TryDequeue(vieux)) {}
+            file->Enqueue(p);
+
+            // ancien mode : rappel direct (deconseille, thread de l'API)
+            if (g_eventCallback != nullptr) {
+                double positions[8] = { 0 };
+                if (p.Positions != nullptr)
+                    for (int i = 0; i < 8 && i < p.Positions->Length; i++) positions[i] = p.Positions[i];
+                std::string msg = marshal_as<std::string>(p.Message != nullptr ? p.Message : "");
+                g_eventCallback(code, (int)p.Flag, positions, p.LineNumber, p.StackLevel, msg.c_str(), p.Ticks);
+            }
+        }
+        catch (...) {}
+    }
+
+    static void OnDisconnected(Object^ sender, PipeDisconnectedEventArgs^ e)
+    {
+        if (e != nullptr) e->Handled = true;
+        g_pipeLost = true;
+    }
+
+    static void Brancher(CNCPipe^ pipe)
+    {
+        pipe->MessageReceived  += gcnew EventHandler<MessageReceivedEventArgs^>(&EventHub::OnMessage);
+        pipe->PipeDisconnected += gcnew EventHandler<PipeDisconnectedEventArgs^>(&EventHub::OnDisconnected);
+    }
+
+    static void Debrancher(CNCPipe^ pipe)
+    {
+        pipe->MessageReceived  -= gcnew EventHandler<MessageReceivedEventArgs^>(&EventHub::OnMessage);
+        pipe->PipeDisconnected -= gcnew EventHandler<PipeDisconnectedEventArgs^>(&EventHub::OnDisconnected);
+    }
+
+    static void Vider()
+    {
+        CNCPipe::InboundComm::CommPacket p;
+        while (file->TryDequeue(p)) {}
+    }
+};
+
+// ============================================================
 // CONNEXION
 // ============================================================
-extern "C" int CNC_Connect(int useVcpPipe, int timeout)
+static bool g_listening = false;
+
+extern "C" void CNC_Disconnect()
 {
     try {
+        if (g_pipeInitialized) {
+            CNCPipe^ pipe = g_pipe;
+            if (g_listening) { try { pipe->StopListening(); } catch (...) {} }
+            try { EventHub::Debrancher(pipe); } catch (...) {}
+            try { delete pipe; } catch (...) {}     // libere le pipe (Dispose si dispo)
+        }
+    }
+    catch (...) {}
+    g_pipe = nullptr;
+    g_pipeInitialized = false;
+    g_listening = false;
+    g_lastDroValid = false;
+    try { EventHub::Vider(); } catch (...) {}
+}
+
+extern "C" int CNC_Connect(int useVcpPipe, int timeout)
+{
+    // une seule connexion : on referme l'ancienne avant (sinon fuite de handles)
+    if (g_pipeInitialized) CNC_Disconnect();
+    try {
         System::Diagnostics::Debug::WriteLine("[CNC] CNC_Connect called, timeout=" + timeout.ToString());
-        g_pipe = gcnew CNCPipe(true, timeout);
-        bool constructed = g_pipe->IsConstructed();
+        CNCPipe^ pipe = gcnew CNCPipe(useVcpPipe != 0, timeout);
+        bool constructed = pipe->IsConstructed();
         System::Diagnostics::Debug::WriteLine("[CNC] IsConstructed=" + constructed.ToString());
         if (!constructed) {
+            try { delete pipe; } catch (...) {}
             g_pipeInitialized = false;
             System::Diagnostics::Debug::WriteLine("[CNC] FAIL: pipe not constructed");
             return -1;
         }
+        g_pipe = pipe;
+        g_pipeLost = false;
+        EventHub::Brancher(pipe);
         g_pipeInitialized = true;
         System::Diagnostics::Debug::WriteLine("[CNC] SUCCESS: pipe ready");
         return 0;
@@ -56,57 +184,50 @@ extern "C" int CNC_Connect(int useVcpPipe, int timeout)
     }
 }
 
-extern "C" void CNC_Disconnect()
-{
-    try {
-        if (g_pipeInitialized) {
-            g_pipe->StopListening();
-            g_pipeInitialized = false;
-        }
-    }
-    catch (...) {}
-}
-
 extern "C" int CNC_IsConstructed()
 {
     if (!g_pipeInitialized) return 0;
-    return g_pipe->IsConstructed() ? 1 : 0;
+    try { return g_pipe->IsConstructed() ? 1 : 0; }
+    catch (...) { return 0; }
+}
+
+extern "C" int CNC_IsConnected()
+{
+    if (!g_pipeInitialized || g_pipeLost) return 0;
+    return CNC_IsConstructed();
+}
+
+extern "C" int CNC_GetCNC12BuildRevision()
+{
+    if (!g_pipeInitialized) return -1;
+    try { return g_pipe->CNC12BuildRevision; }
+    catch (...) { return -1; }
+}
+
+extern "C" int CNC_GetAPIBuildRevision()
+{
+    if (!g_pipeInitialized) return -1;
+    try { return g_pipe->APIBuildRevision; }
+    catch (...) { return -1; }
+}
+
+extern "C" int CNC_SetBurstMode(int on)
+{
+    if (!g_pipeInitialized) return -1;
+    try { g_pipe->BurstMode = (on != 0); return 0; }
+    catch (...) { return -1; }
+}
+
+extern "C" int CNC_GetBurstMode()
+{
+    if (!g_pipeInitialized) return -1;
+    try { return g_pipe->BurstMode ? 1 : 0; }
+    catch (...) { return -1; }
 }
 
 // ============================================================
-// SYNCHRONISATION TEMPS REEL
+// ECOUTE / FILE D'EVENEMENTS
 // ============================================================
-
-// Classe pour recevoir les evenements de CNC12
-ref class EventListener
-{
-public:
-    void OnEvent(CNCPipe::InboundComm::CommPacket packet)
-    {
-        if (g_eventCallback == nullptr) return;
-        try {
-            double positions[8] = { 0 };
-            if (packet.Positions != nullptr) {
-                for (int i = 0; i < 8 && i < packet.Positions->Length; i++)
-                    positions[i] = packet.Positions[i];
-            }
-            std::string msg = marshal_as<std::string>(packet.Message != nullptr ? packet.Message : "");
-            g_eventCallback(
-                (int)packet.CommunicationType,
-                (int)packet.Flag,
-                positions,
-                packet.LineNumber,
-                packet.StackLevel,
-                msg.c_str(),
-                packet.Ticks
-            );
-        }
-        catch (...) {}
-    }
-};
-
-static gcroot<EventListener^> g_listener;
-
 extern "C" void CNC_SetEventCallback(CNC_EventCallback callback)
 {
     g_eventCallback = callback;
@@ -114,21 +235,17 @@ extern "C" void CNC_SetEventCallback(CNC_EventCallback callback)
 
 extern "C" void CNC_StartListening()
 {
-    if (!g_pipeInitialized) return;
-    try {
-        g_listener = gcnew EventListener();
-        g_pipe->StartListening();
-    }
+    if (!g_pipeInitialized || g_listening) return;
+    try { g_pipe->StartListening(); g_listening = true; }
     catch (...) {}
 }
 
 extern "C" void CNC_StopListening()
 {
-    if (!g_pipeInitialized) return;
-    try {
-        g_pipe->StopListening();
-    }
+    if (!g_pipeInitialized || !g_listening) return;
+    try { g_pipe->StopListening(); }
     catch (...) {}
+    g_listening = false;
 }
 
 extern "C" void CNC_ClearUnhandledMessages()
@@ -136,6 +253,46 @@ extern "C" void CNC_ClearUnhandledMessages()
     if (!g_pipeInitialized) return;
     try { g_pipe->ClearUnhandledMessages(); }
     catch (...) {}
+}
+
+extern "C" int CNC_PendingEvents()
+{
+    try { return EventHub::file->Count; }
+    catch (...) { return 0; }
+}
+
+extern "C" void CNC_ClearEvents()
+{
+    try { EventHub::Vider(); }
+    catch (...) {}
+}
+
+extern "C" int CNC_PopEvent(CNC_Event* ev)
+{
+    if (ev == nullptr) return 0;
+    try {
+        CNCPipe::InboundComm::CommPacket p;
+        if (!EventHub::file->TryDequeue(p)) return 0;
+        memset(ev, 0, sizeof(CNC_Event));
+        ev->type = TypeVersCode(p.CommunicationType);
+        ev->flag = (int)p.Flag;
+        if (p.Positions != nullptr)
+            for (int i = 0; i < 8 && i < p.Positions->Length; i++) ev->positions[i] = p.Positions[i];
+        ev->lineNumber = p.LineNumber;     // M2XX : variable de reponse (InputVar)
+        ev->stackLevel = p.StackLevel;     // M2XX : code M (MCode)
+        ev->timer = p.Timer;
+        ev->ticks = p.Ticks;
+        if (p.Message != nullptr) StringToChar(p.Message, ev->message, (int)sizeof(ev->message));
+        return 1;
+    }
+    catch (...) { return 0; }
+}
+
+extern "C" int CNC_GetLastDroEvent(double* positions)
+{
+    if (positions == nullptr || !g_lastDroValid) return 0;
+    for (int i = 0; i < 8; i++) positions[i] = g_lastDro[i];
+    return 1;
 }
 
 // ============================================================
@@ -152,6 +309,13 @@ extern "C" int CNC_InboundComm_ChangeJobInfoType(int type)
 {
     if (!g_pipeInitialized) return -1;
     try { return (int)g_pipe->inbound_communications->ChangeJobInfoType((CNCPipe::InboundComm::JobInfoType)type); }
+    catch (...) { return -1; }
+}
+
+extern "C" int CNC_InboundComm_RespondToM2XX(int continueJob, double input)
+{
+    if (!g_pipeInitialized) return -1;
+    try { return (int)g_pipe->inbound_communications->RespondToM2XX(continueJob != 0, input); }
     catch (...) { return -1; }
 }
 
@@ -688,11 +852,17 @@ extern "C" int CNC_Job_GetUserStringSystemVariable(int variable_number, char* va
 extern "C" int CNC_Job_GetSystemVariable(int variable_number, double* value)
 {
     if (!g_pipeInitialized || value == nullptr) return -1;
+    // CNC12 renvoie « 85.0 » : en culture française le parse plante -> InvariantCulture
+    System::Globalization::CultureInfo^ avant = System::Threading::Thread::CurrentThread->CurrentCulture;
+    System::Threading::Thread::CurrentThread->CurrentCulture = System::Globalization::CultureInfo::InvariantCulture;
+    int rc = -1;
     try {
-        double val; int rc = (int)g_pipe->job->GetSystemVariable(variable_number, val);
-        *value = val; return rc;
+        double val; rc = (int)g_pipe->job->GetSystemVariable(variable_number, val);
+        *value = val;
     }
-    catch (...) { return -1; }
+    catch (...) { rc = -1; }
+    System::Threading::Thread::CurrentThread->CurrentCulture = avant;
+    return rc;
 }
 
 extern "C" int CNC_Job_GetSystemVariableStr(int variable_number, char* value, int bufferSize)
@@ -1855,4 +2025,73 @@ extern "C" int CNC_Wcs_SetWorkpieceLocationByWcs(int wcs, int axis, double locat
     if (!g_pipeInitialized) return -1;
     try { return (int)g_pipe->wcs->SetWorkpieceLocation(wcs, axis, location); }
     catch (...) { return -1; }
+}
+// ============================================================
+// TOOL — table complète
+// ============================================================
+extern "C" int CNC_Tool_GetLibrary(CNC_ToolInfo* tools, int maxCount, int* count)
+{
+    if (!g_pipeInitialized || tools == nullptr || count == nullptr) return -1;
+    *count = 0;
+    try {
+        System::Collections::Generic::List<CNCPipe::Tool::Info>^ lib = nullptr;
+        // L'API lit le fichier outils de CNC12 avec la culture du PC : en
+        // français la virgule décimale fait planter la lecture (FormatException).
+        // -> culture invariante le temps de l'appel.
+        System::Globalization::CultureInfo^ avant = System::Threading::Thread::CurrentThread->CurrentCulture;
+        System::Threading::Thread::CurrentThread->CurrentCulture = System::Globalization::CultureInfo::InvariantCulture;
+        int rc = -1;
+        try { rc = (int)g_pipe->tool->GetToolLibrary(lib); }
+        finally { System::Threading::Thread::CurrentThread->CurrentCulture = avant; }
+        if (lib == nullptr) return rc;
+        int n = 0;
+        for each (CNCPipe::Tool::Info i in lib) {
+            if (n >= maxCount) break;
+            CNC_ToolInfo &t = tools[n++];
+            memset(&t, 0, sizeof(CNC_ToolInfo));
+            t.number = i.number;
+            t.bin = i.bin;
+            t.h_number = i.h_number;
+            t.d_number = i.d_number;
+            t.coolant = (int)i.coolant;
+            t.spindle_direction = (int)i.spindle_direction;
+            t.spindle_speed = i.spindle_speed;
+            t.height_offset = i.height_offset;
+            t.diameter_offset = i.diameter_offset;
+            if (i.description != nullptr) StringToChar(i.description, t.description, (int)sizeof(t.description));
+        }
+        *count = n;
+        return rc;
+    }
+    catch (Exception^ ex) {
+        // message d'erreur renvoyé dans la 1re description (diagnostic)
+        if (maxCount > 0) {
+            memset(&tools[0], 0, sizeof(CNC_ToolInfo));
+            StringToChar(ex->GetType()->Name + ": " + ex->Message, tools[0].description, (int)sizeof(tools[0].description));
+        }
+        return -2;
+    }
+    catch (...) { return -1; }
+}
+
+extern "C" int CNC_Tool_SetDescriptionInfo(int T, const char* description)
+{
+    if (!g_pipeInitialized || description == nullptr) return -1;
+    System::Globalization::CultureInfo^ avant = System::Threading::Thread::CurrentThread->CurrentCulture;
+    System::Threading::Thread::CurrentThread->CurrentCulture = System::Globalization::CultureInfo::InvariantCulture;
+    try {
+        CNCPipe::Tool::Info info = g_pipe->tool->GetToolInfo(T);
+        info.number = T;
+        // GetToolInfo peut rendre H/D = 0 : on garde H=T et D=T pour ne pas casser la table
+        if (info.h_number <= 0 || info.h_number > 200) info.h_number = T;
+        if (info.d_number <= 0 || info.d_number > 200) info.d_number = T;
+        info.description = gcnew String(description);
+        int rc = (int)g_pipe->tool->SetToolInfo(T, info);
+        System::Threading::Thread::CurrentThread->CurrentCulture = avant;
+        return rc;
+    }
+    catch (...) {
+        System::Threading::Thread::CurrentThread->CurrentCulture = avant;
+        return -1;
+    }
 }

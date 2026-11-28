@@ -83,6 +83,8 @@ struct ToolInfo {
     // Pointe conique (r2 = -1) : foret ou fraise à chanfreiner
     float coneTan = 1.6643f;        // tan(demi-angle) — foret 118° par défaut
     float tipR    = 0.f;            // rayon de la pointe tronquée (mm)
+    float sortie  = 30.f;           // longueur sortie sous pince (tableau outil) : pointe -> nez de broche
+    float rQueue  = 3.f;            // rayon de la queue (au-dessus de la partie coupante)
 };
 
 // ───────────────────────────────────────────────────────────────
@@ -194,6 +196,8 @@ public:
     // ── Lecture type magnétoscope (barre blanche dans la vue) ──
     void seekToMove(int idx);        // positionne la simu au début du move idx
     void seekToLine(int lineIdx);    // idem, depuis une ligne de G-code
+    void setLiveToolPos(const QVector3D &p); // exécution en direct : outil à la position réelle (repère pièce)
+    void setLiveToolNumber(int t) { if (t != m_liveToolT) { m_liveToolT = t; update(); } }
     void stepForward();              // finit le déplacement en cours
     void stepBackward();             // revient au début du déplacement
     void goToStart();
@@ -294,6 +298,17 @@ private:
     // ── Animation ─────────────────────────────────────────────
     QTimer   *m_animTimer  = nullptr;
     bool      m_playing    = false;
+    // Outil « en direct » (exécution, manuel) : glisse entre deux lectures du DRO
+    QTimer       *m_liveTimer = nullptr;
+    QElapsedTimer m_liveClock;
+    QVector3D     m_livePrev, m_liveCur;
+    qint64        m_liveTRecu = 0;
+    int           m_liveDt = 25;
+    int           m_liveToolT = 0;          // outil en broche (CNC12)
+    std::vector<float> m_edgeVerts;      // segments x,y,z des traits noirs
+    bool          m_edgeDirty = true;
+    int           m_edgeRes   = -1;
+    QElapsedTimer m_edgeTimer;
     int       m_speed      = 10;
     int       m_curMove    = 0;
     int       m_curSeg     = 0;
@@ -460,11 +475,30 @@ private:
     void drawStock();
     void drawHeightmap();
     void drawHeightmapWireframe();
+    void rebuildEdgeLines();   // traits noirs des marches (lignes lisses)
+    void drawEdgeLines();
+    void drawEtiquettesOrigines();   // noms des axes, origine pièce / machine
+    void drawModeleMachine(float ox, float oy, float oz, float zt);   // machine de Jb (Fusion)
+    int   outilAffiche() const;
+    float longueurOutilCourant() const;
+    GLuint m_mmVbo[8] = {0}, m_mmIbo[8] = {0};
+    int    m_mmN[8] = {0}, m_mmPas[8] = {6, 6, 6, 6, 6, 6, 6, 6};
+    int    m_mmVersion = -1;
+    float m_axeLen = 30.f;
     void drawHeightmapSolid();  // mode plein — opaque avec couleurs par outil
     void drawToolPath();
     void drawContours();
     void drawTool();
     void drawAxes();
+    void drawMachine();          // table, courses, palpeur d'outil (MachineGeo)
+    void majAlertesMachine();    // hors course / descente sur le palpeur
+    void drawAlertesTexte();
+    int                m_geoVersion = -1;
+    int                m_movesGen   = 0, m_alertGen = -1;
+    float              m_alertZt    = 1e9f;
+    QVector<QVector3D> m_alertPts;
+    QStringList        m_alertLignes;
+    bool               m_alertPalpeur = false;
     void drawCylinder(float r, float len);
     void drawDisk(float r);
     void drawMeshGPU();          // mesh OCC triangulé → GL_TRIANGLES

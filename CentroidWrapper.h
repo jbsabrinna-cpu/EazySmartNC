@@ -11,9 +11,14 @@ extern "C" {
 // ============================================================
 // CONNEXION
 // ============================================================
-CENTROID_API int  CNC_Connect(int useVcpPipe, int timeout);
-CENTROID_API void CNC_Disconnect();
+CENTROID_API int  CNC_Connect(int useVcpPipe, int timeout);   // 0 = OK ; referme l'ancienne connexion
+CENTROID_API void CNC_Disconnect();                            // detache les evenements et libere le pipe
 CENTROID_API int  CNC_IsConstructed();
+CENTROID_API int  CNC_IsConnected();          // 1 = pipe construit et pas coupe (PipeDisconnected)
+CENTROID_API int  CNC_GetCNC12BuildRevision();
+CENTROID_API int  CNC_GetAPIBuildRevision();
+CENTROID_API int  CNC_SetBurstMode(int on);   // 1 = pas de sauvegarde apres chaque commande (ex. ecriture outils + CNC_Tool_Save)
+CENTROID_API int  CNC_GetBurstMode();
 
 // ============================================================
 // AXIS
@@ -79,7 +84,43 @@ CENTROID_API void CNC_StartListening();
 CENTROID_API void CNC_StopListening();
 CENTROID_API void CNC_ClearUnhandledMessages();
 
-// Callback pour recevoir les evenements de CNC12
+// Types d'evenement (codes fixes EazyNC, independants de l'enum .NET)
+#define CNC_EVT_DRO_UPDATE       0   // jamais mis en file : voir CNC_GetLastDroEvent
+#define CNC_EVT_CNC12_SHUT_DOWN  1   // flag = 1 si CNC12 s'arrete
+#define CNC_EVT_PC_SHUT_DOWN     2   // flag = 1 si le PC s'arrete
+#define CNC_EVT_MESSAGE          3   // message = texte ajoute a la fenetre messages
+#define CNC_EVT_JOB_INFO         4   // lineNumber / stackLevel / message = programme en cours
+#define CNC_EVT_KEEP_ALIVE       5   // jamais mis en file
+#define CNC_EVT_JOB_CONCLUDED    6   // message = programme termine
+#define CNC_EVT_M2XX_ACTIVE      7   // flag = 1 si reponse attendue ; stackLevel = code M ;
+                                     // lineNumber = variable de reponse ; timer = duree ; message = texte
+#define CNC_EVT_M2XX_CLEARED     8
+
+typedef struct CNC_Event {
+    int       type;          // CNC_EVT_*
+    int       flag;
+    double    positions[8];
+    int       lineNumber;
+    int       stackLevel;
+    int       timer;
+    long long ticks;         // ticks .NET depuis 0001-01-01
+    char      message[512];
+} CNC_Event;
+
+// File d'evenements : chaque message de CNC12 est marque "Handled" des
+// reception (plus de pile "unhandled" qui deborde) et range ici.
+// A lire regulierement depuis le thread de l'application.
+CENTROID_API int  CNC_PopEvent(CNC_Event* ev);         // 1 = un evenement lu, 0 = file vide
+CENTROID_API int  CNC_PendingEvents();
+CENTROID_API void CNC_ClearEvents();
+CENTROID_API int  CNC_GetLastDroEvent(double* positions); // 8 valeurs ; 0 si aucun DRO_UPDATE recu
+
+// Reponse a un M0, M1, M200, M201, M222, M224 ou M225 en attente.
+// continueJob : 1 = continuer (equivaut a Cycle Start), 0 = annuler le cycle.
+// input : valeur ecrite dans la variable de reponse (M222 / M224).
+CENTROID_API int  CNC_InboundComm_RespondToM2XX(int continueJob, double input);
+
+// Ancien mode : rappel direct depuis le thread de l'API (deconseille, garder la file)
 typedef void(*CNC_EventCallback)(int eventType, int flag, double* positions, int lineNumber, int stackLevel, const char* message, long long ticks);
 CENTROID_API void CNC_SetEventCallback(CNC_EventCallback callback);
 
@@ -240,6 +281,23 @@ CENTROID_API int CNC_Tool_SetToolHNumber(int T, int height);
 CENTROID_API int CNC_Tool_GetWearAdjustment(int T, int type, double* value);
 CENTROID_API int CNC_Tool_SetWearAdjustment(int T, int type, double value);
 CENTROID_API int CNC_Tool_Save();
+
+// Table d'outils complète en un seul appel (GetToolLibrary)
+typedef struct CNC_ToolInfo {
+    int    number;
+    int    bin;
+    int    h_number;
+    int    d_number;
+    int    coolant;            // 0 OFF, 1 MIST, 2 FLOOD
+    int    spindle_direction;  // 0 OFF, 1 CW, 2 CCW
+    int    spindle_speed;
+    double height_offset;      // valeur H (longueur mesurée)
+    double diameter_offset;    // valeur D (diamètre)
+    char   description[32];    // 20 caractères max côté CNC12
+} CNC_ToolInfo;
+CENTROID_API int CNC_Tool_GetLibrary(CNC_ToolInfo* tools, int maxCount, int* count);
+// Nom d'outil par SetToolInfo (SetToolDescription seul n'est pas gardé par CNC12)
+CENTROID_API int CNC_Tool_SetDescriptionInfo(int T, const char* description);
 
 // ============================================================
 // WCS (Work Coordinate System)

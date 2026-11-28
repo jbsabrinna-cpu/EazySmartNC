@@ -269,9 +269,12 @@ QVector<GCodeLine> PocheCircGenerator::pocheCircBody(int blkId) const
 
     for(int posIdx=0;posIdx<positions.size();++posIdx){
         const QPointF &ref=positions[posIdx];
-        double zDep=0.0;
-        if(d.positionMode==3) zDep=d.cercleZ;
-        else if(d.positionMode==4&&posIdx<d.tableauPts.size()) zDep=d.tableauPts[posIdx].z;
+        double zDep = 0.0;                       // Z départ selon le mode de position
+        if      (d.positionMode==0) zDep=d.posZ;
+        else if (d.positionMode==1) zDep=d.ligneP2X;   // Ligne : « Z départ »
+        else if (d.positionMode==2) zDep=d.grilleOZ;
+        else if (d.positionMode==3) zDep=d.cercleZ;
+        else if (d.positionMode==4 && posIdx<d.tableauPts.size()) zDep=d.tableauPts[posIdx].z;
 
         const double cx=ref.x(), cy=ref.y();
         out<<line(GCodeLine::Rapid,"G0 Z"+fc(d.sautBride),"Plan saut bride",blkId);

@@ -1,4 +1,6 @@
 #pragma execution_character_set("utf-8")
+#include <QVector3D>
+#include <QFontMetrics>
 #include "executionpage.h"
 #include "sim3dwidget.h"
 #include "simulationpage.h"
@@ -99,6 +101,8 @@ void ExecutionPage::construire()
             m_ax[a] = new QLabel("+0.000");
             m_ax[a]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
             m_ax[a]->setStyleSheet("font-family:Consolas,monospace;font-size:26pt;font-weight:bold;");
+            m_ax[a]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            m_ax[a]->setFixedHeight(QFontMetrics(m_ax[a]->font()).height() + 4);
             h->addWidget(n);
             h->addWidget(m_ax[a], 1);
             v->addLayout(h);
@@ -211,11 +215,14 @@ void ExecutionPage::construire()
     }
     m_lblProg = new QLabel(QString::fromUtf8("Aucun programme — touche « Charger programme »"));
     m_lblProg->setStyleSheet("color:#6B746B;font-size:9pt;");
+    m_lblProg->setFixedHeight(QFontMetrics(m_lblProg->font()).height() + 6);
+    m_lblProg->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     cc->addWidget(m_lblProg);
-    m_lblMsg = new QLabel;
-    m_lblMsg->setWordWrap(true);
+    m_lblMsg = new QLabel(" ");
+    m_lblMsg->setWordWrap(false);
     m_lblMsg->setStyleSheet("color:#B07000;font-size:9pt;font-weight:bold;");
-    m_lblMsg->hide();
+    m_lblMsg->setFixedHeight(QFontMetrics(m_lblMsg->font()).height() + 6);
+    m_lblMsg->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     cc->addWidget(m_lblMsg);
 
     m_pile = new QStackedWidget;
@@ -610,6 +617,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
     setInfoCnc12(m_infoCnc);
     majBlocs();
     if (isVisible()) construire3D();
+    emit lignesChargees();
 }
 
 // Vue 3D : construite à l'affichage de la page (pas de calcul pour rien en arrière-plan)
@@ -692,7 +700,7 @@ void ExecutionPage::setLigneCourante(int ligne, bool enCours)
     majBlocs();
     if (!change) return;
     if (m_pile->currentIndex() == 1) allerALigne(m_ligne);
-    if (m_simCharge && enCours && (!m_dernier3D.isValid() || m_dernier3D.elapsed() > 1500)) {
+    if (m_simCharge && enCours && (!m_dernier3D.isValid() || m_dernier3D.elapsed() > 5000)) {
         m_sim->seekToLine(qMax(0, m_ligne - 1));
         m_dernier3D.start();
     }
@@ -706,6 +714,9 @@ void ExecutionPage::updateDro(double wx, double wy, double wz, double mx, double
     for (int i = 0; i < 3; ++i)
         for (int a = 0; a < 3; ++a) m_val[i][a] = v[i][a];
     majPositions();
+    // La fraise suit toujours la machine (programme, MDI, jog, MPG)
+    if (m_simCharge && m_sim)
+        m_sim->setLiveToolPos(QVector3D(float(wx), float(wy), float(wz)));
 }
 
 void ExecutionPage::majPositions()
@@ -743,6 +754,7 @@ void ExecutionPage::updateMessages(const QString &msg)
     if (m.isEmpty() || (!m_messages.isEmpty() && m_messages.last().endsWith(m))) return;
     m_messages << QDateTime::currentDateTime().toString("HH:mm:ss") + "  " + m;
     while (m_messages.size() > 200) m_messages.removeFirst();
-    m_lblMsg->setText(QString::fromUtf8("CNC12 : ") + m);
-    m_lblMsg->show();
+    const QString t = QString::fromUtf8("CNC12 : ") + m;
+    m_lblMsg->setToolTip(t);
+    m_lblMsg->setText(m_lblMsg->fontMetrics().elidedText(t, Qt::ElideRight, qMax(50, m_lblMsg->width() - 4)));
 }

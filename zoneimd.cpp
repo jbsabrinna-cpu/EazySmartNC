@@ -1,0 +1,863 @@
+#include "zoneimd.h"
+#include "theme.h"
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QTextEdit>
+#include <QButtonGroup>
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QGridLayout>
+#include <QDateTime>
+#include <QKeyEvent>
+#include <QtMath>
+#include <QPainter>
+#include <QMouseEvent>
+#include <cmath>
+
+namespace {
+const char *AXES = "XYZ";
+
+QString styleBtn(bool coche)
+{
+    return coche
+        ? "QPushButton{background:#378ADD;color:#FFFFFF;border:1px solid #185FA5;border-radius:5px;font-weight:bold;font-size:9pt;padding:4px;}"
+        : "QPushButton{background:#EBEBEB;color:#202020;border:1px solid #8A8A8A;border-radius:5px;font-weight:bold;font-size:9pt;padding:4px;}"
+          "QPushButton:hover{border:1px solid #000000;}";
+}
+const QString STYLE_EDIT = "QLineEdit{background:#FFFFFF;border:2px solid #378ADD;border-radius:4px;"
+                           "font-family:'IBM Plex Mono','Consolas',monospace;font-size:15pt;padding:2px 6px;}";
+const QString STYLE_PETIT_EDIT = "QLineEdit{background:#FFFFFF;border:1px solid #8A8A8A;border-radius:4px;"
+                                 "font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;padding:1px 4px;}";
+const QString STYLE_TITRE = "QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}";
+const QString STYLE_GRIS  = "QLabel{color:#6a6a7a;font-size:8pt;font-weight:bold;background:transparent;border:none;}";
+const QString STYLE_TEXTE = "QLabel{color:#202020;font-size:10pt;background:transparent;border:none;}";
+const QString STYLE_MONO  = "QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;color:#202020;background:transparent;border:none;}";
+
+QPushButton *bouton(const QString &t, QWidget *p, bool checkable = false)
+{
+    auto *b = new QPushButton(t, p);
+    b->setCheckable(checkable);
+    b->setFixedHeight(30);
+    Theme::poser(b, styleBtn(false));
+    if (checkable)
+        QObject::connect(b, &QPushButton::toggled, b, [b](bool on){ Theme::poser(b, styleBtn(on)); });
+    return b;
+}
+QString nombre(double v, int dec = 3) { return QString::number(v, 'f', dec).replace('.', ','); }
+}
+
+ZoneImd::ZoneImd(QWidget *parent) : QFrame(parent)
+{
+    setObjectName("cadreManuel");
+    setStyleSheet("QFrame#cadreManuel{background:#F4F4F4;border:2px solid #3a8f34;border-radius:6px;}");
+    auto *v = new QVBoxLayout(this);
+    v->setContentsMargins(8, 4, 8, 6);
+    m_pile = new QStackedWidget(this);
+    connect(m_pile, &QStackedWidget::currentChanged, this, [this](int i){ emit origineActive(i == 2 ? m_axe : -1); });
+    v->addWidget(m_pile);
+    construireAccueil();
+    construireSaisie();
+    construireOrigine();
+    construirePalpage();
+    accueil();
+}
+
+double ZoneImd::lire(QLineEdit *e, bool *ok)
+{
+    QString t = e->text().trimmed();
+    t.replace(',', '.');
+    bool b = false;
+    const double v = t.toDouble(&b);
+    if (ok) *ok = b;
+    return b ? v : 0.0;
+}
+
+// ─── Accueil ────────────────────────────────────────────────
+void ZoneImd::construireAccueil()
+{
+    auto *w = new QWidget(m_pile);
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(4);
+    auto *t = new QLabel("Commande manuelle", w); t->setStyleSheet(STYLE_TITRE);
+    v->addWidget(t);
+    auto *g = new QGridLayout; g->setHorizontalSpacing(16);
+    auto col = [&](const QString &titre, QLabel *&val, int c) {
+        auto *lt = new QLabel(titre, w); lt->setStyleSheet(STYLE_GRIS);
+        val = new QLabel(QString::fromUtf8("—"), w);
+        val->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:14pt;font-weight:bold;"
+                           "color:#000000;background:transparent;border:none;}");
+        g->addWidget(lt, 0, c); g->addWidget(val, 1, c);
+    };
+    col("M", m_lblM, 0); col("S", m_lblS, 1); col("F", m_lblF, 2);
+    v->addLayout(g);
+    auto *aide = new QLabel(QString::fromUtf8("Softkeys M, S, F pour taper une commande · clic sur X, Y, Z pour l'origine"), w);
+    aide->setStyleSheet(STYLE_GRIS); aide->setWordWrap(true);
+    v->addWidget(aide);
+    m_hist = new QTextEdit(w);
+    m_hist->setReadOnly(true);
+    m_hist->setStyleSheet("QTextEdit{background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;"
+                          "font-family:'IBM Plex Mono','Consolas',monospace;font-size:9pt;color:#404040;}");
+    v->addWidget(m_hist, 1);
+    m_pile->addWidget(w);
+}
+
+void ZoneImd::accueil() { m_pile->setCurrentIndex(0); }
+
+void ZoneImd::setValeursActives(const QString &m, const QString &s, const QString &f)
+{
+    m_lblM->setText(m.isEmpty() ? QString::fromUtf8("—") : m);
+    m_lblS->setText(s.isEmpty() ? QString::fromUtf8("—") : s);
+    m_lblF->setText(f.isEmpty() ? QString::fromUtf8("—") : f);
+}
+
+void ZoneImd::ajouterHistorique(const QString &ligne)
+{
+    const QString l = QDateTime::currentDateTime().toString("HH:mm") + "  " + ligne;
+    m_hist->setPlainText(l + (m_hist->toPlainText().isEmpty() ? QString() : "\n" + m_hist->toPlainText()));
+}
+
+// ─── Saisie M / S / F ───────────────────────────────────────
+void ZoneImd::construireSaisie()
+{
+    auto *w = new QWidget(m_pile);
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(6);
+    auto *t = new QLabel("Commande manuelle", w); t->setStyleSheet(STYLE_TITRE);
+    v->addWidget(t);
+    auto *h = new QHBoxLayout;
+    m_lblLettre = new QLabel("S", w);
+    m_lblLettre->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:20pt;font-weight:bold;"
+                               "background:transparent;border:none;}");
+    m_editSaisie = new QLineEdit(w);
+    m_editSaisie->setStyleSheet(STYLE_EDIT);
+    m_lblUnite = new QLabel("tr/min", w); m_lblUnite->setStyleSheet(STYLE_TEXTE);
+    h->addWidget(m_lblLettre); h->addWidget(m_editSaisie, 1); h->addWidget(m_lblUnite);
+    v->addLayout(h);
+    auto *aide = new QLabel(QString::fromUtf8("Entrée pour valider, puis ▶ départ pour exécuter · Échap pour annuler"), w);
+    aide->setStyleSheet("QLabel{background:#FAEEDA;color:#633806;border-radius:4px;padding:3px 6px;font-size:9pt;}");
+    v->addWidget(aide);
+    auto *hb = new QHBoxLayout;
+    auto *ok = bouton("Valider", w);
+    auto *ann = bouton("Annuler", w);
+    hb->addStretch(1); hb->addWidget(ok); hb->addWidget(ann);
+    v->addLayout(hb);
+    v->addStretch(1);
+    auto envoyer = [this] {
+        const QString val = m_editSaisie->text().trimmed().toUpper().replace(',', '.');
+        if (val.isEmpty()) { accueil(); return; }
+        // M : on accepte « 8 » comme « M8 » et « 3 S1000 » comme « M3 S1000 »
+        const QString cmd = val.startsWith(m_lettre) ? val : QString(m_lettre) + val;
+        emit commande(cmd);
+        ajouterHistorique(cmd + QString::fromUtf8("  (attend ▶ départ)"));
+        accueil();
+    };
+    connect(m_editSaisie, &QLineEdit::returnPressed, this, envoyer);
+    connect(ok, &QPushButton::clicked, this, envoyer);
+    connect(ann, &QPushButton::clicked, this, [this]{ accueil(); });
+    m_pile->addWidget(w);
+}
+
+void ZoneImd::saisir(QChar lettre)
+{
+    m_lettre = lettre.toUpper();
+    m_lblLettre->setText(QString(m_lettre));
+    m_lblUnite->setText(m_lettre == 'S' ? "tr/min" : m_lettre == 'F' ? "mm/min" : QString::fromUtf8("ex. 8, 9, 3 S1000"));
+    m_editSaisie->clear();
+    m_pile->setCurrentIndex(1);
+    m_editSaisie->setFocus();
+}
+
+// ─── Origine ────────────────────────────────────────────────
+void ZoneImd::construireOrigine()
+{
+    auto *w = new QWidget(m_pile);
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(5);
+
+    auto *haut = new QHBoxLayout;
+    m_lblTitre = new QLabel("Origine X", w); m_lblTitre->setStyleSheet(STYLE_TITRE);
+    haut->addWidget(m_lblTitre); haut->addStretch(1);
+    m_ligneMode = new QWidget(w);
+    auto *hm = new QHBoxLayout(m_ligneMode); hm->setContentsMargins(0, 0, 0, 0);
+    m_grpMode = new QButtonGroup(w);
+    int i = 0;
+    for (const char *t : { "Valeur", "Tangence", "Centrage" }) {
+        auto *b = bouton(QString::fromUtf8(t), m_ligneMode, true);
+        b->setFixedWidth(90);
+        m_grpMode->addButton(b, i++);
+        hm->addWidget(b);
+    }
+    m_grpMode->button(Valeur)->setChecked(true);
+    m_grpMode->button(Valeur)->hide();             // la valeur directe passe par le clic sur l'axe
+    haut->addWidget(m_ligneMode);
+    v->addLayout(haut);
+
+    // Tangence : axe palpé
+    m_ligneAxeTg = new QWidget(w);
+    auto *ha = new QHBoxLayout(m_ligneAxeTg); ha->setContentsMargins(0, 0, 0, 0);
+    auto *la = new QLabel(QString::fromUtf8("Axe palpé"), m_ligneAxeTg); la->setStyleSheet(STYLE_GRIS);
+    ha->addWidget(la);
+    m_grpAxeTg = new QButtonGroup(m_ligneAxeTg);
+    for (int k = 0; k < 3; ++k) {
+        auto *b = bouton(QString(QChar(AXES[k])), m_ligneAxeTg, true);
+        m_grpAxeTg->addButton(b, k);
+        ha->addWidget(b);
+    }
+    m_grpAxeTg->button(0)->setChecked(true);
+    v->addWidget(m_ligneAxeTg);
+
+    // Valeur visée (face, origine ou milieu)
+    auto *hv = new QHBoxLayout;
+    m_lblFace = new QLabel("X =", w);
+    m_lblFace->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:14pt;font-weight:bold;"
+                             "background:transparent;border:none;}");
+    m_editValeur = new QLineEdit("0", w);
+    m_editValeur->setStyleSheet(STYLE_EDIT);
+    // I : décaler l'origine de la valeur tapée (au lieu de la remplacer)
+    m_btnInc = new QPushButton("I", w);
+    m_btnInc->setCheckable(true);
+    m_btnInc->setFixedSize(44, 40);
+    m_btnInc->setFocusPolicy(Qt::NoFocus);
+    m_btnInc->setToolTip(QString::fromUtf8("Incrémental : décaler l'origine de la valeur tapée"));
+    m_btnInc->setStyleSheet("QPushButton{background:#FFFFFF;color:#555;border:2px solid #378ADD;border-radius:4px;"
+                            "font-size:14pt;font-weight:bold;}"
+                            "QPushButton:checked{background:#E08A00;color:#FFFFFF;border-color:#B06A00;}");
+    connect(m_btnInc, &QPushButton::toggled, this, [this]{ majOrigine(); });
+    hv->addWidget(m_lblFace); hv->addWidget(m_editValeur, 1); hv->addWidget(m_btnInc);
+    v->addLayout(hv);
+
+    // Tangence : côté de l'outil
+    m_ligneCote = new QWidget(w);
+    auto *hc = new QHBoxLayout(m_ligneCote); hc->setContentsMargins(0, 0, 0, 0);
+    auto *lc = new QLabel(QString::fromUtf8("Sens de palpage"), m_ligneCote); lc->setStyleSheet(STYLE_GRIS);
+    m_grpCote = new QButtonGroup(m_ligneCote);
+    m_btnCoteMoins = bouton(QString::fromUtf8("X−"), m_ligneCote, true);
+    auto *bc = bouton("Sans rayon", m_ligneCote, true);
+    m_btnCotePlus = bouton("X+", m_ligneCote, true);
+    m_grpCote->addButton(m_btnCoteMoins, -1);
+    m_grpCote->addButton(bc, 0);
+    m_grpCote->addButton(m_btnCotePlus, 1);
+    m_btnCotePlus->setChecked(true);
+    hc->addWidget(lc); hc->addWidget(m_btnCoteMoins); hc->addWidget(bc); hc->addWidget(m_btnCotePlus);
+    v->addWidget(m_ligneCote);
+
+    // Rayon (tangence) / cale (Z)
+    m_ligneRayon = new QWidget(w);
+    auto *hr = new QHBoxLayout(m_ligneRayon); hr->setContentsMargins(0, 0, 0, 0);
+    m_lblOutil = new QLabel(m_ligneRayon); m_lblOutil->setStyleSheet(STYLE_TEXTE);
+    auto *lr = new QLabel("Rayon", m_ligneRayon); lr->setStyleSheet(STYLE_GRIS);
+    m_editRayon = new QLineEdit(m_ligneRayon); m_editRayon->setStyleSheet(STYLE_PETIT_EDIT); m_editRayon->setFixedWidth(90);
+    hr->addWidget(m_lblOutil, 1); hr->addWidget(lr); hr->addWidget(m_editRayon);
+    v->addWidget(m_ligneRayon);
+
+    m_ligneCale = new QWidget(w);
+    auto *hz = new QHBoxLayout(m_ligneCale); hz->setContentsMargins(0, 0, 0, 0);
+    auto *lz = new QLabel(QString::fromUtf8("Cale / papier sous l'outil"), m_ligneCale); lz->setStyleSheet(STYLE_GRIS);
+    m_editCale = new QLineEdit("0", m_ligneCale); m_editCale->setStyleSheet(STYLE_PETIT_EDIT); m_editCale->setFixedWidth(90);
+    hz->addWidget(lz, 1); hz->addWidget(m_editCale);
+    v->addWidget(m_ligneCale);
+
+    // Centrage
+    m_blocCentrage = new QWidget(w);
+    auto *vc = new QVBoxLayout(m_blocCentrage); vc->setContentsMargins(0, 0, 0, 0); vc->setSpacing(4);
+    auto *hf = new QHBoxLayout;
+    m_grpForme = new QButtonGroup(m_blocCentrage);
+    auto *bCav = bouton(QString::fromUtf8("Cavité"), m_blocCentrage, true);
+    auto *bIlot = bouton(QString::fromUtf8("Îlot"), m_blocCentrage, true);
+    m_grpForme->addButton(bCav, 0); m_grpForme->addButton(bIlot, 1);
+    bCav->setChecked(true);
+    m_grpAxes = new QButtonGroup(m_blocCentrage);
+    auto *bX = bouton("X", m_blocCentrage, true);
+    auto *bY = bouton("Y", m_blocCentrage, true);
+    auto *bXY = bouton("X et Y", m_blocCentrage, true);
+    m_grpAxes->addButton(bX, 0); m_grpAxes->addButton(bY, 1); m_grpAxes->addButton(bXY, 2);
+    bX->setChecked(true);
+    hf->addWidget(bCav); hf->addWidget(bIlot); hf->addSpacing(12);
+    hf->addWidget(bX); hf->addWidget(bY); hf->addWidget(bXY);
+    vc->addLayout(hf);
+    m_btnPoint = bouton("Prendre point 1", m_blocCentrage);
+    m_btnPoint->setStyleSheet("QPushButton{background:#E6F1FB;color:#0C447C;border:2px solid #378ADD;border-radius:5px;"
+                              "font-weight:bold;font-size:10pt;padding:4px;}QPushButton:hover{border-color:#185FA5;}");
+    vc->addWidget(m_btnPoint);
+    m_lblPoints = new QLabel(m_blocCentrage); m_lblPoints->setStyleSheet(STYLE_MONO); m_lblPoints->setWordWrap(true);
+    vc->addWidget(m_lblPoints);
+    v->addWidget(m_blocCentrage);
+
+    m_lblResultat = new QLabel(w);
+    m_lblResultat->setWordWrap(true);
+    m_lblResultat->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;font-weight:bold;"
+                                 "color:#27500A;background:#EAF3DE;border-radius:4px;padding:3px 6px;}");
+    v->addWidget(m_lblResultat);
+
+    auto *hb = new QHBoxLayout;
+    m_btnValider = bouton("Valider", w);
+    auto *ann = bouton("Annuler", w);
+    hb->addStretch(1); hb->addWidget(m_btnValider); hb->addWidget(ann);
+    v->addLayout(hb);
+    v->addStretch(1);
+
+    connect(m_grpMode, &QButtonGroup::idClicked, this, [this](int id){ m_mode = id; m_points.clear(); majOrigine(); });
+    connect(m_grpAxeTg, &QButtonGroup::idClicked, this, [this](int id){ m_axe = id; majOrigine(); });
+    connect(m_grpCote, &QButtonGroup::idClicked, this, [this](int){ majOrigine(); });
+    connect(m_grpForme, &QButtonGroup::idClicked, this, [this](int){ majOrigine(); });
+    connect(m_grpAxes, &QButtonGroup::idClicked, this, [this](int){ m_points.clear(); majOrigine(); });
+    for (QLineEdit *e : { m_editValeur, m_editRayon, m_editCale })
+        connect(e, &QLineEdit::textChanged, this, [this]{ majOrigine(); });
+    connect(m_editValeur, &QLineEdit::returnPressed, this, [this]{ if (m_btnValider->isEnabled()) valider(); });
+    connect(m_btnPoint, &QPushButton::clicked, this, [this] {
+        if (!posPiece || m_points.size() >= pointsAttendus()) return;
+        const int axe = (m_grpAxes->checkedId() == 1) ? 1 : (m_grpAxes->checkedId() == 2 && m_points.size() >= 2 ? 1 : 0);
+        m_points << posPiece(axe);
+        majOrigine();
+    });
+    connect(m_btnValider, &QPushButton::clicked, this, [this]{ valider(); });
+    connect(ann, &QPushButton::clicked, this, [this]{ accueil(); });
+    m_pile->addWidget(w);
+}
+
+void ZoneImd::origine(int axe)
+{
+    m_palpage = false;
+    m_axe = qBound(0, axe, 2);
+    m_mode = Valeur;
+    m_grpMode->button(Valeur)->setChecked(true);
+    m_points.clear();
+    m_editValeur->setText("0");
+    if (m_btnInc) m_btnInc->setChecked(false);
+    m_pile->setCurrentIndex(2);
+    emit origineActive(m_axe);
+    majOrigine();
+    m_editValeur->setFocus();
+    m_editValeur->selectAll();
+}
+
+int ZoneImd::pointsAttendus() const
+{
+    return m_grpAxes->checkedId() == 2 ? 4 : 2;
+}
+
+QString ZoneImd::libellePointSuivant() const
+{
+    const int n = m_points.size();
+    const bool xy = m_grpAxes->checkedId() == 2;
+    const QChar a = (m_grpAxes->checkedId() == 1 || (xy && n >= 2)) ? 'Y' : 'X';
+    const bool premier = (n % 2) == 0;
+    const bool cavite = m_grpForme->checkedId() == 0;
+    // Cavité : on part du milieu -> palpage − (paroi côté −) puis palpage + (paroi côté +)
+    // Îlot   : on vient de l'extérieur -> palpage + (face côté −) puis palpage − (face côté +)
+    const bool sensPlus = cavite ? !premier : premier;
+    return QString::fromUtf8("Prendre point %1 : palpage %2%3 (%4)").arg(n + 1).arg(a)
+        .arg(sensPlus ? "+" : QString::fromUtf8("−"))
+        .arg(premier ? QString::fromUtf8("côté −") : QString::fromUtf8("côté +"));
+}
+
+void ZoneImd::majOrigine()
+{
+    const QChar a = AXES[m_axe];
+    const bool z = m_axe == 2;
+    m_lblTitre->setText(m_palpage ? QString::fromUtf8("Palpage manuel") : QString("Origine %1").arg(a));
+    m_ligneMode->setVisible(m_palpage);
+    m_ligneAxeTg->setVisible(m_palpage && m_mode == Tangence);
+    m_btnCoteMoins->setText(QString::fromUtf8("Palpage ") + QString(a) + QString::fromUtf8("−"));
+    m_btnCotePlus->setText(QString::fromUtf8("Palpage ") + QString(a) + "+");
+
+    m_ligneCote->setVisible(m_mode == Tangence && !z);
+    m_ligneRayon->setVisible(m_mode == Tangence && !z);
+    m_ligneCale->setVisible(m_mode == Tangence && z);
+    m_blocCentrage->setVisible(m_mode == Centrage);
+
+    bool ok = false;
+    const double val = lire(m_editValeur, &ok);
+    const double r = lire(m_editRayon);
+    const double d = 2.0 * r;
+    QString res;
+    bool valide = ok;
+
+    if (m_btnInc) m_btnInc->setVisible(m_mode == Valeur);
+    if (m_mode == Valeur) {
+        const bool inc = m_btnInc && m_btnInc->isChecked();
+        m_lblFace->setText(inc ? QString("I%1 =").arg(a) : QString("%1 =").arg(a));
+        const double actuelle = posPiece ? posPiece(m_axe) : 0.0;
+        if (inc)
+            res = QString::fromUtf8("Décaler l'origine %1 de %2\nPosition actuelle : %1 = %3   →   devient %1 = %4")
+                      .arg(a).arg(ok ? nombre(val, 4) : QString::fromUtf8("…")).arg(nombre(actuelle, 4))
+                      .arg(ok ? nombre(actuelle - val, 4) : QString::fromUtf8("…"));
+        else
+            res = QString::fromUtf8("Position actuelle : %1 = %2   →   devient %1 = %3")
+                      .arg(a).arg(nombre(actuelle, 4)).arg(ok ? nombre(val, 4) : QString::fromUtf8("…"));
+    } else if (m_mode == Tangence) {
+        if (z) {
+            m_lblFace->setText(QString::fromUtf8("Face Z ="));   // palpage Z− (on descend sur la face)
+            const double cale = lire(m_editCale);
+            res = QString::fromUtf8("Pointe outil : Z = %1 + cale %2 = %3").arg(nombre(val), nombre(cale), nombre(val + cale, 4));
+        } else {
+            m_lblFace->setText(QString::fromUtf8("Face %1 =").arg(a));
+            // Palpage X+ : l'outil avance vers X+ et touche la face -> il est côté −,
+            // son centre = face − R. Palpage X− : centre = face + R.
+            const int sens = m_grpCote->checkedId();
+            const double pos = val - sens * r;
+            res = sens == 0 ? QString::fromUtf8("Sans rayon : %1 = %2").arg(a).arg(nombre(val, 4))
+                            : QString::fromUtf8("Centre outil : %1 = %2 %3 %4 = %5")
+                                  .arg(a).arg(nombre(val)).arg(sens > 0 ? QString::fromUtf8("−") : "+").arg(nombre(r)).arg(nombre(pos, 4));
+        }
+    } else {
+        m_lblFace->setText(QString::fromUtf8("Milieu ="));
+        const bool cavite = m_grpForme->checkedId() == 0;
+        QStringList lignes;
+        auto largeur = [&](double p1, double p2) {
+            const double ecart = qAbs(p2 - p1);
+            return cavite ? ecart + d : ecart - d;
+        };
+        const char *noms[4] = { "X1", "X2", "Y1", "Y2" };
+        const bool seulY = m_grpAxes->checkedId() == 1;
+        for (int k = 0; k < m_points.size(); ++k) {
+            const char *n = seulY ? noms[k + 2] : noms[k];
+            lignes << QString("%1 = %2").arg(n).arg(nombre(m_points[k], 4));
+        }
+        m_lblPoints->setText(lignes.join("    "));
+        const int attendus = pointsAttendus();
+        m_btnPoint->setVisible(m_points.size() < attendus);
+        if (m_points.size() < attendus) m_btnPoint->setText(libellePointSuivant());
+        valide = ok && m_points.size() == attendus;
+        if (m_points.size() >= 2) {
+            const QChar a1 = seulY ? 'Y' : 'X';
+            res = QString::fromUtf8("Longueur %1 mesurée (%2) : %3").arg(a1).arg(cavite ? "écart + D" : QString::fromUtf8("écart − D"))
+                      .arg(nombre(largeur(m_points[0], m_points[1])));
+            if (m_points.size() == 4)
+                res += QString::fromUtf8("\nLongueur Y mesurée : %1").arg(nombre(largeur(m_points[2], m_points[3])));
+        } else {
+            res = QString::fromUtf8("Tangente une face puis « Prendre point »");
+        }
+    }
+    m_lblResultat->setText(res);
+    m_btnValider->setEnabled(valide);
+}
+
+void ZoneImd::valider()
+{
+    bool ok = false;
+    const double val = lire(m_editValeur, &ok);
+    if (!ok) return;
+    const QChar a = AXES[m_axe];
+    if (m_mode == Valeur) {
+        if (m_btnInc && m_btnInc->isChecked()) {
+            // Décalage incrémental : l'origine avance de val, la cote actuelle diminue d'autant
+            const double actuelle = posPiece ? posPiece(m_axe) : 0.0;
+            emit definirOrigine(m_axe, actuelle - val,
+                                QString::fromUtf8("Origine %1 décalée de %2").arg(a).arg(nombre(val, 4)));
+        } else
+            emit definirOrigine(m_axe, val, QString("Origine %1 = %2").arg(a).arg(nombre(val, 4)));
+    } else if (m_mode == Tangence) {
+        if (m_axe == 2) {
+            const double cale = lire(m_editCale);
+            emit definirOrigine(2, val + cale, QString::fromUtf8("Tangence Z : face %1, cale %2").arg(nombre(val), nombre(cale)));
+        } else {
+            const int sens = m_grpCote->checkedId();
+            const double r = lire(m_editRayon);
+            emit definirOrigine(m_axe, val - sens * r,
+                                QString::fromUtf8("Palpage %1%2 : face %3, R %4").arg(a)
+                                    .arg(sens > 0 ? "+" : sens < 0 ? QString::fromUtf8("−") : QString::fromUtf8(" sans rayon"))
+                                    .arg(nombre(val), nombre(r)));
+        }
+    } else {
+        if (m_points.size() != pointsAttendus() || !posPiece) return;
+        const bool cavite = m_grpForme->checkedId() == 0;
+        const double d = 2.0 * lire(m_editRayon);
+        auto regler = [&](int axe, double p1, double p2) {
+            // milieu en coordonnées pièce actuelles ; la position actuelle devient
+            // val + (position actuelle − milieu)
+            const double milieu = (p1 + p2) / 2.0;
+            const double ecart = qAbs(p2 - p1);
+            const double longueur = cavite ? ecart + d : ecart - d;
+            emit definirOrigine(axe, val + (posPiece(axe) - milieu),
+                                QString::fromUtf8("Centrage %1 %2 : milieu = %3, longueur %4")
+                                    .arg(cavite ? QString::fromUtf8("cavité") : QString::fromUtf8("îlot"))
+                                    .arg(QChar(AXES[axe])).arg(nombre(val)).arg(nombre(longueur)));
+        };
+        const int choix = m_grpAxes->checkedId();
+        if (choix == 0) regler(0, m_points[0], m_points[1]);
+        else if (choix == 1) regler(1, m_points[0], m_points[1]);
+        else { regler(0, m_points[0], m_points[1]); regler(1, m_points[2], m_points[3]); }
+    }
+    accueil();
+}
+
+// ═════════════════════════════════════════════════════════════
+//  PrismeWidget
+// ═════════════════════════════════════════════════════════════
+PrismeWidget::PrismeWidget(QWidget *parent) : QWidget(parent)
+{
+    setMinimumSize(300, 214);
+    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+    toutEtat(Normal);
+}
+
+void PrismeWidget::toutEtat(Etat e)
+{
+    for (const char *d : { "X+", "X-", "Y+", "Y-", "Z-" }) m_etat[d] = e;
+    update();
+}
+
+QTransform PrismeWidget::transfo() const
+{
+    const double sx = width() / 420.0, sy = height() / 300.0;
+    const double k = qMin(sx, sy);
+    QTransform t;
+    t.translate((width() - 420 * k) / 2.0, (height() - 300 * k) / 2.0);
+    t.scale(k, k);
+    return t;
+}
+
+void PrismeWidget::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setTransform(transfo());
+    const QPen trait(QColor("#606060"), 1.2);
+    const QPen cache(QColor("#909090"), 1.0, Qt::DashLine);
+    auto poly = [&](std::initializer_list<QPointF> pts, const QColor &fond, const QPen &pen) {
+        p.setPen(pen); p.setBrush(fond);
+        p.drawPolygon(QPolygonF(QVector<QPointF>(pts)));
+    };
+    struct Fleche { QString dir; QPointF a, b; QRectF btn; };
+    QList<Fleche> fl;
+    if (!m_interieur) {
+        poly({{120,230},{280,230},{280,160},{120,160}}, QColor("#F2F2F2"), trait);
+        poly({{120,160},{280,160},{330,110},{170,110}}, QColor("#E2E2E2"), trait);
+        poly({{280,230},{330,180},{330,110},{280,160}}, QColor("#D2D2D2"), trait);
+        p.setPen(cache);
+        p.drawLine(QPointF(120,230), QPointF(170,180));
+        p.drawLine(QPointF(170,180), QPointF(330,180));
+        p.drawLine(QPointF(170,180), QPointF(170,110));
+        fl = { { "X+", {62,170},  {140,170}, {14,157,48,26} },
+               { "X-", {392,170}, {312,170}, {370,157,48,26} },
+               { "Y+", {150,268}, {196,222}, {100,262,48,26} },
+               { "Y-", {300,62},  {258,104}, {300,36,48,26} },
+               { "Z-", {210,52},  {210,128}, {186,20,48,26} } };
+    } else {
+        poly({{40,260},{320,260},{320,200},{40,200}}, QColor("#F2F2F2"), trait);
+        poly({{40,200},{320,200},{390,130},{110,130}}, QColor("#E2E2E2"), trait);
+        poly({{320,260},{390,190},{390,130},{320,200}}, QColor("#D2D2D2"), trait);
+        poly({{92,190},{278,190},{334,140},{148,140}}, QColor("#CFCFCF"), trait);
+        p.setPen(cache); p.setBrush(Qt::NoBrush);
+        p.drawPolygon(QPolygonF(QVector<QPointF>{{92,228},{278,228},{334,178},{148,178}}));
+        p.setPen(trait);
+        p.drawLine(QPointF(148,140), QPointF(148,178));
+        fl = { { "X-", {186,175}, {112,175}, {142,162,44,26} },
+               { "X+", {240,175}, {312,175}, {218,162,44,26} },
+               { "Y+", {246,150}, {272,145}, {272,124,44,24} },
+               { "Y-", {196,194}, {176,216}, {128,214,44,24} },
+               { "Z-", {356,62},  {300,152}, {332,36,48,26} } };
+    }
+    m_boutons.clear();
+    const QColor bleu("#378ADD");
+    for (const Fleche &f : fl) {
+        // flèche
+        p.setPen(QPen(bleu, 2)); p.setBrush(bleu);
+        p.drawLine(f.a, f.b);
+        const QLineF l(f.b, f.a);
+        const double ang = std::atan2(-l.dy(), l.dx());
+        const QPointF a1 = f.b + QPointF(std::cos(ang + 0.45) * 10, -std::sin(ang + 0.45) * 10);
+        const QPointF a2 = f.b + QPointF(std::cos(ang - 0.45) * 10, -std::sin(ang - 0.45) * 10);
+        p.drawPolygon(QPolygonF(QVector<QPointF>{ f.b, a1, a2 }));
+        // bouton
+        const Etat e = m_etat.value(f.dir, Normal);
+        QColor fond("#FFFFFF"), bord("#8A8A8A"), texte("#202020");
+        double ep = 1.0;
+        if (e == Attendu) { fond = QColor("#E6F1FB"); bord = bleu; texte = QColor("#0C447C"); ep = 2.0; }
+        if (e == Fait)    { fond = QColor("#639922"); bord = QColor("#3B6D11"); texte = Qt::white; }
+        if (e == Choisi)  { fond = bleu; bord = QColor("#185FA5"); texte = Qt::white; }
+        if (e == Inactif) { fond = QColor("#F0F0F0"); bord = QColor("#C8C8C8"); texte = QColor("#A0A0A0"); }
+        p.setPen(QPen(bord, ep)); p.setBrush(fond);
+        p.drawRoundedRect(f.btn, 5, 5);
+        QFont fo = font(); fo.setBold(true); fo.setPixelSize(13); p.setFont(fo);
+        p.setPen(texte);
+        QString t = f.dir; t.replace('-', QString::fromUtf8("−"));
+        if (e == Fait) t += QString::fromUtf8(" ✓");
+        p.drawText(f.btn, Qt::AlignCenter, t);
+        m_boutons[f.dir] = f.btn;
+    }
+}
+
+void PrismeWidget::mousePressEvent(QMouseEvent *e)
+{
+    const QPointF pt = transfo().inverted().map(QPointF(e->pos()));
+    for (auto it = m_boutons.cbegin(); it != m_boutons.cend(); ++it)
+        if (it.value().adjusted(-4, -4, 4, 4).contains(pt) && m_etat.value(it.key()) != Inactif) {
+            emit clic(it.key());
+            return;
+        }
+}
+
+// ═════════════════════════════════════════════════════════════
+//  Palpage manuel guidé
+// ═════════════════════════════════════════════════════════════
+void ZoneImd::construirePalpage()
+{
+    auto *w = new QWidget(m_pile);
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(5);
+
+    auto *haut = new QHBoxLayout;
+    auto *titre = new QLabel("Palpage manuel", w); titre->setStyleSheet(STYLE_TITRE);
+    haut->addWidget(titre); haut->addStretch(1);
+    m_btnExt = bouton(QString::fromUtf8("Extérieur"), w, true);
+    m_btnInt = bouton(QString::fromUtf8("Intérieur"), w, true);
+    m_btnExt->setFixedWidth(90); m_btnInt->setFixedWidth(90);
+    auto *grpEI = new QButtonGroup(w);
+    grpEI->addButton(m_btnExt, 0); grpEI->addButton(m_btnInt, 1);
+    m_btnExt->setChecked(true);
+    haut->addWidget(m_btnExt); haut->addWidget(m_btnInt);
+    v->addLayout(haut);
+
+    m_pilePalp = new QStackedWidget(w);
+    v->addWidget(m_pilePalp, 1);
+
+    // ── Choix : que veux-tu faire ? ─────────────────────────
+    auto *choix = new QWidget(m_pilePalp);
+    auto *vc = new QVBoxLayout(choix); vc->setContentsMargins(0, 4, 0, 0); vc->setSpacing(6);
+    auto *q = new QLabel(QString::fromUtf8("Que veux-tu faire ?"), choix);
+    q->setStyleSheet("QLabel{font-size:12pt;font-weight:bold;color:#202020;background:transparent;border:none;}");
+    vc->addWidget(q);
+    const struct { int t; const char *titre; const char *aide; } taches[] = {
+        { TFace,     "Origine sur une face",        "une face, en tenant compte du rayon de l'outil" },
+        { TMilieuX,  "Milieu en X",                 "deux faces opposées en X" },
+        { TMilieuY,  "Milieu en Y",                 "deux faces opposées en Y" },
+        { TCentreXY, "Centre X et Y (le tour)",     "X puis Y : centre d'une poche, d'un alésage ou d'un îlot" },
+    };
+    for (const auto &t : taches) {
+        auto *b = new QPushButton(QString::fromUtf8("%1\n%2").arg(QString::fromUtf8(t.titre), QString::fromUtf8(t.aide)), choix);
+        b->setMinimumHeight(46);
+        b->setStyleSheet("QPushButton{background:#FFFFFF;color:#202020;border:1px solid #8A8A8A;border-radius:6px;"
+                         "font-size:10pt;text-align:left;padding:4px 10px;}QPushButton:hover{border:2px solid #378ADD;}");
+        const int tache = t.t;
+        connect(b, &QPushButton::clicked, this, [this, tache]{
+            m_tache = tache; m_pris.clear(); m_dirFace.clear();
+            m_editValP->setText("0");
+            m_pilePalp->setCurrentIndex(1);
+            majPalpage();
+        });
+        vc->addWidget(b);
+    }
+    vc->addStretch(1);
+    m_pilePalp->addWidget(choix);
+
+    // ── Travail : dessin + consignes ────────────────────────
+    auto *trav = new QWidget(m_pilePalp);
+    auto *ht = new QHBoxLayout(trav); ht->setContentsMargins(0, 0, 0, 0); ht->setSpacing(8);
+    m_prisme = new PrismeWidget(trav);
+    ht->addWidget(m_prisme, 6);
+    auto *vd = new QVBoxLayout; vd->setSpacing(5);
+    m_lblConsigne = new QLabel(trav);
+    m_lblConsigne->setWordWrap(true);
+    m_lblConsigne->setStyleSheet("QLabel{background:#E6F1FB;color:#0C447C;border-radius:4px;padding:5px 8px;font-size:10pt;}");
+    vd->addWidget(m_lblConsigne);
+    m_lblPris = new QLabel(trav); m_lblPris->setStyleSheet(STYLE_MONO); m_lblPris->setWordWrap(true);
+    vd->addWidget(m_lblPris);
+    auto *hv = new QHBoxLayout;
+    m_lblValP = new QLabel("Face =", trav);
+    m_lblValP->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:12pt;font-weight:bold;"
+                             "background:transparent;border:none;}");
+    m_editValP = new QLineEdit("0", trav); m_editValP->setStyleSheet(STYLE_EDIT);
+    hv->addWidget(m_lblValP); hv->addWidget(m_editValP, 1);
+    vd->addLayout(hv);
+    auto *hr = new QHBoxLayout;
+    m_lblOutilP = new QLabel(trav); m_lblOutilP->setStyleSheet(STYLE_TEXTE); m_lblOutilP->setWordWrap(true);
+    auto *lr = new QLabel("R", trav); lr->setStyleSheet(STYLE_GRIS);
+    m_editRayonP = new QLineEdit(trav); m_editRayonP->setStyleSheet(STYLE_PETIT_EDIT); m_editRayonP->setFixedWidth(80);
+    hr->addWidget(m_lblOutilP, 1); hr->addWidget(lr); hr->addWidget(m_editRayonP);
+    vd->addLayout(hr);
+    auto *hz = new QHBoxLayout;
+    m_lblCaleP = new QLabel(QString::fromUtf8("Cale / papier"), trav); m_lblCaleP->setStyleSheet(STYLE_GRIS);
+    m_editCaleP = new QLineEdit("0", trav); m_editCaleP->setStyleSheet(STYLE_PETIT_EDIT); m_editCaleP->setFixedWidth(80);
+    hz->addWidget(m_lblCaleP, 1); hz->addWidget(m_editCaleP);
+    vd->addLayout(hz);
+    m_lblResultatP = new QLabel(trav); m_lblResultatP->setWordWrap(true);
+    m_lblResultatP->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;font-weight:bold;"
+                                  "color:#27500A;background:#EAF3DE;border-radius:4px;padding:3px 6px;}");
+    vd->addWidget(m_lblResultatP);
+    vd->addStretch(1);
+    auto *hb = new QHBoxLayout;
+    auto *bRec = bouton("Recommencer", trav);
+    auto *bRet = bouton("Retour", trav);
+    m_btnValiderP = bouton("Valider", trav);
+    hb->addWidget(bRec); hb->addWidget(bRet); hb->addStretch(1); hb->addWidget(m_btnValiderP);
+    vd->addLayout(hb);
+    ht->addLayout(vd, 5);
+    m_pilePalp->addWidget(trav);
+
+    auto *bas = new QHBoxLayout;
+    bas->addStretch(1);
+    auto *ann = bouton("Fermer", w);
+    bas->addWidget(ann);
+    v->addLayout(bas);
+
+    connect(grpEI, &QButtonGroup::idClicked, this, [this](int id){
+        m_interieur = id == 1; m_pris.clear(); m_dirFace.clear(); majPalpage(); });
+    connect(m_prisme, &PrismeWidget::clic, this, [this](const QString &d){ clicFleche(d); });
+    for (QLineEdit *e : { m_editValP, m_editRayonP, m_editCaleP })
+        connect(e, &QLineEdit::textChanged, this, [this]{ majPalpage(); });
+    connect(m_editValP, &QLineEdit::returnPressed, this, [this]{ if (m_btnValiderP->isEnabled()) validerPalpage(); });
+    connect(bRec, &QPushButton::clicked, this, [this]{ m_pris.clear(); m_dirFace.clear(); majPalpage(); });
+    connect(bRet, &QPushButton::clicked, this, [this]{ m_pilePalp->setCurrentIndex(0); });
+    connect(m_btnValiderP, &QPushButton::clicked, this, [this]{ validerPalpage(); });
+    connect(ann, &QPushButton::clicked, this, [this]{ accueil(); });
+    m_pile->addWidget(w);                                   // index 3
+}
+
+void ZoneImd::palpage()
+{
+    const double d = diametreOutil ? diametreOutil() : 0.0;
+    m_editRayonP->setText(nombre(d / 2.0));
+    m_lblOutilP->setText(nomOutil ? nomOutil() : QString());
+    m_pris.clear(); m_dirFace.clear();
+    m_pilePalp->setCurrentIndex(0);
+    m_pile->setCurrentIndex(3);
+    majPalpage();
+}
+
+QStringList ZoneImd::flechesAttendues() const
+{
+    auto paire = [&](const char *a, const char *b) {
+        QStringList l;
+        if (!m_pris.contains(a)) l << a;
+        if (!m_pris.contains(b)) l << b;
+        return l;
+    };
+    switch (m_tache) {
+    case TFace:     return { "X+", "X-", "Y+", "Y-", "Z-" };
+    case TMilieuX:  return paire("X+", "X-");
+    case TMilieuY:  return paire("Y+", "Y-");
+    case TCentreXY: { QStringList l = paire("X+", "X-"); return l.isEmpty() ? paire("Y+", "Y-") : l; }
+    }
+    return {};
+}
+
+void ZoneImd::clicFleche(const QString &dir)
+{
+    if (!flechesAttendues().contains(dir)) return;
+    if (m_tache == TFace) m_dirFace = dir;
+    else if (posPiece) m_pris[dir] = posPiece(dir[0] == 'X' ? 0 : 1);
+    majPalpage();
+}
+
+void ZoneImd::majPalpage()
+{
+    if (!m_prisme) return;
+    m_prisme->setInterieur(m_interieur);
+    const QStringList att = flechesAttendues();
+    for (const char *d : { "X+", "X-", "Y+", "Y-", "Z-" }) {
+        PrismeWidget::Etat e = PrismeWidget::Inactif;
+        if (m_pris.contains(d)) e = PrismeWidget::Fait;
+        else if (m_tache == TFace) e = (m_dirFace == d) ? PrismeWidget::Choisi : PrismeWidget::Normal;
+        else if (att.contains(d)) e = PrismeWidget::Attendu;
+        m_prisme->setEtat(d, e);
+    }
+    const double r = lire(m_editRayonP);
+    const double dOutil = 2.0 * r;
+    bool ok = false;
+    const double val = lire(m_editValP, &ok);
+    auto txt = [](QString d){ return d.replace('-', QString::fromUtf8("−")); };
+    auto paroi = [&](const QString &d) {
+        const bool plus = d.endsWith('+');
+        if (d == "Z-") return m_interieur ? QString::fromUtf8("le fond") : QString::fromUtf8("le dessus");
+        const QString axe = d.left(1);
+        if (m_interieur) return QString::fromUtf8("la paroi côté %1%2").arg(axe).arg(plus ? "+" : QString::fromUtf8("−"));
+        return QString::fromUtf8("la face côté %1%2").arg(axe).arg(plus ? QString::fromUtf8("−") : "+");
+    };
+
+    const bool z = m_dirFace == "Z-";
+    m_lblCaleP->setVisible(m_tache == TFace && z);
+    m_editCaleP->setVisible(m_tache == TFace && z);
+    QString consigne, resultat, pris;
+    bool valide = false;
+
+    if (m_tache == TFace) {
+        m_lblValP->setText(z ? "Face Z =" : m_dirFace.isEmpty() ? "Face =" : QString("Face %1 =").arg(m_dirFace.left(1)));
+        if (m_dirFace.isEmpty()) {
+            consigne = QString::fromUtf8("Tangente une face, puis clique la flèche du sens dans lequel tu es venu.");
+        } else if (z) {
+            consigne = QString::fromUtf8("Palpage Z− : tu es descendu sur %1.").arg(paroi("Z-"));
+            const double cale = lire(m_editCaleP);
+            resultat = QString::fromUtf8("Pointe outil : Z = %1 + cale %2 = %3").arg(nombre(val), nombre(cale), nombre(val + cale, 4));
+            valide = ok;
+        } else {
+            const int sens = m_dirFace.endsWith('+') ? 1 : -1;
+            consigne = QString::fromUtf8("Palpage %1 : tu as touché %2.").arg(txt(m_dirFace), paroi(m_dirFace));
+            resultat = QString::fromUtf8("Centre outil : %1 = %2 %3 %4 = %5").arg(m_dirFace.left(1)).arg(nombre(val))
+                           .arg(sens > 0 ? QString::fromUtf8("−") : "+").arg(nombre(r)).arg(nombre(val - sens * r, 4));
+            valide = ok;
+        }
+    } else {
+        m_lblValP->setText(m_tache == TCentreXY ? "Centre =" : "Milieu =");
+        for (auto it = m_pris.cbegin(); it != m_pris.cend(); ++it)
+            pris += QString::fromUtf8("%1 pris : %2\n").arg(txt(it.key())).arg(nombre(it.value(), 4));
+        auto longueur = [&](const char *a, const char *b) {
+            const double ecart = qAbs(m_pris.value(a) - m_pris.value(b));
+            return m_interieur ? ecart + dOutil : ecart - dOutil;
+        };
+        QStringList res;
+        if (m_pris.contains("X+") && m_pris.contains("X-"))
+            res << QString::fromUtf8("Longueur X mesurée : %1").arg(nombre(longueur("X+", "X-")));
+        if (m_pris.contains("Y+") && m_pris.contains("Y-"))
+            res << QString::fromUtf8("Longueur Y mesurée : %1").arg(nombre(longueur("Y+", "Y-")));
+        resultat = res.join("\n");
+        if (att.isEmpty()) {
+            consigne = QString::fromUtf8("Mesure terminée : tape la valeur du milieu et valide.");
+            valide = ok;
+        } else if (att.size() == 2) {
+            consigne = QString::fromUtf8("Tangente %1 ou %2, puis clique sa flèche bleue.").arg(paroi(att[0]), paroi(att[1]));
+        } else {
+            consigne = QString::fromUtf8("Tangente %1, puis clique %2.").arg(paroi(att[0]), txt(att[0]));
+        }
+    }
+    m_lblConsigne->setText(consigne);
+    m_lblPris->setText(pris.trimmed());
+    m_lblPris->setVisible(!pris.isEmpty());
+    m_lblResultatP->setText(resultat);
+    m_lblResultatP->setVisible(!resultat.isEmpty());
+    m_btnValiderP->setEnabled(valide);
+}
+
+void ZoneImd::validerPalpage()
+{
+    bool ok = false;
+    const double val = lire(m_editValP, &ok);
+    if (!ok) return;
+    if (m_tache == TFace) {
+        if (m_dirFace.isEmpty()) return;
+        if (m_dirFace == "Z-") {
+            const double cale = lire(m_editCaleP);
+            emit definirOrigine(2, val + cale, QString::fromUtf8("Palpage Z− : face %1, cale %2").arg(nombre(val), nombre(cale)));
+        } else {
+            const int axe = m_dirFace[0] == 'X' ? 0 : 1;
+            const int sens = m_dirFace.endsWith('+') ? 1 : -1;
+            const double r = lire(m_editRayonP);
+            QString d = m_dirFace; d.replace('-', QString::fromUtf8("−"));
+            emit definirOrigine(axe, val - sens * r, QString::fromUtf8("Palpage %1 : face %2, R %3").arg(d, nombre(val), nombre(r)));
+        }
+    } else {
+        if (!flechesAttendues().isEmpty() || !posPiece) return;
+        const double dOutil = 2.0 * lire(m_editRayonP);
+        auto regler = [&](int axe, const char *a, const char *b) {
+            const double p1 = m_pris.value(a), p2 = m_pris.value(b);
+            const double milieu = (p1 + p2) / 2.0;
+            const double ecart = qAbs(p2 - p1);
+            const double longueur = m_interieur ? ecart + dOutil : ecart - dOutil;
+            emit definirOrigine(axe, val + (posPiece(axe) - milieu),
+                                QString::fromUtf8("Milieu %1 %2 = %3 · longueur %4")
+                                    .arg(m_interieur ? QString::fromUtf8("intérieur") : QString::fromUtf8("extérieur"))
+                                    .arg(axe == 0 ? 'X' : 'Y').arg(nombre(val)).arg(nombre(longueur)));
+        };
+        if (m_tache == TMilieuX || m_tache == TCentreXY) regler(0, "X+", "X-");
+        if (m_tache == TMilieuY || m_tache == TCentreXY) regler(1, "Y+", "Y-");
+    }
+    m_pris.clear(); m_dirFace.clear();
+    accueil();
+}

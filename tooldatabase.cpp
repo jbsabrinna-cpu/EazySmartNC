@@ -166,6 +166,15 @@ void ToolDatabase::load()
     m_tools.clear();
     loadFromCentroid();
     loadFromJson();
+    // CNC12 n'accepte que T1…T200 : les outils au-delà sont retirés du tools.json
+    const int avant = m_tools.size();
+    m_tools.erase(std::remove_if(m_tools.begin(), m_tools.end(),
+                                 [](const ToolData &d){ return d.T < 1 || d.T > MAX_TOOLS; }), m_tools.end());
+    if (m_tools.size() != avant) {
+        qInfo() << "[ToolDatabase]" << (avant - m_tools.size()) << "outil(s) au-delà de T" << MAX_TOOLS << "supprimé(s)";
+        sortByT();
+        save();
+    }
     sortByT();
     if (onChanged) onChanged();
 }
@@ -176,48 +185,67 @@ void ToolDatabase::sortByT()
               [](const ToolData &a, const ToolData &b){ return a.T < b.T; });
 }
 
+// ReturnCode::SUCCESS de l'API Centroid depuis CNC12 v5.4x
+static constexpr int CNC_OK = 30;
+
+bool ToolDatabase::cnc12Connecte() const
+{
+    return m_bridge && m_bridge->isLoaded();
+}
+
+// Lecture de la table CNC12 en un seul appel (GetToolLibrary).
+// CNC12 est maître de la hauteur H (mesurée par la macro M6) et des numéros H / D.
 void ToolDatabase::loadFromCentroid()
 {
 #ifdef WITH_CENTROID_API
-    for (int T = 1; T <= MAX_TOOLS; ++T) {
+    if (!cnc12Connecte()) return;
+    QVector<CNC_ToolInfo> lib(MAX_TOOLS + 1);
+    int n = 0;
+    const int rc = CNC_Tool_GetLibrary(lib.data(), lib.size(), &n);
+    if (rc != CNC_OK) {
+        qWarning() << "[ToolDatabase] GetToolLibrary rc=" << rc
+                   << (rc == -2 ? QString::fromLocal8Bit(lib[0].description) : QString());
+        return;
+    }
+    auto plausible = [](double v, double maxAbs) { return std::isfinite(v) && std::fabs(v) <= maxAbs; };
+    // Réparation : un outil décrit dont le numéro H ou D est tombé à 0 (D000)
+    // perd sa hauteur / son diamètre. Convention de la table : H = D = T.
+    {
+        int repares = 0;
+        for (int i = 0; i < n; ++i) {
+            CNC_ToolInfo &c = lib[i];
+            if (c.number < 1 || c.number > MAX_TOOLS) continue;
+            if (QString::fromLocal8Bit(c.description).trimmed().isEmpty()) continue;
+            bool fait = false;
+            if (c.h_number <= 0 && CNC_Tool_SetToolHNumber(c.number, c.number) == CNC_OK) { c.h_number = c.number; fait = true; }
+            if (c.d_number <= 0 && CNC_Tool_SetToolDNumber(c.number, c.number) == CNC_OK) { c.d_number = c.number; fait = true; }
+            if (fait) { ++repares; qInfo() << "[ToolDatabase] T" << c.number << ": numero H/D remis a" << c.number; }
+        }
+        if (repares > 0) {
+            CNC_Tool_Save();
+            // relire pour avoir les bonnes valeurs de hauteur / diamètre
+            int n2 = 0;
+            if (CNC_Tool_GetLibrary(lib.data(), lib.size(), &n2) == CNC_OK) n = n2;
+        }
+    }
+    for (int i = 0; i < n; ++i) {
+        const CNC_ToolInfo &c = lib[i];
+        if (c.number < 1 || c.number > MAX_TOOLS) continue;
         ToolData d;
-        d.T = T;
-
-        char buf[256] = {};
-        if (CNC_Tool_GetToolDescriptionByIndex(T - 1, buf, sizeof(buf)) == 0)
-            d.description = QString::fromLocal8Bit(buf).trimmed();
-
-        double heightOff = 0, diaOff = 0;
-        CNC_Tool_GetHeightOffsetAmountByH(T, &heightOff);
-        CNC_Tool_GetDiameterOffsetAmountByD(T, &diaOff);
-
-        // Garde-fou : certains index outils renvoient des offsets aberrants
-        // (mémoire non initialisée côté API). On rejette toute valeur hors
-        // d'une plage physique plausible — sinon Ø/Long délirants (1e8 mm).
-        auto plausible = [](double v, double maxAbs) {
-            return std::isfinite(v) && std::fabs(v) <= maxAbs;
-        };
-        if (!plausible(heightOff, 2000.0)) heightOff = 0.0; // longueur max ~2 m
-        if (!plausible(diaOff,    500.0))  diaOff    = 0.0; // Ø max 500 mm
-
-        // Centroid stocke le DIAMÈTRE → on convertit en rayon
-        d.Long   = heightOff;
-        d.Routil = diaOff / 2.0;
-
-        if (d.description.isEmpty() && d.Routil <= 0) continue;
-
-        int hNum = T, dNum = T;
-        CNC_Tool_GetToolHNumberByT(T, &hNum);
-        CNC_Tool_GetToolDNumberByT(T, &dNum);
-        d.HNumber = hNum; d.DNumber = dNum;
-
-        int speed = 0; CNC_Tool_GetToolSpindleSpeedByT(T, &speed); d.spindleSpeed = speed;
-        int dir   = 0; CNC_Tool_GetToolSpindleDirectionByT(T, &dir); d.spindleDir = dir;
-        int cool  = 0; CNC_Tool_GetCoolantByT(T, &cool); d.coolant = cool;
-        int bin   = 0; CNC_Tool_GetToolBinByT(T, &bin); d.bin = bin;
-
+        d.T = c.number;
+        d.description = QString::fromLocal8Bit(c.description).trimmed();
+        d.Long   = plausible(c.height_offset, 2000.0) ? c.height_offset : 0.0;
+        d.Routil = plausible(c.diameter_offset, 500.0) ? c.diameter_offset / 2.0 : 0.0;
+        d.HNumber = c.h_number;
+        d.DNumber = c.d_number;
+        d.spindleSpeed = c.spindle_speed;
+        d.spindleDir   = c.spindle_direction;
+        d.coolant      = c.coolant;
+        d.bin          = c.bin;
+        if (d.description.isEmpty() && d.Routil <= 0 && d.Long == 0.0) continue;   // outil vide
         m_tools << d;
     }
+    qInfo() << "[ToolDatabase] CNC12 :" << m_tools.size() << "outils lus";
 #endif
 }
 
@@ -336,6 +364,7 @@ ToolData* ToolDatabase::toolByT(int T)
 }
 ToolData* ToolDatabase::ensureTool(int T)
 {
+    if (T < 1 || T > MAX_TOOLS) return nullptr;            // hors table CNC12
     if (ToolData *d = toolByT(T)) return d;
     ToolData n; n.T = T;
     m_tools.append(n);
@@ -348,24 +377,46 @@ const ToolData* ToolDatabase::toolByT(int T) const
     return nullptr;
 }
 
+// EazyNC -> CNC12 : seulement le nom (20 car.) et le diamètre D, puis Save.
+// La hauteur H n'est JAMAIS écrite : c'est la macro M6 de CNC12 qui la mesure.
 bool ToolDatabase::writeToolToCentroid(const ToolData &tool)
 {
 #ifdef WITH_CENTROID_API
-    int T = tool.T;
+    if (!cnc12Connecte() || tool.T < 1) return false;
+    const int T = tool.T;
     bool ok = true;
-    QByteArray desc = tool.description.toLocal8Bit();
-    ok &= (CNC_Tool_SetToolDescription(T, desc.constData()) == 0);
-    ok &= (CNC_Tool_SetToolHeightOffsetAmount(T, tool.Long) == 0);
-    // EazyNC rayon → Centroid diamètre
-    ok &= (CNC_Tool_SetToolDiameterOffsetAmount(T, tool.Routil * 2.0) == 0);
-    ok &= (CNC_Tool_SetToolHNumber(T, tool.HNumber) == 0);
-    ok &= (CNC_Tool_SetToolDNumber(T, tool.DNumber) == 0);
-    ok &= (CNC_Tool_SetSpindleSpeed(T, (long long)tool.spindleSpeed) == 0);
-    ok &= (CNC_Tool_SetSpindleDirection(T, tool.spindleDir) == 0);
-    ok &= (CNC_Tool_SetCoolant(T, tool.coolant) == 0);
-    ok &= (CNC_Tool_SetBinNumber(T, tool.bin) == 0);
+    const QByteArray desc = tool.description.left(20).toLocal8Bit();
+    ok &= (CNC_Tool_SetDescriptionInfo(T, desc.constData()) == CNC_OK);
+    ok &= (CNC_Tool_SetToolDiameterOffsetAmount(T, tool.Routil * 2.0) == CNC_OK);
+    ok &= (CNC_Tool_Save() == CNC_OK);
+    if (!ok) qWarning() << "[ToolDatabase] écriture CNC12 T" << T << "incomplète";
     return ok;
 #else
     Q_UNUSED(tool); return false;
+#endif
+}
+
+// Toute la table EazyNC -> CNC12 (EazyNC dirige noms et diamètres).
+// BurstMode : CNC12 ne sauvegarde pas après chaque commande, un seul Save à la fin.
+int ToolDatabase::envoyerToutACnc12()
+{
+#ifdef WITH_CENTROID_API
+    if (!cnc12Connecte()) return 0;
+    CNC_SetBurstMode(1);
+    int n = 0;
+    for (const ToolData &t : m_tools) {
+        if (t.T < 1) continue;
+        const QByteArray desc = t.description.left(20).toLocal8Bit();
+        bool ok = CNC_Tool_SetDescriptionInfo(t.T, desc.constData()) == CNC_OK;
+        ok &= CNC_Tool_SetToolDiameterOffsetAmount(t.T, t.Routil * 2.0) == CNC_OK;
+        if (ok) ++n;
+        else qWarning() << "[ToolDatabase] envoi T" << t.T << "échoué";
+    }
+    CNC_SetBurstMode(0);
+    if (CNC_Tool_Save() != CNC_OK) qWarning() << "[ToolDatabase] CNC_Tool_Save échoué";
+    qInfo() << "[ToolDatabase]" << n << "outils envoyés à CNC12";
+    return n;
+#else
+    return 0;
 #endif
 }

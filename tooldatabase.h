@@ -116,8 +116,11 @@ public:
     // Renvoie l'outil T ; le crée (vide) s'il n'existe pas encore.
     ToolData*       ensureTool(int T);
 
-    static constexpr int MAX_TOOLS = 255;
+    static constexpr int MAX_TOOLS = 200;      // limite de la table d'outils CNC12 (T1…T200)
     bool writeToolToCentroid(const ToolData &tool);
+    bool cnc12Connecte() const;
+    int  envoyerToutACnc12();                   // nom + diamètre de chaque outil -> CNC12, un seul Save
+    void setBridge(CentroidBridgeWrapper *b) { m_bridge = b; }
 
     std::function<void()> onChanged;
 

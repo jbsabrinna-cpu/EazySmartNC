@@ -18,6 +18,8 @@
 #include <QApplication>
 #include <QPalette>
 #include <QTimer>
+#include <QSignalBlocker>
+#include <QStringList>
 #include <QtMath>
 #include <cmath>
 #include "eazyfiledialog.h"
@@ -59,6 +61,25 @@ void ContourEditorView::wheelEvent(QWheelEvent *e)
     e->accept();
 }
 
+// Distance d'un clic à un élément dessiné (tracé réel, pas son rectangle)
+static double distanceItem(QGraphicsItem *it, const QPointF &sp)
+{
+    if (auto *pi = qgraphicsitem_cast<QGraphicsPathItem*>(it)) {
+        const QPainterPath &pa = pi->path();
+        double best = 1e30;
+        for (int i = 1; i < pa.elementCount(); ++i) {
+            QPointF a = pa.elementAt(i-1), b = pa.elementAt(i);
+            double dx=b.x()-a.x(), dy=b.y()-a.y(), L2=dx*dx+dy*dy;
+            double t = L2 > 1e-12 ? ((sp.x()-a.x())*dx+(sp.y()-a.y())*dy)/L2 : 0.0;
+            t = qBound(0.0, t, 1.0);
+            best = qMin(best, std::hypot(sp.x()-a.x()-t*dx, sp.y()-a.y()-t*dy));
+        }
+        return best;
+    }
+    QRectF br = it->sceneBoundingRect();
+    return std::hypot(sp.x()-br.center().x(), sp.y()-br.center().y());
+}
+
 void ContourEditorView::mousePressEvent(QMouseEvent *e)
 {
     // Pan : bouton milieu OU clic droit
@@ -78,17 +99,14 @@ void ContourEditorView::mousePressEvent(QMouseEvent *e)
         double tolScene = std::max(std::abs(dxScene.x()), std::abs(dxScene.y()));
         if (tolScene < 0.001) tolScene = 0.5;
 
-        int bestIdx = -1; double bestDist = tolScene;
+        int bestIdx = -1; double bestDist = tolScene*1.5;
         const auto items = scene()->items(QRectF(sp.x()-tolScene, sp.y()-tolScene,
                                                   tolScene*2, tolScene*2));
         for(QGraphicsItem *it : items){
             QVariant v = it->data(0);
             if(!v.isValid()) continue;
             int idx = v.toInt();
-            // Distance approximative au point de clic
-            QRectF br = it->sceneBoundingRect();
-            double cx = br.center().x(), cy = br.center().y();
-            double d = std::hypot(sp.x()-cx, sp.y()-cy);
+            double d = distanceItem(it, sp);
             if(d < bestDist){ bestDist = d; bestIdx = idx; }
         }
         if(bestIdx >= 0){
@@ -108,16 +126,14 @@ void ContourEditorView::mouseDoubleClickEvent(QMouseEvent *e)
         double tolScene = std::max(std::abs(dxScene.x()), std::abs(dxScene.y()));
         if (tolScene < 0.001) tolScene = 0.5;
 
-        int bestIdx = -1; double bestDist = tolScene;
+        int bestIdx = -1; double bestDist = tolScene*1.5;
         const auto items = scene()->items(QRectF(sp.x()-tolScene, sp.y()-tolScene,
                                                   tolScene*2, tolScene*2));
         for(QGraphicsItem *it : items){
             QVariant v = it->data(0);
             if(!v.isValid()) continue;
             int idx = v.toInt();
-            QRectF br = it->sceneBoundingRect();
-            double cx = br.center().x(), cy = br.center().y();
-            double d = std::hypot(sp.x()-cx, sp.y()-cy);
+            double d = distanceItem(it, sp);
             if(d < bestDist){ bestDist = d; bestIdx = idx; }
         }
         if(bestIdx >= 0){
@@ -182,7 +198,7 @@ void ContourEditor::buildUi()
 
     // ── Panneau dialogue gauche — formulaire tout-en-un ─────────
     m_dlgPanel = new QWidget;
-    m_dlgPanel->setFixedWidth(290);
+    m_dlgPanel->setFixedWidth(430);
     m_dlgPanel->setAutoFillBackground(true);
     QPalette dlgPal = m_dlgPanel->palette();
     dlgPal.setColor(QPalette::Window, QColor(0x0e,0x0e,0x1e));
@@ -215,7 +231,26 @@ void ContourEditor::buildUi()
         "QPushButton:hover{background:#2060bb;}"
         "QPushButton:pressed{background:#0a3070;}");
     dlgLay->addWidget(m_btnEnt);
-    dlgLay->addStretch();
+
+    // Erreurs (rouge) et état du contour (fermé / ouvert)
+    m_lblErr = new QLabel;
+    m_lblErr->setWordWrap(true);
+    m_lblErr->setStyleSheet("font-size:12px;font-weight:700;color:#ff6060;background:transparent;");
+    dlgLay->addWidget(m_lblErr);
+    m_lblEtat = new QLabel;
+    m_lblEtat->setWordWrap(true);
+    m_lblEtat->setStyleSheet("font-size:12px;background:transparent;");
+    dlgLay->addWidget(m_lblEtat);
+    // Liste des éléments du contour : dans la colonne de gauche,
+    // sous la saisie, sur toute la hauteur restante
+    m_list = new QListWidget;
+    m_list->setStyleSheet(
+        "QListWidget{background:#080810;color:#d0d8ff;border:1px solid #2a3a6a;"
+        "font-size:13px;font-family:monospace;}"
+        "QListWidget::item{padding:4px 6px;border-bottom:1px solid #1a1a2e;}"
+        "QListWidget::item:selected{background:#1a50a0;color:#ffffff;}");
+    m_list->setHorizontalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    dlgLay->addWidget(m_list, 1);
 
     // Astuce curseur
     auto *lblHint2 = new QLabel("Clic droit \u2192 X/Y");
@@ -241,21 +276,6 @@ void ContourEditor::buildUi()
 
     m_view->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     rightLay->addWidget(m_view, 3);
-
-    // Séparateur
-    auto *sep = new QFrame; sep->setFrameShape(QFrame::HLine);
-    sep->setStyleSheet("border-top:1px solid #363650;");
-    rightLay->addWidget(sep);
-
-    // Liste des éléments saisis
-    m_list = new QListWidget;
-    m_list->setFixedHeight(130);
-    m_list->setStyleSheet(
-        "QListWidget{background:#080810;color:#d0d8ff;border:none;"
-        "font-size:12px;font-family:monospace;}"
-        "QListWidget::item{padding:5px 10px;border-bottom:1px solid #1a1a2e;}"
-        "QListWidget::item:selected{background:#1a50a0;color:#ffffff;}");
-    rightLay->addWidget(m_list);
 
     hSplit->addWidget(rightWidget);
     hSplit->setStretchFactor(0,0);
@@ -291,6 +311,12 @@ void ContourEditor::buildUi()
         double rx = sp.x(), ry = -sp.y();
         if(m_fldX){ m_fldX->setText(QString::number(rx,'f',3)); }
         if(m_fldY){ m_fldY->setText(QString::number(ry,'f',3)); }
+        if(m_btnIX) m_btnIX->setChecked(false);
+        if(m_btnIY) m_btnIY->setChecked(false);
+        if(m_fldPR) m_fldPR->clear();
+        if(m_fldPA) m_fldPA->clear();
+        if(m_fldLEN) m_fldLEN->clear();
+        if(m_fldAN)  m_fldAN->clear();
         if(m_fldX) m_fldX->setFocus();
         drawCurrentPreview();
     });
@@ -299,10 +325,8 @@ void ContourEditor::buildUi()
         m_actDelSel->setEnabled(row >= 0);
         rebuildScene();
         if(row >= 0 && row < m_contour.elements.size()){
-            const ContourElement &e = m_contour.elements[row];
-            double fx=e.x2, fy=e.y2;
-            if(e.type==ContourElement::CC){ fx=e.cx; fy=e.cy; }
-            m_view->centerOn(fx, -fy);
+            QPointF q = pointElement(row);
+            m_view->centerOn(q.x(), -q.y());
         }
     });
     connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *item){
@@ -376,10 +400,16 @@ void ContourEditor::buildToolbar()
         if(m_editing && m_editingRow == row) cancelElement();
         m_contour.elements.removeAt(row);
         rebuildListWidget();
+        if(!m_contour.elements.isEmpty())
+            m_list->setCurrentRow(qMin(row, m_contour.elements.size()-1));
         rebuildScene();
-        m_actDelSel->setEnabled(false);
+        majEtat();
         emit contourChanged();
     });
+
+    m_actFermer = m_toolbar->addAction("⟲ Fermer");
+    m_actFermer->setToolTip("Fermer le contour : droite jusqu'au point de départ");
+    connect(m_actFermer, &QAction::triggered, this, &ContourEditor::fermerContour);
 
     m_actClr = m_toolbar->addAction("⊘ Tout");
     m_actClr->setToolTip("Effacer tout le contour");
@@ -443,6 +473,10 @@ void ContourEditor::clearForm()
     // Nullifier les pointeurs membres AVANT tout
     m_fldX = m_fldY = m_fldR = m_fldLen = nullptr;
     m_btnDRplus = m_btnDRminus = nullptr;
+    m_btnIX = m_btnIY = nullptr;
+    m_fldPR = m_fldPA = nullptr;
+    m_btnIPR = m_btnIPA = nullptr;
+    m_fldLEN = m_fldAN = nullptr;
 
     // Approche conteneur : supprimer m_formWidget et en creer un nouveau.
     // Qt gere le cleanup de tous les enfants automatiquement via parent-child.
@@ -477,41 +511,89 @@ void ContourEditor::buildForm(ContourElement::Type t)
     // saisir juste Y=-49 pour ligne droite verticale).
     clearForm();
 
+    auto apercuDiffere = [this]{
+        QTimer::singleShot(150, this, &ContourEditor::drawCurrentPreview);
+    };
+    // Bouton "I" (incrémental), comme sur la TNC
+    auto mkI = [&](){
+        auto *bI = new QPushButton("I");
+        bI->setCheckable(true);
+        bI->setFixedSize(34,34);
+        bI->setFocusPolicy(Qt::NoFocus);
+        bI->setToolTip(QString::fromUtf8("Incrémental : la valeur est ajoutée au point précédent"));
+        bI->setStyleSheet(
+            "QPushButton{background:#1a1a2e;color:#8899bb;border:1px solid #3a3a60;"
+            "border-radius:4px;font-size:13px;font-weight:700;}"
+            "QPushButton:checked{background:#c07000;color:#fff;border:2px solid #ffaa30;}");
+        connect(bI, &QPushButton::toggled, this, apercuDiffere);
+        return bI;
+    };
     auto addXY = [&](const QString &lblX, const QString &lblY){
-        auto *row = new QHBoxLayout; row->setSpacing(6);
-        auto *lx = mkLbl(lblX); lx->setMinimumWidth(60);
-        m_fldX = mkFld("");                 // VIDE — pas de pré-remplissage
-        auto *ly = mkLbl(lblY); ly->setMinimumWidth(60);
-        m_fldY = mkFld("");                 // VIDE — pas de pré-remplissage
-        m_fldX->setPlaceholderText("inchangé");
-        m_fldY->setPlaceholderText("inchangé");
-        row->addWidget(lx); row->addWidget(m_fldX);
-        row->addWidget(ly); row->addWidget(m_fldY);
-        m_formLay->addLayout(row);
+        auto ligne = [&](const QString &lbl, QLineEdit *&fld, QPushButton *&bI){
+            auto *row = new QHBoxLayout; row->setSpacing(6);
+            auto *l = mkLbl(lbl); l->setMinimumWidth(60);
+            fld = mkFld("");
+            fld->setPlaceholderText(QString::fromUtf8("inchangé"));
+            bI = mkI();
+            row->addWidget(l); row->addWidget(fld, 1); row->addWidget(bI);
+            m_formLay->addLayout(row);
+            connect(fld, &QLineEdit::textChanged, this, apercuDiffere);
+        };
+        ligne(lblX, m_fldX, m_btnIX);
+        ligne(lblY, m_fldY, m_btnIY);
         // Return key passe X→Y→ENT
         connect(m_fldX, &QLineEdit::returnPressed, this, [this]{
             m_fldY->setFocus(); m_fldY->selectAll();
         });
         connect(m_fldY, &QLineEdit::returnPressed, this, [this]{
+            if(m_fldR && m_fldR->text().trimmed().isEmpty()){ m_fldR->setFocus(); return; }
             onValidate(); // valide sans propager Enter au dialog parent
         });
-        // Live preview
-        // Timer pour éviter les appels en cascade sur chaque touche
-        connect(m_fldX, &QLineEdit::textChanged, this, [this]{
-            QTimer::singleShot(150, this, &ContourEditor::drawCurrentPreview);
-        });
-        connect(m_fldY, &QLineEdit::textChanged, this, [this]{
-            QTimer::singleShot(150, this, &ContourEditor::drawCurrentPreview);
-        });
+    };
+    // Coordonnées polaires autour du dernier CC (optionnel)
+    // Droite par longueur et angle depuis le point précédent
+    auto addLenAn = [&](){
+        m_formLay->addWidget(mkLbl(QString::fromUtf8("ou longueur / angle (AN seul + X ou Y possible) :")));
+        auto *row = new QHBoxLayout; row->setSpacing(6);
+        auto *l1 = mkLbl("LEN"); l1->setMinimumWidth(24);
+        m_fldLEN = mkFld(""); m_fldLEN->setPlaceholderText("longueur");
+        auto *l2 = mkLbl(QString::fromUtf8("AN°")); l2->setMinimumWidth(24);
+        m_fldAN = mkFld(""); m_fldAN->setPlaceholderText("angle");
+        row->addWidget(l1); row->addWidget(m_fldLEN, 1);
+        row->addWidget(l2); row->addWidget(m_fldAN, 1);
+        m_formLay->addLayout(row);
+        connect(m_fldLEN, &QLineEdit::textChanged, this, apercuDiffere);
+        connect(m_fldAN,  &QLineEdit::textChanged, this, apercuDiffere);
+        connect(m_fldLEN, &QLineEdit::returnPressed, this, [this]{ m_fldAN->setFocus(); m_fldAN->selectAll(); });
+        connect(m_fldAN,  &QLineEdit::returnPressed, this, &ContourEditor::onValidate);
+    };
+    auto addPolaire = [&](){
+        m_formLay->addWidget(mkLbl(QString::fromUtf8("ou en polaire autour du CC :")));
+        auto *row = new QHBoxLayout; row->setSpacing(6);
+        auto *l1 = mkLbl("PR"); l1->setMinimumWidth(24);
+        m_fldPR = mkFld(""); m_fldPR->setPlaceholderText("rayon");
+        auto *l2 = mkLbl(QString::fromUtf8("PA°")); l2->setMinimumWidth(24);
+        m_fldPA = mkFld(""); m_fldPA->setPlaceholderText("angle");
+        m_btnIPR = mkI(); m_btnIPA = mkI();
+        m_btnIPR->setToolTip(QString::fromUtf8("IPR : rayon ajouté à celui du point précédent"));
+        m_btnIPA->setToolTip(QString::fromUtf8("IPA : angle ajouté à celui du point précédent"));
+        row->addWidget(l1); row->addWidget(m_fldPR, 1); row->addWidget(m_btnIPR);
+        row->addWidget(l2); row->addWidget(m_fldPA, 1); row->addWidget(m_btnIPA);
+        m_formLay->addLayout(row);
+        connect(m_fldPR, &QLineEdit::textChanged, this, apercuDiffere);
+        connect(m_fldPA, &QLineEdit::textChanged, this, apercuDiffere);
+        connect(m_fldPR, &QLineEdit::returnPressed, this, [this]{ m_fldPA->setFocus(); m_fldPA->selectAll(); });
+        connect(m_fldPA, &QLineEdit::returnPressed, this, &ContourEditor::onValidate);
     };
 
     auto addR = [&](){
         auto *row = new QHBoxLayout; row->setSpacing(6);
         auto *lr = mkLbl("R (mm)"); lr->setMinimumWidth(60);
         m_fldR = mkFld("0.000");
-        row->addWidget(lr); row->addWidget(m_fldR);
-        row->addStretch();
+        m_fldR->setToolTip(QString::fromUtf8("R négatif = arc de plus de 180°"));
+        row->addWidget(lr); row->addWidget(m_fldR, 1);
         m_formLay->addLayout(row);
+        m_formLay->addWidget(mkLbl(QString::fromUtf8("(R négatif = arc de plus de 180°)")));
         connect(m_fldR, &QLineEdit::returnPressed, this, &ContourEditor::onValidate);
         connect(m_fldR, &QLineEdit::textChanged, this, [this]{
             QTimer::singleShot(150, this, &ContourEditor::drawCurrentPreview);
@@ -554,24 +636,28 @@ void ContourEditor::buildForm(ContourElement::Type t)
     case ContourElement::L:
         m_formLay->addWidget(mkLbl("Point final :"));
         addXY("X fin", "Y fin");
+        addLenAn();
+        addPolaire();
         break;
     case ContourElement::CHF:
-        m_formLay->addWidget(mkLbl("Chanfrein (inséré avant le prochain élément) :"));
+        m_formLay->addWidget(mkLbl(QString::fromUtf8("Chanfrein entre l'élément d'avant et le suivant :")));
         { auto *row=new QHBoxLayout; row->setSpacing(6);
             auto *ll=mkLbl("Long.(mm)"); ll->setMinimumWidth(80);
             m_fldLen = mkFld("1.0");
             row->addWidget(ll); row->addWidget(m_fldLen); row->addStretch();
             m_formLay->addLayout(row);
-            connect(m_fldLen,&QLineEdit::returnPressed,this,&ContourEditor::onValidate); }
+            connect(m_fldLen,&QLineEdit::returnPressed,this,&ContourEditor::onValidate);
+            connect(m_fldLen,&QLineEdit::textChanged,this,apercuDiffere); }
         break;
     case ContourElement::RND:
-        m_formLay->addWidget(mkLbl("Arrondi (inséré avant le prochain élément) :"));
+        m_formLay->addWidget(mkLbl(QString::fromUtf8("Arrondi entre l'élément d'avant et le suivant :")));
         { auto *row=new QHBoxLayout; row->setSpacing(6);
             auto *lr=mkLbl("Rayon(mm)"); lr->setMinimumWidth(80);
             m_fldR = mkFld("1.0");
             row->addWidget(lr); row->addWidget(m_fldR); row->addStretch();
             m_formLay->addLayout(row);
-            connect(m_fldR,&QLineEdit::returnPressed,this,&ContourEditor::onValidate); }
+            connect(m_fldR,&QLineEdit::returnPressed,this,&ContourEditor::onValidate);
+            connect(m_fldR,&QLineEdit::textChanged,this,apercuDiffere); }
         break;
     case ContourElement::CC:
         m_formLay->addWidget(mkLbl("Centre de cercle :"));
@@ -580,17 +666,20 @@ void ContourEditor::buildForm(ContourElement::Type t)
     case ContourElement::C:
         m_formLay->addWidget(mkLbl("Arc (autour du dernier CC) :"));
         addXY("X fin", "Y fin");
+        addPolaire();
         addDR();
         break;
     case ContourElement::CR:
         m_formLay->addWidget(mkLbl("Arc avec rayon :"));
         addXY("X fin", "Y fin");
+        addPolaire();
         addR();
         addDR();
         break;
     case ContourElement::CT:
         m_formLay->addWidget(mkLbl("Arc tangentiel :"));
         addXY("X fin", "Y fin");
+        addPolaire();
         break;
     }
 
@@ -605,6 +694,48 @@ void ContourEditor::buildForm(ContourElement::Type t)
 void ContourEditor::buildParams(ContourElement::Type t){ Q_UNUSED(t); }
 
 // ═══════════════════════════════════════════════════════════════
+//  Position de saisie : modification, insertion après la ligne
+//  sélectionnée, ou ajout à la fin
+// ═══════════════════════════════════════════════════════════════
+int ContourEditor::positionSaisie() const
+{
+    if (m_editingRow >= 0) return m_editingRow;
+    if (m_insertRow  >= 0 && m_insertRow <= m_contour.elements.size()) return m_insertRow;
+    return m_contour.elements.size();
+}
+
+// Point courant juste avant l'élément n° pos (point de départ de l'élément)
+bool ContourEditor::pointAvant(int pos, QPointF &p) const
+{
+    ContourFile tmp;
+    tmp.elements = m_contour.elements.mid(0, qBound(0, pos, (int)m_contour.elements.size()));
+    const auto R = tmp.resolve();
+    p = R.hasCur ? R.cur : QPointF(0,0);
+    return R.hasCur;
+}
+
+// Dernier centre CC programmé avant l'élément n° pos
+bool ContourEditor::poleAvant(int pos, QPointF &c) const
+{
+    for (int i = qMin(pos, (int)m_contour.elements.size()) - 1; i >= 0; --i)
+        if (m_contour.elements[i].type == ContourElement::CC) {
+            c = QPointF(m_contour.elements[i].cx, m_contour.elements[i].cy);
+            return true;
+        }
+    return false;
+}
+
+// Point représentatif d'un élément (pour centrer la vue)
+QPointF ContourEditor::pointElement(int row) const
+{
+    if (row < 0 || row >= m_contour.elements.size()) return QPointF(0,0);
+    const ContourElement &e = m_contour.elements[row];
+    if (e.type == ContourElement::CC) return QPointF(e.cx, e.cy);
+    const auto R = m_contour.resolve();
+    return (row < R.endPt.size() && R.hasPt[row]) ? R.endPt[row] : QPointF(e.x2, e.y2);
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  Démarrer un élément
 // ═══════════════════════════════════════════════════════════════
 void ContourEditor::startElement(ContourElement::Type t)
@@ -615,10 +746,18 @@ void ContourEditor::startElement(ContourElement::Type t)
     m_editingRow = -1;   // nouveau élément (pas en modification)
     m_paramIdx = 0;
 
-    // Titre
+    // Insertion après la ligne sélectionnée (sinon : à la fin)
+    const int sel = m_list ? m_list->currentRow() : -1;
+    const int n   = m_contour.elements.size();
+    m_insertRow = (sel >= 0 && sel < n-1) ? sel+1 : -1;
+
     static const char* names[] = {"DROITE L","CHANFREIN CHF","ARRONDI RND",
                                   "CENTRE CC","ARC C","ARC CR","ARC CT"};
-    m_lblElement->setText(QString("── %1 ──").arg(names[(int)t]));
+    if (m_insertRow >= 0)
+        m_lblElement->setText(QString::fromUtf8("── %1 — insérer après [%2] ──")
+                                  .arg(names[(int)t]).arg(m_insertRow));
+    else
+        m_lblElement->setText(QString("── %1 ──").arg(names[(int)t]));
 
     buildForm(t);
     drawCurrentPreview();
@@ -628,17 +767,137 @@ void ContourEditor::cancelElement()
 {
     m_editing = false;
     m_editingRow = -1;
+    m_insertRow = -1;
+    m_avecApercu = false;
+    m_formErr.clear();
     m_params.clear();
     m_paramIdx = 0;
-    m_lblElement->setText("── Choisir un élément ──");
+    m_lblElement->setText(QString::fromUtf8("── Choisir un élément ──"));
+    m_btnEnt->setText(QString::fromUtf8("  ENT ↵  Valider"));
     clearForm();
     for(QAction *a : {m_actL,m_actCHF,m_actRND,m_actCC,m_actC,m_actCR,m_actCT})
         a->setChecked(false);
     rebuildScene();
+    majEtat();
 }
 
 // showCurrentParam vide — remplacé par buildForm
 void ContourEditor::showCurrentParam(){ }
+
+// ═══════════════════════════════════════════════════════════════
+//  lireFormulaire — lit les champs (virgule acceptée, I, polaire).
+//  Champ X/Y vide = cote du point précédent. Retourne false + message
+//  si la saisie est incomplète ou invalide.
+// ═══════════════════════════════════════════════════════════════
+bool ContourEditor::lireFormulaire(ContourElement &e, QString &err) const
+{
+    err.clear();
+    const int pos = positionSaisie();
+    QPointF ref;  const bool aRef = pointAvant(pos, ref);
+
+    // Lecture d'un nombre : "" = vide ; "12,5" accepté
+    auto nb = [&](QLineEdit *f, double &v, bool &vide) -> bool {
+        vide = true; v = 0.0;
+        if (!f) return true;
+        QString t = f->text().trimmed();
+        if (t.isEmpty()) return true;
+        t.replace(',', '.');
+        bool ok = false; v = t.toDouble(&ok);
+        if (!ok) { err = QString::fromUtf8("valeur invalide : « %1 »").arg(f->text()); return false; }
+        vide = false; return true;
+    };
+
+    switch (e.type) {
+    case ContourElement::CHF: {
+        double v; bool vide;
+        if (!nb(m_fldLen, v, vide)) return false;
+        if (vide || v <= 0) { err = QString::fromUtf8("longueur du chanfrein ?"); return false; }
+        e.longueur = v; break;
+    }
+    case ContourElement::RND: {
+        double v; bool vide;
+        if (!nb(m_fldR, v, vide)) return false;
+        if (vide || v <= 0) { err = QString::fromUtf8("rayon de l'arrondi ?"); return false; }
+        e.r = v; break;
+    }
+    default: {
+        double x, y, pr, pa, len, an; bool vx, vy, vpr, vpa, vlen, van;
+        if (!nb(m_fldX,x,vx) || !nb(m_fldY,y,vy) || !nb(m_fldPR,pr,vpr) || !nb(m_fldPA,pa,vpa)
+            || !nb(m_fldLEN,len,vlen) || !nb(m_fldAN,an,van))
+            return false;
+        double fx, fy;
+        const bool ix = m_btnIX && m_btnIX->isChecked();
+        const bool iy = m_btnIY && m_btnIY->isChecked();
+        if (!vpr || !vpa) {
+            // ── Polaire autour du dernier CC (IPR / IPA : par rapport au point précédent) ──
+            QPointF pole;
+            if (!poleAvant(pos, pole)) { err = QString::fromUtf8("polaire : il faut un CC avant"); return false; }
+            const double prRef = std::hypot(ref.x()-pole.x(), ref.y()-pole.y());
+            const double paRef = qRadiansToDegrees(std::atan2(ref.y()-pole.y(), ref.x()-pole.x()));
+            const bool ipr = m_btnIPR && m_btnIPR->isChecked();
+            const bool ipa = m_btnIPA && m_btnIPA->isChecked();
+            if (vpr) {                                   // PR vide
+                if ((e.type == ContourElement::C || ipr) && aRef) pr = prRef;
+                else { err = QString::fromUtf8("polaire : rayon PR ?"); return false; }
+            } else if (ipr) {
+                if (!aRef) { err = QString::fromUtf8("IPR : pas de point précédent"); return false; }
+                pr += prRef;
+            }
+            if (vpa) {                                   // PA vide
+                if (ipa && aRef) pa = paRef;
+                else { err = QString::fromUtf8("polaire : angle PA ?"); return false; }
+            } else if (ipa) {
+                if (!aRef) { err = QString::fromUtf8("IPA : pas de point précédent"); return false; }
+                pa += paRef;
+            }
+            if (pr <= 0) { err = QString::fromUtf8("polaire : rayon PR doit être > 0"); return false; }
+            fx = pole.x() + pr*std::cos(qDegreesToRadians(pa));
+            fy = pole.y() + pr*std::sin(qDegreesToRadians(pa));
+        } else if (!vlen || !van) {
+            // ── Droite par longueur / angle depuis le point précédent ──
+            if (!aRef) { err = QString::fromUtf8("LEN / AN : il faut un point de départ"); return false; }
+            if (van) { err = QString::fromUtf8("angle AN ?"); return false; }
+            const double a = qDegreesToRadians(an), ca = std::cos(a), sa = std::sin(a);
+            if (!vlen) {
+                if (len <= 0) { err = QString::fromUtf8("longueur LEN doit être > 0"); return false; }
+                fx = ref.x() + len*ca;
+                fy = ref.y() + len*sa;
+            } else if (!vx) {
+                // AN + X : on cherche Y
+                const double xx = ix ? ref.x()+x : x;
+                if (std::abs(ca) < 1e-9) { err = QString::fromUtf8("AN vertical : donner Y ou LEN"); return false; }
+                fx = xx; fy = ref.y() + (xx-ref.x())*sa/ca;
+            } else if (!vy) {
+                // AN + Y : on cherche X
+                const double yy = iy ? ref.y()+y : y;
+                if (std::abs(sa) < 1e-9) { err = QString::fromUtf8("AN horizontal : donner X ou LEN"); return false; }
+                fy = yy; fx = ref.x() + (yy-ref.y())*ca/sa;
+            } else { err = QString::fromUtf8("avec AN : donner LEN, ou X, ou Y"); return false; }
+        } else {
+            fx = vx ? ref.x() : (ix ? ref.x()+x : x);
+            fy = vy ? ref.y() : (iy ? ref.y()+y : y);
+            if (!aRef && e.type != ContourElement::CC && (vx || vy)) {
+                err = QString::fromUtf8("point de départ : X et Y ?"); return false;
+            }
+        }
+        if (e.type == ContourElement::CC) { e.cx = fx; e.cy = fy; }
+        else                              { e.x2 = fx; e.y2 = fy; }
+        if (e.type == ContourElement::C || e.type == ContourElement::CR)
+            e.drPlus = !m_btnDRminus || !m_btnDRminus->isChecked();
+        if (e.type == ContourElement::CR) {
+            double r; bool vr;
+            if (!nb(m_fldR, r, vr)) return false;
+            if (vr || std::abs(r) < 1e-9) { err = QString::fromUtf8("rayon R ?"); return false; }
+            e.r = r;
+        }
+        break;
+    }
+    }
+    e.comp  = ContourElement::R0;  // correction rayon dans le bloc
+    e.f     = 0.0;
+    e.mFunc = -1;
+    return true;
+}
 
 // ═══════════════════════════════════════════════════════════════
 //  onValidate — lit le formulaire et crée l'élément
@@ -646,54 +905,12 @@ void ContourEditor::showCurrentParam(){ }
 void ContourEditor::onValidate()
 {
     if(!m_editing) return;
-
-    // Lecture champ : vide = garder la coordonnée précédente
-    QPointF lastPt = m_contour.lastPoint();
-    auto fv = [](QLineEdit *e) -> double {
-        if(!e) return 0.0;
-        return e->text().trimmed().toDouble();
-    };
-    auto fvX = [&](QLineEdit *e) -> double {
-        if(!e || e->text().trimmed().isEmpty()) return lastPt.x();
-        return e->text().trimmed().toDouble();
-    };
-    auto fvY = [&](QLineEdit *e) -> double {
-        if(!e || e->text().trimmed().isEmpty()) return lastPt.y();
-        return e->text().trimmed().toDouble();
-    };
-
-    ContourElement &e = m_current;
-    switch(e.type){
-    case ContourElement::L:
-    case ContourElement::CT:
-        e.x2 = fvX(m_fldX); e.y2 = fvY(m_fldY);
-        break;
-    case ContourElement::C:
-        e.x2 = fvX(m_fldX); e.y2 = fvY(m_fldY);
-        e.drPlus = !m_btnDRminus || !m_btnDRminus->isChecked();
-        break;
-    case ContourElement::CR:
-        if(!m_fldR || m_fldR->text().trimmed().isEmpty()) return;
-        e.x2 = fvX(m_fldX); e.y2 = fvY(m_fldY);
-        e.r  = fv(m_fldR);
-        e.drPlus = !m_btnDRminus || !m_btnDRminus->isChecked();
-        break;
-    case ContourElement::CC:
-        e.cx = fvX(m_fldX); e.cy = fvY(m_fldY);
-        break;
-    case ContourElement::CHF:
-        if(!m_fldLen || m_fldLen->text().trimmed().isEmpty()) return;
-        e.longueur = fv(m_fldLen);
-        break;
-    case ContourElement::RND:
-        if(!m_fldR || m_fldR->text().trimmed().isEmpty()) return;
-        e.r = fv(m_fldR);
-        break;
+    QString err;
+    if (!lireFormulaire(m_current, err)) {
+        m_formErr = err;
+        majEtat();
+        return;
     }
-    e.comp   = ContourElement::R0;  // correction rayon dans le bloc
-    e.f      = 0.0;
-    e.mFunc  = -1;
-
     // Differer finishElement via QTimer pour sortir du signal returnPressed
     // avant de detruire les widgets — evite delete d'un objet dont le signal
     // est encore sur la pile d'appels (undefined behavior)
@@ -709,43 +926,62 @@ void ContourEditor::onFieldChanged(){ drawCurrentPreview(); }
 // ═══════════════════════════════════════════════════════════════
 void ContourEditor::finishElement()
 {
-    // onValidate() a déjà rempli m_current
-
-    ContourElement &e = m_current;
-
+    if (!m_editing) return;
+    const ContourElement e = m_current;
+    int row;
     if (m_editingRow >= 0 && m_editingRow < m_contour.elements.size()) {
-        // ── MODIFICATION d'un élément existant ──
-        m_contour.elements[m_editingRow] = e;
+        row = m_editingRow;                          // modification
+        m_contour.elements[row] = e;
     } else {
-        // ── AJOUT d'un nouvel élément ──
-        m_contour.elements << e;
+        row = positionSaisie();                      // insertion / ajout
+        m_contour.elements.insert(row, e);
     }
 
     // Réinitialiser
     m_editingRow = -1;
+    m_insertRow  = -1;
     m_editing = false;
+    m_avecApercu = false;
+    m_formErr.clear();
     m_params.clear();
     m_paramIdx = 0;
     for(QAction *a : {m_actL,m_actCHF,m_actRND,m_actCC,m_actC,m_actCR,m_actCT})
         a->setChecked(false);
-    m_lblElement->setText("── Choisir le prochain élément ──");
-    m_btnEnt->setText("  ENT ↵  Valider");
+    m_lblElement->setText(QString::fromUtf8("── Choisir le prochain élément ──"));
+    m_btnEnt->setText(QString::fromUtf8("  ENT ↵  Valider"));
     clearForm();
 
-    // Reconstruire la liste (les numéros peuvent avoir changé)
+    // La liste suit : l'élément saisi devient la ligne courante
+    // (le suivant s'insère juste après, comme le curseur de la TNC)
     rebuildListWidget();
+    m_list->setCurrentRow(row);
     rebuildScene();
+    majEtat();
     emit contourChanged();
+}
+
+// Arrondi / chanfrein en dernière position : il attend l'élément suivant
+static bool coinEnAttente(const ContourFile &cf, int i)
+{
+    if (i != cf.elements.size()-1) return false;
+    const auto t = cf.elements[i].type;
+    return t == ContourElement::RND || t == ContourElement::CHF;
 }
 
 // Reconstruire entièrement le QListWidget depuis m_contour.elements
 void ContourEditor::rebuildListWidget()
 {
+    const auto R = m_contour.resolve();
+    const QSignalBlocker bloque(m_list);
     m_list->clear();
     for (int i = 0; i < m_contour.elements.size(); ++i) {
-        m_list->addItem(QString("[%1] %2")
+        const bool err = i < R.err.size() && !R.err[i].isEmpty() && !coinEnAttente(m_contour, i);
+        auto *it = new QListWidgetItem(QString("[%1] %2%3")
                             .arg(i+1)
-                            .arg(m_contour.elements[i].summary()));
+                            .arg(m_contour.elements[i].summary())
+                            .arg(err ? QString::fromUtf8("   ⚠ ") + R.err[i] : QString()));
+        if (err) it->setForeground(QColor(255,96,96));
+        m_list->addItem(it);
     }
 }
 
@@ -757,13 +993,32 @@ void ContourEditor::onDeleteLast()
     if(m_editing){ cancelElement(); return; }
     if(m_contour.elements.isEmpty()) return;
     m_contour.elements.removeLast();
-    if(m_list->count()>0) delete m_list->takeItem(m_list->count()-1);
-    // Renuméroter
-    for(int i=0;i<m_list->count();++i)
-        if(auto *it=m_list->item(i))
-            it->setText(QString("[%1] %2").arg(i+1)
-                            .arg(m_contour.elements[i].summary()));
+    rebuildListWidget();
+    if(!m_contour.elements.isEmpty()) m_list->setCurrentRow(m_contour.elements.size()-1);
     rebuildScene();
+    majEtat();
+    emit contourChanged();
+}
+
+// Fermer le contour : droite du dernier point jusqu'au point de départ
+void ContourEditor::fermerContour()
+{
+    if (m_editing) cancelElement();
+    const auto R = m_contour.resolve();
+    if (!R.hasStart || R.prims.isEmpty()) { m_formErr = QString::fromUtf8("rien à fermer"); majEtat(); return; }
+    if (R.closed()) { m_formErr = QString::fromUtf8("le contour est déjà fermé"); majEtat(); return; }
+    ContourElement e;
+    e.type = ContourElement::L;
+    // Point de départ = 1er élément (avant un éventuel arrondi final)
+    QPointF s = R.start;
+    for (const ContourElement &x : m_contour.elements)
+        if (x.type == ContourElement::L) { s = QPointF(x.x2, x.y2); break; }
+    e.x2 = s.x(); e.y2 = s.y();
+    m_contour.elements << e;
+    rebuildListWidget();
+    m_list->setCurrentRow(m_contour.elements.size()-1);
+    rebuildScene();
+    majEtat();
     emit contourChanged();
 }
 
@@ -774,6 +1029,7 @@ void ContourEditor::onClearAll()
                               QMessageBox::Yes|QMessageBox::No) != QMessageBox::Yes) return;
     m_contour.elements.clear();
     m_list->clear();
+    m_formErr.clear();
     cancelElement();
     emit contourChanged();
 }
@@ -781,10 +1037,12 @@ void ContourEditor::onClearAll()
 void ContourEditor::onListDoubleClicked(int row)
 {
     if(row < 0 || row >= m_contour.elements.size()) return;
-    const ContourElement &el = m_contour.elements[row];
+    const ContourElement el = m_contour.elements[row];
 
     // Annuler une saisie en cours si besoin
     if(m_editing) cancelElement();
+    m_current   = el;          // le type et les valeurs de l'élément modifié
+    m_insertRow = -1;
 
     // Mémoriser la ligne en édition
     m_editingRow = row;
@@ -805,16 +1063,15 @@ void ContourEditor::onListDoubleClicked(int row)
     populateForm(el);
 
     // Centrer sur l'élément
-    double fx = (el.type==ContourElement::CC) ? el.cx : el.x2;
-    double fy = (el.type==ContourElement::CC) ? el.cy : el.y2;
-    m_view->centerOn(fx, -fy);
+    QPointF q = pointElement(row);
+    m_view->centerOn(q.x(), -q.y());
 }
 
 // populateForm : remplir les champs du formulaire avec un élément existant
 void ContourEditor::populateForm(const ContourElement &el)
 {
     auto setFld = [](QLineEdit *f, double v){
-        if(f) f->setText(v != 0.0 ? QString::number(v,'f',3) : QString());
+        if(f) f->setText(QString::number(v,'f',3));   // 0 affiché : un champ vide voudrait dire « inchangé »
     };
     switch(el.type){
     case ContourElement::L:
@@ -839,8 +1096,7 @@ void ContourEditor::populateForm(const ContourElement &el)
         }
         break;
     case ContourElement::CHF:
-        if(m_fldLen) m_fldLen->setText(el.longueur != 0.0
-                                        ? QString::number(el.longueur,'f',3) : QString());
+        if(m_fldLen) m_fldLen->setText(QString::number(el.longueur,'f',3));
         break;
     case ContourElement::RND:
         setFld(m_fldR, el.r);
@@ -861,7 +1117,7 @@ void ContourEditor::setWorkArea(double xMin, double xMax,
 {
     m_xMin=xMin; m_xMax=xMax; m_yMin=yMin; m_yMax=yMax;
     rebuildScene();
-    QTimer::singleShot(50, this, [this]{ m_view->fitAll(); });
+    QTimer::singleShot(250, this, [this]{ m_view->fitAll(); });
 }
 
 void ContourEditor::rebuildScene()
@@ -940,27 +1196,33 @@ void ContourEditor::drawAxes()
 
 void ContourEditor::drawContour()
 {
-    auto segs = m_contour.toSegments();
-    int selectedRow = m_list ? m_list->currentRow() : -1;
-    // segs[i] correspond à m_contour.elements[i] (approx — CC/CHF/RND = 1 seg vide)
+    // Contour affiché : l'aperçu (avec l'élément en cours) ou le contour validé
+    const ContourFile &cf = m_avecApercu ? m_apercu : m_contour;
+    const auto R    = cf.resolve();
+    const auto segs = cf.toSegments(64);
+    const int hiRow = m_avecApercu ? m_apercuElem : (m_list ? m_list->currentRow() : -1);
+    const double ds = (m_xMax-m_xMin)*0.008;
 
-    int idx = 0;
     for(const ContourFile::Segment &seg : std::as_const(segs)){
-        bool isSelected = (idx == selectedRow);
-        QColor colorBase = seg.isArc ? QColor(60,180,255) : QColor(50,220,110);
-        QColor colorSel  = QColor(255,200,50);  // jaune = sélectionné
+        const int  el    = seg.elem;
+        const bool isErr = el >= 0 && el < R.err.size() && !R.err[el].isEmpty();
+        const bool isHi  = (el == hiRow);
+        QColor col = seg.isArc ? QColor(60,180,255) : QColor(50,220,110);
+        if (isErr) col = QColor(255,70,70);
+        if (isHi)  col = QColor(255,200,50);   // jaune = sélectionné / en saisie
 
         if(seg.pts.size() >= 2){
             QPainterPath path;
             path.moveTo(seg.pts[0].x(), -seg.pts[0].y());
             for(int i=1;i<seg.pts.size();++i)
                 path.lineTo(seg.pts[i].x(), -seg.pts[i].y());
-            QPen pen(isSelected ? colorSel : colorBase, 0);
+            QPen pen(col, 0);
             pen.setCosmetic(true);
-            pen.setWidth(isSelected ? 3 : 2);
+            pen.setWidth(isHi ? 3 : 2);
+            if (isHi && m_avecApercu) pen.setStyle(Qt::DashLine);
             auto *item = m_scene->addPath(path, pen);
-            item->setZValue(isSelected ? 7 : 5);
-            item->setData(0, idx);  // stocker l'index pour clic
+            item->setZValue(isHi ? 7 : 5);
+            if (!m_avecApercu) item->setData(0, el);  // index pour le clic
 
             // Flèche directionnelle au milieu
             int mid = seg.pts.size()/2;
@@ -976,92 +1238,131 @@ void ContourEditor::drawContour()
                 arrow << QPointF(mx+dx*sz, -(my+dy*sz))
                       << QPointF(mx-dx*sz+dy*sz*0.5, -(my-dy*sz-dx*sz*0.5))
                       << QPointF(mx-dx*sz-dy*sz*0.5, -(my-dy*sz+dx*sz*0.5));
-                QColor ac = isSelected ? colorSel : colorBase;
-                m_scene->addPolygon(arrow,QPen(Qt::NoPen),QBrush(ac))->setZValue(8);
+                m_scene->addPolygon(arrow,QPen(Qt::NoPen),QBrush(col))->setZValue(8);
             }
+            // Petit point sur chaque nœud
+            QColor dotC = isHi ? col : QColor(180,200,255,120);
+            m_scene->addEllipse(seg.pts[0].x()-ds, -seg.pts[0].y()-ds, ds*2, ds*2,
+                                QPen(dotC,0), QBrush(dotC))->setZValue(9);
         }
-        // Numéro de l'élément au point de départ
-        if(!seg.pts.isEmpty()){
-            QPointF p0 = seg.pts[0];
-            // Petit point sur chaque nœud (à la place du numéro)
-            QColor dotC = isSelected ? colorSel : QColor(180,200,255,120);
-            double ds = (m_xMax-m_xMin)*0.008;
-            auto *dot = m_scene->addEllipse(
-                p0.x()-ds, -p0.y()-ds, ds*2, ds*2,
-                QPen(dotC,0), QBrush(dotC));
-            dot->setZValue(9);
-        }
-        ++idx;
     }
 
-    // Point courant (dernier point du contour)
-    QPointF lp = m_contour.lastPoint();
-    if(!m_contour.elements.isEmpty()){
+    // Centres CC : petite croix (cliquable)
+    for (int i = 0; i < cf.elements.size(); ++i) {
+        const ContourElement &e = cf.elements[i];
+        if (e.type != ContourElement::CC) continue;
+        const bool isHi = (i == hiRow);
+        QPen pc(isHi ? QColor(255,200,50) : QColor(190,140,255), 0); pc.setCosmetic(true);
+        pc.setWidth(isHi ? 2 : 1);
+        double s = ds*2.5;
+        QPainterPath cr;
+        cr.moveTo(e.cx-s, -e.cy); cr.lineTo(e.cx+s, -e.cy);
+        cr.moveTo(e.cx, -e.cy-s); cr.lineTo(e.cx, -e.cy+s);
+        auto *it = m_scene->addPath(cr, pc);
+        it->setZValue(10);
+        if (!m_avecApercu) it->setData(0, i);
+    }
+
+    // Point de départ (anneau vert) et point courant (jaune)
+    if (R.hasStart) {
+        double ps = (m_xMax-m_xMin)*0.014;
+        QPen sp(QColor(60,230,90),0); sp.setCosmetic(true); sp.setWidth(2);
+        m_scene->addEllipse(R.start.x()-ps, -R.start.y()-ps, ps*2, ps*2, sp, Qt::NoBrush)->setZValue(12);
+    }
+    if (R.hasCur && !cf.elements.isEmpty()) {
         QPen ptPen(QColor(255,200,0),0); ptPen.setCosmetic(true);
-        double ps = (m_xMax-m_xMin)*0.012;
-        auto *pt = m_scene->addEllipse(lp.x()-ps,-lp.y()-ps,ps*2,ps*2,
-                                       ptPen, QBrush(QColor(255,200,0,200)));
-        pt->setZValue(12);
+        double ps = (m_xMax-m_xMin)*0.010;
+        m_scene->addEllipse(R.cur.x()-ps, -R.cur.y()-ps, ps*2, ps*2,
+                            ptPen, QBrush(QColor(255,200,0,200)))->setZValue(12);
     }
 }
 
+// Aperçu en direct : le contour est recalculé avec l'élément en cours,
+// exactement comme il sera enregistré (CT, CR, RND… compris)
 void ContourEditor::drawCurrentPreview()
 {
     if(m_inPreview) return;
     m_inPreview = true;
-    rebuildScene();
-    m_inPreview = false;
-    if(!m_editing) return;
-
-    QPointF cur = m_contour.lastPoint();
-    double x2 = m_fldX ? m_fldX->text().toDouble() : cur.x();
-    double y2 = m_fldY ? m_fldY->text().toDouble() : cur.y();
-    double r  = m_fldR ? m_fldR->text().toDouble() : 0.0;
-
-    if(m_current.type == ContourElement::CHF || m_current.type == ContourElement::RND)
-        return;  // pas de preview géométrique
-
-    // Si c'est le tout premier élément (contour vide) → pas de ligne depuis l'origine
-    // On affiche juste le point de départ candidat
-    bool isFirstElement = m_contour.elements.isEmpty();
-    if (!isFirstElement) {
-        QPen prevPen(QColor(255,200,50,150), 0, Qt::DashLine);
-        prevPen.setCosmetic(true);
-        m_scene->addLine(cur.x(), -cur.y(), x2, -y2, prevPen)->setZValue(8);
-    }
-
-    // Pour CR : dessiner l'arc approximatif
-    if(m_current.type == ContourElement::CR && r > 1e-3){
-        double dx=x2-cur.x(), dy=y2-cur.y(), d=std::sqrt(dx*dx+dy*dy);
-        if(r >= d/2.0 + 1e-6){
-            double h=std::sqrt(r*r-(d/2)*(d/2));
-            double mx=(cur.x()+x2)/2, my=(cur.y()+y2)/2;
-            bool drP = !m_btnDRminus || !m_btnDRminus->isChecked();
-            double sign = drP ? 1.0 : -1.0;
-            double px=-dy/d, py=dx/d;
-            double ocx=mx+sign*h*px, ocy=my+sign*h*py;
-            double a1=std::atan2(cur.y()-ocy,cur.x()-ocx);
-            double a2=std::atan2(y2-ocy,x2-ocx);
-            if(drP){ while(a2<a1) a2+=2*M_PI; }
-            else    { while(a2>a1) a2-=2*M_PI; }
-            QPainterPath arc;
-            int n=qMax(8,int(48*qAbs(a2-a1)/(2*M_PI)));
-            arc.moveTo(ocx+r*std::cos(a1), -(ocy+r*std::sin(a1)));
-            for(int i=1;i<=n;++i){
-                double a=a1+i*(a2-a1)/n;
-                arc.lineTo(ocx+r*std::cos(a), -(ocy+r*std::sin(a)));
-            }
-            QPen arcPen(QColor(100,200,255,200),0,Qt::DashLine);
-            arcPen.setCosmetic(true);
-            m_scene->addPath(arc, arcPen)->setZValue(8);
+    m_avecApercu = false;
+    m_formErr.clear();
+    auto vide = [](QLineEdit *f){ return !f || f->text().trimmed().isEmpty(); };
+    const bool formVide = vide(m_fldX) && vide(m_fldY) && vide(m_fldPR) && vide(m_fldPA)
+                          && vide(m_fldR) && vide(m_fldLen) && vide(m_fldLEN) && vide(m_fldAN);
+    if (m_editing && !formVide) {
+        ContourElement e = m_current;
+        QString err;
+        if (lireFormulaire(e, err)) {
+            m_apercu = m_contour;
+            const int pos = positionSaisie();
+            if (m_editingRow >= 0 && pos < m_apercu.elements.size()) m_apercu.elements[pos] = e;
+            else m_apercu.elements.insert(pos, e);
+            m_apercuElem = pos;
+            m_avecApercu = true;
+        } else {
+            // Formulaire pas encore complet : pas de message tant qu'on tape,
+            // sauf valeur illisible
+            if (err.startsWith(QString::fromUtf8("valeur invalide"))) m_formErr = err;
         }
     }
+    rebuildScene();
+    majEtat();
+    m_inPreview = false;
+}
 
-    // Point destination
-    double pd = (m_xMax-m_xMin)*0.012;
-    auto *ptDst = m_scene->addEllipse(x2-pd,-y2-pd,pd*2,pd*2,
-                                      QPen(QColor(255,200,50),0), QBrush(QColor(255,200,50,120)));
-    ptDst->setZValue(11);
+// Messages : erreur de saisie, erreurs du contour, fermé / ouvert
+void ContourEditor::majEtat()
+{
+    if (!m_lblErr || !m_lblEtat) return;
+    const ContourFile &cf = m_avecApercu ? m_apercu : m_contour;
+    const auto R = cf.resolve();
+    QStringList msg;
+    if (!m_formErr.isEmpty()) msg << m_formErr;
+    int nb = 0;
+    for (int i = 0; i < R.err.size(); ++i) {
+        if (R.err[i].isEmpty() || coinEnAttente(cf, i)) continue;
+        if (++nb <= 4) msg << QString("[%1] %2").arg(i+1).arg(R.err[i]);
+    }
+    if (nb > 4) msg << QString::fromUtf8("… %1 autres erreurs").arg(nb-4);
+
+    // Le contour sort-il du brut (BLK FORM) ? (contour fermé seulement :
+    // un contour ouvert entre et sort par le bord du brut, c'est normal)
+    if (R.closed()) {
+        double x0=1e30, x1=-1e30, y0=1e30, y1=-1e30;
+        for (const auto &s : cf.toSegments(64))
+            for (const QPointF &q : s.pts) {
+                x0 = qMin(x0, q.x()); x1 = qMax(x1, q.x());
+                y0 = qMin(y0, q.y()); y1 = qMax(y1, q.y());
+            }
+        QStringList hors;
+        auto fmt = [](double v){ return QString::number(v, 'f', 3).replace('.', ','); };
+        if (x0 < m_xMin - 0.01) hors << QString::fromUtf8("X− de %1 mm").arg(fmt(m_xMin - x0));
+        if (x1 > m_xMax + 0.01) hors << QString::fromUtf8("X+ de %1 mm").arg(fmt(x1 - m_xMax));
+        if (y0 < m_yMin - 0.01) hors << QString::fromUtf8("Y− de %1 mm").arg(fmt(m_yMin - y0));
+        if (y1 > m_yMax + 0.01) hors << QString::fromUtf8("Y+ de %1 mm").arg(fmt(y1 - m_yMax));
+        if (!hors.isEmpty())
+            msg << QString::fromUtf8("Le contour sort du brut : %1").arg(hors.join(", "));
+    }
+    m_lblErr->setText(msg.isEmpty() ? QString() : QString::fromUtf8("⚠ ") + msg.join("\n⚠ "));
+
+    if (cf.elements.isEmpty() || R.prims.isEmpty()) {
+        m_lblEtat->setText(QString());
+    } else if (R.closed()) {
+        m_lblEtat->setStyleSheet("font-size:12px;font-weight:700;color:#50e070;background:transparent;");
+        // Sens du dessin = sens d'usinage (aire signée du tracé)
+        double aire = 0.0;
+        for (const auto &s : cf.toSegments(64))
+            for (int k = 1; k < s.pts.size(); ++k)
+                aire += s.pts[k-1].x()*s.pts[k].y() - s.pts[k].x()*s.pts[k-1].y();
+        m_lblEtat->setText(QString::fromUtf8("✓ Contour fermé — %1 éléments\nDessiné en sens %2\n(M3 + avalant : fraise %3)")
+                               .arg(cf.elements.size())
+                               .arg(aire < 0 ? QString::fromUtf8("horaire ↻") : QString::fromUtf8("trigo ↺"))
+                               .arg(aire < 0 ? QString::fromUtf8("à l'extérieur") : QString::fromUtf8("à l'intérieur")));
+    } else {
+        m_lblEtat->setStyleSheet("font-size:12px;font-weight:700;color:#ffb040;background:transparent;");
+        m_lblEtat->setText(QString::fromUtf8("Contour ouvert\ndépart X%1 Y%2\nfin    X%3 Y%4")
+                               .arg(R.start.x(),0,'f',3).arg(R.start.y(),0,'f',3)
+                               .arg(R.cur.x(),0,'f',3).arg(R.cur.y(),0,'f',3));
+    }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1071,7 +1372,11 @@ void ContourEditor::keyPressEvent(QKeyEvent *e)
 {
     // Enter/Return → valider si on est en saisie
     if(e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter){
-        if(m_editing) onValidate();
+        // Dans un champ, Entrée est déjà traitée par le champ (X → Y → ENT).
+        // Sans ce test, Entrée dans X validait tout de suite l'élément
+        // (et pouvait l'ajouter deux fois).
+        if(m_editing && !qobject_cast<QLineEdit*>(QApplication::focusWidget()))
+            onValidate();
         e->accept();  // ne pas propager au QDialog
         return;
     }
@@ -1099,7 +1404,8 @@ void ContourEditor::loadFile(const QString &path)
     if(!m_contour.load(path)) return;
     rebuildListWidget();
     rebuildScene();
-    QTimer::singleShot(50, this, [this]{ m_view->fitAll(); });
+    majEtat();
+    QTimer::singleShot(250, this, [this]{ m_view->fitAll(); });
 }
 
 void ContourEditor::setContourName(const QString &n)

@@ -51,6 +51,49 @@
 #include <QPixmap>
 #include <QIcon>
 
+// ═══════════════════════════════════════════════════════════════
+//  Plan pour les vues 3D (repère du STEP) : le brut du BLK FORM est
+//  défini dans le repère machine (longueur en X machine). Le calcul se
+//  fait donc comme pour le G-code, pièce tournée dans le repère machine,
+//  puis les contours reviennent dans le repère du STEP pour l'affichage.
+// ═══════════════════════════════════════════════════════════════
+static Usinage3DPlan planPourVue(QJsonObject d, const CadDocument &doc, double R, const Orientation3D &orV)
+{
+    const bool tourne = !orV.identite() && orV.m[2][0] == 0 && orV.m[2][1] == 0 && orV.m[2][2] == 1;
+    if (!tourne) return Usinage3DGenerator::plan(d, doc, R);
+    CadDocument docM = doc;
+    orV.appliquer(docM);
+    QJsonArray cz;
+    for (const QJsonValue &ct : d["contoursZone"].toArray()) {
+        QJsonArray pa;
+        for (const QJsonValue &p : ct.toArray()) {
+            const QJsonArray a = p.toArray();
+            const QVector3D q = orV.versMachine(QVector3D(a[0].toDouble(), a[1].toDouble(), a[2].toDouble()));
+            pa.append(QJsonArray{q.x(), q.y(), q.z()});
+        }
+        cz.append(pa);
+    }
+    if (!cz.isEmpty()) d["contoursZone"] = cz;
+    Usinage3DPlan pl = Usinage3DGenerator::plan(d, docM, R);
+    auto versMod = [&orV](Contours2D &cs) {
+        for (Contour2D &c : cs)
+            for (QPointF &p : c) {
+                const QVector3D q = orV.versModele(QVector3D(float(p.x()), float(p.y()), 0.0f));
+                p = QPointF(q.x(), q.y());
+            }
+    };
+    for (Couche3D &c : pl.couches) { versMod(c.ombre); versMod(c.aVider); }
+    versMod(pl.limite);
+    versMod(pl.zone);
+    for (double *v : {pl.origine, pl.brutMin, pl.brutMax}) {
+        const QVector3D q = orV.versModele(QVector3D(float(v[0]), float(v[1]), float(v[2])));
+        v[0] = q.x(); v[1] = q.y(); v[2] = q.z();
+    }
+    for (int k = 0; k < 2; ++k)
+        if (pl.brutMin[k] > pl.brutMax[k]) std::swap(pl.brutMin[k], pl.brutMax[k]);
+    return pl;
+}
+
 namespace {
 QLabel *section(const QString &t)
 {
@@ -527,6 +570,29 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
                 if (!m_chargement) { majListeOps(); emit dataChanged(); }
             });
         }
+        {   // Parcours du balayage : une seule ligne, 3 choix
+            auto *w = new QWidget; auto *hp = new QHBoxLayout(w); hp->setContentsMargins(0, 0, 0, 0); hp->setSpacing(6);
+            m_motifBal = new QComboBox; m_motifBal->addItems({QString::fromUtf8("Lignes"), QString::fromUtf8("Escargot")});
+            m_sensBal = new QComboBox; m_sensBal->addItems({QString::fromUtf8("Aller-retour"), QString::fromUtf8("Avalant"), QString::fromUtf8("Opposition")});
+            m_angleBal = champ(-1.0, -1.0, 179.0, 0, QString::fromUtf8(" °"));
+            m_angleBal->setSpecialValueText(QString::fromUtf8("auto"));
+            m_angleBal->setToolTip(QString::fromUtf8("Angle des lignes : 0 = selon X, 90 = selon Y, auto = dans la plus grande longueur"));
+            m_departEsc = new QComboBox; m_departEsc->addItems({QString::fromUtf8("De l'extérieur"), QString::fromUtf8("Du centre")});
+            for (QComboBox *c : {m_motifBal, m_sensBal, m_departEsc}) c->setStyleSheet("font-size:12pt;");
+            auto *la = new QLabel(QString::fromUtf8("Angle")); m_lblAngleBal = la;
+            auto *ld = new QLabel(QString::fromUtf8("Départ")); m_lblDepEsc = ld;
+            hp->addWidget(m_motifBal); hp->addWidget(m_sensBal);
+            hp->addWidget(la); hp->addWidget(m_angleBal);
+            hp->addWidget(ld); hp->addWidget(m_departEsc);
+            hp->addStretch(1);
+            f->addRow(QString::fromUtf8("Parcours"), w);
+            auto chg = [this]{ majParcours(); if (!m_chargement) { majListeOps(); emit dataChanged(); } };
+            connect(m_motifBal, &QComboBox::currentIndexChanged, this, chg);
+            connect(m_sensBal, &QComboBox::currentIndexChanged, this, chg);
+            connect(m_departEsc, &QComboBox::currentIndexChanged, this, chg);
+            connect(m_angleBal, &QDoubleSpinBox::valueChanged, this, [this]{ if (!m_chargement) emit dataChanged(); });
+            majParcours();
+        }
         auto *bord = new QLabel(QString::fromUtf8("Bord de zone : arrêt au bord des faces choisies (point de contact), sortie dans le prolongement de la surface"));
         bord->setWordWrap(true);
         bord->setStyleSheet("color:#6a7090;font-size:10pt;font-style:italic;");
@@ -534,6 +600,7 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         connect(m_stratFin, &QComboBox::currentIndexChanged, this, [this](int i){
             m_angleSep->setEnabled(i == 3);
             m_cbProf->setEnabled(i != 0);                  // Z constant : déjà par couches
+            majParcours();
             m_passeProf->setEnabled(i != 0 && m_cbProf->isChecked());
             if (m_chargement) return;
             majListeOps();
@@ -627,10 +694,13 @@ void Usinage3DEditor::ouvrirVue3D()
     majOrigine();
     {
         const QJsonArray o = m_d["origine"].toArray(), a = m_d["brutMin"].toArray(), b = m_d["brutMax"].toArray();
-        if (o.size() == 3 && a.size() == 3 && b.size() == 3)
+        if (o.size() == 3 && a.size() == 3 && b.size() == 3) {
+            { const Orientation3D oa = Orientation3D::depuis(m_blk["orient"].toArray());   // trièdre = axes machine (comme le BLK FORM)
+              v->setAxesMachine(oa.axe(0), oa.axe(1), oa.axe(2)); }
             v->setRepere(QVector3D(o[0].toDouble(), o[1].toDouble(), o[2].toDouble()),
                          QVector3D(a[0].toDouble(), a[1].toDouble(), a[2].toDouble()),
                          QVector3D(b[0].toDouble(), b[1].toDouble(), b[2].toDouble()));
+        }
     }
     {   // sélection déjà faite (opération courante)
         const QJsonObject opc = opCourante();
@@ -892,6 +962,10 @@ QJsonObject Usinage3DEditor::opDepuisChamps(const QJsonObject &base) const
         o["angleSep"] = m_angleSep->value();
         o["profondeurs"] = m_cbProf->isChecked() && m_stratFin->currentIndex() != 0;
         o["passeProf"] = m_passeProf->value();
+        o["motifBal"] = m_motifBal->currentIndex();
+        o["sensBal"] = m_sensBal->currentIndex();
+        o["angleBal"] = m_angleBal->value();
+        o["departEsc"] = m_departEsc->currentIndex();
     }
     o["s"] = c.s->value();             o["modeS"] = c.ms->currentIndex();
     o["avance"] = c.f->value();        o["modeAvance"] = c.mf->currentIndex();
@@ -941,6 +1015,11 @@ void Usinage3DEditor::chargerOp(const QJsonObject &op)
         m_passeProf->setValue(op["passeProf"].toDouble(1.0));
         m_cbProf->setEnabled(m_stratFin->currentIndex() != 0);
         m_passeProf->setEnabled(m_cbProf->isEnabled() && m_cbProf->isChecked());
+        m_motifBal->setCurrentIndex(qBound(0, op["motifBal"].toInt(0), 1));
+        m_sensBal->setCurrentIndex(qBound(0, op["sensBal"].toInt(0), 2));
+        m_angleBal->setValue(op["angleBal"].toDouble(-1.0));
+        m_departEsc->setCurrentIndex(qBound(0, op["departEsc"].toInt(0), 1));
+        majParcours();
     }
     c.ms->setCurrentIndex(op["modeS"].toInt(0));
     c.mf->setCurrentIndex(op["modeAvance"].toInt(0));
@@ -1291,7 +1370,7 @@ void Usinage3DEditor::voirCouches()
         if (okT && t > 0) if (const ToolData *td = ToolDatabase::instance().toolByT(t)) R = td->Routil;
     }
     QJsonObject dd = Usinage3DGenerator::pourOperation(tout, opEb);
-    const Usinage3DPlan pl = Usinage3DGenerator::plan(dd, doc, R);
+    const Usinage3DPlan pl = planPourVue(dd, doc, R, Orientation3D::depuis(m_blk["orient"].toArray()));
     QVector<Couche3D> couches = pl.couches;
     const double passe = opEb["passe"].toDouble(2.0);
 
@@ -1330,6 +1409,8 @@ void Usinage3DEditor::voirCouches()
     l->addWidget(bF, 0, Qt::AlignRight);
     connect(bF, &QPushButton::clicked, &dlg, &QDialog::accept);
     v->setDocument(doc);
+    { const Orientation3D oa = Orientation3D::depuis(m_blk["orient"].toArray());   // trièdre = axes machine (comme le BLK FORM)
+      v->setAxesMachine(oa.axe(0), oa.axe(1), oa.axe(2)); }
     v->setRepere(QVector3D(o[0].toDouble(), o[1].toDouble(), o[2].toDouble()),
                  QVector3D(bmi[0].toDouble(), bmi[1].toDouble(), bmi[2].toDouble()),
                  QVector3D(bma[0].toDouble(), bma[1].toDouble(), bma[2].toDouble()));
@@ -1395,10 +1476,13 @@ void Usinage3DEditor::majVue()
     majOrigine();
     m_chargement = av;
     const QJsonArray o = m_d["origine"].toArray(), a = m_d["brutMin"].toArray(), b = m_d["brutMax"].toArray();
-    if (o.size() == 3 && a.size() == 3 && b.size() == 3)
+    if (o.size() == 3 && a.size() == 3 && b.size() == 3) {
+        { const Orientation3D oa = Orientation3D::depuis(m_blk["orient"].toArray());   // trièdre = axes machine (comme le BLK FORM)
+          m_vue->setAxesMachine(oa.axe(0), oa.axe(1), oa.axe(2)); }
         m_vue->setRepere(QVector3D(o[0].toDouble(), o[1].toDouble(), o[2].toDouble()),
                          QVector3D(a[0].toDouble(), a[1].toDouble(), a[2].toDouble()),
                          QVector3D(b[0].toDouble(), b[1].toDouble(), b[2].toDouble()));
+    }
     if (m_selAJour) {                                    // zone enregistrée du bloc
         m_selAJour = false;
         const QJsonObject opc = opCourante();
@@ -1439,11 +1523,12 @@ void Usinage3DEditor::majVue()
     };
     QApplication::setOverrideCursor(Qt::WaitCursor);
     Usinage3DPlan plEb, plFin;
-    if (iEb >= 0) plEb = Usinage3DGenerator::plan(Usinage3DGenerator::pourOperation(tout, ops[iEb].toObject()), doc, rayon(ops[iEb].toObject()));
+    const Orientation3D orV = Orientation3D::depuis(m_blk["orient"].toArray());
+    if (iEb >= 0) plEb = planPourVue(Usinage3DGenerator::pourOperation(tout, ops[iEb].toObject()), doc, rayon(ops[iEb].toObject()), orV);
     QVector<Couche3D> fin;
     if (iFin >= 0) {
         const QJsonObject opF = ops[iFin].toObject();
-        plFin = Usinage3DGenerator::plan(Usinage3DGenerator::pourOperation(tout, opF), doc, 0.0);
+        plFin = planPourVue(Usinage3DGenerator::pourOperation(tout, opF), doc, 0.0, orV);
         double pas = qMax(0.1, opF["passe"].toDouble(0.5));
         const double zTop = doc.bbMax[2];
         while ((zTop - plFin.zFin) / pas > 80) pas *= 2;     // lisible : 80 lignes au plus
@@ -1505,4 +1590,24 @@ void Usinage3DEditor::zoneDepuisVue()
     majListeOps();
     cacherCouches();
     emit dataChanged();
+}
+
+
+// Parcours du balayage : l'angle ne sert qu'aux lignes, le départ qu'à l'escargot ;
+// en escargot, « aller-retour » n'existe pas (on tourne toujours dans le même sens).
+void Usinage3DEditor::majParcours()
+{
+    if (!m_motifBal) return;
+    const bool actif = m_stratFin && m_stratFin->currentIndex() != 0;   // Z constant seul : pas de balayage
+    const bool esc = m_motifBal->currentIndex() == 1;
+    m_motifBal->setEnabled(actif);
+    m_sensBal->setEnabled(actif);
+    m_angleBal->setVisible(!esc); m_lblAngleBal->setVisible(!esc);
+    m_departEsc->setVisible(esc); m_lblDepEsc->setVisible(esc);
+    m_angleBal->setEnabled(actif); m_departEsc->setEnabled(actif);
+    if (esc && m_sensBal->currentIndex() == 0) {
+        const bool b = m_sensBal->blockSignals(true);
+        m_sensBal->setCurrentIndex(1);
+        m_sensBal->blockSignals(b);
+    }
 }

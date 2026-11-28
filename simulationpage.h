@@ -824,7 +824,31 @@ private:
             "QSlider::handle:horizontal{background:#00AA00;width:13px;height:13px;"
             "margin:-5px 0;border-radius:7px;}"
             "QSlider::sub-page:horizontal{background:#00AA00;border-radius:2px;}");
-        hlSpd->addWidget(m_lblSpeed); hlSpd->addWidget(m_sliderSpeed,1);
+        // Boutons − / + : la vitesse par crans (1x, 2x, 3x, 5x, 7x, 10x ...),
+        // plus facile à régler que le curseur seul
+        auto mkBtnVit=[this](const QString &t, const QString &tip){
+            auto *b=new QPushButton(t,this);
+            b->setFixedSize(34,26); b->setFocusPolicy(Qt::NoFocus); b->setToolTip(tip);
+            b->setStyleSheet("QPushButton{background:#E8E8E8;border:1px solid #909090;border-radius:4px;"
+                             "font-size:13pt;font-weight:bold;color:#202020;}"
+                             "QPushButton:pressed{background:#00AA00;color:#FFFFFF;}");
+            return b;
+        };
+        auto *btnMoins=mkBtnVit(QString::fromUtf8("−"), QString::fromUtf8("Plus lent"));
+        auto *btnPlus =mkBtnVit("+", QString::fromUtf8("Plus rapide"));
+        static const int crans[]={1,2,3,5,7,10,15,20,30,50,75,100,150,200,300};
+        connect(btnMoins,&QPushButton::clicked,this,[this]{
+            const int v=m_sliderSpeed->value(); int n=crans[0];
+            for(int c:crans) if(c<v) n=c;
+            m_sliderSpeed->setValue(n);
+        });
+        connect(btnPlus,&QPushButton::clicked,this,[this]{
+            const int v=m_sliderSpeed->value(); int n=crans[14];
+            for(int i=14;i>=0;--i) if(crans[i]>v) n=crans[i];
+            m_sliderSpeed->setValue(n);
+        });
+        hlSpd->addWidget(m_lblSpeed); hlSpd->addWidget(btnMoins);
+        hlSpd->addWidget(m_sliderSpeed,1); hlSpd->addWidget(btnPlus);
         lv->addLayout(hlSpd);
 
         // Barre anim

@@ -1,6 +1,8 @@
 #pragma execution_character_set("utf-8")
 
 #include "uniteditor.h"
+#include <QSignalBlocker>
+#include <QPainterPath>
 #include "pointfile.h"
 #include "ui_UnitEditor.h"
 #include "tooldatabase.h"
@@ -78,6 +80,14 @@ UnitEditor::UnitEditor(QWidget *parent)
     , ui(new Ui::UnitEditor)
 {
     ui->setupUi(this);
+
+    // ── Z départ en mode Point (comme Ligne / Grille / Cercle) ──
+    if (auto *fp = ui->pagePositionPoint ? ui->pagePositionPoint->findChild<QFormLayout*>("formPoint") : nullptr) {
+        m_editPosZ = new QLineEdit("0", ui->pagePositionPoint);
+        m_editPosZ->setObjectName("editPosZ");
+        fp->addRow(new QLabel(QString::fromUtf8("Z départ"), ui->pagePositionPoint), m_editPosZ);
+        connect(m_editPosZ, &QLineEdit::textChanged, this, [this](const QString&){ if (!m_syncing) emit dataChanged(); });
+    }
 
     // ── Nom outil affiché À CÔTÉ du numéro (même ligne) ──────────
     //  Le champ T reste TOUJOURS numérique (obligatoire pour que le
@@ -372,6 +382,36 @@ BadgeG* UnitEditor::installBadgeG(QWidget *field, const QString &tooltip,
 }
 
 
+// Bouton « I » à côté d'un saut de bride : incrémental = hauteur au-dessus
+// du Z départ du bloc (au lieu d'une cote Z absolue)
+QPushButton* UnitEditor::ajouterBoutonI(QLineEdit *f, BadgeG *badge)
+{
+    if (!f) return nullptr;
+    auto *b = new QPushButton("I");
+    b->setCheckable(true);
+    b->setFixedSize(34, 30);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setToolTip(QString::fromUtf8("I : saut de bride au-dessus du Z départ du bloc\n(sinon : cote Z absolue)"));
+    b->setStyleSheet("QPushButton{background:#FFFFFF;color:#555555;border:1px solid #808080;border-radius:4px;font-weight:bold;}"
+                     "QPushButton:checked{background:#E08A00;color:#FFFFFF;border:1px solid #B06A00;}");
+    QWidget *parent = f->parentWidget();
+    QLayout *pl = parent ? parent->layout() : nullptr;
+    if (auto *bl = qobject_cast<QBoxLayout*>(pl)) {
+        bl->insertWidget(bl->indexOf(f) + 1, b);
+    } else if (auto *gl = qobject_cast<QGridLayout*>(pl)) {
+        int r, col, rs, cs;
+        gl->getItemPosition(gl->indexOf(f), &r, &col, &rs, &cs);
+        gl->addWidget(b, r, col + cs + 1);
+    } else {
+        b->setParent(parent); b->show();
+    }
+    connect(b, &QPushButton::clicked, this, [this, badge]{
+        if (badge) badge->setHeritance(false);
+        if (!m_syncing) emit dataChanged();
+    });
+    return b;
+}
+
 void UnitEditor::setBlkFormHerited(bool origineDefinie, int origine,
                                     double zSautBride, double zLiaison,
                                     double zApproche,  double avanceLiaison)
@@ -429,6 +469,7 @@ void UnitEditor::setBlockMode(BlockMode mode)
     const bool isPocheVariant = (mode == Poche || mode == PocheRect || mode == PocheCirc);
     const bool isFraisageTrou = (mode == FraisageTrou);
     if (mode == Poche) m_blockMode = PocheRect;
+    majLignePendul();
 
     int pmPocheIdx = -1;
     for (int i = 0; i < ui->tabWidget->count(); ++i)
@@ -1009,7 +1050,9 @@ void UnitEditor::setupTrouTab()
         [this]{ if (m_trouApproche) m_trouApproche->setText(QString::number(m_heritedApproche)); });
     m_bgTrouSautBride = installBadgeG(m_trouSautBride,
         QStringLiteral("Z saut de bride — hérité du BLK FORM"),
-        [this]{ if (m_trouSautBride) m_trouSautBride->setText(QString::number(m_heritedSautBride)); });
+        [this]{ if (m_trouSautBride) m_trouSautBride->setText(QString::number(m_heritedSautBride));
+                if (m_iTrouSB) m_iTrouSB->setChecked(m_heritedSautBrideInc); });
+    m_iTrouSB = ajouterBoutonI(m_trouSautBride, m_bgTrouSautBride);
     m_bgTrouZLiaison = installBadgeG(m_trouZLiaison,
         QStringLiteral("Z liaison — hérité du BLK FORM"),
         [this]{ if (m_trouZLiaison) m_trouZLiaison->setText(QString::number(m_heritedZLiaison)); });
@@ -1093,13 +1136,15 @@ void UnitEditor::setupContourTab()
 
     // ── Géométrie ────────────────────────────────────────────
     form->addRow(secLabel("GÉOMÉTRIE"));
+    m_cntZDepart    = makeEdit("0",  "mm"); form->addRow(QString::fromUtf8("Z départ"), m_cntZDepart);
+    m_cntZDepart->setToolTip(QString::fromUtf8("Z de la surface où commence l'usinage (0 = dessus du brut). La profondeur se compte depuis ce Z."));
     m_cntProfondeur = makeEdit("10", "mm"); form->addRow("Profondeur Z",    m_cntProfondeur);
     m_cntPasse      = makeEdit("3",  "mm"); form->addRow("Prof/passe",       m_cntPasse);
     m_cntSurepLat   = makeEdit("0.2","mm"); form->addRow("Surcote latérale", m_cntSurepLat);
     m_cntSurepProf  = makeEdit("0.1","mm"); form->addRow("Surcote fond",     m_cntSurepProf);
     m_cntPasseFin   = makeEdit("0",  "mm"); form->addRow("Passe finition",   m_cntPasseFin);
     auto dcCnt = [this](const QString&){ if(!m_syncing) emit dataChanged(); };
-    for(auto *e : {m_cntProfondeur,m_cntPasse,m_cntSurepLat,m_cntSurepProf,m_cntPasseFin})
+    for(auto *e : {m_cntZDepart,m_cntProfondeur,m_cntPasse,m_cntSurepLat,m_cntSurepProf,m_cntPasseFin})
         connect(e, &QLineEdit::textChanged, this, dcCnt);
 
     // ── Step-over % (recouvrement de l'ebauche adaptative) ───
@@ -1121,27 +1166,10 @@ void UnitEditor::setupContourTab()
     form->addRow(sepLine());
     form->addRow(secLabel("FRAISAGE"));
 
-    auto *frBox = new QWidget;
-    auto *frLay = new QHBoxLayout(frBox);
-    frLay->setContentsMargins(0,0,0,0);
-    auto *rbAval = new QRadioButton("Avalant");
-    auto *rbOppo = new QRadioButton("Opposition");
-    rbAval->setChecked(true);
-    rbAval->setObjectName("cnt_rbAval");
-    rbOppo->setObjectName("cnt_rbOppo");
-    frLay->addWidget(rbAval); frLay->addWidget(rbOppo);
-    form->addRow("Fraisage", frBox);
-    connect(rbAval, &QRadioButton::toggled, this, [this](bool){ if(!m_syncing) emit dataChanged(); });
-
-    // Position de l'outil (comme R0 / RL / RR sur la TNC)
-    m_cntCbPosition = new QComboBox;
-    m_cntCbPosition->addItem("Exterieur (profil + ebauche brut)");
-    m_cntCbPosition->addItem("R0  sur la ligne (gorge, rainure)");
-    m_cntCbPosition->addItem("RL  a gauche du sens de parcours");
-    m_cntCbPosition->addItem("RR  a droite du sens de parcours");
-    form->addRow("Position outil", m_cntCbPosition);
-    connect(m_cntCbPosition, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, [this](int){ if(!m_syncing) emit dataChanged(); });
+    // Mode fraisage / correction de rayon / mode d'approche (façon UNIT 125)
+    form->addRow(construireReglagesContour(m_cntPm, false));
+    m_cntPm.mode[0]->setObjectName("cnt_rbAval");
+    m_cntPm.mode[1]->setObjectName("cnt_rbOppo");
 
     // ── Stratégie de finition (Contour complet / Coins uniquement) ──
     //  Coins = rest machining : ne nettoie QUE les rayons concaves que
@@ -1203,73 +1231,6 @@ void UnitEditor::setupContourTab()
         connect(m_cntRbPlongeeF,  &QRadioButton::toggled, this, [this](bool){ if(!m_syncing) emit dataChanged(); });
     }
 
-    // ╔══════════════════════════════════════════════════════════╗
-    // ║  NOUVEAU : ENTRÉE MATIÈRE                                ║
-    // ╚══════════════════════════════════════════════════════════╝
-    form->addRow(sepLine());
-    form->addRow(secLabel("ENTRÉE MATIÈRE"));
-    {
-        auto *box = new QWidget;
-        auto *lay = new QHBoxLayout(box);
-        lay->setContentsMargins(0,0,0,0); lay->setSpacing(4);
-        m_cntRbEntreePerp  = new QRadioButton("Perpendiculaire");
-        m_cntRbEntreeArc   = new QRadioButton("Arc tangent");
-        m_cntRbEntreeLigne = new QRadioButton("Ligne tangente");
-        m_cntRbEntreePerp->setChecked(true);
-        m_cntRbEntreePerp->setToolTip("Approche perpendiculaire au premier segment");
-        m_cntRbEntreeArc->setToolTip("Arc tangent — raccord doux pour finition");
-        m_cntRbEntreeLigne->setToolTip("Ligne dans l'axe du contour");
-        lay->addWidget(m_cntRbEntreePerp);
-        lay->addWidget(m_cntRbEntreeArc);
-        lay->addWidget(m_cntRbEntreeLigne);
-        form->addRow("Type", box);
-    }
-    m_cntLblParamEntree = new QLabel("Longueur");
-    m_cntParamEntree    = makeEdit("5", "mm");
-    form->addRow(m_cntLblParamEntree, m_cntParamEntree);
-
-    // ╔══════════════════════════════════════════════════════════╗
-    // ║  NOUVEAU : SORTIE MATIÈRE                                ║
-    // ╚══════════════════════════════════════════════════════════╝
-    form->addRow(sepLine());
-    form->addRow(secLabel("SORTIE MATIÈRE"));
-    {
-        auto *box = new QWidget;
-        auto *lay = new QHBoxLayout(box);
-        lay->setContentsMargins(0,0,0,0); lay->setSpacing(4);
-        m_cntRbSortiePerp  = new QRadioButton("Perpendiculaire");
-        m_cntRbSortieArc   = new QRadioButton("Arc tangent");
-        m_cntRbSortieLigne = new QRadioButton("Ligne tangente");
-        m_cntRbSortiePerp->setChecked(true);
-        lay->addWidget(m_cntRbSortiePerp);
-        lay->addWidget(m_cntRbSortieArc);
-        lay->addWidget(m_cntRbSortieLigne);
-        form->addRow("Type", box);
-    }
-    m_cntLblParamSortie = new QLabel("Longueur");
-    m_cntParamSortie    = makeEdit("5", "mm");
-    form->addRow(m_cntLblParamSortie, m_cntParamSortie);
-
-    // Mise à jour dynamique des labels (Longueur / Rayon)
-    auto updateLabels = [this]{
-        if (m_cntLblParamEntree)
-            m_cntLblParamEntree->setText(
-                (m_cntRbEntreeArc && m_cntRbEntreeArc->isChecked()) ? "Rayon" : "Longueur");
-        if (m_cntLblParamSortie)
-            m_cntLblParamSortie->setText(
-                (m_cntRbSortieArc && m_cntRbSortieArc->isChecked()) ? "Rayon" : "Longueur");
-    };
-    auto rbEntreeChanged = [updateLabels,this](bool){ updateLabels(); if(!m_syncing) emit dataChanged(); };
-    auto rbSortieChanged = [updateLabels,this](bool){ updateLabels(); if(!m_syncing) emit dataChanged(); };
-    connect(m_cntRbEntreePerp,  &QRadioButton::toggled, this, rbEntreeChanged);
-    connect(m_cntRbEntreeArc,   &QRadioButton::toggled, this, rbEntreeChanged);
-    connect(m_cntRbEntreeLigne, &QRadioButton::toggled, this, rbEntreeChanged);
-    connect(m_cntRbSortiePerp,  &QRadioButton::toggled, this, rbSortieChanged);
-    connect(m_cntRbSortieArc,   &QRadioButton::toggled, this, rbSortieChanged);
-    connect(m_cntRbSortieLigne, &QRadioButton::toggled, this, rbSortieChanged);
-    connect(m_cntParamEntree, &QLineEdit::textChanged, this, [this](const QString&){ if(!m_syncing) emit dataChanged(); });
-    connect(m_cntParamSortie, &QLineEdit::textChanged, this, [this](const QString&){ if(!m_syncing) emit dataChanged(); });
-
     // ── Sécurités ────────────────────────────────────────────
     form->addRow(sepLine());
     form->addRow(secLabel("SÉCURITÉS"));
@@ -1299,7 +1260,9 @@ void UnitEditor::setupContourTab()
         [this]{ if (m_cntApproche) m_cntApproche->setText(QString::number(m_heritedApproche)); });
     m_bgCntSautBride = installBadgeG(m_cntSautBride,
         QStringLiteral("Z saut de bride — hérité du BLK FORM"),
-        [this]{ if (m_cntSautBride) m_cntSautBride->setText(QString::number(m_heritedSautBride)); });
+        [this]{ if (m_cntSautBride) m_cntSautBride->setText(QString::number(m_heritedSautBride));
+                if (m_iCntSB) m_iCntSB->setChecked(m_heritedSautBrideInc); });
+    m_iCntSB = ajouterBoutonI(m_cntSautBride, m_bgCntSautBride);
     m_bgCntZLiaison = installBadgeG(m_cntZLiaison,
         QStringLiteral("Z liaison — hérité du BLK FORM"),
         [this]{ if (m_cntZLiaison) m_cntZLiaison->setText(QString::number(m_heritedZLiaison)); });
@@ -1488,11 +1451,35 @@ void UnitEditor::setupContourTab()
         };
         addSection("FINITION"); addSection("PLONGÉE Z");
         addSection("ENTRÉE MATIÈRE"); addSection("SORTIE MATIÈRE");
-        m_cntOnlyRows << m_cntProfondeur << m_cntNomFichier
-                      << m_cntCbPosition << m_cntRbFinitContour->parentWidget()
-                      << m_cntToolRefEbauche << m_cntRbPlongeeG0->parentWidget()
-                      << m_cntRbEntreePerp->parentWidget() << m_cntParamEntree
-                      << m_cntRbSortiePerp->parentWidget() << m_cntParamSortie;
+        m_cntOnlyRows << m_cntZDepart << m_cntProfondeur << m_cntNomFichier
+                      << m_cntRbFinitContour->parentWidget()
+                      << m_cntToolRefEbauche << m_cntRbPlongeeG0->parentWidget();
+
+        // ── Sommaire du contour : tout se règle aussi ici (relié au PM) ──
+        if (QLayout *lay = ui->lblSomModelePts ? ui->lblSomModelePts->parentWidget()->layout() : nullptr) {
+            if (auto *vb = qobject_cast<QVBoxLayout*>(lay)) {
+                int idx = vb->indexOf(ui->lblSomModelePts);
+                m_somCntGeo = new QWidget;
+                auto *f = new QFormLayout(m_somCntGeo);
+                f->setContentsMargins(0, 4, 0, 4);
+                f->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+                m_somCntZ     = new QLineEdit; m_somCntZ->setPlaceholderText("mm");
+                m_somCntProf  = new QLineEdit; m_somCntProf->setPlaceholderText("mm");
+                m_somCntPasse = new QLineEdit; m_somCntPasse->setPlaceholderText("mm");
+                m_somCntSurep = new QLineEdit; m_somCntSurep->setPlaceholderText("mm");
+                f->addRow(QString::fromUtf8("Z départ (surface)"), m_somCntZ);
+                f->addRow(QString::fromUtf8("Profondeur"),         m_somCntProf);
+                f->addRow(QString::fromUtf8("Prof. de passe"),     m_somCntPasse);
+                f->addRow(QString::fromUtf8("Surép. latérale"),    m_somCntSurep);
+                vb->insertWidget(idx, m_somCntGeo);
+                vb->insertWidget(idx + 1, construireReglagesContour(m_cntSom, true));
+                // Ressort : le champ « Contour » descend en bas de la page
+                m_somCntRessort = new QWidget;
+                m_somCntRessort->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+                vb->insertWidget(idx + 2, m_somCntRessort, 10);
+            }
+        }
+        relierReglagesContour();
         setPocheContourMode(false);
     }
 
@@ -1684,7 +1671,9 @@ void UnitEditor::setupBlkFormHeritedFields()
         [this]{ ui->editGlobApproche->setText(QString::number(m_heritedApproche)); });
     m_bgSautBride = installBadgeG(ui->editGlobSautBride,
         QStringLiteral("Z saut de bride — hérité du BLK FORM"),
-        [this]{ ui->editGlobSautBride->setText(QString::number(m_heritedSautBride)); });
+        [this]{ ui->editGlobSautBride->setText(QString::number(m_heritedSautBride));
+                if (m_iGlobSB) m_iGlobSB->setChecked(m_heritedSautBrideInc); });
+    m_iGlobSB = ajouterBoutonI(ui->editGlobSautBride, m_bgSautBride);
     m_bgZLiaison = installBadgeG(m_editGlobZLiaison,
         QStringLiteral("Z liaison — hérité du BLK FORM"),
         [this]{ m_editGlobZLiaison->setText(QString::number(m_heritedZLiaison)); });
@@ -2553,6 +2542,7 @@ void UnitEditor::load(const PocheData &d)
 
     ui->editPosX->setText(QString::number(d.posX));
     ui->editPosY->setText(QString::number(d.posY));
+    if (m_editPosZ) m_editPosZ->setText(QString::number(d.posZ));
 
     if (ui->editLigneP1X) ui->editLigneP1X->setText(QString::number(d.ligneP1X));
     if (ui->editLigneP1Y) ui->editLigneP1Y->setText(QString::number(d.ligneP1Y));
@@ -2609,6 +2599,7 @@ void UnitEditor::load(const PocheData &d)
     }
     if (m_bgApproche)      m_bgApproche->setHeritance(!d.approcheLocal);
     if (m_bgSautBride)     m_bgSautBride->setHeritance(!d.sautBrideLocal);
+    if (m_iGlobSB) m_iGlobSB->setChecked(d.sautBrideLocal ? d.sautBrideInc : m_heritedSautBrideInc);
     if (m_bgZLiaison)      m_bgZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgAvanceLiaison) m_bgAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgOrigine)       m_bgOrigine->setHeritance(!d.origineLocal);
@@ -2672,6 +2663,7 @@ PocheData UnitEditor::save() const
 
     d.posX           = ui->editPosX ? ui->editPosX->text().toDouble() : 0.0;
     d.posY           = ui->editPosY ? ui->editPosY->text().toDouble() : 0.0;
+    d.posZ           = m_editPosZ ? m_editPosZ->text().toDouble() : 0.0;
 
     d.ligneP1X       = ui->editLigneP1X  ? ui->editLigneP1X->text().toDouble()  : 0.0;
     d.ligneP1Y       = ui->editLigneP1Y  ? ui->editLigneP1Y->text().toDouble()  : 0.0;
@@ -2711,6 +2703,7 @@ PocheData UnitEditor::save() const
     d.positionMode   = ui->stackPosition ? posWidgetToMode(ui->stackPosition->currentWidget()) : 4;
     d.approcheLocal       = m_bgApproche      ? !m_bgApproche->heritance()      : false;
     d.sautBrideLocal      = m_bgSautBride     ? !m_bgSautBride->heritance()     : false;
+    d.sautBrideInc        = m_iGlobSB && m_iGlobSB->isChecked();
     d.zLiaisonLocal       = m_bgZLiaison      ? !m_bgZLiaison->heritance()      : false;
     d.avanceLiaisonLocal  = m_bgAvanceLiaison ? !m_bgAvanceLiaison->heritance() : false;
     d.origineLocal        = m_bgOrigine       ? !m_bgOrigine->heritance()       : false;
@@ -2771,6 +2764,7 @@ void UnitEditor::load(const TrouData &d)
     }
     if (m_bgTrouApproche)      m_bgTrouApproche->setHeritance(!d.approcheLocal);
     if (m_bgTrouSautBride)     m_bgTrouSautBride->setHeritance(!d.sautBrideLocal);
+    if (m_iTrouSB) m_iTrouSB->setChecked(d.sautBrideLocal ? d.sautBrideInc : m_heritedSautBrideInc);
     if (m_bgTrouZLiaison)      m_bgTrouZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgTrouAvanceLiaison) m_bgTrouAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgTrouOrigine)       m_bgTrouOrigine->setHeritance(!d.origineLocal);
@@ -2780,12 +2774,17 @@ void UnitEditor::load(const TrouData &d)
     //  changement d'outil) vide tous les champs point/ligne/grille/
     //  cercle. On recharge donc toutes les coordonnées, comme le fait
     //  load(PocheData).
+    if (ui->editPosX)        ui->editPosX->setText(QString::number(d.posX));
+    if (ui->editPosY)        ui->editPosY->setText(QString::number(d.posY));
+    if (m_editPosZ)          m_editPosZ->setText(QString::number(d.posZ));
     if (ui->editLigneP1X)    ui->editLigneP1X->setText(QString::number(d.ligneP1X));
     if (ui->editLigneP1Y)    ui->editLigneP1Y->setText(QString::number(d.ligneP1Y));
     if (ui->editLigneP2X)    ui->editLigneP2X->setText(QString::number(d.ligneP2X));
     if (ui->editLigneP2Y)    ui->editLigneP2Y->setText(QString::number(d.ligneP2Y));
     if (ui->spinLigneNbPts)  ui->spinLigneNbPts->setValue(d.ligneNbPts);
 
+    if (ui->editGrilleOZ)    ui->editGrilleOZ->setText(QString::number(d.grilleOZ));
+    if (ui->editCercleZ)     ui->editCercleZ->setText(QString::number(d.cercleZ));
     if (ui->editGrilleOX)    ui->editGrilleOX->setText(QString::number(d.grilleOX));
     if (ui->editGrilleOY)    ui->editGrilleOY->setText(QString::number(d.grilleOY));
     if (ui->editGrillePasX)  ui->editGrillePasX->setText(QString::number(d.grillePasX));
@@ -2836,6 +2835,7 @@ TrouData UnitEditor::saveTrou() const
     if (m_trouCbOrigine)  d.origine        = m_trouCbOrigine->currentIndex();
     d.approcheLocal      = m_bgTrouApproche      ? !m_bgTrouApproche->heritance()      : false;
     d.sautBrideLocal     = m_bgTrouSautBride     ? !m_bgTrouSautBride->heritance()     : false;
+    d.sautBrideInc       = m_iTrouSB && m_iTrouSB->isChecked();
     d.zLiaisonLocal      = m_bgTrouZLiaison      ? !m_bgTrouZLiaison->heritance()      : false;
     d.avanceLiaisonLocal = m_bgTrouAvanceLiaison ? !m_bgTrouAvanceLiaison->heritance() : false;
     d.origineLocal       = m_bgTrouOrigine       ? !m_bgTrouOrigine->heritance()       : false;
@@ -2843,6 +2843,11 @@ TrouData UnitEditor::saveTrou() const
     d.positionnementF  = ui->editGlobPositionnement ? ui->editGlobPositionnement->text().toDouble() : 0.0;
     d.positionMode = ui->stackPosition ? posWidgetToMode(ui->stackPosition->currentWidget()) : 0;
     d.fichierPoints = ui->editSomModelePts ? ui->editSomModelePts->text().trimmed() : QString();
+    d.posX      = ui->editPosX      ? ui->editPosX->text().toDouble()      : 0.0;
+    d.posY      = ui->editPosY      ? ui->editPosY->text().toDouble()      : 0.0;
+    d.posZ      = m_editPosZ        ? m_editPosZ->text().toDouble()        : 0.0;
+    d.grilleOZ  = ui->editGrilleOZ  ? ui->editGrilleOZ->text().toDouble()  : 0.0;
+    d.cercleZ   = ui->editCercleZ   ? ui->editCercleZ->text().toDouble()   : 0.0;
     d.ligneP1X  = ui->editLigneP1X  ? ui->editLigneP1X->text().toDouble()  : 0.0;
     d.ligneP1Y  = ui->editLigneP1Y  ? ui->editLigneP1Y->text().toDouble()  : 0.0;
     d.ligneP2X  = ui->editLigneP2X  ? ui->editLigneP2X->text().toDouble()  : 0.0;
@@ -2937,6 +2942,7 @@ void UnitEditor::load(const ContourData &d)
     (d.brocheCW ? ui->radioM03 : ui->radioM04)->setChecked(true);
 
     if (m_cntProfondeur) m_cntProfondeur->setText(QString::number(d.profondeur));
+    if (m_cntZDepart)    m_cntZDepart->setText(QString::number(d.origineZ));
     if (m_cntPasse)      m_cntPasse->setText(QString::number(d.profPasse));
     if (m_cntSurepLat)   m_cntSurepLat->setText(QString::number(d.surepLat));
     if (m_cntSurepProf)  m_cntSurepProf->setText(QString::number(d.surepProf));
@@ -2960,15 +2966,43 @@ void UnitEditor::load(const ContourData &d)
     }
     if (m_bgCntApproche)      m_bgCntApproche->setHeritance(!d.approcheLocal);
     if (m_bgCntSautBride)     m_bgCntSautBride->setHeritance(!d.sautBrideLocal);
+    if (m_iCntSB) m_iCntSB->setChecked(d.sautBrideLocal ? d.sautBrideInc : m_heritedSautBrideInc);
     if (m_bgCntZLiaison)      m_bgCntZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgCntAvanceLiaison) m_bgCntAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgCntOrigine)       m_bgCntOrigine->setHeritance(!d.origineLocal);
 
-    if (m_cntCbPosition) m_cntCbPosition->setCurrentIndex(qBound(0, d.positionOutil, 3));
-    if (auto *rb = m_contourTab ? m_contourTab->findChild<QRadioButton*>("cnt_rbAval") : nullptr)
-        rb->setChecked(d.modeFraisage == 0);
-    if (auto *rb = m_contourTab ? m_contourTab->findChild<QRadioButton*>("cnt_rbOppo") : nullptr)
-        rb->setChecked(d.modeFraisage == 1);
+    // ── Mode fraisage / correction / approche (façon UNIT 125) ──
+    {
+        const int mf = qBound(0, d.modeFraisage, 2);
+        if (m_cntPm.mode[mf]) m_cntPm.mode[mf]->setChecked(true);
+        int pos = d.positionOutil;
+        if (pos == 0) pos = (d.modeFraisage == 1) ? 3 : 2;   // ancien « Auto / Extérieur » = même résultat
+        const int ic = pos == 2 ? 0 : pos == 3 ? 1 : 2;     // RL / RR / R0
+        if (m_cntPm.corr[ic]) m_cntPm.corr[ic]->setChecked(true);
+        const int t = qBound(0, d.typeEntree, 2);
+        const int ia = t == 1 ? 0 : t == 2 ? 1 : 2;          // arc / droite / perpendiculaire
+        if (m_cntPm.app[ia]) m_cntPm.app[ia]->setChecked(true);
+        if (m_cntPm.rayon) m_cntPm.rayon->setText(QString::number(d.paramEntree));
+        if (m_cntPm.angle) m_cntPm.angle->setText(QString::number(d.angleApproche));
+        if (m_cntPm.dist)  m_cntPm.dist->setText(QString::number(d.distAux));
+        majApprocheContour();
+    }
+    // Recopie explicite vers le Sommaire (certains champs sont chargés
+    // signaux bloqués, la liaison ne les voyait pas passer)
+    {
+        auto copie = [](QLineEdit *src, QLineEdit *dst){
+            if (src && dst && dst->text() != src->text()) { const QSignalBlocker b(dst); dst->setText(src->text()); }
+        };
+        copie(m_cntZDepart, m_somCntZ);     copie(m_cntProfondeur, m_somCntProf);
+        copie(m_cntPasse,   m_somCntPasse); copie(m_cntSurepLat,   m_somCntSurep);
+        copie(m_cntPm.rayon, m_cntSom.rayon); copie(m_cntPm.angle, m_cntSom.angle); copie(m_cntPm.dist, m_cntSom.dist);
+        for (int i = 0; i < 3; ++i) {
+            if (m_cntPm.mode[i] && m_cntPm.mode[i]->isChecked() && m_cntSom.mode[i]) { const QSignalBlocker b(m_cntSom.mode[i]); m_cntSom.mode[i]->setChecked(true); }
+            if (m_cntPm.corr[i] && m_cntPm.corr[i]->isChecked() && m_cntSom.corr[i]) { const QSignalBlocker b(m_cntSom.corr[i]); m_cntSom.corr[i]->setChecked(true); }
+            if (m_cntPm.app[i]  && m_cntPm.app[i]->isChecked()  && m_cntSom.app[i])  { const QSignalBlocker b(m_cntSom.app[i]);  m_cntSom.app[i]->setChecked(true); }
+        }
+        majApprocheContour();
+    }
 
     // ── Stratégie finition + outil ébauche ────────────────
     if (m_cntRbFinitContour) m_cntRbFinitContour->setChecked(d.strategieFinition == 0);
@@ -2982,28 +3016,6 @@ void UnitEditor::load(const ContourData &d)
     // ── NOUVEAU : Plongée Z ─────────────────────────────────
     if (m_cntRbPlongeeG0) m_cntRbPlongeeG0->setChecked( d.plongeeRapide);
     if (m_cntRbPlongeeF)  m_cntRbPlongeeF ->setChecked(!d.plongeeRapide);
-
-    // ── NOUVEAU : Entrée matière ───────────────────────────
-    {
-        QRadioButton *rbs[3] = {m_cntRbEntreePerp, m_cntRbEntreeArc, m_cntRbEntreeLigne};
-        int t = qBound(0, d.typeEntree, 2);
-        for (int i = 0; i < 3; ++i) if (rbs[i]) rbs[i]->setChecked(i == t);
-    }
-    if (m_cntParamEntree) m_cntParamEntree->setText(QString::number(d.paramEntree));
-
-    // ── NOUVEAU : Sortie matière ───────────────────────────
-    {
-        QRadioButton *rbs[3] = {m_cntRbSortiePerp, m_cntRbSortieArc, m_cntRbSortieLigne};
-        int t = qBound(0, d.typeSortie, 2);
-        for (int i = 0; i < 3; ++i) if (rbs[i]) rbs[i]->setChecked(i == t);
-    }
-    if (m_cntParamSortie) m_cntParamSortie->setText(QString::number(d.paramSortie));
-
-    // Mise à jour des labels Longueur/Rayon selon le type
-    if (m_cntLblParamEntree)
-        m_cntLblParamEntree->setText(d.typeEntree == 1 ? "Rayon" : "Longueur");
-    if (m_cntLblParamSortie)
-        m_cntLblParamSortie->setText(d.typeSortie == 1 ? "Rayon" : "Longueur");
 
     // ── Poche de contour ──────────────────────────────────
     pocSetList(d.pocList);
@@ -3029,6 +3041,9 @@ void UnitEditor::load(const ContourData &d)
         ui->editSomModelePts->setText(d.contourFile.isEmpty() ? d.contourName
                                                               : QFileInfo(d.contourFile).fileName());
 
+    // Unités du Sommaire selon les modes chargés (avant : « tr/min » et
+    // « mm/min » restaient affichés même en Vc et en avance par dent)
+    updateBadgeS(); updateBadgeDescente(); updateBadgePendul(); updateBadgeAvance();
     m_syncing = false;
     ui->tabWidget->setCurrentIndex(0);
 }
@@ -3039,7 +3054,9 @@ ContourData UnitEditor::saveContour() const
     // G40/G41/G42 supprimes de l'UI : compensation calculee par EazyNC (Clipper),
     // donc on force toujours G40 dans la struct (NC en G40, plus aucun G41/G42).
     d.correctionFraise = 40;
-    d.positionOutil = m_cntCbPosition ? m_cntCbPosition->currentIndex() : 0;
+    // Correction de rayon : RL / RR / R0
+    d.positionOutil = (m_cntPm.corr[1] && m_cntPm.corr[1]->isChecked()) ? 3
+                    : (m_cntPm.corr[2] && m_cntPm.corr[2]->isChecked()) ? 1 : 2;
 
     d.toolRef      = ui->editSomT->text();
     d.toolByName   = m_toolByName;
@@ -3060,6 +3077,7 @@ ContourData UnitEditor::saveContour() const
     d.brocheCW     = ui->radioM03->isChecked();
 
     if (m_cntProfondeur) d.profondeur   = m_cntProfondeur->text().toDouble();
+    if (m_cntZDepart)    d.origineZ     = m_cntZDepart->text().toDouble();
     if (m_cntPasse)      d.profPasse    = m_cntPasse->text().toDouble();
     if (m_cntSurepLat)   d.surepLat     = m_cntSurepLat->text().toDouble();
     if (m_cntSurepProf)  d.surepProf    = m_cntSurepProf->text().toDouble();
@@ -3076,27 +3094,25 @@ ContourData UnitEditor::saveContour() const
     if (m_cntCbOrigine)  d.origine        = m_cntCbOrigine->currentIndex();
     d.approcheLocal      = m_bgCntApproche      ? !m_bgCntApproche->heritance()      : false;
     d.sautBrideLocal     = m_bgCntSautBride     ? !m_bgCntSautBride->heritance()     : false;
+    d.sautBrideInc       = m_iCntSB && m_iCntSB->isChecked();
     d.zLiaisonLocal      = m_bgCntZLiaison      ? !m_bgCntZLiaison->heritance()      : false;
     d.avanceLiaisonLocal = m_bgCntAvanceLiaison ? !m_bgCntAvanceLiaison->heritance() : false;
     d.origineLocal       = m_bgCntOrigine       ? !m_bgCntOrigine->heritance()       : false;
 
-    if (auto *rb = m_contourTab ? m_contourTab->findChild<QRadioButton*>("cnt_rbOppo") : nullptr)
-        d.modeFraisage = rb->isChecked() ? 1 : 0;
+    d.modeFraisage = (m_cntPm.mode[1] && m_cntPm.mode[1]->isChecked()) ? 1
+                   : (m_cntPm.mode[2] && m_cntPm.mode[2]->isChecked() && !m_pocMode) ? 2 : 0;
 
     // ── NOUVEAU : Plongée Z ─────────────────────────────────
     d.plongeeRapide = m_cntRbPlongeeG0 ? m_cntRbPlongeeG0->isChecked() : true;
 
-    // ── NOUVEAU : Entrée matière ───────────────────────────
-    if      (m_cntRbEntreeArc   && m_cntRbEntreeArc->isChecked())   d.typeEntree = 1;
-    else if (m_cntRbEntreeLigne && m_cntRbEntreeLigne->isChecked()) d.typeEntree = 2;
-    else                                                            d.typeEntree = 0;
-    if (m_cntParamEntree) d.paramEntree = m_cntParamEntree->text().toDouble();
-
-    // ── NOUVEAU : Sortie matière ───────────────────────────
-    if      (m_cntRbSortieArc   && m_cntRbSortieArc->isChecked())   d.typeSortie = 1;
-    else if (m_cntRbSortieLigne && m_cntRbSortieLigne->isChecked()) d.typeSortie = 2;
-    else                                                            d.typeSortie = 0;
-    if (m_cntParamSortie) d.paramSortie = m_cntParamSortie->text().toDouble();
+    // ── Mode d'approche (un seul réglage entrée + sortie) ───
+    d.typeEntree = (m_cntPm.app[0] && m_cntPm.app[0]->isChecked()) ? 1
+                 : (m_cntPm.app[1] && m_cntPm.app[1]->isChecked()) ? 2 : 0;
+    d.typeSortie = d.typeEntree;
+    if (m_cntPm.rayon) d.paramEntree = m_cntPm.rayon->text().replace(',', '.').toDouble();
+    d.paramSortie = d.paramEntree;
+    if (m_cntPm.angle) d.angleApproche = m_cntPm.angle->text().replace(',', '.').toDouble();
+    if (m_cntPm.dist)  d.distAux       = m_cntPm.dist->text().replace(',', '.').toDouble();
 
     // ── Strategie finition + outil ebauche ─────────────────
     if (m_cntRbFinitCoins && m_cntRbFinitCoins->isChecked()) d.strategieFinition = 1;
@@ -3196,6 +3212,204 @@ void UnitEditor::setPocheContourMode(bool on)
     for (auto *w : m_pocOnlyRows) show(w, on);
     if (m_contourTabIndex >= 0)
         ui->tabWidget->setTabText(m_contourTabIndex, on ? "PM Poche contour" : "PM Contour");
+    majLignePendul();
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  Réglages du contour façon UNIT 125 (dessins EazyNC, pas ceux de
+//  la commande) : mode fraisage, correction de rayon, mode d'approche.
+// ═══════════════════════════════════════════════════════════════
+// Petites images dessinées par EazyNC : type 0 = mode fraisage,
+// 1 = correction de rayon, 2 = mode d'approche ; idx = choix 0..2
+static QIcon iconeContour(int type, int idx)
+{
+    const int W = 58, H = 42;
+    // Dessin en 4x : l'image reste nette même affichée en grand
+    const int S = 4;
+    QPixmap pm(W*S, H*S); pm.fill(Qt::transparent);
+    QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing); p.scale(S, S);
+    const QColor matiere(150, 160, 175), trait(40, 70, 160), outil(225, 140, 20), fleche(30, 30, 30);
+    auto flecheVers = [&](QPointF a, QPointF b){
+        p.setPen(QPen(fleche, 2)); p.drawLine(a, b);
+        QLineF l(b, a); l.setLength(6);
+        QLineF l1 = l; l1.setAngle(l.angle() + 30); QLineF l2 = l; l2.setAngle(l.angle() - 30);
+        p.drawLine(l1); p.drawLine(l2);
+    };
+    if (type == 0) {
+        // Bloc de matière en bas, fraise (cercle) dessus, flèche d'avance
+        p.fillRect(QRectF(4, 28, W-8, 9), matiere);
+        p.setPen(QPen(outil.darker(130), 1.5)); p.setBrush(outil);
+        p.drawEllipse(QPointF(W/2.0, 17), 9, 9);
+        p.setPen(QPen(Qt::white, 2)); p.setBrush(Qt::NoBrush);
+        p.drawArc(QRectF(W/2.0-5, 12, 10, 10), 30*16, 240*16);       // sens de rotation (M3)
+        if (idx == 0) flecheVers(QPointF(W-8, 6), QPointF(W-24, 6));    // avalant : avance vers la gauche
+        else if (idx == 1) flecheVers(QPointF(8, 6), QPointF(24, 6));   // opposition : vers la droite
+        else { flecheVers(QPointF(W/2.0, 6), QPointF(W-6, 6)); flecheVers(QPointF(W/2.0, 6), QPointF(6, 6)); }
+    } else if (type == 1) {
+        // Trait du contour vertical (sens = vers le haut) et position de la fraise
+        const double x = W/2.0;
+        p.setPen(QPen(trait, 2.5)); p.drawLine(QPointF(x, 36), QPointF(x, 6));
+        flecheVers(QPointF(x, 14), QPointF(x, 4));
+        const double cx = idx == 0 ? x - 11 : idx == 1 ? x + 11 : x;
+        p.setPen(QPen(outil.darker(130), 1.5)); p.setBrush(QColor(outil.red(), outil.green(), outil.blue(), 200));
+        p.drawEllipse(QPointF(cx, 24), 9, 9);
+    } else {
+        // Contour (ligne grise) et trajet d'approche jusqu'au point de départ
+        p.setPen(QPen(trait, 2.5)); p.drawLine(QPointF(30, 36), QPointF(30, 4));
+        const QPointF dep(30, 14);
+        p.setPen(QPen(outil.darker(120), 2, Qt::DashLine)); p.setBrush(Qt::NoBrush);
+        if (idx == 0) {                     // arc tangent
+            QPainterPath ar; ar.moveTo(8, 34); ar.quadTo(QPointF(30, 34), dep); p.drawPath(ar);
+            p.setBrush(QColor(40, 160, 60)); p.setPen(Qt::NoPen); p.drawEllipse(QPointF(8, 34), 3, 3);
+        } else if (idx == 1) {              // droite tangente (dans l'axe du contour)
+            p.drawLine(QPointF(30, 38), dep);
+            p.setBrush(QColor(40, 160, 60)); p.setPen(Qt::NoPen); p.drawEllipse(QPointF(30, 38), 3, 3);
+        } else {                            // perpendiculaire
+            p.drawLine(QPointF(8, 14), dep);
+            p.setBrush(QColor(40, 160, 60)); p.setPen(Qt::NoPen); p.drawEllipse(QPointF(8, 14), 3, 3);
+        }
+        p.setBrush(QColor(220, 60, 40)); p.setPen(Qt::NoPen); p.drawEllipse(dep, 3, 3);
+    }
+    return QIcon(pm);
+}
+
+QWidget* UnitEditor::construireReglagesContour(CntReglages &c, bool compact)
+{
+    c.box = new QWidget;
+    auto *v = new QVBoxLayout(c.box);
+    v->setContentsMargins(0, 0, 0, 0); v->setSpacing(compact ? 4 : 8);
+    auto ligne = [&](const QString &titre, QRadioButton *(&rb)[3], const QStringList &noms, int type) -> QWidget* {
+        auto *w = new QWidget;
+        auto *h = new QHBoxLayout(w); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(2);
+        // Titre sur 2 lignes (étroit) : toute la largeur va aux images
+        QString t = titre; const int sp = t.indexOf(' ');
+        if (sp > 0) t[sp] = '\n';
+        auto *l = new QLabel(t); l->setFixedWidth(compact ? 92 : 110);
+        h->addWidget(l);
+        for (int i = 0; i < 3; ++i) {
+            rb[i] = new QRadioButton(noms[i]);
+            rb[i]->setIcon(iconeContour(type, i));
+            rb[i]->setIconSize(QSize(76, 55));
+            // 3 colonnes de même largeur sur toutes les lignes : les choix
+            // restent alignés et prennent toute la place disponible
+            rb[i]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
+            rb[i]->setMinimumWidth(150);
+            h->addWidget(rb[i], 1);
+        }
+        v->addWidget(w);
+        return w;
+    };
+    c.rowMode = ligne(QString::fromUtf8("Mode fraisage"), c.mode,
+                      {QString::fromUtf8("Avalant"), QString::fromUtf8("Opposition"), QString::fromUtf8("Aller-retour")}, 0);
+    c.mode[0]->setToolTip(QString::fromUtf8("Avalant (broche M3)"));
+    c.mode[2]->setToolTip(QString::fromUtf8("Aller-retour : 1re passe dans le bon sens, puis on descend sur place\net la passe suivante revient dans l'autre sens (pas de rapide entre les passes)"));
+    c.rowCorr = ligne(QString::fromUtf8("Correction de rayon"), c.corr,
+                      {QString::fromUtf8("RL"), QString::fromUtf8("RR"), QString::fromUtf8("R0")}, 1);
+    c.corr[0]->setToolTip(QString::fromUtf8("RL : fraise à gauche du trait dessiné"));
+    c.corr[1]->setToolTip(QString::fromUtf8("RR : fraise à droite du trait dessiné"));
+    c.corr[2]->setToolTip(QString::fromUtf8("R0 : centre fraise sur le trait (rainure, gravure)"));
+    c.rowApp = ligne(QString::fromUtf8("Mode d'approche"), c.app,
+                     {QString::fromUtf8("Arc tangent"), QString::fromUtf8("Droite tangente"), QString::fromUtf8("Perpendiculaire")}, 2);
+    c.mode[0]->setChecked(true); c.corr[0]->setChecked(true); c.app[0]->setChecked(true);
+
+    c.rowParams = new QWidget;
+    auto *g = new QFormLayout(c.rowParams);
+    g->setContentsMargins(0, 0, 0, 0); g->setLabelAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    c.lRayon = new QLabel(QString::fromUtf8("Rayon d'approche"));
+    c.lAngle = new QLabel(QString::fromUtf8("Angle au centre"));
+    c.lDist  = new QLabel(QString::fromUtf8("Dist. point auxiliaire"));
+    c.rayon = new QLineEdit("5");  c.rayon->setPlaceholderText("mm");
+    c.angle = new QLineEdit("90"); c.angle->setPlaceholderText(QString::fromUtf8("°"));
+    c.dist  = new QLineEdit("5");  c.dist->setPlaceholderText("mm");
+    // Champ inutile pour le mode choisi : grisé, comme sur la commande
+    for (QLineEdit *e : {c.rayon, c.angle, c.dist})
+        e->setStyleSheet("QLineEdit:disabled{background:#d4d4d4;color:#909090;}");
+    for (QLabel *l : {c.lRayon, c.lAngle, c.lDist})
+        l->setStyleSheet("QLabel:disabled{color:#a0a0a0;}");
+    g->addRow(c.lRayon, c.rayon); g->addRow(c.lAngle, c.angle); g->addRow(c.lDist, c.dist);
+    v->addWidget(c.rowParams);
+    return c.box;
+}
+
+// Les deux jeux de réglages (PM Contour et Sommaire) restent identiques :
+// une modification d'un côté est recopiée de l'autre.
+void UnitEditor::relierReglagesContour()
+{
+    auto relierRb = [this](QRadioButton *a, QRadioButton *b){
+        if (!a || !b) return;
+        connect(a, &QRadioButton::toggled, this, [this, b](bool on){
+            if (on && !b->isChecked()) { const QSignalBlocker bl(b); b->setChecked(true); }
+            if (on) { majApprocheContour(); if (!m_syncing) emit dataChanged(); }
+        });
+    };
+    auto relierEdit = [this](QLineEdit *a, QLineEdit *b){
+        if (!a || !b) return;
+        connect(a, &QLineEdit::textChanged, this, [this, b](const QString &t){
+            if (b->text() != t) { const QSignalBlocker bl(b); b->setText(t); }
+            if (!m_syncing) emit dataChanged();
+        });
+    };
+    for (int i = 0; i < 3; ++i) {
+        relierRb(m_cntPm.mode[i], m_cntSom.mode[i]); relierRb(m_cntSom.mode[i], m_cntPm.mode[i]);
+        relierRb(m_cntPm.corr[i], m_cntSom.corr[i]); relierRb(m_cntSom.corr[i], m_cntPm.corr[i]);
+        relierRb(m_cntPm.app[i],  m_cntSom.app[i]);  relierRb(m_cntSom.app[i],  m_cntPm.app[i]);
+    }
+    relierEdit(m_cntPm.rayon, m_cntSom.rayon); relierEdit(m_cntSom.rayon, m_cntPm.rayon);
+    relierEdit(m_cntPm.angle, m_cntSom.angle); relierEdit(m_cntSom.angle, m_cntPm.angle);
+    relierEdit(m_cntPm.dist,  m_cntSom.dist);  relierEdit(m_cntSom.dist,  m_cntPm.dist);
+    // Géométrie du Sommaire <-> PM Contour
+    relierEdit(m_cntZDepart,    m_somCntZ);     relierEdit(m_somCntZ,     m_cntZDepart);
+    relierEdit(m_cntProfondeur, m_somCntProf);  relierEdit(m_somCntProf,  m_cntProfondeur);
+    relierEdit(m_cntPasse,      m_somCntPasse); relierEdit(m_somCntPasse, m_cntPasse);
+    relierEdit(m_cntSurepLat,   m_somCntSurep); relierEdit(m_somCntSurep, m_cntSurepLat);
+    majApprocheContour();
+}
+
+// Champs actifs selon le mode d'approche (comme la commande : arc = rayon +
+// angle, droite tangente / perpendiculaire = point auxiliaire)
+void UnitEditor::majApprocheContour()
+{
+    for (CntReglages *c : {&m_cntPm, &m_cntSom}) {
+        if (!c->app[0]) continue;
+        const bool arc = c->app[0]->isChecked();
+        for (QWidget *w : {static_cast<QWidget*>(c->rayon), static_cast<QWidget*>(c->lRayon),
+                           static_cast<QWidget*>(c->angle), static_cast<QWidget*>(c->lAngle)}) w->setEnabled(arc);
+        for (QWidget *w : {static_cast<QWidget*>(c->dist), static_cast<QWidget*>(c->lDist)}) w->setEnabled(!arc);
+        // Pendulaire : seulement pour le contournage (pas en poche de contour)
+        if (c->mode[2]) c->mode[2]->setVisible(!m_pocMode);
+        if (c->rowCorr) c->rowCorr->setVisible(!m_pocMode);
+        if (c->rowApp)  c->rowApp->setVisible(!m_pocMode);
+        if (c->rowParams) c->rowParams->setVisible(!m_pocMode);
+    }
+}
+
+// L'avance pendulaire (rampe) ne sert pas dans le cycle Contour : l'outil
+// entre toujours par le côté, hors matière. On cache la ligne.
+void UnitEditor::majLignePendul()
+{
+    const bool v = !(m_blockMode == Contour && !m_pocMode);
+    // Réglages du contour dans le Sommaire : seulement pour les blocs contour
+    if (m_somCntGeo)  m_somCntGeo->setVisible(m_blockMode == Contour);
+    if (m_cntSom.box) m_cntSom.box->setVisible(m_blockMode == Contour);
+    if (m_somCntRessort) m_somCntRessort->setVisible(m_blockMode == Contour);
+    majApprocheContour();
+    QWidget *frame = ui->editSomPendul ? ui->editSomPendul->parentWidget() : nullptr;
+    if (frame && frame->layout() && frame->layout()->objectName() == "layoutPendul") frame->setVisible(v);
+    for (QWidget *w : {static_cast<QWidget*>(ui->lblSomPendul), static_cast<QWidget*>(ui->editSomPendul),
+                       static_cast<QWidget*>(ui->lblSomPendulUnit), static_cast<QWidget*>(ui->lblSomPendulMode)})
+        if (w) w->setVisible(v);
+    if (ui->editToolPendul && ui->editToolPendul->parentWidget()) {
+        for (QGridLayout *gl : ui->editToolPendul->parentWidget()->findChildren<QGridLayout*>()) {
+            const int idx = gl->indexOf(ui->editToolPendul);
+            if (idx < 0) continue;
+            int r, c0, rs, cs; gl->getItemPosition(idx, &r, &c0, &rs, &cs);
+            for (int k = 0; k < gl->columnCount(); ++k)
+                if (QLayoutItem *it = gl->itemAtPosition(r, k)) if (it->widget()) it->widget()->setVisible(v);
+        }
+        ui->editToolPendul->setVisible(v);
+        if (ui->lblToolPendul) ui->lblToolPendul->setVisible(v);
+    }
 }
 
 void UnitEditor::setContourFile(const QString &path, const QString &name)
@@ -3557,7 +3771,9 @@ void UnitEditor::setupFraisageTrouTab()
         [this]{ if (m_ftApproche) m_ftApproche->setText(QString::number(m_heritedApproche)); });
     m_bgFtSautBride = installBadgeG(m_ftSautBride,
         "Z saut de bride hérité BLK FORM",
-        [this]{ if (m_ftSautBride) m_ftSautBride->setText(QString::number(m_heritedSautBride)); });
+        [this]{ if (m_ftSautBride) m_ftSautBride->setText(QString::number(m_heritedSautBride));
+                if (m_iFtSB) m_iFtSB->setChecked(m_heritedSautBrideInc); });
+    m_iFtSB = ajouterBoutonI(m_ftSautBride, m_bgFtSautBride);
     m_bgFtZLiaison = installBadgeG(m_ftZLiaison,
         "Z liaison hérité BLK FORM",
         [this]{ if (m_ftZLiaison) m_ftZLiaison->setText(QString::number(m_heritedZLiaison)); });
@@ -3886,6 +4102,7 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
     // Badges G
     if (m_bgFtApproche)      m_bgFtApproche->setHeritance(!d.approcheLocal);
     if (m_bgFtSautBride)     m_bgFtSautBride->setHeritance(!d.sautBrideLocal);
+    if (m_iFtSB) m_iFtSB->setChecked(d.sautBrideLocal ? d.sautBrideInc : m_heritedSautBrideInc);
     if (m_bgFtZLiaison)      m_bgFtZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgFtAvanceLiaison) m_bgFtAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgFtOrigine)       m_bgFtOrigine->setHeritance(!d.origineLocal);
@@ -3988,6 +4205,7 @@ FraisageTrouData UnitEditor::saveFraisageTrou() const
     d.origine       = m_ftCbOrigine  ? m_ftCbOrigine->currentIndex() : 0;
     d.approcheLocal      = m_bgFtApproche      ? !m_bgFtApproche->heritance()      : false;
     d.sautBrideLocal     = m_bgFtSautBride     ? !m_bgFtSautBride->heritance()     : false;
+    d.sautBrideInc       = m_iFtSB && m_iFtSB->isChecked();
     d.zLiaisonLocal      = m_bgFtZLiaison      ? !m_bgFtZLiaison->heritance()      : false;
     d.avanceLiaisonLocal = m_bgFtAvanceLiaison ? !m_bgFtAvanceLiaison->heritance() : false;
     d.origineLocal       = m_bgFtOrigine       ? !m_bgFtOrigine->heritance()       : false;

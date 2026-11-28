@@ -11,6 +11,11 @@
 #include "tooltabledialog.h"
 #include "tooldatabase.h"
 #include "stockalphasoftkey.h"
+#include "zoneimd.h"
+#include "theme.h"
+#include <QToolButton>
+#include "sim3dwidget.h"
+#include "simulationpage.h"
 #include <memory>
 #include <functional>
 #include <QFileInfo>
@@ -28,11 +33,33 @@
 #include "crashhandler.h"
 #include <QMessageBox>
 #include <QCryptographicHash>
+#include <QtConcurrent>
+#include <QFutureWatcher>
+
 #include <QCoreApplication>
 #include <QElapsedTimer>
 #include <QDateTime>
 #include <QPushButton>
 #include <QBoxLayout>
+#include <QGridLayout>
+#include <QFrame>
+#include <QApplication>
+#include <QDialog>
+#include <QMap>
+#include <QRegularExpression>
+#include <QFile>
+#include <QDial>
+#include <QProgressBar>
+#include <QTextEdit>
+#include <QColor>
+#include "machinegeo.h"
+#include "sim3dwidget.h"
+#include <QDoubleSpinBox>
+#include <QCheckBox>
+#include <QFormLayout>
+#include <QDialogButtonBox>
+
+
 
 // ═══════════════════════════════════════════════════════════
 //  THÈME TNC7 — Couleurs Heidenhain extraites de tncvbcntl.exe
@@ -328,11 +355,38 @@ MainWindow::MainWindow(QWidget *parent)
 
     // ── API D'ABORD (avant les connects qui l'utilisent) ─────
     vcp    = new VcpController(this);
-    bridge = new CentroidBridgeWrapper();
+    bridge = new CentroidBridgeWrapper(this);
     bridge->init();
+    // Événements CNC12 -> page Exécution
+    connect(bridge, &CentroidBridgeWrapper::messageCnc, this, [this](const QString &t) {
+        m_msgParEvenements = true;
+        ajouterMessageCnc(t);
+        if (m_executionPage) m_executionPage->updateMessages(t);
+    });
+    connect(bridge, &CentroidBridgeWrapper::questionM2xx, this,
+            [this](int codeM, int, const QString &t, bool attend) {
+        afficherQuestionM2xx(codeM, t, attend);
+        if (!m_executionPage) return;
+        m_executionPage->updateMessages(QString("M%1 : %2").arg(codeM).arg(QString(t).replace("\\n", " ")));
+    });
+    connect(bridge, &CentroidBridgeWrapper::questionM2xxEffacee, this, [this] { fermerQuestionM2xx(); });
+    connect(bridge, &CentroidBridgeWrapper::programmeTermine, this, [this](const QString &p) {
+        if (m_executionPage)
+            m_executionPage->updateMessages(QString::fromUtf8("Programme terminé : ") + QFileInfo(p).fileName());
+    });
+    connect(bridge, &CentroidBridgeWrapper::connexionPerdue, this, [this] {
+        if (m_executionPage)
+            m_executionPage->updateMessages(QString::fromUtf8("Connexion à CNC12 perdue — relancer EazyNC après CNC12"));
+    });
     // CNC12 mis à jour depuis la dernière compilation ? (DLL d'EazyNC différente
     // de celle de CNC12) -> prévenir au lieu de se tromper sans rien dire.
-    if (bridge->isLoaded()) {
+    // Outils : relire la table CNC12 une fois connecté (CNC12 maître des hauteurs H)
+    auto relireOutils = [this]() {
+        ToolDatabase::instance().setBridge(bridge);
+        ToolDatabase::instance().load();
+    };
+    auto verifierDllCnc12 = [this, relireOutils]() {
+        relireOutils();
         auto empreinte = [](const QString &f) {
             QFile x(f);
             return x.open(QIODevice::ReadOnly) ? QCryptographicHash::hash(x.readAll(), QCryptographicHash::Md5) : QByteArray();
@@ -346,7 +400,68 @@ MainWindow::MainWindow(QWidget *parent)
                                       "Recompile EazyNC pour reprendre la nouvelle CentroidAPI.dll, "
                                       "puis vérifie la liaison (DRO, chargement d'un programme)."));
             });
+    };
+    if (bridge->isLoaded()) {
+        verifierDllCnc12();
     }
+#ifdef WITH_CENTROID_API
+    else {
+        // ── Démarrage auto de CNC12 ──────────────────────────────
+        // CNC12 pas lancé -> on le lance (comme start.bat), puis on réessaie
+        // la connexion toutes les 3 s en arrière-plan (max ~2 min) pour ne
+        // pas figer EazyNC pendant que CNC12 démarre.
+        auto connecteA = std::make_shared<qint64>(-1);   // ms depuis le lancement
+        if (!CentroidBridgeWrapper::cnc12Lance() && CentroidBridgeWrapper::lancerCnc12()) {
+            // CNC12 démarre en arrière-plan : EazyNC reste devant pendant le
+            // démarrage (max 45 s, ou 8 s après la connexion).
+            auto chrono = std::make_shared<QElapsedTimer>(); chrono->start();
+            auto garde = new QTimer(this);
+            garde->setInterval(300);
+            connect(garde, &QTimer::timeout, this, [this, garde, chrono, connecteA]() {
+                const qint64 t = chrono->elapsed();
+                // CNC12 met parfois plus d'une minute à démarrer et prend le premier plan
+                // quand sa fenêtre principale apparaît : on garde EazyNC devant jusqu'à
+                // 20 s après la connexion (max 3 min)
+                if (t > 180000 || (*connecteA >= 0 && t > *connecteA + 20000)) {
+                    garde->stop(); garde->deleteLater(); return;
+                }
+                if (*connecteA < 0 && bridge->isLoaded()) *connecteA = t;
+                CentroidBridgeWrapper::ramenerDevant(winId());
+            });
+            garde->start();
+        }
+        auto essais  = std::make_shared<int>(0);
+        auto enCours = std::make_shared<bool>(false);
+        auto minuteur = new QTimer(this);
+        minuteur->setInterval(3000);
+        connect(minuteur, &QTimer::timeout, this, [this, essais, enCours, minuteur, verifierDllCnc12]() {
+            if (*enCours || bridge->isLoaded()) return;
+            if (++*essais > 40) {
+                minuteur->stop(); minuteur->deleteLater();
+                qDebug() << "[CNC12] pas de connexion après 2 min";
+                if (m_executionPage)
+                    m_executionPage->updateMessages(QString::fromUtf8("CNC12 ne répond pas : relancer EazyNC une fois CNC12 démarré"));
+                return;
+            }
+            *enCours = true;
+            auto veilleur = new QFutureWatcher<bool>(this);
+            connect(veilleur, &QFutureWatcher<bool>::finished, this,
+                    [this, veilleur, enCours, minuteur, verifierDllCnc12]() {
+                *enCours = false;
+                const bool ok = veilleur->result();
+                veilleur->deleteLater();
+                if (!ok || bridge->isLoaded()) return;
+                minuteur->stop(); minuteur->deleteLater();
+                bridge->finaliserConnexion();
+                verifierDllCnc12();
+                if (m_executionPage)
+                    m_executionPage->updateMessages(QString::fromUtf8("CNC12 connecté"));
+            });
+            veilleur->setFuture(QtConcurrent::run([]() { return CentroidBridgeWrapper::essayerPipe(); }));
+        });
+        minuteur->start();
+    }
+#endif
     state.load("CentroidBridgeState.dll");
     vcp->setApi(bridge);
 
@@ -386,13 +501,16 @@ MainWindow::MainWindow(QWidget *parent)
     connect(ui->dialFeedOverride, &QDial::valueChanged, this, [this](int val) {
         QString c = (val<=50)?"#d06010":(val<=100)?"#3a8f34":"#c02020";
         ui->lblDialFeed->setText(QString("%1%").arg(val));
-        ui->lblDialFeed->setStyleSheet(QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
+        Theme::poser(ui->lblDialFeed, QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
     });
     connect(ui->dialSpindleOverride, &QDial::valueChanged, this, [this](int val) {
         QString c = (val<=50)?"#d06010":(val<=100)?"#3a8f34":"#c02020";
         ui->lblDialSpindle->setText(QString("%1%").arg(val));
-        ui->lblDialSpindle->setStyleSheet(QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
+        Theme::poser(ui->lblDialSpindle, QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
     });
+
+    // ── PAGE MODE MANUEL : mise en page ──────────────────────
+    construirePageManuel();
 
     // ── ÉTAT INITIAL ─────────────────────────────────────────
     refreshIncCont();
@@ -403,7 +521,7 @@ MainWindow::MainWindow(QWidget *parent)
     if (ui->gaugeSpindleSpeed) {
         ui->gaugeSpindleSpeed->setMinimum(0);
         ui->gaugeSpindleSpeed->setMaximum(200);
-        ui->gaugeSpindleSpeed->setValue(2);
+        ui->gaugeSpindleSpeed->setValue(100);
     }
 
     // ── TIMER ─────────────────────────────────────────────────
@@ -411,10 +529,567 @@ MainWindow::MainWindow(QWidget *parent)
     connect(timer, &QTimer::timeout, this, &MainWindow::updateDisplay);
     timer->start(100);
 
+    // DRO rapides : positions seules, ~40 fois par seconde (le reste à 10/s)
+    m_droTimer = new QTimer(this);
+    m_droTimer->setTimerType(Qt::PreciseTimer);
+    connect(m_droTimer, &QTimer::timeout, this, &MainWindow::refreshDroRapide);
+    m_droTimer->start(25);
+
+    // Infos en haut à droite : largeur fixe, sinon quand l'avance passe de
+    // « 0 » à « 3200 » le texte s'élargit et pousse les onglets
+    {
+        const QFontMetrics fm(ui->lblTopFeed->font());
+        ui->lblTopTool->setFixedWidth(fm.horizontalAdvance("T999") + 12);
+        ui->lblTopFeed->setFixedWidth(fm.horizontalAdvance("F: 99999 mm/m") + 12);
+        ui->lblTopSpindle->setFixedWidth(fm.horizontalAdvance("S: 99999 rpm") + 12);
+        for (QLabel *l : { ui->lblTopTool, ui->lblTopFeed, ui->lblTopSpindle })
+            l->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    }
+
+    // Bouton mode clair / sombre, au bout des onglets
+    if (auto *lay = qobject_cast<QBoxLayout*>(ui->tabFichiers->parentWidget()->layout())) {
+        m_btnTheme = new QToolButton(ui->tabFichiers->parentWidget());
+        m_btnTheme->setFocusPolicy(Qt::NoFocus);
+        m_btnTheme->setFixedWidth(150);         // le texte change : largeur fixe, les onglets ne bougent pas
+        lay->insertWidget(lay->indexOf(ui->tabFichiers) + 1, m_btnTheme);
+        connect(m_btnTheme, &QToolButton::clicked, this, [this]{ Theme::setSombre(!Theme::sombre()); appliquerTheme(); });
+    }
+
     switchPage(0);
+    appliquerTheme();
 }
 
 MainWindow::~MainWindow() { delete ui; }
+
+// ═════════════════════════════════════════════════════════════
+//  PAGE MODE MANUEL — mise en page
+//  Gauche : un cadre par axe (pièce en gros, machine et reste),
+//           outil / avance / broche, messages CNC12 (une seule zone).
+//  Droite : pupitre par blocs (Broche, Déplacement, Avance, Cycle).
+//  Les widgets du .ui sont gardés (mêmes connexions), seulement rangés.
+// ═════════════════════════════════════════════════════════════
+namespace {
+const char *VERT   = "#A6CE39";     // thème : vert du site (actif)
+const char *ROUGE  = "#E24B4A";
+const char *ORANGE = "#FF9A2E";     // thème : orange de « Générer G-code »
+const char *BLEU   = "#378ADD";
+
+const QString STYLE_JAUGE_VERTE =
+    "QProgressBar{background:#FFFFFF;border:1px solid #808080;border-radius:3px;}"
+    "QProgressBar::chunk{background:#3a8f34;border-radius:2px;}";
+
+QString styleBouton(const char *couleur, bool allume, int taille = 9)
+{
+    QString fond = "#EBEBEB", texte = "#202020", bord = "#8A8A8A";
+    if (allume && couleur) {
+        fond = couleur;
+        texte = (QString(couleur) == ORANGE) ? "#2A1500" : (QString(couleur) == VERT) ? "#1E2A0A" : "#FFFFFF";
+        bord = QColor(couleur).darker(140).name();
+    }
+    return QString("QPushButton,QToolButton{background:%1;color:%2;border:1px solid %3;border-radius:5px;"
+                   "font-weight:bold;font-size:%4pt;padding:3px;}"
+                   "QPushButton:hover,QToolButton:hover{border:1px solid #000000;}"
+                   "QPushButton:pressed,QToolButton:pressed{background:#C8C8C8;}")
+        .arg(fond, texte, bord).arg(taille);
+}
+
+QFrame *cadreVert(QWidget *parent, const QString &titre, QLayout *contenu)
+{
+    auto *f = new QFrame(parent);
+    f->setObjectName("cadreManuel");
+    f->setStyleSheet("QFrame#cadreManuel{background:#F4F4F4;border:2px solid #3a8f34;border-radius:6px;}");
+    auto *v = new QVBoxLayout(f);
+    v->setContentsMargins(8, 4, 8, 6);
+    v->setSpacing(4);
+    if (!titre.isEmpty()) {
+        auto *t = new QLabel(titre, f);
+        t->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}");
+        v->addWidget(t);
+    }
+    v->addLayout(contenu);
+    return f;
+}
+
+void bouton(QWidget *b, int h = 34)
+{
+    b->setMinimumSize(0, h);
+    b->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+    b->setFixedHeight(h);
+    b->show();
+}
+
+// Couleurs des messages, comme CNC12 : 9xxx défaut (rouge), 7xxx/8xxx alerte
+// (orange), 4xxx-6xxx info (vert) ; messages CNC à 3 chiffres selon le texte.
+// Retour : {fond, texte}
+QPair<QString, QString> couleurMessage(const QString &msg)
+{
+    static const QRegularExpression reNum(R"(^(?:\d\d:\d\d:\d\d\s+)?(\d{3,4})\b)");
+    const auto m = reNum.match(msg.trimmed());
+    const QString n = m.hasMatch() ? m.captured(1) : QString();
+    const QString s = msg.toLower();
+    const bool rouge = (n.size() == 4 && n[0] == '9') || s.contains("e-stop") || s.contains("urgence")
+                    || s.contains("reset initiated") || s.contains("fault") || s.contains("limite");
+    const bool orange = (n.size() == 4 && (n[0] == '7' || n[0] == '8')) || s.contains("warning") || s.contains("tripped");
+    const bool vert = (n.size() == 4 && n[0] >= '4' && n[0] <= '6') || s.contains("cleared");
+    if (rouge)  return {"#FCEBEB", "#A32D2D"};
+    if (orange) return {"#FAEEDA", "#854F0B"};
+    if (vert)   return {"#EAF3DE", "#3B6D11"};
+    return {"#E6F1FB", "#0C447C"};
+}
+
+QString demandeDepuisMessage(const QString &m)
+{
+    const QString s = m.toLower();
+    if (s.contains("press reset") || s.contains("reset to clear") || s.contains("reset to continue")
+        || s.contains("appuyez sur reset")
+        || s.contains("appuyer sur reset"))
+        return "reset";
+    if (s.contains("cycle start") || s.contains(QString::fromUtf8("départ cycle")) || s.contains("depart cycle"))
+        return "start";
+    if (s.contains("feed hold"))
+        return "hold";
+    return QString();
+}
+} // namespace
+
+
+void MainWindow::construirePageManuel()
+{
+    QWidget *p = ui->pageManuel;
+    delete p->layout();
+    for (QWidget *w : p->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
+        w->hide();
+
+    auto *racine = new QHBoxLayout(p);
+    racine->setContentsMargins(8, 8, 8, 8);
+    racine->setSpacing(8);
+
+    // Zone gauche : grille 2 colonnes (disposition CNC12)
+    auto *grille = new QGridLayout;
+    grille->setSpacing(8);
+    grille->setColumnStretch(0, 105);
+    grille->setColumnStretch(1, 100);
+    grille->setRowStretch(0, 0);
+    grille->setRowStretch(1, 1);
+    racine->addLayout(grille, 1);
+
+    const QString mono = "'IBM Plex Mono','Consolas','Courier New',monospace";
+    const QString styleGros  = QString("QLabel{font-family:%1;font-size:54pt;font-weight:bold;color:#13263A;"
+                                       "background:transparent;border:none;padding-right:10px;}").arg(mono);
+    const QString stylePetit = QString("QLabel{font-family:%1;font-size:12pt;color:#303030;background:transparent;border:none;}").arg(mono);
+    const QString styleTitre = "QLabel{color:#6a6a7a;font-size:8pt;font-weight:bold;background:transparent;border:none;}";
+    const QString styleVert  = "QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}";
+
+    // ── Haut gauche : gros DRO, un cadre par axe ────────────
+    {
+        auto *v = new QVBoxLayout; v->setSpacing(6);
+        auto *entete = new QHBoxLayout;
+        auto *g54 = new QLabel("G54", p); g54->setStyleSheet(styleVert);
+        auto *tp = new QLabel(QString::fromUtf8("Position pièce (mm) · clic sur l'axe pour l'origine"), p); tp->setStyleSheet(styleTitre);
+        entete->addWidget(g54); entete->addStretch(1); entete->addWidget(tp);
+        v->addLayout(entete);
+        const std::pair<QPushButton*, QLabel*> axes[3] = {
+            { ui->btnWorkX, ui->lblWorkX }, { ui->btnWorkY, ui->lblWorkY }, { ui->btnWorkZ, ui->lblWorkZ } };
+        // Cadre bleu ciel ; bouton d'axe bleu foncé sur toute la hauteur
+        // du cadre (orange pendant la saisie de l'origine de cet axe)
+        for (const auto &a : axes) {
+            auto *f = new QFrame(p);
+            f->setObjectName("cadreDro");
+            f->setStyleSheet("QFrame#cadreDro{background:#E3EEFA;border:2px solid #3E6E9E;border-radius:7px;}");
+            f->setMinimumHeight(104);
+            f->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+            auto *h = new QHBoxLayout(f); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(0);
+            a.first->setParent(f);
+            a.first->setMinimumSize(92, 0);
+            a.first->setMaximumSize(92, QWIDGETSIZE_MAX);
+            a.first->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+            a.first->setToolTip(QString::fromUtf8("Origine : valeur, tangence ou centrage"));
+            a.first->show();
+            a.second->setParent(f);
+            a.second->setStyleSheet(styleGros);
+            a.second->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            a.second->show();
+            h->addWidget(a.first);
+            h->addWidget(a.second, 1);
+            v->addWidget(f, 1);
+        }
+        majBoutonsAxes();
+        grille->addLayout(v, 0, 0);
+    }
+
+    // ── Haut droite : infos + messages ──────────────────────
+    {
+        auto *v = new QVBoxLayout; v->setSpacing(6);
+        auto *g = new QGridLayout; g->setHorizontalSpacing(10); g->setVerticalSpacing(1);
+        const QString styleVal = "QLabel{font-size:10pt;font-weight:bold;color:#000000;background:transparent;border:none;}";
+        int ligne = 0;
+        auto info = [&](const QString &titre, QLabel *val) {
+            auto *t = new QLabel(titre, p); t->setStyleSheet(styleTitre);
+            val->setStyleSheet(styleVal); val->show();
+            g->addWidget(t, ligne, 0); g->addWidget(val, ligne, 1); ++ligne;
+        };
+        info("Programme", ui->lblJobName);
+        info("Outil", ui->lblTool);
+        info("Avance", ui->lblFeedrate);
+        info("Broche", ui->lblSpindle);
+        g->setColumnStretch(1, 1);
+        ui->lblMdiGCodes->setStyleSheet(QString("QLabel{font-family:%1;font-size:8pt;color:#606060;background:transparent;border:none;}").arg(mono));
+        ui->lblMdiGCodes->setWordWrap(true);
+        ui->lblMdiGCodes->show();
+        g->addWidget(ui->lblMdiGCodes, ligne, 0, 1, 2);
+        v->addWidget(cadreVert(p, QString(), g));
+
+        auto *vm = new QVBoxLayout; vm->setSpacing(4);
+        m_lblMsgDernier = new QLabel(p);
+        m_lblMsgDernier->setWordWrap(true);
+        m_lblMsgDernier->setMinimumHeight(28);
+        m_lblMsgDernier->setText(QString::fromUtf8("Aucun message"));
+        Theme::poser(m_lblMsgDernier, "QLabel{background:#E8E8E8;color:#606060;border-radius:4px;padding:4px 8px;font-size:10pt;}");
+        ui->txtMessages->setReadOnly(true);
+        ui->txtMessages->setStyleSheet(QString("QTextEdit{background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;"
+                                               "font-family:%1;font-size:9pt;color:#404040;}").arg(mono));
+        ui->txtMessages->clear();
+        ui->txtMessages->show();
+        vm->addWidget(ui->txtMessages, 1);
+        vm->addWidget(m_lblMsgDernier);
+        auto *fm = cadreVert(p, "Messages CNC12", vm);
+        v->addWidget(fm, 1);
+        grille->addLayout(v, 0, 1);
+    }
+
+    // ── Bas gauche : reste + machine (compact) et vue 3D ────
+    {
+        auto *v = new QVBoxLayout; v->setSpacing(8);
+        // Reste à parcourir | Machine, côte à côte, chiffres moyens
+        const QString styleNom = QString("QLabel{font-family:%1;font-size:15pt;font-weight:bold;color:#3E4C59;"
+                                         "background:transparent;border:none;}").arg(mono);
+        const QString styleVal = QString("QLabel{font-family:%1;font-size:15pt;font-weight:bold;color:#1C232A;"
+                                         "background:transparent;border:none;}").arg(mono);
+        auto *hc = new QHBoxLayout; hc->setSpacing(18);
+        auto colonne = [&](const QString &titre, QLabel *x, QLabel *y, QLabel *z) {
+            auto *g = new QGridLayout; g->setVerticalSpacing(0); g->setHorizontalSpacing(10);
+            auto *t = new QLabel(titre, p);
+            t->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}");
+            g->addWidget(t, 0, 0, 1, 2);
+            const char *noms = "XYZ";
+            QLabel *vals[3] = { x, y, z };
+            for (int i = 0; i < 3; ++i) {
+                auto *n = new QLabel(QString(QChar(noms[i])), p); n->setStyleSheet(styleNom);
+                vals[i]->setStyleSheet(styleVal); vals[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter); vals[i]->show();
+                g->addWidget(n, i + 1, 0); g->addWidget(vals[i], i + 1, 1);
+            }
+            g->setColumnStretch(1, 1);
+            hc->addLayout(g, 1);
+        };
+        colonne(QString::fromUtf8("Reste à parcourir"), ui->lblDTGX, ui->lblDTGY, ui->lblDTGZ);
+        auto *sep = new QFrame(p); sep->setFrameShape(QFrame::VLine); sep->setStyleSheet("QFrame{color:#B7C2CC;}");
+        hc->addWidget(sep);
+        colonne("Machine", ui->lblMachineX, ui->lblMachineY, ui->lblMachineZ);
+        auto *fc = cadreVert(p, QString(), hc);
+        fc->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+        v->addWidget(fc);
+
+        // Vue 3D : brut, pièce du programme chargé et fraise à sa vraie position
+        m_simManuel = new Sim3DWidget(p);
+        m_simManuel->setObjectName("simManuel");
+        m_simManuel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        m_simManuel->setMinimumHeight(160);
+        if (QWidget *tp = m_simManuel->findChild<QWidget *>("tpBar")) tp->hide();
+        m_simManuel->setShowTool(true);
+        m_simManuel->setShowToolPath(false);
+        m_simManuel->setStockOpaque(true);
+        auto *lv = new QVBoxLayout; lv->setContentsMargins(0, 0, 0, 0);
+        lv->addWidget(m_simManuel, 1);
+        auto *f3d = cadreVert(p, QString(), lv);
+        f3d->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
+        v->addWidget(f3d, 1);
+        connect(m_simManuel, &Sim3DWidget::parcoursPret, this, [this]{
+            const int l = m_executionPage ? m_executionPage->ligneCourante() : 0;
+            if (l > 1) m_simManuel->seekToLine(l - 1);
+        });
+        if (m_executionPage)
+            connect(m_executionPage, &ExecutionPage::lignesChargees, this, [this]{
+                m_vueManuelAJour = false;
+                if (m_currentPage == 0) QTimer::singleShot(0, this, [this]{ chargerVueManuel(); });
+            });
+        grille->addLayout(v, 1, 0);
+    }
+
+    // ── Bas droite : IMD caché / origines ───────────────────
+    m_zoneImd = new ZoneImd(p);
+    m_zoneImd->posPiece = [this](int axe) { return bridge ? bridge->getWorkDro(axe) : 0.0; };
+    m_zoneImd->diametreOutil = [this]() {
+        double d = state.isLoaded() ? state.getDiameterOffsetAmount() : 0.0;
+        if (d <= 0.0) {                                     // pas de D dans CNC12 : table EazyNC
+            const int t = state.isLoaded() ? state.getToolNumber() : 0;
+            for (const ToolData &e : ToolDatabase::instance().tools())
+                if (e.T == t) { d = 2.0 * e.Routil; break; }
+        }
+        return d;
+    };
+    m_zoneImd->nomOutil = [this]() {
+        if (!state.isLoaded()) return QString("Outil inconnu");
+        const QString desc = state.getToolDescription().trimmed();
+        return QString("T%1%2").arg(state.getToolNumber()).arg(desc.isEmpty() ? QString() : QString::fromUtf8(" · ") + desc);
+    };
+    connect(m_zoneImd, &ZoneImd::commande, this, [this](const QString &cmd) {
+        if (!bridge || !bridge->isLoaded()) { m_zoneImd->ajouterHistorique(QString::fromUtf8("CNC12 non connecté")); return; }
+        bridge->sendMdiCommand(cmd, true);                 // attend ▶ départ (comme le TNC)
+        ui->txtMdiHistory->append(QString("<span style='color:#0000AA;'>%1</span>").arg(cmd));
+        m_demande = "start";
+        majCouleursPupitre(true);
+    });
+    connect(m_zoneImd, &ZoneImd::definirOrigine, this, [this](int axe, double pos, const QString &resume) {
+        if (!bridge || !bridge->isLoaded()) { m_zoneImd->ajouterHistorique(QString::fromUtf8("CNC12 non connecté")); return; }
+        const int rc = bridge->setWorkOffset(axe, pos);
+        if (rc == 0) { m_zoneImd->ajouterHistorique(resume); return; }
+        const QString a = QString(QChar("XYZ"[qBound(0, axe, 2)]));
+        const QString msg = rc == 7
+            ? QString::fromUtf8("Origine %1 refusée : CNC12 est en mode IMD ou un programme tourne — "
+                                "fais Échap dans CNC12 puis recommence").arg(a)
+            : rc == -99 ? QString::fromUtf8("Origine %1 : le DRO n'affiche pas la valeur voulue, vérifie dans CNC12").arg(a)
+                        : QString::fromUtf8("Origine %1 refusée par CNC12 (code %2)").arg(a).arg(rc);
+        m_zoneImd->ajouterHistorique(QString::fromUtf8("⚠ ") + msg);
+        ajouterMessageCnc(msg);
+    });
+    grille->addWidget(m_zoneImd, 1, 1);
+    connect(m_zoneImd, &ZoneImd::origineActive, this, [this](int axe){ m_axeOrigine = axe; majBoutonsAxes(); });
+
+    // ── Colonne droite : pupitre ────────────────────────────
+    auto *droite = new QVBoxLayout;
+    droite->setSpacing(8);
+    auto *colDroite = new QWidget(p);
+    colDroite->setFixedWidth(340);
+    colDroite->setLayout(droite);
+    droite->setContentsMargins(0, 0, 0, 0);
+    racine->addWidget(colDroite);
+
+    auto jauge = [&](QLabel *lbl, QProgressBar *g, QGridLayout *gr, int ligne) {
+        lbl->setStyleSheet("QLabel{color:#404040;font-size:8pt;font-weight:bold;background:transparent;border:none;}");
+        lbl->show();
+        g->setFixedHeight(14);
+        g->setTextVisible(false);
+        g->setRange(0, 200);             // override 0-200 %, comme les barres vertes de CNC12
+        g->setStyleSheet(STYLE_JAUGE_VERTE);
+        g->show();
+        gr->addWidget(lbl, ligne, 0);
+        gr->addWidget(g, ligne, 1, 1, 2);
+    };
+    auto molette = [&](QDial *d, QLabel *lbl) {
+        auto *v = new QVBoxLayout; v->setSpacing(0);
+        d->setFixedSize(64, 64); d->show();
+        lbl->setAlignment(Qt::AlignCenter); lbl->show();
+        v->addWidget(d, 0, Qt::AlignHCenter);
+        v->addWidget(lbl);
+        return v;
+    };
+
+    // Broche
+    {
+        auto *g = new QGridLayout; g->setSpacing(4);
+        jauge(ui->lblSpindleOverride, ui->gaugeSpindleSpeed, g, 0);
+        for (QWidget *b : { (QWidget*)ui->btnSpindleCW, (QWidget*)ui->btnSpindleCCW, (QWidget*)ui->btnSpindleAutoMan,
+                            (QWidget*)ui->btnSpindleMinus, (QWidget*)ui->btnSpindlePlus,
+                            (QWidget*)ui->btnSpindleStart, (QWidget*)ui->btnSpindleStop })
+            bouton(b);
+        ui->btnSpindleStart->setIcon(QIcon()); ui->btnSpindleStart->setText(QString::fromUtf8("▶ marche"));
+        ui->btnSpindleStop->setIcon(QIcon());  ui->btnSpindleStop->setText(QString::fromUtf8("■ arrêt"));
+        ui->btnSpindleStart->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        ui->btnSpindleStop->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        ui->btnSpindleCW->setText("M3");
+        ui->btnSpindleCCW->setText("M4");
+        g->addWidget(ui->btnSpindleCW, 1, 0);
+        g->addWidget(ui->btnSpindleCCW, 1, 1);
+        g->addWidget(ui->btnSpindleAutoMan, 1, 2);
+        g->addWidget(ui->btnSpindleMinus, 2, 0, Qt::AlignVCenter);
+        g->addLayout(molette(ui->dialSpindleOverride, ui->lblDialSpindle), 2, 1);
+        g->addWidget(ui->btnSpindlePlus, 2, 2, Qt::AlignVCenter);
+        g->addWidget(ui->btnSpindleStart, 3, 0, 1, 2);
+        g->addWidget(ui->btnSpindleStop, 3, 2);
+        droite->addWidget(cadreVert(p, "Broche", g));
+    }
+    // Déplacement
+    {
+        auto *g = new QGridLayout; g->setSpacing(4);
+        for (QWidget *b : { (QWidget*)ui->btnJogYPlus, (QWidget*)ui->btnJogZPlus, (QWidget*)ui->btnJogXMinus,
+                            (QWidget*)ui->btnJogXPlus, (QWidget*)ui->btnJogYMinus, (QWidget*)ui->btnJogZMinus,
+                            (QWidget*)ui->btnJogX1, (QWidget*)ui->btnJogX10, (QWidget*)ui->btnJogX100,
+                            (QWidget*)ui->btnJogIncCont, (QWidget*)ui->btnJogRapid, (QWidget*)ui->btnJogMPG })
+            bouton(b, 38);
+        ui->btnJogX1->setText(QString::fromUtf8("×1"));
+        ui->btnJogX10->setText(QString::fromUtf8("×10"));
+        ui->btnJogX100->setText(QString::fromUtf8("×100"));
+        g->addWidget(ui->btnJogYPlus, 0, 1);  g->addWidget(ui->btnJogZPlus, 0, 2);
+        g->addWidget(ui->btnJogXMinus, 1, 0); g->addWidget(ui->btnJogXPlus, 1, 2);
+        g->addWidget(ui->btnJogYMinus, 2, 1); g->addWidget(ui->btnJogZMinus, 2, 2);
+        g->addWidget(ui->btnJogX1, 3, 0); g->addWidget(ui->btnJogX10, 3, 1); g->addWidget(ui->btnJogX100, 3, 2);
+        g->addWidget(ui->btnJogIncCont, 4, 0); g->addWidget(ui->btnJogRapid, 4, 1); g->addWidget(ui->btnJogMPG, 4, 2);
+        droite->addWidget(cadreVert(p, QString::fromUtf8("Déplacement"), g));
+    }
+    // Avance
+    {
+        auto *g = new QGridLayout; g->setSpacing(4);
+        jauge(ui->lblFeedOverride, ui->gaugeFeedOverride, g, 0);
+        bouton(ui->btnFeedMinus); bouton(ui->btnFeedPlus);
+        g->addWidget(ui->btnFeedMinus, 1, 0, Qt::AlignVCenter);
+        g->addLayout(molette(ui->dialFeedOverride, ui->lblDialFeed), 1, 1);
+        g->addWidget(ui->btnFeedPlus, 1, 2, Qt::AlignVCenter);
+        droite->addWidget(cadreVert(p, "Avance", g));
+    }
+    // Cycle
+    {
+        auto *g = new QGridLayout; g->setSpacing(4);
+        // Disposition TNC : ▶ départ / ■ stop (= Feed Hold, pause) en grand,
+        // « Arrêt interne » (= Cycle Cancel, annule le programme) et RESET en dessous
+        bouton(ui->btnCycleStart, 54); bouton(ui->btnFeedHold, 54);
+        bouton(ui->btnCycleStop, 38);  bouton(ui->btnCycleReset, 38);
+        ui->btnCycleStart->setIcon(QIcon()); ui->btnCycleStart->setText(QString::fromUtf8("▶ départ"));
+        ui->btnFeedHold->setIcon(QIcon());   ui->btnFeedHold->setText(QString::fromUtf8("■ stop"));
+        ui->btnCycleStop->setIcon(QIcon());  ui->btnCycleStop->setText(QString::fromUtf8("Arrêt interne"));
+        ui->btnCycleStart->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        ui->btnCycleStop->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        ui->btnFeedHold->setToolTip(QString::fromUtf8("Pause des axes (Feed Hold) — reprise avec ▶ départ"));
+        ui->btnCycleStop->setToolTip(QString::fromUtf8("Annule le programme (Cycle Cancel) — pas de reprise"));
+        g->addWidget(ui->btnCycleStart, 0, 0); g->addWidget(ui->btnFeedHold, 0, 1);
+        g->addWidget(ui->btnCycleStop, 1, 0);  g->addWidget(ui->btnCycleReset, 1, 1);
+        // POM = bouton RESET HOME du pupitre CNC12 : un appui, CNC12 refait les points de référence
+        m_btnPom = new QPushButton(QString::fromUtf8("⌂ POM  (points de référence)"), p);
+        bouton(m_btnPom, 38);
+        g->addWidget(m_btnPom, 2, 0, 1, 2);
+        connect(m_btnPom, &QPushButton::clicked, this, [this]{
+            if (!bridge || !bridge->isLoaded()) { ajouterMessageCnc(QString::fromUtf8("CNC12 non connecté")); return; }
+            // Même commande que resources/vcp/Buttons/reset_home, lancée tout de suite comme le VCP
+            const QString cmd = QString::fromLatin1("G65 \"#400\\system\\home_machine_cycle.cnc\"");
+            bridge->sendMdiCommand(cmd, false);
+            m_pomLancee = true; m_pomVueEnCours = false;
+            qDebug() << "[POM]" << cmd;
+        });
+        droite->addWidget(cadreVert(p, "Cycle", g));
+    }
+    droite->addStretch(1);
+
+    // Bouton demandé effacé au clic
+    connect(ui->btnCycleReset,  &QPushButton::clicked, this, [this]{ if (m_demande == "reset") m_demande.clear(); });
+    connect(ui->btnCycleStart,  &QToolButton::clicked, this, [this]{ if (m_demande == "start") m_demande.clear(); });
+    connect(ui->btnFeedHold,    &QPushButton::clicked, this, [this]{ if (m_demande == "hold")  m_demande.clear(); });
+
+    majCouleursPupitre(true);
+}
+
+void MainWindow::ajouterMessageCnc(const QString &brut)
+{
+    const QString msg = brut.trimmed();
+    if (msg.isEmpty() || msg == m_dernierMsg) return;
+    if (!m_dernierMsg.isEmpty()) {
+        m_histMsg.prepend(m_dernierMsg);
+        while (m_histMsg.size() > 100) m_histMsg.removeLast();
+    }
+    m_dernierMsg = QDateTime::currentDateTime().toString("HH:mm:ss") + "  " + msg;
+    m_demande = demandeDepuisMessage(msg);
+    if (m_lblMsgDernier) {
+        static const QHash<QString, QString> nom = {
+            { "reset", "RESET" }, { "start", QString::fromUtf8("DÉPART CYCLE") }, { "hold", "STOP" } };
+        if (!m_demande.isEmpty()) {
+            m_lblMsgDernier->setText(QString::fromUtf8("⚠  %1      → appuyer sur %2").arg(msg.toHtmlEscaped(), nom.value(m_demande)));
+            Theme::poser(m_lblMsgDernier, "QLabel{background:#FAEEDA;color:#633806;border:1px solid #EF9F27;"
+                                           "border-radius:4px;padding:5px 8px;font-size:10pt;font-weight:bold;}");
+        } else {
+            const auto col = couleurMessage(msg);
+            m_lblMsgDernier->setText(msg.toHtmlEscaped());
+            Theme::poser(m_lblMsgDernier, QString("QLabel{background:%1;color:%2;border-radius:4px;padding:5px 8px;font-size:10pt;}")
+                                           .arg(col.first, col.second));
+        }
+    }
+    if (ui->txtMessages) {
+        QString html;
+        for (const QString &l : std::as_const(m_histMsg)) {
+            const QString sans = l.mid(l.indexOf("  ") + 2);           // sans l'heure
+            const auto col = couleurMessage(sans);
+            html += QString("<div style='color:%1;'>%2</div>").arg(col.second, l.toHtmlEscaped());
+        }
+        ui->txtMessages->setHtml(html);
+    }
+    majCouleursPupitre(true);
+}
+
+void MainWindow::majCouleursPupitre(bool forcer)
+{
+    const bool phase = (QDateTime::currentMSecsSinceEpoch() / 500) % 2 == 0;
+    // États lus dans CNC12 au plus toutes les 300 ms. Voyants du panneau
+    // (sorties PLC, acorn_mill_plc.src) : l'affichage suit CNC12, pas nos clics.
+    enum { OUT_AUTO = 1058, OUT_CW = 1063, OUT_CCW = 1068, OUT_BROCHE = 1073,
+           OUT_INCR = 1082, OUT_X1 = 1083, OUT_X10 = 1084, OUT_X100 = 1085, OUT_MPG = 1086,
+           OUT_RAPIDE = 1094, OUT_HOLD = 1104 };
+    static qint64 tLu = 0;
+    static bool enCours = false, hold = false, broche = false, cw = false, ccw = false;
+    const qint64 maintenant = QDateTime::currentMSecsSinceEpoch();
+    const bool cnc = bridge && bridge->isLoaded();
+    if (forcer || maintenant - tLu > 300) {
+        tLu = maintenant;
+        enCours = cnc && bridge->programmeEnCours();
+        if (cnc) {
+            hold    = bridge->voyant(OUT_HOLD);
+            broche  = bridge->voyant(OUT_BROCHE);
+            cw      = bridge->voyant(OUT_CW);
+            ccw     = bridge->voyant(OUT_CCW);
+            modeInc   = bridge->voyant(OUT_INCR);
+            modeRapid = bridge->voyant(OUT_RAPIDE);
+            modeMPG   = bridge->voyant(OUT_MPG);
+            modeMan   = !bridge->voyant(OUT_AUTO);
+            if (bridge->voyant(OUT_X1)) jogStep = 1;
+            else if (bridge->voyant(OUT_X10)) jogStep = 10;
+            else if (bridge->voyant(OUT_X100)) jogStep = 100;
+            if (vcp) vcp->setIncremental(modeInc);
+            // État réel de CNC12 : MEM527 = écho de SV_STOP (1 = arrêt d'urgence / reset à faire)
+            const bool enStop = bridge->memoire(527);
+            static int stopAvant = -1;
+            if (int(enStop) != stopAvant) { stopAvant = enStop; qDebug() << "[CNC12] SV_STOP =" << enStop; }
+            if (enStop) m_demande = "reset";                 // clignote jusqu'à ce que CNC12 soit vraiment prêt
+            else if (m_demande == "reset") m_demande.clear();
+            m_cncEnStop = enStop;
+        } else {
+            hold = false; broche = false; cw = false; ccw = false;
+        }
+        ui->btnJogIncCont->setText(modeInc ? "INCR" : "CONT");
+        ui->btnJogRapid->setText(modeRapid ? "RAPIDE" : "LENT");
+        ui->btnSpindleAutoMan->setText(modeMan ? "MAN" : "AUTO");
+    }
+
+    auto poser = [&](QWidget *b, const char *couleur, bool actif, const QString &demande = QString()) {
+        if (!b) return;
+        const bool clignote = !demande.isEmpty() && m_demande == demande;
+        const bool allume = clignote ? phase : actif;
+        const QString st = styleBouton(couleur, allume, b == ui->btnCycleStart || b == ui->btnFeedHold ? 12 : 9);
+        if (!forcer && m_styleBtn.value(b) == st) return;
+        m_styleBtn[b] = st;
+        Theme::poser(b, st);
+    };
+    poser(ui->btnCycleStart, VERT, enCours, "start");
+    poser(ui->btnCycleStop,  ROUGE, false);
+    poser(ui->btnFeedHold,   ORANGE, hold, "hold");
+    poser(ui->btnCycleReset, BLEU, false, "reset");
+    poser(m_btnPom, BLEU, false, "pom");
+    poser(ui->btnSpindleStart, VERT, broche);
+    poser(ui->btnSpindleStop,  ROUGE, false);
+    poser(ui->btnSpindleCW,  VERT, broche && cw);     // sens allumé seulement broche en marche
+    poser(ui->btnSpindleCCW, VERT, broche && ccw);
+    poser(ui->btnSpindleAutoMan, BLEU, !modeMan);
+    poser(ui->btnSpindleMinus, nullptr, false);
+    poser(ui->btnSpindlePlus,  nullptr, false);
+    poser(ui->btnFeedMinus, nullptr, false);
+    poser(ui->btnFeedPlus,  nullptr, false);
+    poser(ui->btnJogX1,   BLEU, jogStep == 1);
+    poser(ui->btnJogX10,  BLEU, jogStep == 10);
+    poser(ui->btnJogX100, BLEU, jogStep == 100);
+    poser(ui->btnJogIncCont, BLEU, modeInc);
+    poser(ui->btnJogRapid, ORANGE, modeRapid);
+    poser(ui->btnJogMPG,   BLEU, modeMPG);
+    for (QWidget *b : { (QWidget*)ui->btnJogXPlus, (QWidget*)ui->btnJogXMinus, (QWidget*)ui->btnJogYPlus,
+                        (QWidget*)ui->btnJogYMinus, (QWidget*)ui->btnJogZPlus, (QWidget*)ui->btnJogZMinus })
+        poser(b, nullptr, false);
+}
+
 
 // ─────────────────────────────────────────────────────────────
 //  NAVIGATION ONGLETS
@@ -515,7 +1190,7 @@ void MainWindow::setupVcp()
     connect(ui->btnJogX1,   &QPushButton::clicked, this, [this](){ vcp->setX1();   jogStep=1;   refreshJogSteps(); });
     connect(ui->btnJogX10,  &QPushButton::clicked, this, [this](){ vcp->setX10();  jogStep=10;  refreshJogSteps(); });
     connect(ui->btnJogX100, &QPushButton::clicked, this, [this](){ vcp->setX100(); jogStep=100; refreshJogSteps(); });
-    connect(ui->btnJogMPG,  &QPushButton::clicked, this, [this](){ vcp->toggleMPG(); modeMPG=!modeMPG; });
+    connect(ui->btnJogMPG,  &QPushButton::clicked, this, [this](){ vcp->toggleMPG(); modeMPG=!modeMPG; majCouleursPupitre(true); });
 
     // ── JOG PAS MDI ──────────────────────────────────────────
     connect(ui->btnMdiJogX1,   &QPushButton::clicked, this, [this](){ vcp->setX1();   jogStep=1; });
@@ -570,25 +1245,10 @@ void MainWindow::setupMdi()
 // ─────────────────────────────────────────────────────────────
 void MainWindow::setupDroButtons()
 {
-    // Manuel
-    connect(ui->btnWorkX, &QPushButton::clicked, this, [this](){
-        bool ok;
-        double val = QInputDialog::getDouble(this, "Origine X",
-                                             "Definir X piece a :", bridge->getWorkDro(0), -99999, 99999, 4, &ok);
-        if (ok) bridge->setWorkOffset(0, val);
-    });
-    connect(ui->btnWorkY, &QPushButton::clicked, this, [this](){
-        bool ok;
-        double val = QInputDialog::getDouble(this, "Origine Y",
-                                             "Definir Y piece a :", bridge->getWorkDro(1), -99999, 99999, 4, &ok);
-        if (ok) bridge->setWorkOffset(1, val);
-    });
-    connect(ui->btnWorkZ, &QPushButton::clicked, this, [this](){
-        bool ok;
-        double val = QInputDialog::getDouble(this, "Origine Z",
-                                             "Definir Z piece a :", bridge->getWorkDro(2), -99999, 99999, 4, &ok);
-        if (ok) bridge->setWorkOffset(2, val);
-    });
+    // Manuel : origine dans la zone IMD (valeur, tangence, centrage)
+    connect(ui->btnWorkX, &QPushButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->origine(0); });
+    connect(ui->btnWorkY, &QPushButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->origine(1); });
+    connect(ui->btnWorkZ, &QPushButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->origine(2); });
 
     // MDI — meme comportement
     connect(ui->btnMdiWorkX, &QPushButton::clicked, this, [this](){
@@ -622,27 +1282,12 @@ void MainWindow::setupSoftkeys()
     // ── Manuel : M / S / F ───────────────────────────────────
     // Ces commandes utilisent CNC_Job_RunCommand
     // Format: "M8" / "S1000" / "F500"
-    connect(ui->sk_M_0, &QToolButton::clicked, this, [this](){
-        bool ok;
-        QString cmd = QInputDialog::getText(this, "Commande M",
-                                            "Ex: M8   M9   M3 S1000   M5", QLineEdit::Normal, "M", &ok);
-        if (ok && !cmd.isEmpty()) sendCommand(cmd.toUpper());
-    });
-    connect(ui->sk_S_0, &QToolButton::clicked, this, [this](){
-        bool ok;
-        double rpm = QInputDialog::getDouble(this, "Vitesse broche S",
-                                             "Vitesse (tr/min) :", 0, 0, 99999, 0, &ok);
-        if (ok) sendCommand(QString("S%1").arg((int)rpm));
-    });
-    connect(ui->sk_F_0, &QToolButton::clicked, this, [this](){
-        bool ok;
-        double f = QInputDialog::getDouble(this, "Avance F",
-                                           "Avance (mm/min) :", 0, 0, 99999, 0, &ok);
-        if (ok) sendCommand(QString("F%1").arg((int)f));
-    });
-    connect(ui->sk_orig_0, &QToolButton::clicked, this, [this](){
-        // TODO: gestion origines
-    });
+    connect(ui->sk_M_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisir('M'); });
+    connect(ui->sk_S_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisir('S'); });
+    connect(ui->sk_F_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisir('F'); });
+    // Palpage manuel (tangence avec rayon outil, centrage cavité / îlot)
+    ui->sk_orig_0->setText(QString::fromUtf8("Palpage\nmanuel"));
+    connect(ui->sk_orig_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->palpage(); });
     connect(ui->sk_tbl_0, &QToolButton::clicked, this, [this](){
         // Tableau outil depuis Mode Manuel — pas de callback UnitEditor
         // On ouvre juste pour consulter/modifier les offsets
@@ -875,7 +1520,7 @@ void MainWindow::setupSoftkeys()
             setSk(ui->sk_e7_3, "Zoom -",   [this]{ if(m_simPage) m_simPage->view()->zoomOut(); });
             setSk(ui->sk_e8_3, "Brut",     [this]{ if(m_simPage) m_simPage->toggleStock(); });
             if (ui->sk_e3_3) ui->sk_e3_3->show();
-        } else {
+        } else if (m_simSkPage == 1) {
             // PAGE 2
             setSk(ui->sk_e1_3, "Charger .enc",[this]{ if(m_simPage) m_simPage->skLoadEnc(); });
             setSk(ui->sk_e2_3, "Charger .nc", [this]{ if(m_simPage) m_simPage->skLoadNc();  });
@@ -895,6 +1540,21 @@ void MainWindow::setupSoftkeys()
                 if(ui->sk_e3_3) ui->sk_e3_3->setText(stockLabel());
             });
             if (ui->sk_e3_3) ui->sk_e3_3->show();
+        } else {
+            // PAGE 3 : la machine (table, courses, palpeur d'outil)
+            auto machLabel = []{
+                return MachineGeo::i().afficher ? QString::fromUtf8("Machine\nAffichée") : QString::fromUtf8("Machine\nCachée");
+            };
+            setSk(ui->sk_e1_3, machLabel(), [this, machLabel]{
+                MachineGeo &g = MachineGeo::i();
+                g.afficher = !g.afficher; ++g.version; g.enregistrer();
+                for (Sim3DWidget *w : findChildren<Sim3DWidget*>()) w->update();
+                if (ui->sk_e1_3) ui->sk_e1_3->setText(machLabel());
+            });
+            setSk(ui->sk_e2_3, QString::fromUtf8("Réglages\nmachine"), [this]{ reglagesMachine(); });
+            for (QToolButton *b : {ui->sk_e3_3, ui->sk_e4_3, ui->sk_e5_3, ui->sk_e6_3, ui->sk_e7_3, ui->sk_e8_3})
+                setSk(b, QString(), nullptr);
+            if (ui->sk_e3_3) ui->sk_e3_3->show();
         }
     };
 
@@ -903,13 +1563,13 @@ void MainWindow::setupSoftkeys()
     // Flèches prev/next : bascule entre page 0 et page 1
     if (ui->sk_prev_3) {
         connect(ui->sk_prev_3, &QToolButton::clicked, this, [this, applySimSoftkeys]{
-            m_simSkPage = (m_simSkPage == 0) ? 1 : 0;
+            m_simSkPage = (m_simSkPage + 2) % 3;
             (*applySimSoftkeys)();
         });
     }
     if (ui->sk_next_3) {
         connect(ui->sk_next_3, &QToolButton::clicked, this, [this, applySimSoftkeys]{
-            m_simSkPage = (m_simSkPage == 0) ? 1 : 0;
+            m_simSkPage = (m_simSkPage + 1) % 3;
             (*applySimSoftkeys)();
         });
     }
@@ -1088,6 +1748,7 @@ void MainWindow::switchPage(int index)
 
     if (index == 0) {
         ui->softkeyStack->setCurrentIndex(0);
+        if (!m_vueManuelAJour) QTimer::singleShot(0, this, [this]{ chargerVueManuel(); });
     } else if (index == 1) {
         // Programme → sous-page courante (0=insertion 1=edit 2=sélection)
         ui->softkeyStack->setCurrentIndex(1 + m_progSkPage);
@@ -1115,40 +1776,15 @@ void MainWindow::switchPage(int index)
 
 void MainWindow::updateTabStyles(int active)
 {
-    // Onglet actif - languette fusionnee avec la page
-    const QString styleOn =
-        "QToolButton{"
-        "background-color:#D6D6D6;"
-        "color:#000000;"
-        "border-left:1px solid #606060;"
-        "border-top:1px solid #606060;"
-        "border-right:1px solid #606060;"
-        "border-bottom:none;"
-        "border-radius:6px 6px 0px 0px;"
-        "font-size:10pt;"
-        "font-weight:bold;"
-        ""
-        "padding:8px 20px;"
-        "}";
-
-    // Onglet inactif - plus sombre, texte noir visible
-    const QString styleOff =
-        "QToolButton{"
-        "background-color:#AAAAAA;"
-        "color:#000000;"
-        "border-left:1px solid #808080;"
-        "border-top:1px solid #808080;"
-        "border-right:1px solid #808080;"
-        "border-bottom:1px solid #606060;"
-        "border-radius:6px 6px 0px 0px;"
-        "font-size:10pt;"
-        "font-weight:bold;"
-        ""
-        "padding:6px 20px;"
-        "margin-top:4px;"
-        "}"
-        "QToolButton:hover{background-color:#BEBEBE;color:#000000;}";
-
+    // Thème : onglet actif vert, les autres bleu-gris
+    const Theme::Pal &t = Theme::pal();
+    const QString styleOn = QString(
+        "QToolButton{background-color:%1;color:%2;border:1px solid %1;border-radius:6px;"
+        "font-size:10pt;font-weight:bold;padding:8px 20px;margin:3px 2px 2px 2px;}").arg(t.actif, t.actifTexte);
+    const QString styleOff = QString(
+        "QToolButton{background-color:%1;color:%2;border:1px solid %1;border-radius:6px;"
+        "font-size:10pt;font-weight:bold;padding:8px 20px;margin:3px 2px 2px 2px;}"
+        "QToolButton:hover{background-color:%3;}").arg(t.onglet, t.ongletTexte, t.ongletSurvol);
     QList<QToolButton*> tabs = {
         ui->tabModeManuel, ui->tabProgrammation, ui->tabExecution,
         ui->tabMDI, ui->tabSimulation, ui->tabFichiers
@@ -1157,29 +1793,68 @@ void MainWindow::updateTabStyles(int active)
         tabs[i]->setStyleSheet(i == active ? styleOn : styleOff);
 }
 
+// ── Thème clair / sombre : barre du haut, softkeys, page Manuel ──
+void MainWindow::appliquerTheme()
+{
+    const Theme::Pal &t = Theme::pal();
+    updateTabStyles(m_currentPage);
+    if (m_btnTheme) {
+        m_btnTheme->setText(Theme::sombre() ? QString::fromUtf8("☀ Mode clair") : QString::fromUtf8("☾ Mode sombre"));
+        m_btnTheme->setStyleSheet(QString(
+            "QToolButton{background:%1;color:%2;border:1px solid %3;border-radius:6px;font-size:9pt;font-weight:bold;"
+            "padding:6px 12px;margin:3px 2px 2px 8px;}QToolButton:hover{background:%4;}")
+            .arg(Theme::sombre() ? "#E4E8EC" : "#2E3943", Theme::sombre() ? "#2C3742" : "#E6EBE6",
+                 Theme::sombre() ? "#B7C2CC" : "#1B2127", Theme::sombre() ? "#FFFFFF" : "#3A4651"));
+    }
+    // Barre des onglets (et infos en haut à droite)
+    if (QWidget *barre = ui->tabModeManuel->parentWidget()) {
+        if (barre->objectName().isEmpty()) barre->setObjectName("barreOnglets");
+        barre->setStyleSheet(QString("QWidget#%1{background:%2;}QWidget#%1 QLabel{color:%3;}").arg(barre->objectName(), t.fond, t.texte));
+    }
+    if (QWidget *cw = centralWidget()) {
+        if (cw->objectName().isEmpty()) cw->setObjectName("zoneCentrale");
+        cw->setStyleSheet(QString("QWidget#%1{background:%2;}").arg(cw->objectName(), t.fond));
+    }
+    // Softkeys (toutes les pages) : bleu-gris ; « Générer G-code » garde son orange
+    ui->softkeyStack->setStyleSheet(QString(
+        "QPushButton[softkey=\"true\"],QToolButton[softkey=\"true\"]{background:%1;color:%2;border:1px solid %3;border-radius:6px;}"
+        "QPushButton[softkey=\"true\"]:hover,QToolButton[softkey=\"true\"]:hover{background:%4;}"
+        "QPushButton[softkey=\"true\"]:checked{background:%5;color:%6;border-color:%5;}")
+        .arg(t.btn, t.btnTexte, t.btnBord, t.btnSurvol, t.actif, t.actifTexte));
+    // Page Manuel : fond + champs sans style propre, puis conversion de tous les styles
+    ui->pageManuel->setObjectName("pageManuel");
+    Theme::poser(ui->pageManuel,
+        "QWidget#pageManuel{background:#E8E8E8;}"
+        "QLineEdit{background:#FFFFFF;color:#000000;border:1px solid #B0B0B0;}"
+        "QTextEdit{background:#FFFFFF;color:#000000;}"
+        "QLabel{color:#000000;}");
+    Theme::appliquer(ui->pageManuel);
+    majCouleursPupitre(true);
+    majBoutonsAxes();
+}
+
 // ─────────────────────────────────────────────────────────────
 //  BOUTONS BI-ÉTAT
 // ─────────────────────────────────────────────────────────────
+// Page Mode manuel : couleurs posées par majCouleursPupitre()
 void MainWindow::refreshIncCont()
 {
     ui->btnJogIncCont->setText(modeInc ? "INC" : "CONT");
-    ui->btnJogIncCont->setStyleSheet(modeInc ? S_INC : S_CONT);
+    majCouleursPupitre(true);
 }
 void MainWindow::refreshLentRapide()
 {
     ui->btnJogRapid->setText(modeRapid ? "RAPIDE" : "LENT");
-    ui->btnJogRapid->setStyleSheet(modeRapid ? S_RAPID : S_LENT);
+    majCouleursPupitre(true);
 }
 void MainWindow::refreshManAuto()
 {
     ui->btnSpindleAutoMan->setText(modeMan ? "MAN" : "AUTO");
-    ui->btnSpindleAutoMan->setStyleSheet(modeMan ? S_MAN : S_AUTO);
+    majCouleursPupitre(true);
 }
 void MainWindow::refreshJogSteps()
 {
-    ui->btnJogX1  ->setStyleSheet(jogStep==1   ? S_ACTIVE : S_NORMAL);
-    ui->btnJogX10 ->setStyleSheet(jogStep==10  ? S_ACTIVE : S_NORMAL);
-    ui->btnJogX100->setStyleSheet(jogStep==100 ? S_ACTIVE : S_NORMAL);
+    majCouleursPupitre(true);
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1207,9 +1882,84 @@ void MainWindow::refreshMachineDro()
 }
 void MainWindow::refreshDTG()
 {
-    ui->lblDTGX->setText(QString::asprintf("%+.4f", bridge->getDroDTG(0)));
-    ui->lblDTGY->setText(QString::asprintf("%+.4f", bridge->getDroDTG(1)));
-    ui->lblDTGZ->setText(QString::asprintf("%+.4f", bridge->getDroDTG(2)));
+    for (int a = 0; a < 3; ++a) m_dtg[a] = bridge->getDroDTG(a);
+    ui->lblDTGX->setText(QString::asprintf("%+.4f", m_dtg[0]));
+    ui->lblDTGY->setText(QString::asprintf("%+.4f", m_dtg[1]));
+    ui->lblDTGZ->setText(QString::asprintf("%+.4f", m_dtg[2]));
+}
+
+// DRO rapides : pièce et machine (2 appels CNC12), ~40 fois par seconde.
+// Les DRO défilent en continu et la fraise 3D suit la machine (MPG, jog,
+// MDI, programme). Le reste (POM, courses, messages…) reste à 10/s.
+void MainWindow::refreshDroRapide()
+{
+    if (!bridge || !bridge->isLoaded()) return;
+    // Mesures (journal toutes les 2 s) : durée des lectures, cadence réelle,
+    // DRO poussés par CNC12 (pour choisir la source la plus rapide)
+    static QElapsedTimer bilan; static int nTic = 0, nChg = 0, nPousse = 0; static qint64 sumNs = 0, maxNs = 0;
+    static double avant[3] = {1e9, 1e9, 1e9}, pousseAvant[3] = {1e9, 1e9, 1e9};
+    if (!bilan.isValid()) bilan.start();
+    QElapsedTimer chrono; chrono.start();
+    double w[3], m[3];
+    for (int a = 0; a < 3; ++a) { w[a] = bridge->getWorkDro(a); m[a] = bridge->getMachineDro(a); }
+    const qint64 ns = chrono.nsecsElapsed(); sumNs += ns; maxNs = qMax(maxNs, ns); ++nTic;
+    if (w[0] != avant[0] || w[1] != avant[1] || w[2] != avant[2]) { ++nChg; for (int a = 0; a < 3; ++a) avant[a] = w[a]; }
+    (void)pousseAvant;
+    if (bilan.elapsed() > 2000) {
+        const double s = bilan.elapsed() / 1000.0;
+        if (m_dureeAffMax > 100 || maxNs > 50e6)           // journal seulement si ça bloque
+        qDebug().noquote() << QString("[DRO] %1 lectures/s (moy %2 ms, max %3 ms) | pos changee %4/s | DRO pousse change %5/s | affichage %6 ms (max %7)")
+            .arg(nTic / s, 0, 'f', 1).arg(nTic ? sumNs / nTic / 1e6 : 0.0, 0, 'f', 1).arg(maxNs / 1e6, 0, 'f', 1)
+            .arg(nChg / s, 0, 'f', 1).arg(nPousse / s, 0, 'f', 1)
+            .arg(m_dureeAffMoy, 0, 'f', 1).arg(m_dureeAffMax, 0, 'f', 1);
+        nTic = nChg = nPousse = 0; sumNs = maxNs = 0; m_dureeAffMax = 0; bilan.restart();
+    }
+    ui->lblWorkX->setText(QString::asprintf("%+.4f", w[0]));
+    ui->lblWorkY->setText(QString::asprintf("%+.4f", w[1]));
+    ui->lblWorkZ->setText(QString::asprintf("%+.4f", w[2]));
+    ui->lblMdiWorkX->setText(QString::asprintf("%+.4f", w[0]));
+    ui->lblMdiWorkYDro->setText(QString::asprintf("%+.4f", w[1]));
+    ui->lblMdiWorkZDro->setText(QString::asprintf("%+.4f", w[2]));
+    ui->lblMachineX->setText(QString::asprintf("%+.4f", m[0]));
+    ui->lblMachineY->setText(QString::asprintf("%+.4f", m[1]));
+    ui->lblMachineZ->setText(QString::asprintf("%+.4f", m[2]));
+    if (m_executionPage && m_currentPage == 2)
+        m_executionPage->updateDro(w[0], w[1], w[2], m[0], m[1], m[2], m_dtg[0], m_dtg[1], m_dtg[2]);
+    if (m_simManuel && m_currentPage == 0) {
+        m_simManuel->setLiveToolPos(QVector3D(float(w[0]), float(w[1]), float(w[2])));
+        if ((nTic % 40) == 1 && state.isLoaded()) m_simManuel->setLiveToolNumber(state.getToolNumber());
+    }
+}
+
+// Vue 3D de la page Manuel : même programme que la page Exécution
+void MainWindow::chargerVueManuel()
+{
+    if (m_vueManuelAJour || !m_simManuel || !m_executionPage) return;
+    const QVector<GCodeLine> &lignes = m_executionPage->lignes();
+    if (lignes.isEmpty()) return;
+    m_vueManuelAJour = true;
+    const StockData brut = SimulationPage::stockDepuisGcode(lignes);
+    if (brut.valid) {
+        m_simManuel->setStock(brut);
+        m_simManuel->onRebuildHeightmap();
+    }
+    m_simManuel->fitAll();
+    m_simManuel->buildMovesOnlyAsync(lignes, SimulationPage::rayonOutil(lignes));
+}
+
+// Boutons X / Y / Z des gros DRO : bleu foncé, orange pendant l'origine
+void MainWindow::majBoutonsAxes()
+{
+    QPushButton *b[3] = { ui->btnWorkX, ui->btnWorkY, ui->btnWorkZ };
+    for (int a = 0; a < 3; ++a) {
+        const bool orange = (a == m_axeOrigine);
+        Theme::poser(b[a], QString(
+            "QPushButton{background:%1;color:%2;font-size:30pt;font-weight:bold;border:none;"
+            "border-right:2px solid #3E6E9E;border-top-left-radius:5px;border-bottom-left-radius:5px;}"
+            "QPushButton:hover{background:%3;}QPushButton:pressed{background:%4;}")
+            .arg(orange ? "#FF9A2E" : "#2F5C8A", orange ? "#2A1500" : "#FFFFFF",
+                 orange ? "#FFB45C" : "#3A6C9E", orange ? "#E07000" : "#24496E"));
+    }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1240,9 +1990,10 @@ void MainWindow::refreshFeedOverride()
     QString c = (v<=50)?"#d06010":(v<=100)?"#3a8f34":"#c02020";
     QString lbl = QString("%1%").arg(v);
     ui->lblDialFeed->setText(lbl);
-    ui->lblDialFeed->setStyleSheet(QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
+    Theme::poser(ui->lblDialFeed, QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
     ui->lblMdiDialFeed->setText(lbl);
-    if (ui->gaugeFeedOverride) ui->gaugeFeedOverride->setValue(v);
+    if (ui->gaugeFeedOverride) ui->gaugeFeedOverride->setValue(qBound(0, v, 200));
+    ui->lblFeedOverride->setText(QString("F: %1%").arg(v));
     if (ui->gaugeMdiFeedOverride) ui->gaugeMdiFeedOverride->setValue(v);
 }
 void MainWindow::refreshSpindle()
@@ -1252,32 +2003,60 @@ void MainWindow::refreshSpindle()
     ui->lblSpindle->setText(ss);
     ui->lblTopSpindle->setText(QString("S: %1 rpm").arg(rpm));
     ui->lblMdiSpindle2->setText(ss);
-    int ovr = state.getFeedOverride();
+    // Override broche = variable système CNC12 #25016 (et pas l'override d'avance)
+    int ovr = (bridge && bridge->isLoaded()) ? qRound(bridge->variableSysteme(25016, 100.0)) : 100;
     ui->dialSpindleOverride->blockSignals(true);
     ui->dialSpindleOverride->setValue(qBound(0, ovr, 200));
     ui->dialSpindleOverride->blockSignals(false);
     QString c = (ovr<=50)?"#d06010":(ovr<=100)?"#3a8f34":"#c02020";
     QString lo = QString("%1%").arg(ovr);
     ui->lblDialSpindle->setText(lo);
-    ui->lblDialSpindle->setStyleSheet(QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
+    Theme::poser(ui->lblDialSpindle, QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
     ui->lblMdiDialSpindle->setText(lo);
-    if (!ui->gaugeSpindleSpeed) return;
-    double maxRPM = state.getHighRangeSpindleSpeedMax();
-    if (maxRPM <= 0) maxRPM = 10000.0;
-    int pct = (rpm>0) ? qBound(2,(int)(rpm*100.0/maxRPM),200) : 2;
-    ui->gaugeSpindleSpeed->setValue(pct);
-    QString bc = (rpm==0)?"#EBEBEB":(pct<=100)?"#A6CE39":(pct<=150)?"#FFFF77":"#FF4444";
-    ui->gaugeSpindleSpeed->setStyleSheet(
-        QString("QProgressBar{background:#FFFFFF;border:1px solid #808080;border-radius:3px;}"
-                "QProgressBar::chunk{background:%1;border-radius:3px;}").arg(bc));
+    ui->lblSpindleOverride->setText(QString("S: %1%").arg(ovr));
+    if (ui->gaugeSpindleSpeed) ui->gaugeSpindleSpeed->setValue(qBound(0, ovr, 200));
 }
 void MainWindow::refreshMessages()
 {
     static QString last;
+    // Au 1er passage : messages affichés par CNC12 avant que EazyNC soit connecté
+    // (démarrage de CNC12 : « Software Exited, Cycle E-Stop/Reset… », etc.)
+    static bool demarrageLu = false;
+    if (!demarrageLu) {
+        demarrageLu = true;
+        QFile f("C:/cncm/msg_log.txt");
+        if (f.open(QIODevice::ReadOnly)) {
+            const QStringList lignes = QString::fromLocal8Bit(f.readAll()).split('\n');
+            int dep = -1;
+            for (int i = lignes.size() - 1; i >= 0; --i)
+                if (lignes[i].contains(" 199 CNC Started")) { dep = i; break; }
+            static const QRegularExpression reL(R"(^\(\d+\)\s+\S+\s+\d+:\d+:\d+\s+(\d+ .+)$)");
+            if (dep >= 0)
+                for (int i = dep + 1; i < lignes.size(); ++i) {
+                    const auto m = reL.match(lignes[i].trimmed());
+                    if (!m.hasMatch()) continue;
+                    const QString t = m.captured(1).trimmed();
+                    if (t.startsWith("199 ") || t == last) continue;   // pas de doublon
+                    if (t.startsWith("9039 ")) m_pomRequise = true;     // CNC12 a été éteint
+                    if (t.contains("(n50001)")) m_pomRequise = false;   // POM refaites depuis (X en dernier)
+                    ajouterMessageCnc(t);
+                    last = t;
+                }
+        }
+    }
+    // Lecture de la fenêtre messages de CNC12 : ~300 ms à chaque fois (elle
+    // renvoie TOUT l'historique) -> bloquait l'affichage (DRO à 2 images/s).
+    // Les messages arrivent par les événements CNC12 (messageCnc) : on ne
+    // relit la fenêtre qu'en secours, toutes les 15 s, tant qu'aucun
+    // événement message n'est arrivé.
+    static QElapsedTimer dernierePoll;
+    if (m_msgParEvenements) return;
+    if (dernierePoll.isValid() && dernierePoll.elapsed() < 15000) return;
+    dernierePoll.start();
     QString msg = state.getLastMessage();
     if (!msg.isEmpty() && msg != last) {
         last = msg;
-        ui->txtMessages->append(QString("<span style='color:#000080;'>%1</span>").arg(msg));
+        ajouterMessageCnc(msg);
     }
 }
 
@@ -1426,40 +2205,157 @@ void MainWindow::showSaveOverlay()
 
 void MainWindow::updateDisplay()
 {
-    // Messages CNC12 jamais « traités » : on vide la file une fois par seconde
-    if (bridge && bridge->isLoaded() && (++m_ticsAffichage % 10) == 0)
-        bridge->viderMessages();
-    refreshWorkDro();
-    refreshMachineDro();
-    refreshDTG();
+    QElapsedTimer chronoAff; chronoAff.start();
+    struct Fin { MainWindow *w; QElapsedTimer &c; ~Fin() {
+        const double ms = c.nsecsElapsed() / 1e6;
+        w->m_dureeAffMoy = 0.9 * w->m_dureeAffMoy + 0.1 * ms; w->m_dureeAffMax = qMax(w->m_dureeAffMax, ms); } } fin{this, chronoAff};
+    // Mesure par étape (journal toutes les 20 passes) : quelle lecture CNC12 bloque ?
+    static QMap<QString, double> acc; static int nPasse = 0; static QElapsedTimer seg; seg.start();
+    auto T = [&](const char *n) { acc[n] += seg.nsecsElapsed() / 1e6; seg.restart(); };
+    struct Bilan { ~Bilan() { if (++nPasse % 20) return; QStringList l;
+        for (auto it = acc.cbegin(); it != acc.cend(); ++it) if (it.value() / 20 > 20.0) l << QString("%1 %2").arg(it.key()).arg(it.value() / 20, 0, 'f', 0);
+        if (!l.isEmpty()) qDebug().noquote() << "[AFF] lent, ms par passe :" << l.join(" | "); acc.clear(); } } bilanAff;
+    // Événements CNC12 (messages, fin de programme, M2XX…) : lus à chaque
+    // rafraîchissement. Sécurité : pile « non traités » vidée toutes les ~10 s.
+    if (bridge && bridge->isLoaded()) {
+        bridge->traiterEvenements();
+        if ((++m_ticsAffichage % 100) == 0) bridge->viderMessages();
+    }
+    T("evenements");
+    refreshDTG();                   // pièce + machine : refreshDroRapide (40/s)
+    T("dtg");
+    majCouleursPupitre();
+    T("pupitre");
     if (!state.isLoaded()) return;
+    if ((m_ticsAffichage % 5) == 0) {
+        const QString nomPgm = state.getJobName();
+        ui->lblJobName->setText(nomPgm.isEmpty() ? QString("Aucun programme") : nomPgm);
+        QStringList g;
+        const int n = state.refreshActiveGCodes() >= 0 ? state.getActiveGCodesCount() : 0;
+        for (int i = 0; i < n && i < 24; ++i) g << state.getActiveGCode(i);
+        ui->lblMdiGCodes->setText(QString::fromUtf8("G-codes actifs : ") + (g.isEmpty() ? QString::fromUtf8("—") : g.join(' ')));
+        if (m_zoneImd) {
+            QStringList mm; QString ss, ff;
+            for (const QString &c : g) {
+                if (c.startsWith('M')) mm << c;
+                else if (c.startsWith('S')) ss = c.mid(1);
+                else if (c.startsWith('F')) ff = c.mid(1);
+            }
+            if (ss.startsWith('-')) ss.clear();
+            const double sReel = state.getSpindleSpeed();
+            m_zoneImd->setValeursActives(mm.join(' '), ss.isEmpty() ? QString::number(qRound(sReel)) : ss, ff);
+        }
+    }
+    T("gcodesActifs");
     refreshFeedOverride();
+    T("feedOvr");
     refreshSpindle();
+    T("broche");
     refreshFeedrate();
+    T("avance");
     refreshTool();
+    T("outil");
     refreshMessages();
+    T("messages");
     QString job = state.getJobName();
     setWindowTitle(job.isEmpty() ? "EazyNC" : QString("EazyNC - %1").arg(job));
+    T("job");
+
+    // ── Géométrie machine pour les vues 3D (table, courses, palpeur) ──
+    if (bridge && bridge->isLoaded()) {
+        MachineGeo &g = MachineGeo::i();
+        const int av = g.version;
+        // décalage machine -> pièce de l'outil en broche (DRO pièce − DRO machine)
+        double wd[3], md[3];
+        for (int a = 0; a < 3; ++a) { wd[a] = bridge->getWorkDro(a); md[a] = bridge->getMachineDro(a); }
+        g.setOffset(QVector3D(float(wd[0] - md[0]), float(wd[1] - md[1]), float(wd[2] - md[2])));
+        if ((m_ticsAffichage % 20) == 1) {               // POM faites ? (toutes les ~2 s)
+            const bool pom = bridge->variableSysteme(23701, 0.0) > 0.5 && bridge->variableSysteme(23702, 0.0) > 0.5
+                          && bridge->variableSysteme(23703, 0.0) > 0.5;
+            if (pom != g.prisOrigine) { g.prisOrigine = pom; ++g.version; }
+            majCadrePom(pom);
+        }
+        if (!(g.coursesOk && g.prisOrigine) ? (m_ticsAffichage % 20) == 1 : (m_ticsAffichage % 300) == 1) {
+            // courses : positions des limites logicielles (repère machine)
+            bool ok = true;
+            double mn[3], mx[3];
+            for (int a = 0; a < 3; ++a) {
+                // positions des limites dans le repère pièce actif (« local ») -> repère machine
+                const double o = wd[a] - md[a];
+                mx[a] = bridge->variableSysteme(26201 + a, 0.0) - o;
+                mn[a] = bridge->variableSysteme(26301 + a, 0.0) - o;
+                if (std::fabs(mx[a] - mn[a]) < 1.0) {           // repli : courses + / −
+                    const double p = bridge->variableSysteme(23601 + a, 0.0), m = bridge->variableSysteme(23501 + a, 0.0);
+                    mx[a] = qMax(p, m); mn[a] = qMin(p, m);
+                }
+                if (mx[a] < mn[a]) std::swap(mx[a], mn[a]);
+                if (mx[a] - mn[a] < 1.0) ok = false;
+            }
+            bool chg = ok != g.coursesOk;
+            for (int a = 0; a < 3 && ok; ++a)
+                if (std::fabs(mn[a] - g.cMin[a]) > 0.01 || std::fabs(mx[a] - g.cMax[a]) > 0.01) chg = true;
+            if (ok) for (int a = 0; a < 3; ++a) { g.cMin[a] = mn[a]; g.cMax[a] = mx[a]; }
+            g.coursesOk = ok;
+            // palpeur d'outil : point de référence 3 (G30 P3 de la macro M6)
+            const double px = bridge->variableSysteme(26403, 0.0), py = bridge->variableSysteme(26503, 0.0);
+            const bool pok = std::fabs(px) > 1e-6 || std::fabs(py) > 1e-6;
+            if (pok != g.palpOk || std::fabs(px - g.palpX) > 0.01 || std::fabs(py - g.palpY) > 0.01) chg = true;
+            g.palpOk = pok; g.palpX = px; g.palpY = py;
+            if (chg) {
+                ++g.version;
+                qDebug().noquote() << QString("[MACHINE] courses X %1/%2 Y %3/%4 Z %5/%6 (%7)  palpeur X %8 Y %9 (%10)")
+                    .arg(g.cMin[0]).arg(g.cMax[0]).arg(g.cMin[1]).arg(g.cMax[1]).arg(g.cMin[2]).arg(g.cMax[2])
+                    .arg(g.coursesOk ? "ok" : "absentes").arg(g.palpX).arg(g.palpY).arg(g.palpOk ? "ok" : "absent")
+                    + QString("  decalage %1 %2 %3").arg(g.off.x()).arg(g.off.y()).arg(g.off.z())
+                    + (g.prisOrigine ? QString() : QString("  -- POM non faites"));
+            }
+        }
+        if (g.version != av) {
+            for (Sim3DWidget *w : findChildren<Sim3DWidget*>()) w->update();
+            if (m_simManuel && !m_vueManuelAJour) m_simManuel->fitAll();   // sans programme : cadre la machine
+        }
+    }
+    T("geoMachine");
 
     // ── Mise à jour DRO page Exécution ───────────────────────
     if (m_executionPage) {
-        m_executionPage->updateDro(
-            bridge->getWorkDro(0),    bridge->getWorkDro(1),    bridge->getWorkDro(2),
-            bridge->getMachineDro(0), bridge->getMachineDro(1), bridge->getMachineDro(2),
-            bridge->getDroDTG(0),     bridge->getDroDTG(1),     bridge->getDroDTG(2));
-        m_executionPage->updateSpindle(
-            qRound(state.getSpindleSpeed()), state.getFeedOverride());
+        if (bridge && !bridge->isLoaded())
+            m_executionPage->updateDro(
+                bridge->getWorkDro(0),    bridge->getWorkDro(1),    bridge->getWorkDro(2),
+                bridge->getMachineDro(0), bridge->getMachineDro(1), bridge->getMachineDro(2),
+                bridge->getDroDTG(0),     bridge->getDroDTG(1),     bridge->getDroDTG(2));
+        // Vitesse broche : CNC12 n'a pas de codeur ici -> on lit la vitesse calculée
+        // (#25009, S × override), sinon la vitesse programmée (#4119)
+        {
+            int rpm = qRound(state.getSpindleSpeed());
+            if (rpm <= 0 && bridge && bridge->isLoaded() && bridge->voyant(1073)) {   // broche en marche (OUT1073)
+                rpm = qRound(bridge->variableSysteme(25009, 0.0));
+                if (rpm <= 0) rpm = qRound(bridge->variableSysteme(4119, 0.0) * bridge->variableSysteme(25016, 100.0) / 100.0);
+            }
+            m_executionPage->updateSpindle(rpm, state.getFeedOverride());
+        }
+    T("execBroche");
         m_executionPage->updateFeed(
             state.getFeedrate(), state.getFeedOverride());
         m_executionPage->updateTool(
             state.getToolNumber(), state.getCurrentHeightOffsetNumber(), state.getToolDescription());
-        m_executionPage->updateMessages(state.getLastMessage());
+        // (messages : par les événements CNC12, voir messageCnc — plus de lecture ici)
+    T("execInfos");
 
         // Ligne exécutée → blocs fait / en cours, avancement, vue 3D
+        // Pendant une macro (M6 palpage, G65...) CNC12 donne la ligne DANS la macro :
+        // on ne garde que les lignes du programme principal (niveau de pile le plus bas).
         int line=0, prog=0, stack=0;
-        if (state.getCurrentLineInfo(line, prog, stack))
-            m_executionPage->setLigneCourante(line, bridge && bridge->programmeEnCours());
+        if (state.getCurrentLineInfo(line, prog, stack)) {
+            static int pileMain = -1;
+            const bool enCours = bridge && bridge->programmeEnCours();
+            if (!enCours) pileMain = -1;
+            if (pileMain < 0 || stack < pileMain) pileMain = stack;
+            if (stack == pileMain)
+                m_executionPage->setLigneCourante(line, enCours);
+        }
     }
+    T("execLigne");
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1628,4 +2524,228 @@ void MainWindow::setupProgSoftkeys()
         m_navHistory.clear(); showProgPage(0);
         m_programmePage->insertPercage();
     });
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Fenêtre des messages de macro CNC12 (M0, M1, M200, M201, M224, M225...)
+//  Même rôle que la boîte de CNC12 : lire le message, répondre (valeur pour
+//  M224), continuer (= Départ cycle) ou annuler. Se ferme toute seule si on
+//  répond directement dans CNC12.
+// ─────────────────────────────────────────────────────────────
+void MainWindow::fermerQuestionM2xx()
+{
+    if (m_dlgM2xx) { m_dlgM2xx->close(); m_dlgM2xx->deleteLater(); m_dlgM2xx = nullptr; }
+}
+
+void MainWindow::afficherQuestionM2xx(int codeM, const QString &texte0, bool attend)
+{
+    fermerQuestionM2xx();
+    QString texte = texte0;
+    texte.replace("\\n", "\n").replace("\\t", "    ");
+    const bool saisie = (codeM == 224);           // M224 : CNC12 attend une valeur
+    const bool info   = (codeM == 225 && !attend); // M225 : message temporisé
+
+    auto *dlg = new QDialog(this, Qt::Dialog | Qt::WindowStaysOnTopHint | Qt::WindowTitleHint);
+    dlg->setAttribute(Qt::WA_DeleteOnClose, false);
+    dlg->setWindowTitle(QString::fromUtf8("Message CNC12 — M%1").arg(codeM));
+    dlg->setStyleSheet("QDialog{background:#F4F4F4;border:3px solid #EF9F27;}"
+                       "QLabel#txt{font-size:15pt;color:#000000;}"
+                       "QLabel#titre{font-size:10pt;font-weight:bold;color:#9A5A00;}"
+                       "QLineEdit{font-family:'IBM Plex Mono','Consolas',monospace;font-size:20pt;padding:4px 8px;"
+                       "border:2px solid #378ADD;border-radius:4px;background:#FFFFFF;}"
+                       "QPushButton{font-size:13pt;font-weight:bold;padding:10px 22px;border-radius:6px;border:1px solid #707070;}");
+    auto *v = new QVBoxLayout(dlg);
+    v->setContentsMargins(24, 18, 24, 18);
+    v->setSpacing(14);
+    auto *titre = new QLabel(QString::fromUtf8("CNC12 attend ta réponse"), dlg);
+    if (!attend) titre->setText(QString::fromUtf8("Message de CNC12"));
+    titre->setObjectName("titre");
+    v->addWidget(titre);
+    auto *lbl = new QLabel(texte, dlg);
+    lbl->setObjectName("txt");
+    lbl->setWordWrap(true);
+    lbl->setMinimumWidth(520);
+    v->addWidget(lbl);
+    QLineEdit *edit = nullptr;
+    if (saisie) {
+        edit = new QLineEdit(dlg);
+        edit->setPlaceholderText(QString::fromUtf8("valeur"));
+        v->addWidget(edit);
+    }
+    auto *h = new QHBoxLayout;
+    h->addStretch(1);
+    auto *bAnnuler = new QPushButton(QString::fromUtf8("✕ Annuler le cycle"), dlg);
+    bAnnuler->setStyleSheet("QPushButton{background:#FBE3E3;color:#A32D2D;}");
+    auto *bOk = new QPushButton(saisie ? QString::fromUtf8("✓ Valider")
+                                       : QString::fromUtf8("▶ Continuer (Départ cycle)"), dlg);
+    bOk->setStyleSheet("QPushButton{background:#639922;color:#FFFFFF;}");
+    bOk->setDefault(true);
+    if (!info) { h->addWidget(bAnnuler); h->addWidget(bOk); }
+    else {
+        auto *bFermer = new QPushButton(QString::fromUtf8("Fermer"), dlg);
+        connect(bFermer, &QPushButton::clicked, this, [this] { fermerQuestionM2xx(); });
+        h->addWidget(bFermer);
+    }
+    v->addLayout(h);
+
+    connect(bOk, &QPushButton::clicked, this, [this, edit] {
+        double val = 0.0;
+        if (edit) {
+            bool ok = false;
+            const QString t = edit->text().trimmed().replace(',', '.');
+            val = t.isEmpty() ? 0.0 : t.toDouble(&ok);
+            if (!t.isEmpty() && !ok) { edit->selectAll(); edit->setFocus(); return; }
+        }
+        if (bridge) bridge->repondreM2xx(true, val);
+        fermerQuestionM2xx();
+    });
+    connect(bAnnuler, &QPushButton::clicked, this, [this] {
+        if (bridge) bridge->repondreM2xx(false, 0.0);
+        fermerQuestionM2xx();
+    });
+    if (edit) connect(edit, &QLineEdit::returnPressed, bOk, &QPushButton::click);
+
+    m_dlgM2xx = dlg;
+    dlg->adjustSize();
+    dlg->move(geometry().center() - QPoint(dlg->width() / 2, dlg->height() / 2));
+    dlg->show();
+    dlg->raise();
+    dlg->activateWindow();
+    if (edit) edit->setFocus(); else bOk->setFocus();
+    QApplication::beep();
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  Réglages machine : table et palpeur d'outil (les courses et la
+//  position du palpeur sont lues dans CNC12)
+// ═══════════════════════════════════════════════════════════════
+void MainWindow::reglagesMachine()
+{
+    MachineGeo &g = MachineGeo::i();
+    QDialog dlg(this);
+    dlg.setWindowTitle(QString::fromUtf8("Réglages machine"));
+    auto *lay = new QVBoxLayout(&dlg);
+    auto *form = new QFormLayout;
+    auto spin = [&dlg](double v, double mn, double mx) {
+        auto *s = new QDoubleSpinBox(&dlg);
+        s->setRange(mn, mx); s->setDecimals(2); s->setValue(v); s->setSuffix(" mm");
+        s->setMinimumWidth(140);
+        return s;
+    };
+    auto *sL = spin(g.tableL, 10, 10000), *sW = spin(g.tableW, 10, 10000), *sE = spin(g.tableEp, 1, 500);
+    auto *cbAuto = new QCheckBox(QString::fromUtf8("Coin X− / Y+ de la table au coin des courses"), &dlg);
+    cbAuto->setChecked(g.tablePosAuto);
+    auto *sX = spin(g.tableX0, -10000, 10000), *sY = spin(g.tableY0, -10000, 10000);
+    auto *sD = spin(g.palpD, 1, 300), *sH = spin(g.palpH, 1, 500);
+    form->addRow(QString::fromUtf8("Table : longueur X"), sL);
+    form->addRow(QString::fromUtf8("Table : largeur Y"), sW);
+    form->addRow(QString::fromUtf8("Table : épaisseur"), sE);
+    form->addRow(cbAuto);
+    form->addRow(QString::fromUtf8("X machine du bord X− de la table"), sX);
+    form->addRow(QString::fromUtf8("Y machine du bord Y+ de la table"), sY);
+    form->addRow(QString::fromUtf8("Palpeur d'outil : diamètre"), sD);
+    form->addRow(QString::fromUtf8("Palpeur d'outil : hauteur sur la table"), sH);
+    auto majAuto = [=]{ sX->setEnabled(!cbAuto->isChecked()); sY->setEnabled(!cbAuto->isChecked()); };
+    connect(cbAuto, &QCheckBox::toggled, &dlg, majAuto);
+    majAuto();
+    lay->addLayout(form);
+    auto fc = [](double v){ return QString::number(v, 'f', 1); };
+    auto *info = new QLabel(&dlg);
+    info->setWordWrap(true);
+    info->setText(QString::fromUtf8(g.prisOrigine ? "" : "<b style='color:#C02020;'>Prise d'origine machine (POM) non faite : "
+                                    "la table, les courses et le palpeur ne s'affichent qu'après les POM.</b><br>")
+                  + QString::fromUtf8("Lu dans CNC12 :<br>Courses : %1<br>Palpeur d'outil (point de référence 3, G30 P3) : %2<br>"
+                                    "<i>Le dessus de la table est pris sous le brut (le brut est posé dessus).</i>")
+        .arg(g.coursesOk ? QString("X %1 / %2   Y %3 / %4   Z %5 / %6").arg(fc(g.cMin[0]), fc(g.cMax[0]), fc(g.cMin[1]), fc(g.cMax[1]), fc(g.cMin[2]), fc(g.cMax[2]))
+                         : QString::fromUtf8("non lues (CNC12 non connecté ?)"),
+             g.palpOk ? QString("X %1   Y %2").arg(fc(g.palpX), fc(g.palpY)) : QString::fromUtf8("non lu")));
+    lay->addWidget(info);
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(bb);
+    if (dlg.exec() != QDialog::Accepted) return;
+    g.tableL = sL->value(); g.tableW = sW->value(); g.tableEp = sE->value();
+    g.tablePosAuto = cbAuto->isChecked(); g.tableX0 = sX->value(); g.tableY0 = sY->value();
+    g.palpD = sD->value(); g.palpH = sH->value();
+    g.enregistrer();
+    ++g.version;
+    for (Sim3DWidget *w : findChildren<Sim3DWidget*>()) w->update();
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  Points de référence machine perdus (CNC12 redémarré, machine non
+//  référencée) : cadre d'avertissement + bouton POM qui clignote.
+//  Si CNC12 demande d'abord un RESET, le RESET clignote avant.
+// ═══════════════════════════════════════════════════════════════
+void MainWindow::majCadrePom(bool pomFaites)
+{
+    // POM lancées depuis EazyNC : finies quand le cycle s'arrête (ou fin de course X atteinte)
+    if (m_pomLancee && bridge && bridge->isLoaded()) {
+        if (bridge->programmeEnCours()) m_pomVueEnCours = true;
+        else if (m_pomVueEnCours) { m_pomLancee = false; m_pomRequise = false; }
+    }
+    if (m_pomLancee && m_dernierMsg.contains("(n50001)")) { m_pomLancee = false; m_pomRequise = false; }
+    if (!pomFaites) { m_pomRequise = true; m_pomVuNonFaites = true; }   // CNC12 : machine non référencée
+    else if (m_pomVuNonFaites) { m_pomRequise = false; m_pomVuNonFaites = false; }   // POM faites (dans CNC12 ou ici)
+    pomFaites = pomFaites && !m_pomRequise;
+    if (pomFaites) {
+        if (m_cadrePom) m_cadrePom->hide();
+        m_cadrePomFerme = false;
+        if (m_demande == "pom") { m_demande.clear(); majCouleursPupitre(true); }
+        return;
+    }
+    if (m_demande.isEmpty() && !m_cncEnStop) { m_demande = "pom"; majCouleursPupitre(true); }
+    if (m_cadrePomFerme) return;
+    if (!m_cadrePom) {
+        QWidget *hote = centralWidget() ? centralWidget() : this;
+        m_cadrePom = new QFrame(hote);
+        m_cadrePom->setObjectName("cadrePom");
+        m_cadrePom->setStyleSheet("QFrame#cadrePom{background:#FAEEDA;border:3px solid #EF9F27;border-radius:10px;}"
+                                  "QLabel{color:#633806;background:transparent;border:none;}");
+        auto *v = new QVBoxLayout(m_cadrePom);
+        v->setContentsMargins(24, 18, 24, 18);
+        v->setSpacing(12);
+        auto *titre = new QLabel(QString::fromUtf8("⚠  Points de référence machine perdus"), m_cadrePom);
+        titre->setStyleSheet("font-size:16pt;font-weight:bold;");
+        auto *txt = new QLabel(m_cadrePom);
+        txt->setObjectName("txtPom");
+        txt->setWordWrap(true);
+        txt->setStyleSheet("font-size:12pt;");
+        v->addWidget(titre);
+        v->addWidget(txt);
+        auto *h = new QHBoxLayout;
+        auto *bPom = new QPushButton(QString::fromUtf8("⌂  Faire les POM"), m_cadrePom);
+        bPom->setObjectName("bPom");
+        bPom->setMinimumHeight(46);
+        bPom->setStyleSheet("QPushButton{background:#378ADD;color:white;font-size:13pt;font-weight:bold;border-radius:6px;padding:6px 18px;}"
+                            "QPushButton:disabled{background:#B4B2A9;color:#F1EFE8;}");
+        auto *bPlusTard = new QPushButton(QString::fromUtf8("Plus tard"), m_cadrePom);
+        bPlusTard->setMinimumHeight(46);
+        bPlusTard->setStyleSheet("QPushButton{background:#F1EFE8;color:#444441;font-size:11pt;border:1px solid #B4B2A9;border-radius:6px;padding:6px 18px;}");
+        h->addWidget(bPom, 1);
+        h->addWidget(bPlusTard);
+        v->addLayout(h);
+        connect(bPom, &QPushButton::clicked, this, [this]{ if (m_btnPom) m_btnPom->click(); });
+        connect(bPlusTard, &QPushButton::clicked, this, [this]{ m_cadrePomFerme = true; if (m_cadrePom) m_cadrePom->hide(); });
+    }
+    // texte + bouton selon ce que CNC12 attend
+    const bool resetDemande = m_cncEnStop || m_demande == "reset";
+    if (auto *txt = m_cadrePom->findChild<QLabel*>("txtPom"))
+        txt->setText(resetDemande
+            ? QString::fromUtf8("Le logiciel CNC12 a été éteint : la machine ne connaît plus sa position.<br><br>"
+                                "<b>1.</b> Appuyez d'abord sur <b>RESET</b> (il clignote).<br>"
+                                "<b>2.</b> Puis faites les <b>points de référence machine (POM)</b> avant tout déplacement.")
+            : QString::fromUtf8("Le logiciel CNC12 a été éteint : la machine ne connaît plus sa position.<br><br>"
+                                "Veuillez passer sur les <b>points de référence machine (POM)</b> avant tout déplacement."));
+    if (auto *b = m_cadrePom->findChild<QPushButton*>("bPom")) b->setEnabled(!resetDemande);
+    QWidget *hote = m_cadrePom->parentWidget();
+    const int w = qMin(620, hote->width() - 40);
+    m_cadrePom->setFixedWidth(w);
+    m_cadrePom->adjustSize();
+    m_cadrePom->move((hote->width() - w) / 2, qMax(20, (hote->height() - m_cadrePom->height()) / 3));
+    m_cadrePom->show();
+    m_cadrePom->raise();
 }

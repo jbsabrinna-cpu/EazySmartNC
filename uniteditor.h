@@ -71,11 +71,13 @@ struct PocheData {
     // Flags "local" : true = valeur redéfinie localement (pas héritée du BLK FORM)
     bool    approcheLocal    = false;
     bool    sautBrideLocal   = false;
+    bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
     bool    zLiaisonLocal    = false;
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
     double  positionnementF  = 0;
     double  posX = 0, posY = 0;
+    double  posZ = 0;            // Z départ (mode Point)
     QString toolRef;
     QString fonctionM1;
     QString fonctionM2;
@@ -130,6 +132,7 @@ struct TrouData {
     bool    origineDefinie = false;
     bool    approcheLocal    = false;
     bool    sautBrideLocal   = false;
+    bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
     bool    zLiaisonLocal    = false;
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
@@ -140,6 +143,8 @@ struct TrouData {
     double  cercleCX = 0, cercleCY = 0;
     double  cercleRayon = 20;
     double  cercleAngDep = 0, cercleAngFin = 360;
+    double  cercleZ = 0;                 // Z départ (mode Cercle)
+    double  posX = 0, posY = 0, posZ = 0; // mode Point (Z = Z départ)
     double  positionnementF  = 0;
     QString toolRef;
     QString fonctionM1;
@@ -190,6 +195,7 @@ struct ContourData {
     bool    origineDefinie = false;
     bool    approcheLocal    = false;
     bool    sautBrideLocal   = false;
+    bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
     bool    zLiaisonLocal    = false;
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
@@ -229,6 +235,11 @@ struct ContourData {
     int     typeSortie         = 0;
     double  paramEntree        = 5.0;    // mm — longueur ou rayon selon type
     double  paramSortie        = 5.0;
+    // Mode d'approche façon UNIT 125 (un seul réglage entrée + sortie) :
+    // arc tangent = rayon (paramEntree) + angle au centre ; droite tangente
+    // et perpendiculaire = distance du point auxiliaire.
+    double  angleApproche      = 90.0;   // degrés
+    double  distAux            = 5.0;    // mm
 
     // ── Ébauche adaptative (Clipper) ──────────────────────────
     // Step-over = % du diamètre outil pour les passes d'ébauche
@@ -317,6 +328,7 @@ struct FraisageTrouData {
     double  avanceLiaison   = 0.0;
     bool    approcheLocal       = false;
     bool    sautBrideLocal      = false;
+    bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
     bool    zLiaisonLocal       = false;
     bool    avanceLiaisonLocal  = false;
     int     origine         = 0;     // 0=G54..5=G59
@@ -384,6 +396,7 @@ public:
     void      setBlkFormHerited(bool origineDefinie, int origine,
                                 double zSautBride, double zLiaison,
                                 double zApproche,  double avanceLiaison);
+    void      setHeritedSautBrideInc(bool inc) { m_heritedSautBrideInc = inc; }
     bool      isReadOnly() const { return m_readOnly; }
     void      goToPositionMode(int stackIndex);
     QWidget*  posModeToWidget(int mode) const;
@@ -419,6 +432,7 @@ public slots:
     void setContourFile(const QString &path, const QString &name);
     // Bascule la page PM Contour en mode « Poche de contour »
     void setPocheContourMode(bool on);
+    void majLignePendul();
     void applyToolData(const ToolData &tool);
 
 protected:
@@ -480,7 +494,25 @@ private:
     //  Radio : Contour complet (0) / Coins uniquement (1, rest mach)
     //  toolRefEbauche : reference de l'outil precedent (ex "T1")
     QRadioButton  *m_cntRbFinitContour  = nullptr;
-    QComboBox     *m_cntCbPosition      = nullptr;   // Exterieur / R0 / RL / RR
+    QComboBox     *m_cntCbPosition      = nullptr;   // (ancien, plus affiché)
+    // Réglages façon UNIT 125 : construits deux fois (onglet PM Contour et
+    // onglet Sommaire) et reliés entre eux.
+    struct CntReglages {
+        QWidget      *box = nullptr;
+        QWidget      *rowMode = nullptr, *rowCorr = nullptr, *rowApp = nullptr, *rowParams = nullptr;
+        QRadioButton *mode[3] = {nullptr, nullptr, nullptr};   // avalant / opposition / pendulaire
+        QRadioButton *corr[3] = {nullptr, nullptr, nullptr};   // RL / RR / R0
+        QRadioButton *app[3]  = {nullptr, nullptr, nullptr};   // arc / droite tangente / perpendiculaire
+        QLineEdit    *rayon = nullptr, *angle = nullptr, *dist = nullptr;
+        QLabel       *lRayon = nullptr, *lAngle = nullptr, *lDist = nullptr;
+    };
+    CntReglages   m_cntPm, m_cntSom;
+    QWidget      *m_somCntGeo = nullptr;
+    QWidget      *m_somCntRessort = nullptr;                  // Sommaire : surface / prof / passe / surép
+    QLineEdit    *m_somCntZ = nullptr, *m_somCntProf = nullptr, *m_somCntPasse = nullptr, *m_somCntSurep = nullptr;
+    QWidget*      construireReglagesContour(CntReglages &c, bool compact);
+    void          relierReglagesContour();
+    void          majApprocheContour();
     QRadioButton  *m_cntRbFinitCoins    = nullptr;
     QLineEdit     *m_cntToolRefEbauche  = nullptr;
     QLabel        *m_cntLblToolEbauche  = nullptr;
@@ -549,6 +581,9 @@ private:
     // Valeurs héritées du BLK FORM (pour restauration)
     double m_heritedApproche     = 2.0;
     double m_heritedSautBride    = 50.0;
+    bool   m_heritedSautBrideInc = false;
+    QPushButton *m_iGlobSB = nullptr, *m_iTrouSB = nullptr, *m_iCntSB = nullptr, *m_iFtSB = nullptr;
+    QPushButton* ajouterBoutonI(QLineEdit *f, BadgeG *badge);
     double m_heritedZLiaison     = 5.0;
     double m_heritedAvanceLiaison= 0.0;
     int    m_heritedOrigine      = 0;
@@ -557,6 +592,8 @@ private:
     // Contour
     QWidget      *m_contourTab      = nullptr;
     QLineEdit    *m_cntProfondeur   = nullptr;
+    QLineEdit    *m_cntZDepart      = nullptr;   // Z départ (surface) du contour
+    QLineEdit    *m_editPosZ        = nullptr;   // Z départ, mode Point
     QLineEdit    *m_cntPasse        = nullptr;
     QLineEdit    *m_cntSurepLat     = nullptr;
     QLineEdit    *m_cntSurepProf    = nullptr;

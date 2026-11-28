@@ -136,6 +136,15 @@ private:
     void drawWorkArea();
     void drawContour();
     void drawCurrentPreview();
+    void majEtat();
+
+    // ── Saisie ───────────────────────────────────────────────
+    bool lireFormulaire(ContourElement &e, QString &err) const;
+    int  positionSaisie() const;              // index de l'élément saisi / inséré
+    bool pointAvant(int pos, QPointF &p) const;
+    bool poleAvant (int pos, QPointF &c) const;
+    QPointF pointElement(int row) const;      // pour centrer la vue
+    void fermerContour();
     void drawGrid();
     void drawAxes();
 
@@ -169,6 +178,26 @@ private:
     // Choix DR+/DR- (C, CR)
     QPushButton         *m_btnDRplus   = nullptr;
     QPushButton         *m_btnDRminus  = nullptr;
+    // Incrémental (IX / IY) et polaire (PR / PA autour du CC)
+    QPushButton         *m_btnIX       = nullptr;
+    QPushButton         *m_btnIY       = nullptr;
+    QLineEdit           *m_fldPR       = nullptr;
+    QLineEdit           *m_fldPA       = nullptr;
+    QPushButton         *m_btnIPR      = nullptr;   // PR incrémental
+    QPushButton         *m_btnIPA      = nullptr;   // PA incrémental
+    // Droite par longueur / angle (LEN, AN)
+    QLineEdit           *m_fldLEN      = nullptr;
+    QLineEdit           *m_fldAN       = nullptr;
+    // Messages : erreurs (rouge) et état du contour
+    QLabel              *m_lblErr      = nullptr;
+    QLabel              *m_lblEtat     = nullptr;
+    QString              m_formErr;
+    // Insertion après la ligne sélectionnée (-1 = à la fin)
+    int                  m_insertRow   = -1;
+    // Aperçu : contour avec l'élément en cours de saisie
+    ContourFile          m_apercu;
+    bool                 m_avecApercu  = false;
+    int                  m_apercuElem  = -1;
 
     // Bouton ENT unique
     QPushButton         *m_btnEnt      = nullptr;
@@ -203,5 +232,6 @@ private:
     QAction *m_actDel    = nullptr;
     QAction *m_actDelSel = nullptr;   // Supprimer l'élément sélectionné
     QAction *m_actClr = nullptr;
+    QAction *m_actFermer = nullptr;
     QAction *m_actSave= nullptr;
 };

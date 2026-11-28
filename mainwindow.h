@@ -6,9 +6,13 @@
 #include <QVector>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QHash>
+#include <QStringList>
 #include <functional>
 #include <QPair>
 #include <QDateTime>
+class QPushButton;
+class QFrame;
 #include "centroidbridgewrapper.h"
 #include "centroidstatewrapper.h"
 #include "vcpcontroller.h"
@@ -19,6 +23,10 @@
 #include "filebrowserpage.h"
 
 QT_BEGIN_NAMESPACE
+class ZoneImd;
+class Sim3DWidget;
+class QToolButton;
+class QPushButton;
 namespace Ui { class EazyNC_MainWindow; }
 QT_END_NAMESPACE
 
@@ -75,6 +83,7 @@ private:
 
     // Etat courant
     int  m_currentPage    = 0;
+    void reglagesMachine();      // table + palpeur d'outil (vues 3D)
     int  m_simSkPage      = 0;     // page softkeys Simulation (0 ou 1)
     bool m_simStockOpaque = false; // etat brut plein/transparent
     StockAlphaSoftkey *m_skStockAlpha = nullptr; // softkey custom −/+ opacite brut
@@ -106,6 +115,31 @@ private:
     bool modeMPG   = false;
     int  jogStep   = 1;
 
+    // ── Page Mode manuel (mise en page refaite en C++) ──────
+    void construirePageManuel();
+    void ajouterMessageCnc(const QString &msg);
+    void majCouleursPupitre(bool forcer = false);
+    QLabel      *m_lblMsgDernier = nullptr;    // dernier message CNC12 (bandeau)
+    QStringList  m_histMsg;                    // historique « hh:mm:ss  texte »
+    QString      m_dernierMsg;
+    QString      m_demande;                    // bouton demandé : "reset", "start", "hold" ou vide
+    int          m_sensBroche = 0;             // 3 = M3, 4 = M4, 0 = arrêt (dernier clic)
+    QHash<QWidget*, QString> m_styleBtn;       // dernier style posé (évite de reposer à chaque tic)
+    ZoneImd *m_zoneImd = nullptr;
+    // DRO rapides (~40 lectures/s) + vue 3D de la page Manuel
+    QTimer      *m_droTimer = nullptr;
+    Sim3DWidget *m_simManuel = nullptr;
+    bool         m_vueManuelAJour = false;
+    double       m_dtg[3] = {0, 0, 0};
+    int          m_axeOrigine = -1;          // bouton d'axe en orange (origine en cours)
+    void refreshDroRapide();
+    void chargerVueManuel();
+    void majBoutonsAxes();
+    void appliquerTheme();              // mode clair / sombre (theme.h)
+    double m_dureeAffMoy = 0, m_dureeAffMax = 0;   // durée de updateDisplay (ms)
+    bool   m_msgParEvenements = false;           // CNC12 envoie ses messages (plus besoin de les relire)
+    QToolButton *m_btnTheme = nullptr;        // IMD caché + origines (centre bas)
+
     // Setup
     void setupNavigation();
     void showSaveOverlay();
@@ -117,6 +151,16 @@ private:
 
     // ── Bouton Configuration (softkey mode manuel) ────────
     QToolButton *m_configButton = nullptr;
+    QFrame      *m_cadrePom = nullptr;         // « points de référence machine perdus »
+    bool         m_cadrePomFerme = false;
+    bool         m_cncEnStop = false;          // CNC12 en arrêt (SV_STOP) : RESET à faire
+    bool         m_pomRequise = false;         // CNC12 éteint / non référencé : POM à faire
+    bool         m_pomLancee = false, m_pomVueEnCours = false, m_pomVuNonFaites = false;      // « Plus tard » : plus affiché jusqu'aux prochaines POM
+    void majCadrePom(bool pomFaites);
+    QPushButton *m_btnPom = nullptr;           // POM (= RESET HOME CNC12)
+    QWidget *m_dlgM2xx = nullptr;              // fenêtre des messages M200/M224... de CNC12
+    void afficherQuestionM2xx(int codeM, const QString &texte, bool attend);
+    void fermerQuestionM2xx();
     QToolButton *m_skGenerer = nullptr;        // softkey « Générer G-code »
     void chargerDansCnc12(const QString &path, std::function<void(bool)> fini);
     QPair<QString, QDateTime> m_dernierEnvoi;   // dernier .nc chargé dans CNC12 (chemin, date)

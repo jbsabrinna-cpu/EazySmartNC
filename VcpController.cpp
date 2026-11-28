@@ -28,6 +28,14 @@ void VcpController::handleJog(bool pressed, int eventCode)
 {
     if (!api) return;
 
+    // INCR : CNC12 fait un pas par appui -> appui / relâche simples,
+    // sans attente ni « nudge » (qui faisait un 2e pas)
+    if (m_incremental)
+    {
+        api->handleVcpButtonRaw(pressed ? eventCode : -eventCode);
+        return;
+    }
+
     if (pressed)
     {
         jogTimer.restart();

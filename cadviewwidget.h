@@ -4,6 +4,7 @@
 //  cadviewwidget.h — Visionneuse DXF/STEP/IGES pour EazyNC
 //  Équivalent de la visionneuse DXF de la TNC 620 Heidenhain
 // ═══════════════════════════════════════════════════════════════
+#include <QPushButton>
 #include <QWidget>
 #include <QGraphicsView>
 #include <QGraphicsScene>
@@ -69,6 +70,17 @@ private:
 // ───────────────────────────────────────────────────────────────
 //  CadViewWidget — widget complet : toolbar + vue + panneau calques
 // ───────────────────────────────────────────────────────────────
+// Échap ne ferme pas la fenêtre du convertisseur (on perdait l'origine
+// et la sélection) : il sert seulement à annuler l'outil en cours.
+#include <QKeyEvent>
+class SansEchap : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *, QEvent *e) override {
+        return e->type() == QEvent::KeyPress && static_cast<QKeyEvent*>(e)->key() == Qt::Key_Escape;
+    }
+};
+
 class CadViewWidget : public QWidget
 {
     Q_OBJECT
@@ -101,6 +113,8 @@ signals:
     void measureDone(double distance, QPointF p1, QPointF p2);
     void fileDropped(const QString& filePath);
     void statusMessage(const QString& msg);
+    void cntExported(const QString& path);   // contour enregistré (.cnt)
+    void pntExported(const QString& path);   // positions enregistrées (.pnt)
 
 public slots:
     void fitAll();
@@ -191,6 +205,8 @@ private:
     QWidget*        m_originBox = nullptr;
     QDoubleSpinBox* m_spOx = nullptr;
     QDoubleSpinBox* m_spOy = nullptr;
+    QPushButton*    m_iOx  = nullptr;   // I : décaler l'origine X de la valeur tapée
+    QPushButton*    m_iOy  = nullptr;
     void    syncOriginFields();
     double  m_chainTol = 0.001;             // tolerance de chainage (mm), comme la TNC
     QDoubleSpinBox* m_spTol = nullptr;

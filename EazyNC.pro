@@ -9,6 +9,7 @@ DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
 # SOURCES
 #────────────────────────────────────────────
 SOURCES += \
+    zoneimd.cpp \
     cadview3d.cpp \
     decoupe3d.cpp \
     usinage3deditor.cpp \
@@ -58,6 +59,7 @@ SOURCES += \
 # HEADERS
 #────────────────────────────────────────────
 HEADERS += \
+    zoneimd.h \
     cadview3d.h \
     decoupe3d.h \
     usinage3deditor.h \
@@ -168,8 +170,13 @@ msvc {
 }
 
 # CentroidWrapper uniquement en version integree
+# (lib produite par Visual Studio : CentroidWrapper/CentroidWrapper.sln, Debug x64)
 contains(DEFINES, WITH_CENTROID_API) {
-    LIBS += -L$$PWD/ -lCentroidWrapper
+    exists($$PWD/CentroidWrapper/x64/Debug/CentroidWrapper.lib) {
+        LIBS += -L$$PWD/CentroidWrapper/x64/Debug -lCentroidWrapper
+    } else {
+        LIBS += -L$$PWD/ -lCentroidWrapper
+    }
 }
 
 #────────────────────────────────────────────
@@ -247,5 +254,10 @@ contains(CONFIG, WITH_OCC) {
     # d'une autre version décale les codes retour, ex. SUCCESS 27 -> 30)
     contains(DEFINES, WITH_CENTROID_API): exists(C:/cncm/CentroidAPI.dll) {
         QMAKE_POST_LINK += copy /Y \"C:\\cncm\\CentroidAPI.dll\" \"$$EXE_DIR\\CentroidAPI.dll\" $$escape_expand(\\n\\t)
+    }
+    # DLL pont EazyNC <-> API (compilée dans Visual Studio)
+    contains(DEFINES, WITH_CENTROID_API): exists($$PWD/CentroidWrapper/x64/Debug/CentroidWrapper.dll) {
+        WRAP_DLL = $$shell_path($$PWD/CentroidWrapper/x64/Debug/CentroidWrapper.dll)
+        QMAKE_POST_LINK += copy /Y \"$$WRAP_DLL\" \"$$EXE_DIR\\CentroidWrapper.dll\" $$escape_expand(\\n\\t)
     }
 }

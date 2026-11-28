@@ -33,16 +33,16 @@ QVector<QPointF> PercageGenerator::computePositionsPercage() const
                     if (pe.actif) pts << QPointF(pe.x, pe.y);
             }
         }
-        if (pts.isEmpty()) pts << QPointF(0, 0);
+        if (pts.isEmpty()) pts << QPointF(d.posX, d.posY);   // X/Y saisis (avant : X0 Y0)
         break;
     }
 
     case 1: { // ── Ligne ──────────────────────────────────────
-        if (d.ligneNbPts < 2) { pts << QPointF(d.ligneP1X, d.ligneP1Y); break; }
-        double dx = (d.ligneP2X - d.ligneP1X) / (d.ligneNbPts - 1);
-        double dy = (d.ligneP2Y - d.ligneP1Y) / (d.ligneNbPts - 1);
-        for (int i = 0; i < d.ligneNbPts; ++i)
-            pts << QPointF(d.ligneP1X + i * dx, d.ligneP1Y + i * dy);
+        // Comme l'écran et les poches : X/Y départ, Z départ (ligneP2X),
+        // pas en X (ligneP2Y), nombre d'usinages. (Avant : P2X lu comme
+        // X d'arrivée -> le Z départ saisi décalait les trous.)
+        for (int i = 0; i < qMax(d.ligneNbPts, 1); ++i)
+            pts << QPointF(d.ligneP1X + i * d.ligneP2Y, d.ligneP1Y);
         break;
     }
 

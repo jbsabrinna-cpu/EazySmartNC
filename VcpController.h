@@ -55,7 +55,11 @@ public:
     void cycleStop();
     void reset();
 
+    // Mode INCR de CNC12 (voyant lu par MainWindow) : un clic = un seul pas
+    void setIncremental(bool on) { m_incremental = on; }
+
 private:
+    bool m_incremental = false;
     void momentary(int code);
     void handleJog(bool pressed, int eventCode);
 

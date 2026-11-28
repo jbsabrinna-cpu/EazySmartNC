@@ -112,6 +112,10 @@ private:
     QDoubleSpinBox *m_passeFin = nullptr, *m_pasFin = nullptr;
     QComboBox *m_stratFin = nullptr;
     QDoubleSpinBox *m_angleSep = nullptr;
+    // balayage : parcours (lignes / escargot), sens, angle, départ
+    QComboBox *m_motifBal = nullptr, *m_sensBal = nullptr, *m_departEsc = nullptr;
+    QDoubleSpinBox *m_angleBal = nullptr; QWidget *m_lblAngleBal = nullptr, *m_lblDepEsc = nullptr;
+    void majParcours();
     class QCheckBox *m_cbProf = nullptr; QDoubleSpinBox *m_passeProf = nullptr;   // balayage : passes en profondeur                    // finition mixte : pente de séparation
     class QCheckBox *m_cbEb = nullptr, *m_cbFin = nullptr, *m_cbPave = nullptr;   // « Afficher »
     QPushButton *m_bModeZone = nullptr, *m_bModeExcl = nullptr;

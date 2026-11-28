@@ -324,7 +324,17 @@ QVector<GCodeLine> FraisageTrouGenerator::fraisageTrouBody(
     // d'amorce en xDep dépend uniquement du fait que xDep soit le point
     // "loin" du diamètre de l'arc d'amorce (donc du côté opposé à
     // ptPassage) et du sens G2/G3 — pas du côté choisi pour ptPassage.
-    const double ptPassageX = cx - rOutil;
+    // Distance du point de passage au centre : au plus « rayon du trou − rayon
+    // outil » (la fraise ne touche jamais la paroi en y allant / en remontant),
+    // et assez loin pour que l'arc d'amorce reste plus grand que l'outil (G41).
+    const double rTrou   = d.diametreFini / 2.0;
+    const double pMaxi   = qMax(0.0, rTrou - rOutil);
+    const double pMini   = qMax(0.0, 2.0 * rOutil + 0.1 - (d.modeFin != 0 ? qMax(rTrou - d.surepLat, 0.1) : rTrou));
+    double pPassage      = qMin(rOutil, pMaxi);
+    if (pPassage < pMini) pPassage = qMin(pMini, pMaxi);
+    if (pMini > pMaxi + 1e-9)
+        out << comment("!! ATTENTION : fraise trop grosse pour ce trou (arc d'amorce plus petit que l'outil)", blkId);
+    const double ptPassageX = cx - pPassage;
 
     // ── 2. Positionnement XY (point de passage, pas le centre exact) ──
     //  G0 par défaut, ou G1 F(avanceLiaison) si "Positionnement F"
@@ -332,11 +342,11 @@ QVector<GCodeLine> FraisageTrouGenerator::fraisageTrouBody(
     if (d.avanceLiaison > 1e-6) {
         out << line(GCodeLine::Linear,
                     QString("G1 X%1 Y%2 F%3").arg(fc(ptPassageX), fc(cy), fc(d.avanceLiaison)),
-                    "Point de passage (centre ∓ rOutil)", blkId);
+                    "Point de passage (dans le trou, sans toucher la paroi)", blkId);
     } else {
         out << line(GCodeLine::Rapid,
                     QString("G0 X%1 Y%2").arg(fc(ptPassageX), fc(cy)),
-                    "Point de passage (centre ∓ rOutil)", blkId);
+                    "Point de passage (dans le trou, sans toucher la paroi)", blkId);
     }
 
     // ── 3. Approche Z ────────────────────────────────────────
@@ -381,17 +391,15 @@ QVector<GCodeLine> FraisageTrouGenerator::fraisageTrouBody(
         out << comment("Tour complet au fond", blkId);
         out << line(GCodeLine::Arc,
                     QString("%1 X%2 Y%3 I%4 J0.0 %5")
-                        .arg(gArc, fc(xDep), fc(cy), fc(-rayonProg), fContour),
-                    "Tour fond complet", blkId);
+                        .arg(gArc, fc(xDep), fc(cy), fc(-rayonProg), fDescente),
+                    "Tour fond complet (meme avance que l'helice)", blkId);
 
-        // Arc retour — même point de passage que l'amorce (symétrie).
+        // Sortie : retour au CENTRE du trou au fond, en annulant la correction
+        // sur ce mouvement ; le Z ne remonte qu'ensuite (droit, au centre).
         auto emitRetourArc = [&](const QString &labelG40) {
-            const double ijX = (ptPassageX - xDep) / 2.0;
-            out << line(GCodeLine::Arc,
-                        QString("%1 X%2 Y%3 I%4 J0.0 %5")
-                            .arg(gArc, fc(ptPassageX), fc(cy), fc(ijX), fContour),
-                        "Arc retour", blkId);
-            out << line(GCodeLine::Other, "G40", labelG40, blkId);
+            out << line(GCodeLine::Linear,
+                        QString("G40 G1 X%1 Y%2 %3").arg(fc(cx), fc(cy), fDescente),
+                        labelG40 + " - retour au centre avant degagement Z", blkId);
         };
         if (d.modeFin == 2) {
             emitRetourArc("Annulation compensation (ébauche)");
@@ -474,18 +482,13 @@ QVector<GCodeLine> FraisageTrouGenerator::fraisageTrouBody(
         // Tour de finition complet au fond
         out << line(GCodeLine::Arc,
                     QString("%1 X%2 Y%3 I%4 J0.0 %5")
-                        .arg(gArc, fc(xDep), fc(cy), fc(-rayonProg), fContour),
-                    "Tour fond finition", blkId);
+                        .arg(gArc, fc(xDep), fc(cy), fc(-rayonProg), fDescente),
+                    "Tour fond finition (meme avance que l'helice)", blkId);
 
-        // Arc retour (finition) — même point de passage
-        {
-            const double ijX = (ptPassageX - xDep) / 2.0;
-            out << line(GCodeLine::Arc,
-                        QString("%1 X%2 Y%3 I%4 J0.0 %5")
-                            .arg(gArc, fc(ptPassageX), fc(cy), fc(ijX), fContour),
-                        "Arc retour (finition)", blkId);
-            out << line(GCodeLine::Other, "G40", "Annulation compensation (finition)", blkId);
-        }
+        // Sortie (finition) : retour au centre au fond, puis dégagement Z
+        out << line(GCodeLine::Linear,
+                    QString("G40 G1 X%1 Y%2 %3").arg(fc(cx), fc(cy), fDescente),
+                    "Annulation compensation (finition) - retour au centre", blkId);
     }
 
     // NOTE : le retrait G0 Z sautBride + M5 + M9 est géré par

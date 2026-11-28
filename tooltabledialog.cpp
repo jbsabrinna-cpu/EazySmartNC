@@ -284,6 +284,7 @@ void ToolTableModel::addTool()
             if (d.T == newT) { taken = true; break; }
         if (!taken) break;
     }
+    if (newT > ToolDatabase::MAX_TOOLS) return;          // T1…T200 tous pris (limite CNC12)
     beginInsertRows({}, m_tools.size(), m_tools.size());
     ToolData d;
     d.T           = newT;
@@ -471,9 +472,28 @@ void ToolTableDialog::setupUi()
     auto *btnRow = new QHBoxLayout;
     btnRow->setSpacing(10);
 
-    m_btnReload = new QPushButton("↺  Recharger");
+    m_btnReload = new QPushButton("↺  Synchroniser CNC12");
+    m_btnReload->setToolTip(QString::fromUtf8("Relit la table d'outils de CNC12 (hauteurs H mesurées, numéros H / D)"));
     connect(m_btnReload, &QPushButton::clicked, this, &ToolTableDialog::onReload);
     btnRow->addWidget(m_btnReload);
+
+    // EazyNC dirige : noms et diamètres de toute la table envoyés à CNC12
+    auto *btnEnvoyer = new QPushButton(QString::fromUtf8("⇪  Envoyer tout à CNC12"));
+    btnEnvoyer->setToolTip(QString::fromUtf8("Recopie le nom et le diamètre de chaque outil d'EazyNC dans CNC12 "
+                                             "(les hauteurs H mesurées par CNC12 ne sont pas touchées)"));
+    connect(btnEnvoyer, &QPushButton::clicked, this, [this] {
+        auto &db = ToolDatabase::instance();
+        if (!db.cnc12Connecte()) { m_lblInfo->setText(QString::fromUtf8("⚠  CNC12 n'est pas connecté")); return; }
+        if (QMessageBox::question(this, QString::fromUtf8("Envoyer à CNC12"),
+                QString::fromUtf8("Recopier le nom et le diamètre des %1 outils d'EazyNC dans la table de CNC12 ?\n\n"
+                                  "Les hauteurs H mesurées par CNC12 ne sont pas modifiées.").arg(db.tools().size()))
+            != QMessageBox::Yes) return;
+        const int ok = db.envoyerToutACnc12();
+        db.load();                                    // relecture pour vérifier
+        m_model->reload();
+        m_lblInfo->setText(QString::fromUtf8("✓  %1 / %2 outils envoyés à CNC12").arg(ok).arg(db.tools().size()));
+    });
+    btnRow->addWidget(btnEnvoyer);
 
     m_btnEdit = new QPushButton("🔒  Éditer");
     m_btnEdit->setObjectName("btnEdit");
@@ -975,7 +995,8 @@ void ToolTableDialog::buildFormPanel()
         ToolData &d = *pd;
         d.description   = m_fNom->text();
         d.toolType      = (ToolData::ToolType)m_fType->currentIndex();
-        d.Long          = m_fLong->text().toDouble();
+        if (!ToolDatabase::instance().cnc12Connecte())        // sans CNC12 : saisie libre
+            d.Long      = m_fLong->text().toDouble();
         d.Routil        = m_fR->text().toDouble();
         d.LsousPince    = m_fLsousPince->text().toDouble();
         d.Lu            = m_fLu->text().toDouble();
@@ -990,12 +1011,18 @@ void ToolTableDialog::buildFormPanel()
         d.nbDents       = m_fNbDents->text().toInt();
         d.DL            = m_fDL->text().toDouble();
         d.DR            = m_fDR->text().toDouble();
+        // Longueur : CNC12 en est maître (macro M6) -> on garde sa valeur
         ToolDatabase::instance().save();
+        bool versCnc = false;
+        if (ToolDatabase::instance().cnc12Connecte())
+            versCnc = ToolDatabase::instance().writeToolToCentroid(d);
         // Repaint de toute la table (l'outil peut avoir changé de place
         // après un tri interne au save).
         m_model->reload();
-        if (m_lblInfo) m_lblInfo->setText("✓  Outil T" +
-                                          QString::number(m_currentT) + " enregistré");
+        if (m_lblInfo) m_lblInfo->setText("✓  Outil T" + QString::number(m_currentT) + " enregistré"
+            + (ToolDatabase::instance().cnc12Connecte()
+                   ? (versCnc ? QString::fromUtf8(" · nom et Ø envoyés à CNC12") : QString::fromUtf8(" · ⚠ envoi CNC12 échoué"))
+                   : QString()));
     });
 
     // ── Câblage temps réel : à chaque modif de champ, on rafraîchit
@@ -1038,6 +1065,12 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fType->setCurrentIndex(int(t.toolType));
 
     m_fLong->setText(numOrEmpty(t.Long));
+    {   // CNC12 connecté : la longueur vient de la hauteur H mesurée (lecture seule)
+        const bool cnc = ToolDatabase::instance().cnc12Connecte();
+        m_fLong->setReadOnly(cnc);
+        m_fLong->setToolTip(cnc ? QString::fromUtf8("Hauteur H mesurée par CNC12 (macro M6) — lecture seule")
+                                : QString());
+    }
     m_fR->setText(QString::number(t.Routil, 'f', 3));
 
     m_fLsousPince->setText(numOrEmpty(t.LsousPince));

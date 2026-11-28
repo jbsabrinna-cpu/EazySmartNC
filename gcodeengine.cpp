@@ -736,8 +736,57 @@ static QString asciiComment(const QString &s)
     return out;
 }
 
-QString GCodeEngine::toText(const QVector<GCodeLine> &lines)
+// ─────────────────────────────────────────────────────────────
+//  Sécurité après changement d'outil (T.. M6)
+//  La macro M6 finit au-dessus du palpeur d'outil. Un « G0 Z2 » (repère
+//  pièce) à cet endroit descend sur le palpeur. Après chaque M6 : on retire
+//  les descentes en Z seules qui précèdent le 1er déplacement XY, on remonte
+//  en haut (G53 Z0, coordonnées machine), on va en XY, puis on redescend.
+// ─────────────────────────────────────────────────────────────
+static QVector<GCodeLine> securiserApresM6(const QVector<GCodeLine> &in)
 {
+    static const QRegularExpression reM6("^\\s*T\\d+\\s+M0?6\\b", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reZseul("^\\s*G0?[01]\\s+Z(-?\\d+(?:\\.\\d+)?)\\s*(F\\S+)?\\s*(\\(.*)?$",
+                                            QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reXY("\\b[XY]-?\\d", QRegularExpression::CaseInsensitiveOption);
+    QVector<GCodeLine> out;
+    bool apresM6 = false;
+    QString zRetenu;
+    for (const GCodeLine &l : in) {
+        if (l.type != GCodeLine::Blank && l.type != GCodeLine::Comment && reM6.match(l.code).hasMatch()) {
+            out << l; apresM6 = true; zRetenu.clear(); continue;
+        }
+        if (apresM6 && l.type != GCodeLine::Blank && l.type != GCodeLine::Comment) {
+            const QString c = l.code.section('(', 0, 0);
+            const auto mz = reZseul.match(l.code);
+            if (mz.hasMatch() && !reXY.match(c).hasMatch()) { zRetenu = mz.captured(1); continue; }
+            if (reXY.match(c).hasMatch() && c.contains(QRegularExpression("^\\s*G0?[0-3]\\b", QRegularExpression::CaseInsensitiveOption))) {
+                GCodeLine h = l; h.type = GCodeLine::Rapid; h.code = "G53 Z0  ( Degagement Z en haut apres M6 )";
+                out << h;
+                GCodeLine xy = l; xy.type = GCodeLine::Rapid;
+                if (!c.trimmed().startsWith("G0", Qt::CaseInsensitive)) {
+                    // 1er mouvement en G1/G2/G3 : on y va d'abord en rapide au-dessus
+                    xy.code = "G0" + QString(c).remove(QRegularExpression("^\\s*G0?[0-3]\\s*", QRegularExpression::CaseInsensitiveOption))
+                                        .remove(QRegularExpression("\\b[ZFIJKR]-?[\\d.]+", QRegularExpression::CaseInsensitiveOption)).simplified().prepend(" ");
+                    out << xy;
+                    if (!zRetenu.isEmpty()) { GCodeLine z = l; z.type = GCodeLine::Rapid; z.code = "G0 Z" + zRetenu; out << z; }
+                    out << l;
+                } else {
+                    out << l;
+                    if (!zRetenu.isEmpty()) { GCodeLine z = l; z.type = GCodeLine::Rapid; z.code = "G0 Z" + zRetenu; out << z; }
+                }
+                apresM6 = false;
+                continue;
+            }
+        }
+        out << l;
+    }
+    return out;
+}
+
+QString GCodeEngine::toText(const QVector<GCodeLine> &lines0)
+{
+    const QVector<GCodeLine> lines = securiserApresM6(lines0);
     QStringList out;
     for (const GCodeLine &l : lines) {
         if (l.type == GCodeLine::Blank) {

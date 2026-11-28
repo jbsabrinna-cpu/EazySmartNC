@@ -432,6 +432,7 @@ void FileBrowserPage::onFileDoubleClicked(QTreeWidgetItem *item, int col)
         // export du contour en .cnt ou des positions en .pnt
         auto *dlg = new QDialog(this);
         dlg->setAttribute(Qt::WA_DeleteOnClose);
+        dlg->installEventFilter(new SansEchap(dlg));
         dlg->setWindowTitle("Convertisseur CAO — " + QFileInfo(path).fileName());
         auto *lay = new QVBoxLayout(dlg);
         lay->setContentsMargins(2, 2, 2, 2);

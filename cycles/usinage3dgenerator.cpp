@@ -739,7 +739,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-43";   // 43 : contournage
+static const char *U3D_VERSION = "u3d-49";   // 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -836,6 +836,10 @@ QJsonObject Usinage3DGenerator::pourOperation(const QJsonObject &d, const QJsonO
                                            : t == QLatin1String("zbal") ? 2 : 3);
         r.insert(QStringLiteral("profFin"), op.value(QStringLiteral("profondeurs")).toBool(false));
         r.insert(QStringLiteral("passeProfFin"), op.value(QStringLiteral("passeProf")).toDouble(1.0));
+        r.insert(QStringLiteral("sensBal"),   op.value(QStringLiteral("sensBal")).toInt(0));
+        r.insert(QStringLiteral("angleBal"),  op.value(QStringLiteral("angleBal")).toDouble(-1.0));
+        r.insert(QStringLiteral("motifBal"),  op.value(QStringLiteral("motifBal")).toInt(0));
+        r.insert(QStringLiteral("departEsc"), op.value(QStringLiteral("departEsc")).toInt(0));
     }
     return r;
 }
@@ -892,9 +896,79 @@ QString Usinage3DGenerator::avertissement(const QJsonArray &ops, int i, const Ca
                              "ou cocher « Passes en profondeur »");
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  Allègement du G-code 3D : dans une suite de « G1 X Y Z » sans F
+//  ni commentaire, on retire les points qui restent à moins de `tol`
+//  du trajet simplifié (Douglas-Peucker 3D). Le trajet usiné ne
+//  bouge pas de plus de `tol` ; le fichier devient beaucoup plus
+//  court (moins de lignes pour EazyNC, la simulation et CNC12).
+// ═══════════════════════════════════════════════════════════════
+static QVector<GCodeLine> simplifierG1(const QVector<GCodeLine> &in, double tol)
+{
+    static const QRegularExpression reG1(R"(^G1 X(-?\d+(?:\.\d*)?) Y(-?\d+(?:\.\d*)?) Z(-?\d+(?:\.\d*)?)$)");
+    static const QRegularExpression reAxe(R"(\b([XYZ])\s*(-?\d+(?:\.\d*)?))");
+    QVector<GCodeLine> out;
+    out.reserve(in.size());
+    double cur[3] = {0, 0, 0};
+    struct P { double x, y, z; int idx; };
+    QVector<P> run;                       // run[0] = point de départ (déjà émis)
+    auto dist = [](const P &q, const P &a, const P &b) {
+        const double vx = b.x - a.x, vy = b.y - a.y, vz = b.z - a.z;
+        const double wx = q.x - a.x, wy = q.y - a.y, wz = q.z - a.z;
+        const double L2 = vx * vx + vy * vy + vz * vz;
+        double t = L2 > 1e-18 ? (wx * vx + wy * vy + wz * vz) / L2 : 0.0;
+        t = qBound(0.0, t, 1.0);
+        const double dx = wx - t * vx, dy = wy - t * vy, dz = wz - t * vz;
+        return std::sqrt(dx * dx + dy * dy + dz * dz);
+    };
+    auto vider = [&]() {
+        if (run.size() <= 1) { run.clear(); return; }
+        const int n = int(run.size());
+        QVector<char> garde(n, 0);
+        garde[0] = 1; garde[n - 1] = 1;
+        QVector<QPair<int,int>> pile; pile << qMakePair(0, n - 1);
+        while (!pile.isEmpty()) {
+            const auto s = pile.takeLast();
+            double dmax = -1; int imax = -1;
+            for (int i = s.first + 1; i < s.second; ++i) {
+                const double d = dist(run[i], run[s.first], run[s.second]);
+                if (d > dmax) { dmax = d; imax = i; }
+            }
+            if (imax >= 0 && dmax > tol) {
+                garde[imax] = 1;
+                pile << qMakePair(s.first, imax) << qMakePair(imax, s.second);
+            }
+        }
+        for (int i = 1; i < n; ++i) if (garde[i]) out << in[run[i].idx];
+        run.clear();
+    };
+    for (int i = 0; i < in.size(); ++i) {
+        const GCodeLine &l = in[i];
+        const auto m = (l.type == GCodeLine::Linear && l.comment.isEmpty()) ? reG1.match(l.code) : QRegularExpressionMatch();
+        if (m.hasMatch()) {
+            if (run.isEmpty()) run << P{cur[0], cur[1], cur[2], -1};
+            const P q{m.captured(1).toDouble(), m.captured(2).toDouble(), m.captured(3).toDouble(), i};
+            run << q;
+            cur[0] = q.x; cur[1] = q.y; cur[2] = q.z;
+            continue;
+        }
+        vider();
+        out << l;
+        if (l.type != GCodeLine::Comment && l.type != GCodeLine::Blank && !l.code.contains("G53")) {
+            auto it = reAxe.globalMatch(l.code);
+            while (it.hasNext()) {
+                const auto a = it.next();
+                cur[a.captured(1)[0].unicode() - 'X'] = a.captured(2).toDouble();
+            }
+        }
+    }
+    vider();
+    return out;
+}
+
 QVector<GCodeLine> Usinage3DGenerator::generate(int blkId)
 {
-    if (!m_d.contains("operations")) return generateUne(blkId);   // ancien bloc : tel quel
+    if (!m_d.contains("operations")) return simplifierG1(generateUne(blkId), 0.01);   // ancien bloc
     QVector<GCodeLine> out;
     const QJsonArray ops = m_d["operations"].toArray();
     if (ops.isEmpty()) { out << comment("!! Usinage 3D : aucune operation", blkId); return out; }
@@ -909,7 +983,10 @@ QVector<GCodeLine> Usinage3DGenerator::generate(int blkId)
             out << comment("!! ATTENTION : " + asc.simplified(), blkId);
         }
         Usinage3DGenerator g(pourOperation(m_d, op), m_approche, m_sautBride);
-        out << g.generateUne(blkId);
+        const int avant = out.size();
+        const QVector<GCodeLine> brut = g.generateUne(blkId);
+        out << simplifierG1(brut, 0.01);
+        qDebug() << "[U3D] allegement G1 :" << brut.size() << "->" << (out.size() - avant) << "lignes";
         if (Progression::annuler) break;
     }
     return out;
@@ -1153,9 +1230,28 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             if (p.size() < 3) continue;
                             faits.push_back(p);
                             if (premier) {
-                                out << line(GCodeLine::Rapid, "G0 X" + fc(p[0].x - ox) + " Y" + fc(p[0].y - oy), "", blkId);
-                                out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, z + 1.0)), "", blkId);
-                                out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpEb, "Plongee au bord du brut", blkId);
+                                if (pl.zone.isEmpty()) {
+                                    // Brut entier : départ HORS du brut, décalé de R + 3 mm vers l'extérieur,
+                                    // descente dans le vide, puis entrée de côté dans la matière.
+                                    double cxB = 0, cyB = 0;
+                                    for (const PointD &q : p) { cxB += q.x; cyB += q.y; }
+                                    cxB /= double(p.size()); cyB /= double(p.size());
+                                    double dx = p[0].x - cxB, dy = p[0].y - cyB;
+                                    const double n = std::hypot(dx, dy);
+                                    if (n > 1e-9) { dx /= n; dy /= n; } else { dx = -1; dy = 0; }
+                                    const double dec = oEb.R + 3.0;
+                                    const double sx = p[0].x + dx * dec, sy = p[0].y + dy * dec;
+                                    out << line(GCodeLine::Rapid, "G0 X" + fc(sx - ox) + " Y" + fc(sy - oy), "Depart hors du brut (R + 3 mm)", blkId);
+                                    out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, zDessus + 0.5)), "", blkId);
+                                    out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpEb, "Descente dans le vide", blkId);
+                                    out << line(GCodeLine::Linear, "G1 X" + fc(p[0].x - ox) + " Y" + fc(p[0].y - oy) + " " + FEb,
+                                                "Entree laterale dans le brut", blkId);
+                                } else {
+                                    out << line(GCodeLine::Rapid, "G0 X" + fc(p[0].x - ox) + " Y" + fc(p[0].y - oy), "", blkId);
+                                    // jamais de rapide sous le dessus du brut
+                                    out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, qMax(z + 1.0, zDessus + 0.5))), "", blkId);
+                                    out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpEb, "Plongee au bord de la zone", blkId);
+                                }
                                 premier = false;
                             } else {
                                 out << line(GCodeLine::Linear, "G1 X" + fc(p[0].x - ox) + " Y" + fc(p[0].y - oy) + " " + FEb, "", blkId);
@@ -1358,11 +1454,24 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     }
                 }
             }
+            // Nœuds d'ARÊTE : bord de la pièce (voisin vide) ou bord des faces choisies.
+            // Un outil dont le contact est sur l'arête « roule » dessus (tour de la
+            // pièce inutile, déjà fait au contournage) : position refusée.
+            QVector<char> arete(nx * ny, 0);
+            for (int jj = 1; jj + 1 < ny; ++jj) for (int ii = 1; ii + 1 < nx; ++ii) {
+                const int k = jj * nx + ii;
+                if (H[k] <= VIDE) continue;
+                const int vs[4] = {k - 1, k + 1, k - nx, k + nx};
+                for (int v : vs) {
+                    if (H[v] <= VIDE || (aZone && surFaces[k] && !surFaces[v])) { arete[k] = 1; break; }
+                }
+            }
             auto contactSurFaces = [&](double x, double y) -> bool {
-                if (!aZone) return true;
                 const int i = int(std::lround((x - gx0) / res)), j = int(std::lround((y - gy0) / res));
-                if (i < 0 || j < 0 || i >= nx || j >= ny) return false;
+                if (i < 0 || j < 0 || i >= nx || j >= ny) return !aZone;
                 const int q = src[j * nx + i];
+                if (q >= 0 && arete[q]) return false;
+                if (!aZone) return true;
                 return q >= 0 && surFaces[q];
             };
             // ── Finition mixte (stratégie 3) : séparation selon la pente ──
@@ -1574,6 +1683,73 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             const QString FpFin = avanceStr(m_d["avPlongeeFin"].toDouble(), m_d["modeAvPlongeeFin"].toInt(0), SFin, oFin.dents);
             const int strat = m_d["stratFin"].toInt(2);       // 0 Z constant, 1 balayage, 2 les deux, 3 mixte (pente)
             if (strat == 1) zf.clear();                      // balayage seul : pas de niveaux
+            // ── Position de l'outil et liaisons (repère du modèle) ──
+            //  Proche : on glisse SUR la surface (pointe = T), pas de remontée.
+            //  Loin   : petit saut juste au-dessus de la surface survolée (+1 mm),
+            //           jamais toute la hauteur de sécurité.
+            bool posOk = false;
+            bool fAMettre = true;                         // prochain G1 : remettre l'avance de travail
+            double px = 0, py = 0, pz = 0;
+            const double zMinF = pl.zFin;
+            // Hauteur survolée : pointe sur la pièce le long du trajet, avec une
+            // bande de ±1,5 mm de chaque côté (surépaisseur laissée par l'ébauche)
+            auto zSurvol = [&](double x0, double y0, double x1, double y1) -> double {
+                double m = -1e30;
+                const double L = std::hypot(x1 - x0, y1 - y0);
+                const double nxp = L > 1e-9 ? -(y1 - y0) / L : 0.0, nyp = L > 1e-9 ? (x1 - x0) / L : 0.0;
+                const int nS = qMax(1, int(L / 0.5));
+                for (int i = 0; i <= nS; ++i)
+                    for (double dec : {-1.5, -0.75, 0.0, 0.75, 1.5}) {
+                        const double t = Tval(x0 + (x1 - x0) * i / nS + nxp * dec, y0 + (y1 - y0) * i / nS + nyp * dec);
+                        if (t > VIDE + 1) m = qMax(m, t);
+                    }
+                return m;
+            };
+            auto allerA = [&](double x, double y, double z, double lienMax) {
+                if (!posOk) {
+                    out << line(GCodeLine::Rapid, "G0 X" + fc(x - ox) + " Y" + fc(y - oy), "", blkId);
+                    out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, z - oz + 1.0)), "", blkId);
+                    out << line(GCodeLine::Linear, "G1 Z" + fc(z - oz) + " " + FpFin, "", blkId);
+                    posOk = true; px = x; py = y; pz = z; fAMettre = true;
+                    return;
+                }
+                const double d = std::hypot(x - px, y - py);
+                if (d < 1e-4 && std::fabs(z - pz) < 1e-4) return;
+                if (d <= lienMax) {                       // glisser sur la surface
+                    const int nS = qMax(1, int(d / 0.1));
+                    QVector<QPointF> pts; bool ok = true;
+                    for (int i = 1; i <= nS; ++i) {
+                        const double xx = px + (x - px) * i / nS, yy = py + (y - py) * i / nS;
+                        const double t = Tval(xx, yy);
+                        if (t <= VIDE + 1) { ok = false; break; }
+                        pts << QPointF(xx, yy);
+                    }
+                    if (ok) {
+                        for (int i = 0; i < pts.size(); ++i) {
+                            const double zz = (i == pts.size() - 1) ? z : qMax(Tval(pts[i].x(), pts[i].y()), zMinF);
+                            out << line(GCodeLine::Linear, "G1 X" + fc(pts[i].x() - ox) + " Y" + fc(pts[i].y() - oy)
+                                                           + " Z" + fc(zz - oz) + (i == 0 ? " " + FFin : QString()), "", blkId);
+                        }
+                        px = x; py = y; pz = z; fAMettre = false;
+                        return;
+                    }
+                }
+                double zp = qMax(qMax(pz, z), zSurvol(px, py, x, y)) + 1.0;     // juste au-dessus de la surface
+                const double zpG = qMin(zSecu, zp - oz);
+                out << line(GCodeLine::Rapid, "G0 Z" + fc(zpG), "", blkId);
+                out << line(GCodeLine::Rapid, "G0 X" + fc(x - ox) + " Y" + fc(y - oy), "", blkId);
+                if (z - oz + 0.5 < zpG) out << line(GCodeLine::Rapid, "G0 Z" + fc(z - oz + 0.5), "", blkId);
+                out << line(GCodeLine::Linear, "G1 Z" + fc(z - oz) + " " + FpFin, "", blkId);
+                px = x; py = y; pz = z; fAMettre = true;
+            };
+            auto couper = [&](double x, double y, double z, bool premierF) {
+                const bool f = premierF || fAMettre;
+                out << line(GCodeLine::Linear, "G1 X" + fc(x - ox) + " Y" + fc(y - oy) + " Z" + fc(z - oz)
+                                               + (f ? " " + FFin : QString()), "", blkId);
+                px = x; py = y; pz = z; fAMettre = false;
+            };
+            struct MorcZ { double zt; int niv; QVector<QPointF> pts; };
+            QVector<MorcZ> tousZ;
             int n = 0;
             for (double zt : zf) {
                 ++n;
@@ -1633,20 +1809,97 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         }
                         if (cur.size() >= 2) morcZ << cur;
                     }
-                    if (!morcZ.isEmpty()) out << titre;
-                    for (const QVector<QPointF> &m : morcZ) {
-                        out << line(GCodeLine::Rapid, "G0 X" + fc(m[0].x() - ox) + " Y" + fc(m[0].y() - oy), "", blkId);
-                        out << line(GCodeLine::Rapid, "G0 Z" + fc(zLib), "", blkId);
-                        out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpFin, "Descente sur le chemin", blkId);
-                        for (int q = 1; q < m.size(); ++q)
-                            out << line(GCodeLine::Linear, "G1 X" + fc(m[q].x() - ox) + " Y" + fc(m[q].y() - oy)
-                                                           + (q == 1 ? " " + FFin : QString()), "", blkId);
-                        out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
+                    Q_UNUSED(zLib);
+                    for (const QVector<QPointF> &m : std::as_const(morcZ))
+                        if (m.size() >= 2) tousZ.push_back(MorcZ{zt, n, m});
+                    Q_UNUSED(titre);
+                }
+            }
+
+            // ── Z constant : ZONE PAR ZONE ──
+            //  Les morceaux de tous les niveaux sont regroupés en zones (morceaux
+            //  de niveaux voisins qui se touchent : un flanc, une pente). Chaque
+            //  zone est finie de haut en bas avant la suivante, la plus proche d'abord.
+            if (!tousZ.isEmpty()) {
+                const int nM = tousZ.size();
+                auto distM = [](const QVector<QPointF> &a, const QVector<QPointF> &b) {
+                    double m = 1e30;
+                    const int sa = qMax(1, int(a.size()) / 60), sb = qMax(1, int(b.size()) / 60);
+                    for (int i = 0; i < a.size(); i += sa)
+                        for (int j = 0; j < b.size(); j += sb)
+                            m = qMin(m, std::hypot(a[i].x() - b[j].x(), a[i].y() - b[j].y()));
+                    return m;
+                };
+                QVector<int> par(nM);
+                for (int i = 0; i < nM; ++i) par[i] = i;
+                std::function<int(int)> rac = [&](int i) { return par[i] == i ? i : par[i] = rac(par[i]); };
+                // niveaux voisins : écart de niveau <= 2 indices ; contact à plat <= 2 × écart + 1 mm
+                for (int i = 0; i < nM; ++i)
+                    for (int j = i + 1; j < nM; ++j) {
+                        if (std::abs(tousZ[i].niv - tousZ[j].niv) > 2
+                            && std::fabs(tousZ[i].zt - tousZ[j].zt) > passeFin * 1.5 + 0.01) continue;
+                        if (distM(tousZ[i].pts, tousZ[j].pts) > 2.0 * ecartMax + 1.0) continue;
+                        par[rac(i)] = rac(j);
+                    }
+                QMap<int, QVector<int>> zonesZ;
+                for (int i = 0; i < nM; ++i) zonesZ[rac(i)] << i;
+                QList<QVector<int>> restZ = zonesZ.values();
+                out << comment(QString("FINITION Z CONSTANT  %1 zone(s), chacune de haut en bas").arg(restZ.size()), blkId);
+                int numZone = 0;
+                while (!restZ.isEmpty()) {
+                    // zone la plus proche (de son morceau le plus haut)
+                    int bz = 0; double bd = 1e30;
+                    for (int z = 0; z < restZ.size(); ++z) {
+                        int haut = restZ[z].first();
+                        for (int k : restZ[z]) if (tousZ[k].zt > tousZ[haut].zt) haut = k;
+                        const QPointF &a = tousZ[haut].pts.first();
+                        const double dd = posOk ? std::hypot(a.x() - px, a.y() - py) : double(z);
+                        if (dd < bd) { bd = dd; bz = z; }
+                    }
+                    QVector<int> zn = restZ.takeAt(bz);
+                    std::stable_sort(zn.begin(), zn.end(), [&](int a, int b) { return tousZ[a].zt > tousZ[b].zt; });
+                    out << comment(QString("--- Zone %1 : %2 morceau(x) ---").arg(++numZone).arg(zn.size()), blkId);
+                    // dans un même niveau : le morceau le plus proche d'abord
+                    int i0 = 0;
+                    while (i0 < zn.size()) {
+                        int i1 = i0;
+                        while (i1 < zn.size() && std::fabs(tousZ[zn[i1]].zt - tousZ[zn[i0]].zt) < 1e-9) ++i1;
+                        QVector<int> niv = zn.mid(i0, i1 - i0);
+                        const double zt = tousZ[zn[i0]].zt;
+                        out << comment(QString("--- Finition %1/%2  Z%3 ---").arg(tousZ[zn[i0]].niv).arg(zf.size()).arg(fc(zt - oz)), blkId);
+                        while (!niv.isEmpty()) {
+                            int best = 0; double bdd = 1e30;
+                            for (int i = 0; i < niv.size(); ++i) {
+                                const QPointF &a = tousZ[niv[i]].pts.first();
+                                const double dd = posOk ? std::hypot(a.x() - px, a.y() - py) : double(i);
+                                if (dd < bdd) { bdd = dd; best = i; }
+                            }
+                            QVector<QPointF> m = tousZ[niv.takeAt(best)].pts;
+                            const bool ferme = m.size() > 3 && std::hypot(m.first().x() - m.last().x(), m.first().y() - m.last().y()) < 0.05;
+                            if (ferme && posOk) {
+                                m.removeLast();
+                                int kb = 0; double db = 1e30;
+                                for (int i = 0; i < m.size(); ++i) {
+                                    const double dd = std::hypot(m[i].x() - px, m[i].y() - py);
+                                    if (dd < db) { db = dd; kb = i; }
+                                }
+                                std::rotate(m.begin(), m.begin() + kb, m.end());
+                                m << m.first();
+                            }
+                            allerA(m[0].x(), m[0].y(), zt, 2.0);
+                            for (int q = 1; q < m.size(); ++q) couper(m[q].x(), m[q].y(), zt, q == 1);
+                        }
+                        i0 = i1;
                     }
                 }
             }
 
             // ── Zones plates : toute la surface vidée (plus d'îlot au milieu) ──
+            //  (elle gère ses propres approches : on remonte d'abord à la sécurité)
+            if (strat != 1 && strat != 3 && posOk) {
+                out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
+                posOk = false;
+            }
             if (strat != 1 && strat != 3)          // mixte : le balayage fait les zones plates
             //  Pour chaque face plane horizontale : zone où la pointe peut
             //  descendre au Z de la face = chemin(z−δ) − chemin(z+δ), vidée
@@ -1721,15 +1974,38 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     for (const PathD &pp : lim) if (PointInPolygon(PointD(x, y), pp) != PointInPolygonResult::IsOutside) return true;
                     return false;
                 };
-                const bool selonY = (doc.bbMax[1] - doc.bbMin[1]) >= (doc.bbMax[0] - doc.bbMin[0]);
+                // ── Réglages : motif (lignes / escargot), sens, angle, départ ──
+                //  sensBal : 0 aller-retour, 1 avalant, 2 opposition (M3)
+                //  angleBal : < 0 = auto (dans la plus grande longueur), sinon degrés (0 = X)
+                //  motifBal : 0 lignes, 1 escargot ; departEsc : 0 extérieur, 1 centre
+                const int sensBal  = qBound(0, m_d["sensBal"].toInt(0), 2);
+                const int motifBal = qBound(0, m_d["motifBal"].toInt(0), 1);
+                const bool depCentre = m_d["departEsc"].toInt(0) == 1;
+                double angB = m_d["angleBal"].toDouble(-1.0);
+                if (angB < 0) angB = (doc.bbMax[1] - doc.bbMin[1]) >= (doc.bbMax[0] - doc.bbMin[0]) ? 90.0 : 0.0;
+                const double ca = std::cos(qDegreesToRadians(angB)), sa = std::sin(qDegreesToRadians(angB));
+                // repère des lignes : w le long de la ligne, u d'une ligne à l'autre
+                auto XY = [&](double w, double u) { return QPointF(w * ca - u * sa, w * sa + u * ca); };
+                double u0 = 1e30, u1 = -1e30, w0 = 1e30, w1 = -1e30;
+                for (int c = 0; c < 4; ++c) {
+                    const double x = (c & 1) ? doc.bbMax[0] + r : doc.bbMin[0] - r;
+                    const double y = (c & 2) ? doc.bbMax[1] + r : doc.bbMin[1] - r;
+                    const double w = x * ca + y * sa, u = -x * sa + y * ca;
+                    w0 = qMin(w0, w); w1 = qMax(w1, w); u0 = qMin(u0, u); u1 = qMax(u1, u);
+                }
                 const double pasB = ecartMax;
-                const double u0 = selonY ? doc.bbMin[0] - r : doc.bbMin[1] - r, u1 = selonY ? doc.bbMax[0] + r : doc.bbMax[1] + r;
-                const double w0 = selonY ? doc.bbMin[1] - r : doc.bbMin[0] - r, w1 = selonY ? doc.bbMax[1] + r : doc.bbMax[0] + r;
                 const double pech = 0.1;
                 const double zMin = pl.zFin;
-                out << comment(QString("FINITION BALAYAGE  %1 lignes selon %2, ecart %3 mm")
-                               .arg(int((u1 - u0) / pasB) + 1).arg(selonY ? "Y" : "X").arg(fc(pasB)), blkId);
-                // simplification (u, z) : Douglas-Peucker
+                auto pointValide = [&](double x, double y) {
+                    const double t = Tval(x, y);
+                    if (t <= VIDE + 1 || !dansZone(x, y) || !dansMasque(zoneB, x, y) || !contactSurFaces(x, y)) return false;
+                    return true;
+                };
+                static const char *nomsSens[3] = {"aller-retour", "avalant", "opposition"};
+                if (motifBal == 0)
+                    out << comment(QString("FINITION BALAYAGE  %1 lignes a %2 deg, ecart %3 mm, %4")
+                                   .arg(int((u1 - u0) / pasB) + 1).arg(fc(angB)).arg(fc(pasB)).arg(nomsSens[sensBal]), blkId);
+                // simplification (w, z) : Douglas-Peucker
                 std::function<void(const QVector<QPointF>&, int, int, QVector<bool>&)> dp =
                     [&](const QVector<QPointF> &p, int i0, int i1, QVector<bool> &garde) {
                         if (i1 <= i0 + 1) return;
@@ -1742,18 +2018,12 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         }
                         if (dMax > 0.0005) { garde[iM] = true; dp(p, i0, iM, garde); dp(p, iM, i1, garde); }
                     };
-                // Z au 1/10 de micron : arrondir au micron fait des « marches » de 1 µm
-                // qui dessinent des courbes de niveau sur les dessus presque plats.
                 auto fz = [](double v) {
                     QString t = QString::number(v, 'f', 4);
                     while (t.endsWith('0')) t.chop(1);
                     if (t.endsWith('.')) t += '0';
                     return t;
                 };
-                // Passes en profondeur (option) : le même balayage refait de haut en
-                // bas, sans jamais descendre sous le Z de la couche (à plat là où la
-                // surface est plus bas), seulement là où il reste de la matière
-                // au-dessus de la surface ; la dernière passe suit la surface.
                 QVector<double> niveaux;
                 if (m_d["profFin"].toBool(false)) {
                     const double pp = qMax(0.1, m_d["passeProfFin"].toDouble(1.0));
@@ -1763,7 +2033,64 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     for (double L = pl.brutMax[2] - pp; L > tMin + 0.05; L -= pp) niveaux << L;
                 }
                 niveaux << std::numeric_limits<double>::quiet_NaN();   // passe finale sur la surface
-                for (int iv = 0; iv < niveaux.size(); ++iv) {
+
+                // ════════ ESCARGOT : tours concentriques qui suivent la surface ════════
+                if (motifBal == 1) {
+                    PathsD base;
+                    if (aZone) base = versClip(limFin);
+                    else base = chemin(zMin + 0.01);          // ombre de la pièce
+                    std::vector<PathsD> tours;
+                    PathsD an = InflatePaths(base, -pasB * 0.5, JoinType::Round, EndType::Polygon, 2.0, 3);
+                    int garde2 = 0;
+                    while (!an.empty() && garde2++ < 5000) { tours.push_back(an); an = InflatePaths(an, -pasB, JoinType::Round, EndType::Polygon, 2.0, 3); }
+                    if (depCentre) std::reverse(tours.begin(), tours.end());
+                    // avalant en M3 : matière non finie à droite. De l'extérieur : elle est
+                    // au centre -> sens horaire. Du centre : elle est dehors -> sens trigo.
+                    const bool horaire = (sensBal == 2) ? depCentre : !depCentre;
+                    out << comment(QString("FINITION ESCARGOT  %1 tours, ecart %2 mm, depart %3, %4")
+                                   .arg(int(tours.size())).arg(fc(pasB)).arg(depCentre ? "centre" : "exterieur")
+                                   .arg(sensBal == 2 ? "opposition" : "avalant"), blkId);
+                    int nt = 0;
+                    for (const PathsD &tour : tours) {
+                        Progression::phase = 3; Progression::nbEtapes = int(tours.size()); Progression::etape = ++nt;
+                        if (Progression::annuler) break;
+                        for (PathD pth : tour) {
+                            if (pth.size() < 3) continue;
+                            const bool trigo = Area(pth) > 0;
+                            if (trigo == horaire) std::reverse(pth.begin(), pth.end());
+                            // départ au plus près de l'outil
+                            if (posOk) {
+                                size_t kb = 0; double db = 1e30;
+                                for (size_t i = 0; i < pth.size(); ++i) {
+                                    const double dd = std::hypot(pth[i].x - px, pth[i].y - py);
+                                    if (dd < db) { db = dd; kb = i; }
+                                }
+                                std::rotate(pth.begin(), pth.begin() + kb, pth.end());
+                            }
+                            // points tous les 0,1 mm, Z sur la surface, morceaux valides
+                            QVector<QVector<QVector3D>> morc; QVector<QVector3D> cur;
+                            for (size_t i = 0; i <= pth.size(); ++i) {
+                                const PointD &a = pth[i % pth.size()], &bq = pth[(i + 1) % pth.size()];
+                                const int nd = (i == pth.size()) ? 1 : qMax(1, int(std::hypot(bq.x - a.x, bq.y - a.y) / pech));
+                                for (int k = 0; k < nd; ++k) {
+                                    const double x = a.x + (bq.x - a.x) * k / nd, y = a.y + (bq.y - a.y) * k / nd;
+                                    if (pointValide(x, y)) cur << QVector3D(float(x), float(y), float(qMax(Tval(x, y), zMin)));
+                                    else { if (cur.size() >= 2) morc << cur; cur.clear(); }
+                                    if (i == pth.size()) break;
+                                }
+                            }
+                            if (cur.size() >= 2) morc << cur;
+                            for (const auto &m : morc) {
+                                allerA(m[0].x(), m[0].y(), m[0].z(), 2.5 * pasB + 0.2);
+                                // simplification légère : on garde un point sur 3 hors des virages
+                                for (int i = 1; i < m.size(); ++i)
+                                    if (i == m.size() - 1 || i % 3 == 0) couper(m[i].x(), m[i].y(), m[i].z(), i < 3);
+                            }
+                        }
+                    }
+                }
+
+                for (int iv = 0; motifBal == 0 && iv < niveaux.size(); ++iv) {
                 const double Lniv = niveaux[iv];
                 const bool finale = std::isnan(Lniv);
                 const double Lprec = iv == 0 ? pl.brutMax[2] + 1.0 : niveaux[iv - 1];
@@ -1775,52 +2102,43 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 for (double uu = u0; uu <= u1 + 1e-9; uu += pasB, ++ligne) {
                     Progression::phase = 3; Progression::nbEtapes = int((u1 - u0) / pasB) + 1; Progression::etape = ligne + 1;
                     if (Progression::annuler) break;
-                    // morceaux continus de la ligne (surface présente et dans la zone)
                     QVector<QVector<QPointF>> morceaux;   // (w, z)
                     QVector<QPointF> cur;
                     const int nPts = int((w1 - w0) / pech) + 1;
                     for (int i = 0; i <= nPts; ++i) {
                         const double w = w0 + i * pech;
-                        const double x = selonY ? uu : w, y = selonY ? w : uu;
+                        const QPointF xy = XY(w, uu);
+                        const double x = xy.x(), y = xy.y();
                         const double t = Tval(x, y);
-                        if (t <= VIDE + 1 || !dansZone(x, y) || !dansMasque(zoneB, x, y) || !contactSurFaces(x, y)
-                            || (!finale && t >= Lprec - 1e-4)) { if (cur.size() >= 2) morceaux << cur; cur.clear(); continue; }
+                        if (!pointValide(x, y) || (!finale && t >= Lprec - 1e-4)) { if (cur.size() >= 2) morceaux << cur; cur.clear(); continue; }
                         cur << QPointF(w, finale ? qMax(t, zMin) : qMax(qMax(t, Lniv), zMin));
                     }
                     if (cur.size() >= 2) morceaux << cur;
-                    // Sortie / entrée en PROLONGEANT la surface : là où la ligne est
-                    // coupée par la zone (pas au bord de la pièce), l'outil continue
-                    // tout droit sur la tangente de la surface, un rayon d'outil plus
-                    // loin, puis remonte. Il ne suit jamais la pièce : si elle passe
-                    // au-dessus de la tangente, le prolongement s'arrête avant.
+                    // Sortie / entrée en PROLONGEANT la surface (coupure par la zone)
                     {
                         const double Lx = qMin(r, 4.0);
                         const int nx2 = qMax(1, int(Lx / pech));
                         auto prolonger = [&](QVector<QPointF> &m, bool debut) {
                             if (m.size() < 3) return;
-                            const int n = int(m.size());
-                            const QPointF a = debut ? m[0] : m[n - 1];
-                            const int k = qMin(n - 1, 5);
-                            const QPointF b = debut ? m[k] : m[n - 1 - k];
+                            const int nn = int(m.size());
+                            const QPointF a = debut ? m[0] : m[nn - 1];
+                            const int k = qMin(nn - 1, 5);
+                            const QPointF b = debut ? m[k] : m[nn - 1 - k];
                             const double dwv = a.x() - b.x();
                             if (std::fabs(dwv) < 1e-9) return;
-                            const double pente = (a.y() - b.y()) / dwv;          // dz par mm, vers l'extérieur
+                            const double pente = (a.y() - b.y()) / dwv;
                             const double sgn = dwv > 0 ? 1.0 : -1.0;
-                            // coupé par la zone ? (la pièce continue juste après)
                             {
-                                const double w = a.x() + sgn * pech;
-                                const double x = selonY ? uu : w, y = selonY ? w : uu;
-                                if (Tval(x, y) <= VIDE + 1) return;
+                                const QPointF xy = XY(a.x() + sgn * pech, uu);
+                                if (Tval(xy.x(), xy.y()) <= VIDE + 1) return;
                             }
                             QVector<QPointF> ext;
                             for (int i = 1; i <= nx2; ++i) {
                                 const double w = a.x() + sgn * i * pech;
                                 if (w < w0 || w > w1) break;
-                                const double x = selonY ? uu : w, y = selonY ? w : uu;
+                                const QPointF xy = XY(w, uu);
                                 const double z = a.y() + pente * i * pech;
-                                const double t = Tval(x, y);
-                                // tangente pure : si la pièce remonte au-dessus, on s'arrête
-                                // AVANT de la toucher (on ne la suit pas)
+                                const double t = Tval(xy.x(), xy.y());
                                 if (t > VIDE + 1 && t > z - 0.002) break;
                                 if (z < zMin) break;
                                 ext << QPointF(w, z);
@@ -1830,36 +2148,37 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         };
                         for (auto &m : morceaux) { prolonger(m, true); prolonger(m, false); }
                     }
-                    if (!sensPlus) {                                  // aller-retour
+                    // sens de la ligne : aller-retour, ou toujours le même (avalant = vers −w
+                    // quand on avance vers +u en M3 : matière non finie à droite)
+                    bool versPlus;
+                    if (sensBal == 0) { versPlus = sensPlus; sensPlus = !sensPlus; }
+                    else versPlus = (sensBal == 2);
+                    if (!versPlus) {
                         std::reverse(morceaux.begin(), morceaux.end());
                         for (auto &m : morceaux) std::reverse(m.begin(), m.end());
                     }
-                    sensPlus = !sensPlus;
                     for (QVector<QPointF> m : morceaux) {
-                        // simplification : w doit croître pour dp -> on travaille dans le sens croissant
                         const bool inv = m.first().x() > m.last().x();
                         if (inv) std::reverse(m.begin(), m.end());
                         QVector<bool> garde(m.size(), false); garde.first() = garde.last() = true;
                         dp(m, 0, m.size() - 1, garde);
-                        QVector<QPointF> s;
-                        for (int i = 0; i < m.size(); ++i) if (garde[i]) s << m[i];
-                        if (inv) std::reverse(s.begin(), s.end());
-                        auto XY = [&](double w) { return selonY ? QPointF(uu, w) : QPointF(w, uu); };
-                        const QPointF d0 = XY(s.first().x());
-                        double zHaut = s.first().y();
-                        out << line(GCodeLine::Rapid, "G0 X" + fc(d0.x() - ox) + " Y" + fc(d0.y() - oy), "", blkId);
-                        out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, zHaut - oz + 1.0)), "", blkId);
-                        out << line(GCodeLine::Linear, "G1 Z" + fz(s.first().y() - oz) + " " + FpFin, "", blkId);
-                        for (int i = 1; i < s.size(); ++i) {
-                            const QPointF q = XY(s[i].x());
-                            out << line(GCodeLine::Linear, "G1 X" + fc(q.x() - ox) + " Y" + fc(q.y() - oy) + " Z" + fz(s[i].y() - oz)
+                        QVector<QPointF> sq;
+                        for (int i = 0; i < m.size(); ++i) if (garde[i]) sq << m[i];
+                        if (inv) std::reverse(sq.begin(), sq.end());
+                        const QPointF d0 = XY(sq.first().x(), uu);
+                        // aller-retour : la ligne voisine est à « écart » -> on glisse sur la surface
+                        allerA(d0.x(), d0.y(), sq.first().y(), sensBal == 0 ? 2.5 * pasB + 0.2 : 0.0);
+                        for (int i = 1; i < sq.size(); ++i) {
+                            const QPointF q = XY(sq[i].x(), uu);
+                            out << line(GCodeLine::Linear, "G1 X" + fc(q.x() - ox) + " Y" + fc(q.y() - oy) + " Z" + fz(sq[i].y() - oz)
                                                            + (i == 1 ? " " + FFin : QString()), "", blkId);
+                            px = q.x(); py = q.y(); pz = sq[i].y(); fAMettre = false;
                         }
-                        out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
                     }
                 }
                 }   // niveaux
             }
+            if (posOk) out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "Fin finition", blkId);
         }
     }
     out << emitRetrait(m_sautBride, blkId);

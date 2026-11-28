@@ -82,7 +82,8 @@ struct PercageData {
 
     int     positionMode  = 0;
     QString fichierPoints;
-    double  ligneP1X=0, ligneP1Y=0, ligneP2X=0, ligneP2Y=0;
+    double  posX=0, posY=0;          // mode Point (sans fichier)
+    double  ligneP1X=0, ligneP1Y=0, ligneP2X=0, ligneP2Y=0;   // Ligne : P2X = Z départ, P2Y = pas en X
     int     ligneNbPts    = 2;
     double  grilleOX=0, grilleOY=0, grillePasX=0, grillePasY=0;
     int     grilleNbX=1, grilleNbY=1;

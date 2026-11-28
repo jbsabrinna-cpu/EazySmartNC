@@ -1,4 +1,6 @@
 #pragma execution_character_set("utf-8")
+#include <functional>
+#include <QMap>
 // ═══════════════════════════════════════════════════════════════
 //  contourgenerator.cpp
 //
@@ -199,7 +201,136 @@ QVector<GCodeLine> ContourGenerator::generate(int blkId)
     return contourBody(blkId);
 }
 
+// ─────────────────────────────────────────────────────────────────────
+//  Contour OUVERT avec un cote de fraise : on le referme par un grand
+//  cadre qui passe du cote de la matiere a garder. Le polygone obtenu
+//  se traite ensuite comme un contour exterieur ferme (fraise dehors) :
+//  l'ebauche zone par zone vide la matiere entre le contour et le brut,
+//  la finition paroi est ensuite rognee a la partie utile.
+// ─────────────────────────────────────────────────────────────────────
+static double aireSigneePoly(const QVector<QPointF> &p)
+{
+    double a = 0.0;
+    const int n = p.size();
+    for (int i = 0; i < n; ++i) {
+        const int j = (i + 1) % n;
+        a += p[i].x()*p[j].y() - p[j].x()*p[i].y();
+    }
+    return a * 0.5;
+}
+
+// Le segment [a,b] traverse-t-il l'interieur du rectangle ?
+static bool segmentDansRect(QPointF a, QPointF b, double x0, double y0, double x1, double y1)
+{
+    double t0 = 0.0, t1 = 1.0;
+    const double dx = b.x()-a.x(), dy = b.y()-a.y();
+    const double p[4] = { -dx, dx, -dy, dy };
+    const double q[4] = { a.x()-x0, x1-a.x(), a.y()-y0, y1-a.y() };
+    for (int i = 0; i < 4; ++i) {
+        if (std::abs(p[i]) < 1e-12) { if (q[i] < 0) return false; continue; }
+        const double r = q[i] / p[i];
+        if (p[i] < 0) { if (r > t1) return false; if (r > t0) t0 = r; }
+        else          { if (r < t0) return false; if (r < t1) t1 = r; }
+    }
+    return (t1 - t0) > 1e-6;
+}
+
+// Point de sortie d'un rayon (depuis l'interieur) sur le bord d'un rectangle
+static QPointF sortieRect(QPointF o, QPointF d, double x0, double y0, double x1, double y1)
+{
+    double t = 1e30;
+    if (d.x() >  1e-12) t = qMin(t, (x1 - o.x())/d.x());
+    if (d.x() < -1e-12) t = qMin(t, (x0 - o.x())/d.x());
+    if (d.y() >  1e-12) t = qMin(t, (y1 - o.y())/d.y());
+    if (d.y() < -1e-12) t = qMin(t, (y0 - o.y())/d.y());
+    if (t > 1e29) t = 0;
+    return QPointF(o.x() + t*d.x(), o.y() + t*d.y());
+}
+
+// Position d'un point sur le perimetre du rectangle (abscisse curviligne
+// en partant du coin bas-gauche, sens trigo)
+static double abscisseRect(QPointF p, double x0, double y0, double x1, double y1)
+{
+    const double w = x1-x0, h = y1-y0, e = 1e-6;
+    if (std::abs(p.y()-y0) < e) return p.x()-x0;
+    if (std::abs(p.x()-x1) < e) return w + (p.y()-y0);
+    if (std::abs(p.y()-y1) < e) return w + h + (x1-p.x());
+    return 2*w + h + (y1-p.y());
+}
+
+// Chemin le long du rectangle, de a vers b, en sens trigo (ccw) ou horaire
+static QVector<QPointF> longerRect(QPointF a, QPointF b, bool ccw,
+                                   double x0, double y0, double x1, double y1)
+{
+    const QPointF coins[4] = { {x0,y0}, {x1,y0}, {x1,y1}, {x0,y1} };
+    const double w = x1-x0, h = y1-y0, per = 2*(w+h);
+    const double sc[4] = { 0, w, w+h, 2*w+h };
+    double sa = abscisseRect(a,x0,y0,x1,y1), sb = abscisseRect(b,x0,y0,x1,y1);
+    QVector<QPointF> out; out << a;
+    if (ccw) {
+        double fin = sb; if (fin <= sa) fin += per;
+        for (int tour = 0; tour < 2; ++tour)
+            for (int k = 0; k < 4; ++k) {
+                const double s = sc[k] + tour*per;
+                if (s > sa + 1e-9 && s < fin - 1e-9) out << coins[k];
+            }
+    } else {
+        double fin = sb; if (fin >= sa) fin -= per;
+        for (int tour = 0; tour > -2; --tour)
+            for (int k = 3; k >= 0; --k) {
+                const double s = sc[k] + tour*per;
+                if (s < sa - 1e-9 && s > fin + 1e-9) out << coins[k];
+            }
+    }
+    out << b;
+    return out;
+}
+
+// Rogne une polyligne au rectangle : garde le plus long morceau interieur
+static QVector<QPointF> rognerRect(const QVector<QPointF> &pl,
+                                   double x0, double y0, double x1, double y1)
+{
+    auto dedans = [&](QPointF p){ return p.x()>=x0 && p.x()<=x1 && p.y()>=y0 && p.y()<=y1; };
+    auto coupe = [&](QPointF a, QPointF b) -> QPointF {   // a dedans, b dehors
+        double lo = 0, hi = 1;
+        for (int it = 0; it < 60; ++it) {
+            const double m = (lo+hi)/2;
+            QPointF q(a.x()+m*(b.x()-a.x()), a.y()+m*(b.y()-a.y()));
+            if (dedans(q)) lo = m; else hi = m;
+        }
+        return QPointF(a.x()+lo*(b.x()-a.x()), a.y()+lo*(b.y()-a.y()));
+    };
+    QVector<QPointF> best, cur;
+    double lBest = -1, lCur = 0;
+    auto finir = [&]{ if (cur.size() >= 2 && lCur > lBest) { best = cur; lBest = lCur; } cur.clear(); lCur = 0; };
+    for (int i = 0; i < pl.size(); ++i) {
+        const bool in = dedans(pl[i]);
+        if (i > 0) {
+            const bool inPrev = dedans(pl[i-1]);
+            if (inPrev && !in) {
+                const QPointF q = coupe(pl[i-1], pl[i]);
+                lCur += std::hypot(q.x()-cur.last().x(), q.y()-cur.last().y());
+                cur << q; finir();
+            }
+            else if (!inPrev && in) cur << coupe(pl[i], pl[i-1]);
+            else if (!inPrev && !in && segmentDansRect(pl[i-1], pl[i], x0, y0, x1, y1)) {
+                // traverse sans point dedans
+                QPointF e1 = coupe(QPointF((pl[i-1].x()+pl[i].x())/2,(pl[i-1].y()+pl[i].y())/2), pl[i-1]);
+                QPointF e2 = coupe(QPointF((pl[i-1].x()+pl[i].x())/2,(pl[i-1].y()+pl[i].y())/2), pl[i]);
+                cur << e1 << e2; lCur += std::hypot(e2.x()-e1.x(), e2.y()-e1.y()); finir();
+            }
+        }
+        if (in) {
+            if (!cur.isEmpty()) lCur += std::hypot(pl[i].x()-cur.last().x(), pl[i].y()-cur.last().y());
+            cur << pl[i];
+        }
+    }
+    finir();
+    return best;
+}
+
 QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
+
 {
     const ContourData &d = m_d;
     QVector<GCodeLine> out;
@@ -255,44 +386,36 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
         return out;
     }
 
-    // ── Position de l'outil (R0 / RL / RR) ────────────────────
-    //  0 = Exterieur : outil a l'exterieur du contour ferme
-    //  1 = R0  : centre outil SUR la ligne (gorge, rainure, gravure)
-    //  2 = RL  : outil a gauche du sens DESSINE
-    //  3 = RR  : outil a droite du sens DESSINE
-    //  Calcule sur le contour tel que dessine (AVANT toute inversion).
+    // ── Cote de la fraise et sens d'usinage (logique TNC) ─────
+    //  REGLE : on dessine dans le SENS DE L'USINAGE.
+    //   positionOutil :
+    //    0 = Auto : la fraise suit le sens du dessin ; son cote vient
+    //        d'Avalant / Opposition (broche M3 : avalant = fraise a
+    //        GAUCHE du trait = RL ; opposition = a DROITE = RR ; M4 :
+    //        l'inverse).
+    //    1 = R0 : centre fraise SUR le trait (rainure, gravure), sens
+    //        du dessin (inverse en opposition, comme avant).
+    //    2 = RL force / 3 = RR force : le cote est impose par rapport
+    //        au trait dessine ; si ce cote ne donne pas le mode demande
+    //        (avalant / opposition), le parcours est retourne en gardant
+    //        la fraise du meme cote de la matiere (comme cycles 270 + 25
+    //        de la TNC).
+    //  Contour FERME : fraise dehors -> profil exterieur + ebauche du
+    //  brut ; fraise dedans -> on suit le bord interieur (la poche se
+    //  vide avec le cycle Poche contour).
+    //  Contour OUVERT : on le referme par un grand cadre du cote de la
+    //  matiere a garder, puis meme traitement que le profil exterieur
+    //  (ebauche jusqu'au bord du brut), finition rognee au trait utile.
     //  sideSign > 0 : outil dehors (matiere a usiner = piece a l'interieur)
     //  sideSign < 0 : outil dedans (matiere = a l'exterieur, cas poche)
-    const int posOutil = qBound(0, d.positionOutil, 3);
+    const int posChoisi = qBound(0, d.positionOutil, 3);
+    const int  modeBase  = (d.modeFraisage == 2) ? 0 : d.modeFraisage;   // pendulaire : 1re passe avalant
+    const bool pendulaire = (d.modeFraisage == 2);
+    const bool avalantM3 = ((modeBase == 0) == d.brocheCW);
+    int    posOutil = 0;          // 0 = ebauche zone par zone (fraise dehors d'un ferme)
     double sideSign = 1.0;
-    auto aireSignee = [](const QVector<QPointF> &p) {
-        double a = 0.0;
-        for (int i = 0; i + 1 < p.size(); ++i)
-            a += p[i].x()*p[i+1].y() - p[i+1].x()*p[i].y();
-        return a;
-    };
-    if (posOutil == 1) sideSign = 0.0;
-    else if (posOutil >= 2) {
-        const bool ccw  = aireSignee(path) > 0;
-        const bool left = (posOutil == 2);
-        sideSign = (left == ccw) ? -1.0 : 1.0;
-        if (!closed) {
-            out << comment("RL/RR : contour ouvert non gere, outil sur la ligne", blkId);
-            sideSign = 0.0;
-        }
-    }
-
-    // ── Sens d'usinage (avalant / opposition) ─────────────────
-    //  REGLE : broche M3 -> AVALANT = matiere A DROITE du sens d'avance
-    //  (equivalent G41). En M4 c'est l'inverse.
-    //  Contour ferme : on impose le sens d'apres le cote de la matiere,
-    //  QUEL QUE SOIT le sens dans lequel le contour a ete dessine :
-    //   - matiere a l'interieur (outil dehors) : avalant = sens horaire (CW)
-    //   - matiere a l'exterieur (outil dedans) : avalant = sens trigo (CCW)
-    //  Contour ouvert ou R0 : pas de cote matiere -> sens dessine,
-    //  inverse en opposition (comportement historique).
-    //  C'est le SEUL endroit ou le sens du path est decide.
-    const bool avalantM3 = ((d.modeFraisage == 0) == d.brocheCW);
+    bool   ouvertReferme = false; // contour ouvert referme par un cadre
+    QVector<QPointF> traitOuvert;  // trait ouvert prolonge (pour rogner la finition)
     auto inverserPath = [&]() {
         if (closed) {
             QPointF firstPt = path.first();
@@ -309,13 +432,116 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
             std::reverse(path.begin(), path.end());
         }
     };
-    if (closed && sideSign != 0.0) {
-        const bool veutCW = (sideSign > 0) ? avalantM3 : !avalantM3;
-        const bool estCW  = aireSignee(path) < 0;
-        if (veutCW != estCW) inverserPath();
-    } else if (d.modeFraisage == 1) {
-        inverserPath();
+
+    if (posChoisi == 1) {
+        // R0 : sens du dessin, inverse en opposition (comportement historique)
+        posOutil = 1; sideSign = 0.0;
+        if (d.modeFraisage == 1) inverserPath();
+    } else {
+        // Fraise a gauche du trait (dans le sens final) ?
+        bool gauche = avalantM3;                     // Auto
+        if (posChoisi >= 2) {
+            const bool gaucheDessin = (posChoisi == 2);
+            if (gaucheDessin != avalantM3) {
+                inverserPath();                      // meme cote de matiere, sens retourne
+                out << comment(QString("%1 force + %2 : parcours retourne par rapport au dessin")
+                                   .arg(posChoisi == 2 ? "RL" : "RR")
+                                   .arg(modeBase == 0 ? "avalant" : "opposition"), blkId);
+            }
+            gauche = avalantM3;
+        }
+        out << comment(QString("Sens = %1, fraise a %2 du trait (%3)")
+                           .arg(posChoisi >= 2 ? "dessin corrige" : "dessin")
+                           .arg(gauche ? "GAUCHE" : "DROITE")
+                           .arg(pendulaire ? "aller-retour" : modeBase == 0 ? "avalant" : "opposition"), blkId);
+
+        if (closed) {
+            QVector<QPointF> pp = path;
+            const bool ccw = aireSigneePoly(pp) > 0;
+            const bool dehors = (gauche != ccw);     // gauche d'un horaire = dehors
+            if (dehors) { posOutil = 0; sideSign = 1.0; }
+            else {
+                posOutil = 2; sideSign = -1.0;
+                out << comment("!! FRAISE A L'INTERIEUR DU CONTOUR FERME : seul le bord est usine. "
+                               "Pour vider : cycle Poche contour, ou dessiner dans l'autre sens !!", blkId);
+            }
+        } else {
+            // ── Contour ouvert : refermer du cote de la matiere ──
+            if (!d.blkValid) {
+                out << comment("ERREUR : contour ouvert sans BLK FORM valide", blkId);
+                return out;
+            }
+            const double bx0 = d.blkXmin, by0 = d.blkYmin, bx1 = d.blkXmax, by1 = d.blkYmax;
+            const double diag = std::hypot(bx1-bx0, by1-by0);
+            auto horsBrut = [&](QPointF p){ return p.x() <= bx0+0.01 || p.x() >= bx1-0.01
+                                                 || p.y() <= by0+0.01 || p.y() >= by1-0.01; };
+            const QPointF s = path.first(), e = path.last();
+            if (!horsBrut(s) || !horsBrut(e)) {
+                out << comment("!! CONTOUR OUVERT : les deux extremites doivent etre au bord "
+                               "ou hors du brut (sinon la fraise plongerait dans la matiere) !!", blkId);
+                return out;
+            }
+            auto dirFin = [&](bool debut) -> QPointF {   // tangente au bout
+                const int n = path.size();
+                for (int k = 1; k < n; ++k) {
+                    const QPointF a = debut ? path[0] : path[n-1];
+                    const QPointF b = debut ? path[k] : path[n-1-k];
+                    const double l = std::hypot(b.x()-a.x(), b.y()-a.y());
+                    if (l > 1e-6) return debut ? QPointF((b.x()-a.x())/l, (b.y()-a.y())/l)
+                                               : QPointF((a.x()-b.x())/l, (a.y()-b.y())/l);
+                }
+                return QPointF(1, 0);
+            };
+            const QPointF t0 = dirFin(true), t1 = dirFin(false);
+            const double K = 2*diag + 50.0;
+            const QPointF sFar(s.x() - t0.x()*K, s.y() - t0.y()*K);
+            const QPointF eFar(e.x() + t1.x()*K, e.y() + t1.y()*K);
+            if (segmentDansRect(sFar, s, bx0, by0, bx1, by1) || segmentDansRect(e, eFar, bx0, by0, bx1, by1)) {
+                out << comment("!! CONTOUR OUVERT : le prolongement d'une extremite rentre dans le brut. "
+                               "Dessiner les extremites en sortant du brut !!", blkId);
+                return out;
+            }
+            // Grand cadre H contenant tout
+            const double m = 4*diag + 100.0;
+            const double hx0 = bx0 - m, hy0 = by0 - m, hx1 = bx1 + m, hy1 = by1 + m;
+            const QPointF cB((bx0+bx1)/2, (by0+by1)/2);
+            auto versCadre = [&](QPointF p) {
+                QPointF dd(p.x()-cB.x(), p.y()-cB.y());
+                const double l = std::hypot(dd.x(), dd.y());
+                if (l > 1e-9) dd = QPointF(dd.x()/l, dd.y()/l); else dd = QPointF(1, 0);
+                return sortieRect(p, dd, hx0, hy0, hx1, hy1);
+            };
+            const QPointF sH = versCadre(sFar), eH = versCadre(eFar);
+            traitOuvert.clear();
+            traitOuvert << sFar;
+            for (const QPointF &q : path) traitOuvert << q;
+            traitOuvert << eFar;
+            // Matiere a garder a DROITE du trait si fraise a gauche :
+            // polygone (trait + cadre) en sens HORAIRE ; sinon TRIGO.
+            QVector<QPointF> best;
+            for (bool ccwCadre : {true, false}) {
+                QVector<QPointF> poly;
+                poly << sH;
+                for (const QPointF &q : traitOuvert) poly << q;
+                const QVector<QPointF> tour = longerRect(eH, sH, ccwCadre, hx0, hy0, hx1, hy1);
+                for (int k = 0; k < tour.size(); ++k) poly << tour[k];   // finit sur sH
+                const bool polyCCW = aireSigneePoly(poly) > 0;
+                if (polyCCW != gauche) { best = poly; break; }
+            }
+            if (best.isEmpty()) {
+                out << comment("ERREUR : impossible de refermer le contour ouvert", blkId);
+                return out;
+            }
+            path = best;          // dernier point = premier (sH)
+            closed = true;
+            ouvertReferme = true;
+            posOutil = 0; sideSign = 1.0;
+            out << comment("Contour ouvert : matiere enlevee jusqu'au bord du brut", blkId);
+        }
     }
+
+    if (pendulaire && posOutil == 0)
+        out << comment("Aller-retour : l'ebauche zone par zone reste en avalant (anneaux autour de la piece)", blkId);
 
     double offsetEb = sideSign * (rOutil + d.DR + d.surepLat);
 
@@ -441,17 +667,25 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
             return QPointF(d0.x()/l0, d0.y()/l0);
         };
 
-        // tangIn : direction du cote qui PART du point de depart.
-        QPointF tangIn = tangenteDepuis(startPt, +1);
-
-        // tangOut : direction du cote qui ARRIVE au point final.
-        //  tangenteDepuis(-1) donne la direction "vers l'arriere" ;
-        //  on l'inverse pour l'orienter dans le sens du parcours.
-        QPointF tangOut;
-        {
-            QPointF tBack = tangenteDepuis(endPt, -1);
-            tangOut = QPointF(-tBack.x(), -tBack.y());
-        }
+        // tangIn / tangOut : direction de la TRAJECTOIRE OUTIL elle-meme au
+        // depart et a l'arrivee (avant : direction du contour dessine pres du
+        // point, fausse quand le depart tombe juste avant un coin -> l'arc
+        // d'entree arrivait en biais sur la trajectoire). Les coins de
+        // l'offset sont vifs (Miter) : le 1er segment non nul est exact.
+        auto dirTraj = [&](bool debut) -> QPointF {
+            const int n = p.size();
+            for (int k = 1; k < n; ++k) {
+                const QPointF a = debut ? p[0] : p[n-1];
+                const QPointF b = debut ? p[k] : p[n-1-k];
+                const double l = std::hypot(b.x()-a.x(), b.y()-a.y());
+                if (l > 0.01) return debut ? QPointF((b.x()-a.x())/l, (b.y()-a.y())/l)
+                                           : QPointF((a.x()-b.x())/l, (a.y()-b.y())/l);
+            }
+            return QPointF(1, 0);
+        };
+        Q_UNUSED(tangenteDepuis);
+        QPointF tangIn  = dirTraj(true);
+        QPointF tangOut = dirTraj(false);
 
         // perpOut = perpendiculaire vers HORS matière.
         // Plus de G41/G42 : on detecte le sens de la trajectoire pour savoir
@@ -522,7 +756,8 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
 
         // Entrée
         const int t = qBound(0, d.typeEntree, 2);
-        const double pp = qMax(0.0, d.paramEntree);
+        const double pp = (t == 1) ? qMax(0.0, d.paramEntree) : qMax(0.0, d.distAux);
+        const double angApp = qDegreesToRadians(qBound(1.0, d.angleApproche, 180.0));
         if (t == 1 && pp > 1e-3) {
             // Arc tangent rayon paramEntree, depuis le brut
             double R = pp;
@@ -534,8 +769,14 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
             QPointF perp = useP1 ? perp1 : perp2;
             QString gArcIn = useP1 ? "G3" : "G2";
             QPointF cen(startPt.x() + perp.x()*R, startPt.y() + perp.y()*R);
-            approchePt = QPointF(cen.x() - tangIn.x()*R,
-                                 cen.y() - tangIn.y()*R);
+            // Point de depart de l'arc : on remonte l'arc de l'angle au
+            // centre (90 deg = quart de cercle) depuis le point de contour
+            {
+                const double vx = startPt.x()-cen.x(), vy = startPt.y()-cen.y();
+                const double a  = useP1 ? -angApp : angApp;     // G3 (trigo) : on recule en horaire
+                approchePt = QPointF(cen.x() + vx*std::cos(a) - vy*std::sin(a),
+                                     cen.y() + vx*std::sin(a) + vy*std::cos(a));
+            }
             double iVal = cen.x() - approchePt.x();
             double jVal = cen.y() - approchePt.y();
             entreeCode = QString("%1 X%2 Y%3 I%4 J%5")
@@ -592,7 +833,7 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
 
         // Sortie
         const int t2 = qBound(0, d.typeSortie, 2);
-        const double pp2 = qMax(0.0, d.paramSortie);
+        const double pp2 = (t2 == 1) ? qMax(0.0, d.paramSortie) : qMax(0.0, d.distAux);
         // outDir est calcule plus haut (bissectrice du coin local au contour).
         // Pour TOUS les types de sortie, on s'aligne sur cette direction
         // qui pointe hors matiere meme aux rentrants serres.
@@ -611,8 +852,12 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
             // useP2 (perp = ( ty,-tx)) -> tangent CW  -> G2
             QString gArcOut = useP1 ? "G3" : "G2";
             QPointF cen(endPt.x() + perp.x()*R, endPt.y() + perp.y()*R);
-            sortiePt = QPointF(cen.x() + tangOut.x()*R,
-                               cen.y() + tangOut.y()*R);
+            {
+                const double vx = endPt.x()-cen.x(), vy = endPt.y()-cen.y();
+                const double a  = useP1 ? angApp : -angApp;     // on continue l'arc de l'angle au centre
+                sortiePt = QPointF(cen.x() + vx*std::cos(a) - vy*std::sin(a),
+                                   cen.y() + vx*std::sin(a) + vy*std::cos(a));
+            }
             double iVal = cen.x() - endPt.x();
             double jVal = cen.y() - endPt.y();
             sortieCode = QString("%1 X%2 Y%3 I%4 J%5")
@@ -667,6 +912,32 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
         }
     };
 
+    // Contour ouvert referme : la finition ne garde que la partie le long
+    // du trait dessine (prolongements compris), rognee pres du brut.
+    QVector<QPointF> finOuverte;
+    if (ouvertReferme) {
+        const double dOff = qAbs(offsetFin) + 0.05;
+        QVector<QPointF> ring = trajFin;
+        if (ring.size() >= 2 && std::hypot(ring.last().x()-ring.first().x(),
+                                           ring.last().y()-ring.first().y()) < 1e-3)
+            ring.removeLast();
+        const int n = ring.size();
+        QVector<bool> pres(n);
+        for (int i = 0; i < n; ++i) pres[i] = distToPolyline(traitOuvert, ring[i], false) <= dOff;
+        // plus longue suite (circulaire) de points proches du trait
+        int bestDeb = -1, bestLen = 0;
+        for (int i = 0; i < n; ++i) {
+            if (!pres[i] || pres[(i-1+n)%n]) continue;
+            int len = 0; while (len < n && pres[(i+len)%n]) ++len;
+            if (len > bestLen) { bestLen = len; bestDeb = i; }
+        }
+        if (bestDeb < 0 && n > 0 && pres[0]) { bestDeb = 0; bestLen = n; }
+        QVector<QPointF> run;
+        for (int k = 0; k < bestLen; ++k) run << ring[(bestDeb+k)%n];
+        const double mg = rOutil + d.DR + 2.0;    // la fraise demarre a 2 mm du brut
+        finOuverte = rognerRect(run, d.blkXmin - mg, d.blkYmin - mg, d.blkXmax + mg, d.blkYmax + mg);
+    }
+
     // Entree/sortie de la FINITION PAROI : calculee sur trajFin.
     // (L'ebauche-contour gere ses propres approches/sorties
     //  hors-brut dans emitContour ; elle n'utilise donc pas
@@ -703,10 +974,71 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
     const double rFinition = rOutil + d.DR;
     // Pour le contour, on fait UNE passe de finition au Z final
     // si surepLat > 0 (la finition reprend la matiere laissee par l'ebauche).
-    // Le champ passeFinition est ignore (specifique aux poches).
+    // passeFinition : profondeur des passes de finition de paroi (0 = prof/passe).
     const bool   doFinition = (d.surepLat > 1e-6);
 
     out << line(GCodeLine::Rapid, "G0 Z"+fc(d.sautBride), "Plan saut bride", blkId);
+
+    // Niveaux Z de la finition de paroi : elle respecte la profondeur de
+    // passe (ou « Passe finition » si elle est renseignée), comme
+    // l'ébauche, au lieu de descendre d'un coup au fond.
+    auto niveauxFinition = [&]() -> QVector<double> {
+        QVector<double> zs;
+        const double pas = (d.passeFinition > 1e-6) ? d.passeFinition : d.profPasse;
+        if (pas <= 1e-6) { zs << -d.profondeur; return zs; }
+        double z = 0.0;
+        while (z > -d.profondeur + 1e-6) { z = qMax(z - pas, -d.profondeur); zs << z; }
+        if (zs.isEmpty()) zs << -d.profondeur;
+        return zs;
+    };
+
+    // Aller-retour : 1re passe avec l'entrée choisie, puis à chaque niveau
+    // on descend sur place et on repart dans l'autre sens ; sortie après
+    // la dernière passe. Utilisé par la finition quand « Aller-retour » est
+    // coché (la finition respecte les allers-retours comme l'ébauche).
+    auto emitAllerRetour = [&](const QVector<double> &zs, const QVector<QPointF> &traj,
+                               const QString &fAv, double decal, bool horsBrut) {
+        if (zs.isEmpty() || traj.size() < 2) return;
+        QVector<QPointF> trajRev = traj;
+        std::reverse(trajRev.begin(), trajRev.end());
+        QPointF apA, soA, apR, soR; QString enA, sA, enR, sR; bool eaA=false, saA=false, eaR=false, saR=false;
+        if (horsBrut) {
+            // contour ouvert : on entre et on sort hors brut, dans l'axe du trait
+            apA = traj.first(); enA.clear();
+        } else {
+            computeEntreeSortie(traj, apA, enA, eaA, soA, sA, saA);
+        }
+        if (!horsBrut) computeEntreeSortie(trajRev, apR, enR, eaR, soR, sR, saR);
+        out << comment(QString("Aller-retour : %1 passe(s)").arg(zs.size()), blkId);
+        out << comment(QString("Trajectoire centre outil - decalage %1 mm").arg(fc(decal)), blkId);
+        out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(apA.x()), fc(apA.y())), "Position approche", blkId);
+        out << line(GCodeLine::Rapid, "G0 Z"+fc(d.approche), "Approche Z", blkId);
+        if (horsBrut && d.plongeeRapide)
+            out << line(GCodeLine::Rapid, "G0 Z"+fc(zs[0]), "Plongee hors brut", blkId);
+        else
+            out << line(GCodeLine::Linear, QString("G1 Z%1 %2").arg(fc(zs[0]), fDesc), "Plongee F descente", blkId);
+        if (!enA.isEmpty())
+            out << line(eaA ? GCodeLine::Arc : GCodeLine::Linear, enA + " " + fAv, "Entree", blkId);
+        bool retour = false;
+        for (int k = 0; k < zs.size(); ++k) {
+            const QVector<QPointF> &tr = retour ? trajRev : traj;
+            out << comment(QString("Passe %1/%2  Z=%3  (%4)").arg(k+1).arg(zs.size()).arg(fc(zs[k]))
+                               .arg(retour ? "retour" : "aller"), blkId);
+            if (k > 0)
+                out << line(GCodeLine::Linear, QString("G1 Z%1 %2").arg(fc(zs[k]), fDesc), "Descente sur place", blkId);
+            for (int i = 1; i < tr.size(); ++i)
+                out << line(GCodeLine::Linear,
+                            QString("G1 X%1 Y%2%3").arg(fc(tr[i].x()), fc(tr[i].y()),
+                                                       (i == 1 && (k > 0 || enA.isEmpty())) ? " " + fAv : QString()),
+                            "", blkId);
+            if (k + 1 < zs.size()) retour = !retour;
+        }
+        if (!horsBrut) {
+            const QString &so = retour ? sR : sA;
+            out << line((retour ? saR : saA) ? GCodeLine::Arc : GCodeLine::Linear, so, "Sortie", blkId);
+        }
+        out << line(GCodeLine::Rapid, "G0 Z"+fc(d.sautBride), "Retrait", blkId);
+    };
 
     // ── 8. Lambda emitPass (NC en G40, trajectoire inline) ──
     //  Reçoit la trajectoire à exécuter (déjà offsetée par Clipper)
@@ -773,27 +1105,92 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
         const double zEb  = (finG && ebG) ? -(d.profondeur - d.surepProf) : zEnd;
         QPointF apprEb, sortEb; QString entEb, sorEb; bool entArcEb = false, sorArcEb = false;
         computeEntreeSortie(trajEb, apprEb, entEb, entArcEb, sortEb, sorEb, sorArcEb);
+        // Pendulaire : une passe sur deux dans l'autre sens
+        QVector<QPointF> trajEbRev;
+        QPointF apprEbR, sortEbR; QString entEbR, sorEbR; bool entArcEbR = false, sorArcEbR = false;
+        if (pendulaire) {
+            trajEbRev = trajEb;
+            std::reverse(trajEbRev.begin(), trajEbRev.end());
+            const QVector<QPointF> sauve = path;
+            std::reverse(path.begin(), path.end());
+            computeEntreeSortie(trajEbRev, apprEbR, entEbR, entArcEbR, sortEbR, sorEbR, sorArcEbR);
+            path = sauve;
+        }
         out << blank();
         out << comment(QString("-- %1 : passes de %2 mm --")
                            .arg(posOutil == 1 ? "R0 SUR LA LIGNE"
-                                : posOutil == 2 ? "RL A GAUCHE" : "RR A DROITE")
+                                : "BORD INTERIEUR")
                            .arg(fc(d.profPasse)), blkId);
-        if (ebG) {
+        if (ebG && pendulaire) {
+            // ── Pendulaire = ALLER-RETOUR : une passe dans un sens, on
+            //  descend sur place en bout de passe, la suivante revient dans
+            //  l'autre sens. Pas de remontée ni de rapide entre les passes ;
+            //  entrée au début de la 1re passe, sortie après la dernière.
+            QVector<double> zs;
+            { double z = 0.0; while (z > zEb + 1e-6) { z = qMax(z - d.profPasse, zEb); zs << z; } }
+            if (!zs.isEmpty()) {
+                out << comment(QString("Aller-retour : %1 passe(s)").arg(zs.size()), blkId);
+                out << comment(QString("Trajectoire centre outil - decalage %1 mm").arg(fc(qAbs(offsetEb))), blkId);
+                out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(apprEb.x()), fc(apprEb.y())),
+                            "Position approche", blkId);
+                out << line(GCodeLine::Rapid, "G0 Z"+fc(d.approche), "Approche Z", blkId);
+                out << line(GCodeLine::Linear, QString("G1 Z%1 %2").arg(fc(zs[0]), fDesc),
+                            "Plongee F descente", blkId);
+                out << line(entArcEb ? GCodeLine::Arc : GCodeLine::Linear, entEb + " " + fTrav,
+                            "Entree", blkId);
+                bool retour = false;
+                for (int k = 0; k < zs.size(); ++k) {
+                    const QVector<QPointF> &tr = retour ? trajEbRev : trajEb;
+                    if (k > 0) {
+                        out << comment(QString("Passe %1  Z=%2  (%3)").arg(k+1).arg(fc(zs[k]))
+                                           .arg(retour ? "retour" : "aller"), blkId);
+                        out << line(GCodeLine::Linear, QString("G1 Z%1 %2").arg(fc(zs[k]), fDesc),
+                                    "Descente sur place", blkId);
+                    } else {
+                        out << comment(QString("Passe 1  Z=%1  (aller)").arg(fc(zs[0])), blkId);
+                    }
+                    for (int i = 1; i < tr.size(); ++i)
+                        out << line(GCodeLine::Linear,
+                                    QString("G1 X%1 Y%2%3").arg(fc(tr[i].x()), fc(tr[i].y()),
+                                                               (k > 0 && i == 1) ? " " + fTrav : QString()),
+                                    "", blkId);
+                    if (k + 1 < zs.size()) retour = !retour;
+                }
+                // Sortie dans le sens de la dernière passe
+                out << line((retour ? sorArcEbR : sorArcEb) ? GCodeLine::Arc : GCodeLine::Linear,
+                            retour ? sorEbR : sorEb, "Sortie", blkId);
+                out << line(GCodeLine::Rapid, "G0 Z"+fc(d.sautBride), "Retrait", blkId);
+            }
+        } else if (ebG) {
             double z = 0.0; int n = 0;
             while (z > zEb + 1e-6) {
                 z = qMax(z - d.profPasse, zEb);
                 ++n;
-                out << comment(QString("Passe %1  Z=%2").arg(n).arg(fc(z)), blkId);
-                emitPass(z, fTrav, qAbs(offsetEb),
-                         apprEb, entEb, entArcEb, sortEb, sorEb, sorArcEb, trajEb);
+                const bool retour = false;
+                out << comment(QString("Passe %1  Z=%2%3").arg(n).arg(fc(z))
+                                   .arg(retour ? "  (pendulaire : sens inverse)" : ""), blkId);
+                if (retour)
+                    emitPass(z, fTrav, qAbs(offsetEb),
+                             apprEbR, entEbR, entArcEbR, sortEbR, sorEbR, sorArcEbR, trajEbRev);
+                else
+                    emitPass(z, fTrav, qAbs(offsetEb),
+                             apprEb, entEb, entArcEb, sortEb, sorEb, sorArcEb, trajEb);
             }
         }
         if (finG && (!ebG || d.surepLat > 1e-6 || d.surepProf > 1e-6)) {
             out << blank();
-            out << comment("-- FINITION (Z final) --", blkId);
-            emitPass(zEnd, fFinG, qAbs(offsetFin),
-                     apprFin, entCodeFin, entArcFin,
-                     sortFin, sorCodeFin, sorArcFin, trajFin);
+            out << comment("-- FINITION --", blkId);
+            const QVector<double> zFin = niveauxFinition();
+            if (pendulaire && zFin.size() > 1)
+                emitAllerRetour(zFin, trajFin, fFinG, qAbs(offsetFin), false);
+            else
+            for (int kf = 0; kf < zFin.size(); ++kf) {
+                if (zFin.size() > 1)
+                    out << comment(QString("Finition %1/%2  Z=%3").arg(kf+1).arg(zFin.size()).arg(fc(zFin[kf])), blkId);
+                emitPass(zFin[kf], fFinG, qAbs(offsetFin),
+                         apprFin, entCodeFin, entArcFin,
+                         sortFin, sorCodeFin, sorArcFin, trajFin);
+            }
         }
         out << emitRetrait(d.sautBride, blkId);
         return out;
@@ -1125,7 +1522,7 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                 // Sens des passes concentriques (poche).
                 //  - avalant     : path CW  -> cw = true
                 //  - opposition  : path CCW -> cw = false
-                const bool cw = ((d.modeFraisage == 0) == d.brocheCW);   // M4 : sens inverse
+                const bool cw = (((d.modeFraisage == 2 ? 0 : d.modeFraisage) == 0) == d.brocheCW);   // M4 : sens inverse
 
                 // ── Direction sortante locale au contour ──────────────
                 //  Pour un point d'une polyligne offset (pass) avec tangentes
@@ -1282,9 +1679,61 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
 
                     QPointF startPt = pass.first();
                     QPointF outDirS = outDirContour(pass, 0);
-                    const double pE = qMax(d.paramEntree, qMax(2.0, rOutil));
-                    QPointF appPt(startPt.x() + outDirS.x()*pE,
-                                  startPt.y() + outDirS.y()*pE);
+                    // ── Mode d'approche (le même que la finition) ──
+                    //  arc tangent : rayon + angle au centre, côté hors matière
+                    //  droite tangente : recul dans l'axe de la passe
+                    //  perpendiculaire : recul vers l'extérieur
+                    auto dirPasse = [&](bool debut) -> QPointF {
+                        const int n = pass.size();
+                        for (int k = 1; k < n; ++k) {
+                            const QPointF a = debut ? pass[0] : pass[n-1];
+                            const QPointF b = debut ? pass[k] : pass[n-1-k];
+                            const double l = std::hypot(b.x()-a.x(), b.y()-a.y());
+                            if (l > 0.01) return debut ? QPointF((b.x()-a.x())/l, (b.y()-a.y())/l)
+                                                       : QPointF((a.x()-b.x())/l, (a.y()-b.y())/l);
+                        }
+                        return QPointF(1, 0);
+                    };
+                    const double angA = qDegreesToRadians(qBound(1.0, d.angleApproche, 180.0));
+                    const double dAux = qMax(d.distAux, 2.0);
+                    auto dansBrut = [&](const QPointF &q) {
+                        return q.x() > d.blkXmin + 0.01 && q.x() < d.blkXmax - 0.01
+                            && q.y() > d.blkYmin + 0.01 && q.y() < d.blkYmax - 0.01;
+                    };
+                    // Arc tangent : centre du côté hors matière (outDir)
+                    auto arcTangent = [&](const QPointF &pt, const QPointF &t, const QPointF &dirHors,
+                                          bool entree, QPointF &autre, QString &code) -> bool {
+                        const double R = d.paramEntree;
+                        if (R < 0.01) return false;
+                        QPointF nG(-t.y(), t.x());                       // normale à gauche
+                        const bool gauche = (nG.x()*dirHors.x() + nG.y()*dirHors.y()) >= 0;
+                        const QPointF n = gauche ? nG : QPointF(-nG.x(), -nG.y());
+                        const QPointF cen(pt.x() + n.x()*R, pt.y() + n.y()*R);
+                        const double vx = pt.x()-cen.x(), vy = pt.y()-cen.y();
+                        // centre à gauche -> trigo (G3) ; à droite -> horaire (G2)
+                        const double a = entree ? (gauche ? -angA : angA) : (gauche ? angA : -angA);
+                        autre = QPointF(cen.x() + vx*std::cos(a) - vy*std::sin(a),
+                                        cen.y() + vx*std::sin(a) + vy*std::cos(a));
+                        if (dansBrut(autre)) return false;              // l'arc entamerait le brut
+                        const QPointF de = entree ? autre : pt, vers = entree ? pt : autre;
+                        code = QString("%1 X%2 Y%3 I%4 J%5").arg(gauche ? "G3" : "G2")
+                                   .arg(fc(vers.x()), fc(vers.y()))
+                                   .arg(fc(cen.x()-de.x()), fc(cen.y()-de.y()));
+                        return true;
+                    };
+                    const QPointF t0 = dirPasse(true);
+                    QPointF appPt;
+                    QString codeEntree;
+                    const int tE = qBound(0, d.typeEntree, 2);
+                    if (!(tE == 1 && arcTangent(startPt, t0, outDirS, true, appPt, codeEntree))) {
+                        if (tE == 2) {
+                            appPt = QPointF(startPt.x() - t0.x()*dAux, startPt.y() - t0.y()*dAux);
+                            if (dansBrut(appPt))
+                                appPt = QPointF(startPt.x() + outDirS.x()*dAux, startPt.y() + outDirS.y()*dAux);
+                        } else
+                            appPt = QPointF(startPt.x() + outDirS.x()*dAux, startPt.y() + outDirS.y()*dAux);
+                        codeEntree.clear();
+                    }
 
                     // Approche + plongee
                     out << line(GCodeLine::Rapid,
@@ -1299,10 +1748,13 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                         out << line(GCodeLine::Linear,
                                     QString("G1 Z%1 %2").arg(fc(zNext), fDesc),
                                     "Plongee F descente", blkId);
-                    out << line(GCodeLine::Linear,
-                                QString("G1 X%1 Y%2 %3")
-                                    .arg(fc(startPt.x()), fc(startPt.y()), fTrav),
-                                "Entree matiere", blkId);
+                    if (!codeEntree.isEmpty())
+                        out << line(GCodeLine::Arc, codeEntree + " " + fTrav, "Entree arc tangent", blkId);
+                    else
+                        out << line(GCodeLine::Linear,
+                                    QString("G1 X%1 Y%2 %3")
+                                        .arg(fc(startPt.x()), fc(startPt.y()), fTrav),
+                                    "Entree matiere", blkId);
                     for (int i = 1; i < pass.size(); ++i) {
                         out << line(GCodeLine::Linear,
                                     QString("G1 X%1 Y%2")
@@ -1313,13 +1765,23 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                     if (!cp.isLoop) {
                         QPointF endPt = pass.last();
                         QPointF outDirE = outDirContour(pass, pass.size() - 1);
-                        const double pS = qMax(d.paramSortie, qMax(2.0, rOutil));
-                        QPointF sortiePt(endPt.x() + outDirE.x()*pS,
-                                         endPt.y() + outDirE.y()*pS);
-                        out << line(GCodeLine::Linear,
-                                    QString("G1 X%1 Y%2")
-                                        .arg(fc(sortiePt.x()), fc(sortiePt.y())),
-                                    "Sortie hors brut", blkId);
+                        const QPointF t1 = dirPasse(false);
+                        QPointF sortiePt; QString codeSortie;
+                        const int tS = qBound(0, d.typeSortie, 2);
+                        if (tS == 1 && arcTangent(endPt, t1, outDirE, false, sortiePt, codeSortie)) {
+                            out << line(GCodeLine::Arc, codeSortie, "Sortie arc tangent", blkId);
+                        } else {
+                            if (tS == 2) {
+                                sortiePt = QPointF(endPt.x() + t1.x()*dAux, endPt.y() + t1.y()*dAux);
+                                if (dansBrut(sortiePt))
+                                    sortiePt = QPointF(endPt.x() + outDirE.x()*dAux, endPt.y() + outDirE.y()*dAux);
+                            } else
+                                sortiePt = QPointF(endPt.x() + outDirE.x()*dAux, endPt.y() + outDirE.y()*dAux);
+                            out << line(GCodeLine::Linear,
+                                        QString("G1 X%1 Y%2")
+                                            .arg(fc(sortiePt.x()), fc(sortiePt.y())),
+                                        "Sortie hors brut", blkId);
+                        }
                     }
                     out << line(GCodeLine::Rapid, "G0 Z"+fc(d.sautBride),
                                 "Retrait", blkId);
@@ -1355,7 +1817,7 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                         // Bissectrice du coin local pour eviter de manger
                         // les rayons du contour.
                         QPointF outDir = outDirContour(pass, 0);
-                        const double pE = qMax(d.paramEntree, qMax(2.0, rOutil));
+                        const double pE = qMax(d.distAux, qMax(2.0, rOutil));
                         QPointF appPt(startPt.x() + outDir.x()*pE,
                                       startPt.y() + outDir.y()*pE);
                         out << line(GCodeLine::Rapid,
@@ -1412,6 +1874,73 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                     }
                 }
 
+                // ── 10.5b Ordre des passes de contournage : ZONE PAR ZONE ──
+                //  Les passes coupées par le brut font des morceaux dans
+                //  plusieurs coins. Avant : on sautait d'un coin à l'autre à
+                //  chaque décalage. Maintenant : morceaux regroupés en zones
+                //  (morceaux de décalages voisins qui se touchent), chaque zone
+                //  finie en entier (du plus loin au plus près du contour) avant
+                //  la suivante, en prenant toujours la zone la plus proche.
+                QVector<int> ordreCt;
+                {
+                    const int nP = passesContour.size();
+                    QVector<double> niv;
+                    for (const ContourPass &cp : std::as_const(passesContour)) niv << cp.offset;
+                    std::sort(niv.begin(), niv.end());
+                    double pasNiv = 0.0;
+                    for (int i = 1; i < niv.size(); ++i) pasNiv = qMax(pasNiv, niv[i] - niv[i - 1]);
+                    if (pasNiv < 1e-6) pasNiv = qMax(0.5, rOutil);
+                    auto distMorceaux = [](const Path2D &a, const Path2D &b) {
+                        double m = 1e30;
+                        const int sa = qMax(1, int(a.size()) / 200), sb = qMax(1, int(b.size()) / 200);
+                        for (int i = 0; i < a.size(); i += sa)
+                            for (int j = 0; j < b.size(); j += sb)
+                                m = qMin(m, std::hypot(a[i].x() - b[j].x(), a[i].y() - b[j].y()));
+                        return m;
+                    };
+                    // Dépendances : un morceau ne peut être fait qu'après les morceaux
+                    // du décalage juste au-dessus (plus loin du contour) qui le touchent.
+                    QVector<QVector<int>> avant(nP);
+                    for (int i = 0; i < nP; ++i)
+                        for (int j = 0; j < nP; ++j) {
+                            if (i == j) continue;
+                            const double di = passesContour[i].offset, dj = passesContour[j].offset;
+                            if (!(di > dj + 1e-9) || di - dj > pasNiv * 1.01 + 1e-6) continue;
+                            if (distMorceaux(passesContour[i].path, passesContour[j].path) > pasNiv * 1.6 + 0.5) continue;
+                            avant[j] << i;                 // i (plus loin) avant j
+                        }
+                    // Glouton : parmi les morceaux disponibles, toujours le plus proche
+                    // de la fraise -> on finit un coin avant de passer au suivant.
+                    QVector<char> fait(nP, 0);
+                    QPointF pos(0, 0); bool aPos = false;
+                    for (int k = 0; k < nP; ++k) {
+                        int best = -1; double bd = 1e30; double bOff = -1e30;
+                        for (int i = 0; i < nP; ++i) {
+                            if (fait[i]) continue;
+                            bool libre = true;
+                            for (int d : std::as_const(avant[i])) if (!fait[d]) { libre = false; break; }
+                            if (!libre) continue;
+                            const Path2D &pp = passesContour[i].path;
+                            double dd = 0;
+                            if (aPos && !pp.isEmpty()) {
+                                dd = 1e30;
+                                for (const QPointF &q : pp) dd = qMin(dd, std::hypot(q.x() - pos.x(), q.y() - pos.y()));
+                            }
+                            // départ : le plus loin du contour d'abord, puis au plus près
+                            if (!aPos ? passesContour[i].offset > bOff + 1e-9 : dd < bd - 1e-9) {
+                                best = i; bd = dd; bOff = passesContour[i].offset;
+                            }
+                        }
+                        if (best < 0) {                         // sécurité : rien de libre
+                            for (int i = 0; i < nP; ++i) if (!fait[i]) { best = i; break; }
+                        }
+                        fait[best] = 1;
+                        ordreCt << best;
+                        const Path2D &der = passesContour[best].path;
+                        if (!der.isEmpty()) { pos = der.last(); aPos = true; }
+                    }
+                }
+
                 // ── 10.6 Boucle des passes Z (EBAUCHE) ────────────
                 out << comment(QString("%1 zone(s) poche, %2 passe(s) poche, "
                                        "%3 passe(s) contour")
@@ -1440,9 +1969,9 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                         if (!passesContour.isEmpty()) {
                             out << comment(QString("Phase 2 CONTOURNAGE (%1 passe(s))")
                                                .arg(passesContour.size()), blkId);
-                            // Ordre : du PLUS LOIN du contour vers le PLUS PROCHE
-                            for (int i = passesContour.size() - 1; i >= 0; --i)
-                                emitContour(passesContour[i], zNext);
+                            // Ordre : zone par zone (dans chaque zone : du plus loin au plus près)
+                            for (int k : std::as_const(ordreCt))
+                                emitContour(passesContour[k], zNext);
                         }
 
                         zCur = zNext;
@@ -1465,8 +1994,8 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                     if (!passesContour.isEmpty()) {
                         out << comment(QString("Finition fond contournage (%1 passe(s))")
                                            .arg(passesContour.size()), blkId);
-                        for (int i = passesContour.size() - 1; i >= 0; --i)
-                            emitContour(passesContour[i], zFond);
+                        for (int k : std::as_const(ordreCt))
+                            emitContour(passesContour[k], zFond);
                     }
                 }
             }
@@ -1489,10 +2018,42 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
             d.avanceFinMode, sTr, nbDentsOutil);
         out << blank();
         out << comment("-- FINITION PAROI (passe contour) --", blkId);
-        emitPass(-d.profondeur, fFin, rFinition,
+        const QVector<double> zFin = niveauxFinition();
+        if (pendulaire && zFin.size() > 1) {
+            if (ouvertReferme) emitAllerRetour(zFin, finOuverte, fFin, rFinition, true);
+            else               emitAllerRetour(zFin, trajFin,    fFin, rFinition, false);
+        } else
+        for (int kf = 0; kf < zFin.size(); ++kf) {
+        const double zF = zFin[kf];
+        if (zFin.size() > 1)
+            out << comment(QString("Finition paroi %1/%2  Z=%3").arg(kf+1).arg(zFin.size()).arg(fc(zF)), blkId);
+        if (ouvertReferme) {
+            // Contour ouvert : on entre et on sort hors du brut, le long du trait
+            if (finOuverte.size() >= 2) {
+                out << comment(QString("Trajectoire centre outil - decalage %1 mm").arg(fc(rFinition)), blkId);
+                out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(finOuverte[0].x()), fc(finOuverte[0].y())),
+                            "Position hors brut", blkId);
+                out << line(GCodeLine::Rapid, "G0 Z"+fc(d.approche), "Approche Z", blkId);
+                if (d.plongeeRapide)
+                    out << line(GCodeLine::Rapid, "G0 Z"+fc(zF), "Plongee hors brut", blkId);
+                else
+                    out << line(GCodeLine::Linear, QString("G1 Z%1 %2").arg(fc(zF), fDesc),
+                                "Plongee F descente", blkId);
+                for (int i = 1; i < finOuverte.size(); ++i)
+                    out << line(GCodeLine::Linear,
+                                QString("G1 X%1 Y%2%3").arg(fc(finOuverte[i].x()), fc(finOuverte[i].y()),
+                                                           i == 1 ? " " + fFin : QString()),
+                                "", blkId);
+                out << line(GCodeLine::Rapid, "G0 Z"+fc(d.sautBride), "Retrait", blkId);
+            } else {
+                out << comment("ERREUR : finition du contour ouvert vide", blkId);
+            }
+        } else
+        emitPass(zF, fFin, rFinition,
                  apprFin, entCodeFin, entArcFin,
                  sortFin, sorCodeFin, sorArcFin,
                  trajFin);
+        }
     } else if (doFinitionPhase && d.strategieFinition == 1) {
         out << blank();
         out << comment("-- FINITION PAROI SKIP (strategie Coins uniquement) --", blkId);

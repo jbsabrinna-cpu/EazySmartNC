@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 #include <QMap>
 #include "cadviewwidget.h"
+#include <QPushButton>
 static QIcon cadIcon(const QString& k);
 static bool g_iconLight = false;   // icone claire (pour le dessin sur fond sombre)
 static CadSegment orientSeg(const CadSegment& s, bool rev);
@@ -288,11 +289,27 @@ void CadViewWidget::buildUi()
             return sp;
         };
         m_spOx=mk("X",1); m_spOy=mk("Y",2);
+        // I : la valeur tapée décale l'origine (au lieu de la placer en absolu)
+        auto mkI=[&](int row)->QPushButton*{
+            auto* b=new QPushButton("I",m_originBox);
+            b->setCheckable(true); b->setFixedSize(34,32); b->setFocusPolicy(Qt::NoFocus);
+            b->setToolTip(QString::fromUtf8("Incrémental : décaler l'origine de la valeur tapée"));
+            b->setStyleSheet("QPushButton{background:#ffffff;color:#555;border:1px solid #d6d3cc;border-radius:6px;"
+                             "font-family:Consolas,monospace;font-size:15px;font-weight:bold;}"
+                             "QPushButton:checked{background:#E08A00;color:#ffffff;border-color:#B06A00;}");
+            g->addWidget(b,row,3);
+            connect(b,&QPushButton::toggled,this,[this]{ syncOriginFields(); });
+            return b;
+        };
+        m_iOx=mkI(1); m_iOy=mkI(2);
         auto apply=[this]{
-            const QPointF p(m_spOx->value(), m_spOy->value());
-            if(QLineF(p,m_origin).length()<1e-9) return;
+            const bool ix = m_iOx && m_iOx->isChecked(), iy = m_iOy && m_iOy->isChecked();
+            const QPointF p(ix ? m_origin.x() + m_spOx->value() : m_spOx->value(),
+                            iy ? m_origin.y() + m_spOy->value() : m_spOy->value());
+            if(QLineF(p,m_origin).length()<1e-9) { syncOriginFields(); return; }
             m_originHistory << m_origin;
             setOrigin(p);
+            syncOriginFields();
         };
         connect(m_spOx,&QDoubleSpinBox::editingFinished,this,apply);
         connect(m_spOy,&QDoubleSpinBox::editingFinished,this,apply);
@@ -753,7 +770,7 @@ void CadViewWidget::loadDocument(const CadDocument& doc)
     m_chain.clear();
     rebuildLayerList();
     rebuildScene();
-    QTimer::singleShot(50,this,[this]{ m_view->fitAll(); });
+    QTimer::singleShot(50,this,[this]{ fitAll(); });
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1008,7 +1025,22 @@ bool CadViewWidget::isLayerVisible(const QString& name) const
 // ═══════════════════════════════════════════════════════════════
 //  Actions utilisateur
 // ═══════════════════════════════════════════════════════════════
-void CadViewWidget::fitAll()       { m_view->fitAll(); }
+// Cadrage sur le DESSIN seulement (avant : l'origine 0,0 et les repères
+// comptaient aussi -> un dessin loin de 0,0 restait minuscule dans un coin)
+void CadViewWidget::fitAll()
+{
+    QRectF r;
+    for (const CadContour &cc : std::as_const(m_doc.contours)) {
+        const QRectF b = cc.bbox();
+        if (b.isNull() && b.width() <= 0 && b.height() <= 0) continue;
+        const QRectF s(b.left(), -b.bottom(), qMax(b.width(), 1e-3), qMax(b.height(), 1e-3));   // scène : Y inversé
+        r = r.isNull() ? s : r.united(s);
+    }
+    if (r.isNull()) { m_view->fitAll(); return; }
+    const double m = qMax(r.width(), r.height()) * 0.05 + 1.0;
+    r.adjust(-m, -m, m, m);
+    m_view->fitInView(r, Qt::KeepAspectRatio);
+}
 void CadViewWidget::zoomIn()       { m_view->scale(1.25,1.25); }
 void CadViewWidget::zoomOut()      { m_view->scale(0.8,0.8); }
 
@@ -1447,6 +1479,7 @@ void CadViewWidget::exportSelectedToCnt()
         QMessageBox::information(this,"Export .cnt",
             QString("Contour exporte :\n%1\n%2 elements%3").arg(path).arg(nOn)
             .arg(tmp.closed? "  (ferme)" : ""));
+        emit cntExported(path);
         return;
     }
     if(m_selectedIds.isEmpty()){
@@ -1463,9 +1496,16 @@ void CadViewWidget::exportSelectedToCnt()
     // Fusionner tous les contours sélectionnés en un seul ContourFile
     ContourFile cf;
     cf.name = QFileInfo(path).baseName();
+    // L'origine choisie s'applique aussi ici (avant : coordonnées brutes du DXF)
+    const double ox=m_origin.x(), oy=m_origin.y();
     for(const CadContour& c : std::as_const(m_doc.contours)){
         if(!m_selectedIds.contains(c.id)) continue;
-        ContourFile tmp = cadContourToCnt(c, cf.name);
+        CadContour cd=c;
+        for(CadSegment& o : cd.segments){
+            o.x1-=ox; o.y1-=oy;
+            if(o.type==CadSegment::Line){ o.x2-=ox; o.y2-=oy; }
+        }
+        ContourFile tmp = cadContourToCnt(cd, cf.name);
         cf.elements += tmp.elements;
     }
     if(cf.elements.isEmpty()){ return; }  // rien à exporter
@@ -1477,6 +1517,7 @@ void CadViewWidget::exportSelectedToCnt()
                            .arg(QFileInfo(path).fileName()).arg(cf.elements.size()));
     QMessageBox::information(this,"Export .cnt",
                              QString("Contour exporte:\n%1\n%2 elements").arg(path).arg(cf.elements.size()));
+    emit cntExported(path);
 }
 // ─────────────────────────────────────────────────────────────
 //  exportSelectedToPnt — centres des cercles sélectionnés → .pnt
@@ -1538,6 +1579,7 @@ void CadViewWidget::exportSelectedToPnt()
     emit statusMessage(QString("Export: %1  (%2 positions)").arg(QFileInfo(path).fileName()).arg(uniq.size()));
     QMessageBox::information(this, "Export .pnt",
         QString("%1 positions exportées dans\n%2\n\n%3").arg(uniq.size()).arg(path).arg(liste));
+    emit pntExported(path);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -2048,7 +2090,8 @@ void CadViewWidget::contourClick(const QPointF& w, double pxW)
     // Clic sur un element du contour deja affiche -> cocher / decocher
     for(int i=0;i<m_chain.size();++i){
         if(m_chain[i].s==sg){
-            m_chain[i].on=!m_chain[i].on;
+            if(!m_chain[i].on){ for(int k=0;k<=i;++k) m_chain[k].on=true; }
+            else              { for(int k=i;k<m_chain.size();++k) m_chain[k].on=false; }
             redrawChain();
             return;
         }
@@ -2140,8 +2183,13 @@ void CadViewWidget::contourClick(const QPointF& w, double pxW)
             m_chain=full;
         }
     }
+    // Seul le 1er élément est coché. Cocher un élément (liste ou dessin) coche
+    // tout ce qui est au-dessus ; Effacer supprime l'élément choisi et tout
+    // ce qui est en dessous.
+    for(int k=0;k<m_chain.size();++k) m_chain[k].on=(k==0);
     redrawChain();
-    emit statusMessage(QString("Contour : %1 éléments — cochez ceux à garder").arg(m_chain.size()));
+    emit statusMessage(QString("Contour %1 : %2 éléments — cochez le dernier à garder (tout ce qui est au-dessus suit)")
+                       .arg(chainClosed() ? QString::fromUtf8("fermé") : QString("ouvert")).arg(m_chain.size()));
 }
 
 void CadViewWidget::redrawChain()
@@ -2241,7 +2289,10 @@ void CadViewWidget::onListItemChanged(QListWidgetItem* it)
     const bool checked = it->checkState()==Qt::Checked;
     if(m_contourMode){
         if(row<0 || row>=m_chain.size() || m_chain[row].on==checked) return;
-        m_chain[row].on=checked;
+        // Cocher un élément coche tous ceux AU-DESSUS (le contour va du 1er
+        // jusqu'à lui) ; décocher décoche lui et tous ceux EN DESSOUS.
+        if(checked){ for(int k=0;k<=row;++k) m_chain[k].on=true; }
+        else       { for(int k=row;k<m_chain.size();++k) m_chain[k].on=false; }
         QTimer::singleShot(0,this,[this]{ redrawChain(); });
         return;
     }
@@ -2297,6 +2348,14 @@ static QIcon elemIcon(int id, int kind, double d)
 
 void CadViewWidget::deleteFromRow(int row)
 {
+    // Contour sans ligne choisie : on efface tout ce qui suit le dernier
+    // élément coché (cocher le 100e puis Effacer = on garde 1 à 100)
+    if(row<0 && m_contourMode){
+        int last=-1;
+        for(int k=0;k<m_chain.size();++k) if(m_chain[k].on) last=k;
+        row=last+1;
+        if(last<0 || row>=m_chain.size()) return;
+    }
     if(row<0) return;
     if(m_contourMode){
         if(row>=m_chain.size()) return;
@@ -2326,7 +2385,9 @@ void CadViewWidget::syncOriginFields()
 {
     if(!m_spOx || !m_spOy) return;
     m_spOx->blockSignals(true); m_spOy->blockSignals(true);
-    m_spOx->setValue(m_origin.x()); m_spOy->setValue(m_origin.y());
+    // En I, le champ repart à 0 (prêt pour le prochain décalage)
+    m_spOx->setValue(m_iOx && m_iOx->isChecked() ? 0.0 : m_origin.x());
+    m_spOy->setValue(m_iOy && m_iOy->isChecked() ? 0.0 : m_origin.y());
     m_spOx->blockSignals(false); m_spOy->blockSignals(false);
 }
 
@@ -2368,5 +2429,5 @@ void CadViewWidget::scaleDocument(double k)
     clearSnaps();
     rebuildScene();
     syncOriginFields();
-    QTimer::singleShot(30,this,[this]{ m_view->fitAll(); });
+    QTimer::singleShot(30,this,[this]{ fitAll(); });
 }
