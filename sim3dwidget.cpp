@@ -4848,6 +4848,9 @@ void Sim3DWidget::drawMachine()
         // à prendre l'origine Z) ; seul l'ensemble broche bouge si l'outil change
         const int tRef = m_liveToolT > 0 ? m_liveToolT : outilAffiche();
         zt = oz + resolveToolInfo(tRef).sortie - MachineModel::i().nezHaut;
+        // Le brut est posé sur la table : jamais de table au-dessus du dessous
+        // du brut (sortie d'outil inconnue ou approximative dans le tableau)
+        if (m_stock.valid) zt = qMin(zt, m_stock.zMin);
     }
     glDisable(GL_LIGHTING); glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE);
