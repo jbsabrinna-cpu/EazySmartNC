@@ -1,0 +1,21 @@
+{
+    "brocheD": 80,
+    "nezHautTable": 130,
+    "nom": "Exemple-routeur",
+    "palpeur": {
+        "D": 20,
+        "H": 45
+    },
+    "source": "simple",
+    "table": {
+        "L": 1200,
+        "W": 1200,
+        "depart": 50,
+        "ep": 19,
+        "matiere": "acier",
+        "pas": 100,
+        "trouD": 12
+    },
+    "type": "portique",
+    "unite": "mm"
+}

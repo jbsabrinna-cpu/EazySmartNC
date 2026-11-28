@@ -1096,8 +1096,10 @@ void Sim3DWidget::fitAll()
         if (!g.coursesOk) return;
         const QVector3D a(float(g.cMin[0]) + g.off.x(), float(g.cMin[1]) + g.off.y(), float(g.cMin[2]) + g.off.z());
         const QVector3D b(float(g.cMax[0]) + g.off.x(), float(g.cMax[1]) + g.off.y(), float(g.cMax[2]) + g.off.z());
-        m_dist = (b - a).length() * (m_ortho ? 1.0f : 1.6f); m_azimuth = 225.f; m_elevation = 35.f;
-        m_pivot = (a + b) * 0.5f;
+        // Machine dessinée : plus large que les courses (bâti, portique), on recule
+        const bool machine = MachineModel::i().pret();
+        m_dist = (b - a).length() * (m_ortho ? 1.0f : (machine ? 2.4f : 1.6f)); m_azimuth = 225.f; m_elevation = 35.f;
+        m_pivot = (a + b) * 0.5f + QVector3D(0, 0, machine ? 120.f : 0.f);
         rebuildCamera(); update();
         return;
     }
@@ -4977,8 +4979,11 @@ void Sim3DWidget::drawModeleMachine(float ox, float oy, float oz, float zt)
     }
     // Centre de la table (repère machine) : d'après le palpeur s'il est connu
     QVector2D tc;
-    if (g.palpOk) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
-    else          tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
+    // Priorité : palpeur d'outil (G30 P3) + sa position sur la table, puis
+    // centre de table relevé (Configuration > Machine > Calage), puis coin des courses
+    if (g.palpOk && mm.palpeurConnu) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
+    else if (mm.centreConnu)         tc = mm.centreMachine;
+    else tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
     const QVector3D T(tc.x() + ox, tc.y() + oy, zt);                 // centre du dessus de table (repère pièce)
     const QVector3D mach = m_toolPos - QVector3D(ox, oy, oz);         // position machine de l'outil
     const float Xs = mm.nez.x() + tc.x(), Ys = mm.nez.y() + tc.y();   // position machine du modèle Fusion

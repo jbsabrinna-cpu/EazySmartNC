@@ -10,6 +10,7 @@ DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
 #────────────────────────────────────────────
 SOURCES += \
     zoneimd.cpp \
+    configpage.cpp \
     cadview3d.cpp \
     decoupe3d.cpp \
     usinage3deditor.cpp \
@@ -60,6 +61,7 @@ SOURCES += \
 #────────────────────────────────────────────
 HEADERS += \
     zoneimd.h \
+    configpage.h \
     cadview3d.h \
     decoupe3d.h \
     usinage3deditor.h \

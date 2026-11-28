@@ -1,0 +1,720 @@
+// configpage.cpp — page Configuration (voir configpage.h)
+#include "configpage.h"
+#include "machinegeo.h"
+#include "sim3dwidget.h"
+#include "theme.h"
+#include "translator.h"
+
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QGridLayout>
+#include <QFormLayout>
+#include <QStackedWidget>
+#include <QToolButton>
+#include <QListWidget>
+#include <QLabel>
+#include <QDoubleSpinBox>
+#include <QComboBox>
+#include <QRadioButton>
+#include <QButtonGroup>
+#include <QCheckBox>
+#include <QTabWidget>
+#include <QInputDialog>
+#include <QMessageBox>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QDir>
+#include <QFile>
+#include <QSettings>
+#include <QRegularExpression>
+#include <QFont>
+#include <QColor>
+
+namespace {
+QString U(const char *s) { return QString::fromUtf8(s); }
+
+QDoubleSpinBox *spin(QWidget *p, double mn, double mx, int dec = 1, const QString &suf = " mm")
+{
+    auto *s = new QDoubleSpinBox(p);
+    s->setRange(mn, mx); s->setDecimals(dec); s->setSuffix(suf);
+    s->setMinimumWidth(150); s->setButtonSymbols(QAbstractSpinBox::NoButtons);
+    s->setAlignment(Qt::AlignRight);
+    return s;
+}
+
+QLabel *note(QWidget *p, const QString &t)
+{
+    auto *l = new QLabel(t, p);
+    l->setWordWrap(true); l->setObjectName("note");
+    return l;
+}
+
+bool copierDossier(const QString &src, const QString &dst)
+{
+    QDir d(src);
+    if (!QDir().mkpath(dst)) return false;
+    for (const QString &f : d.entryList(QDir::Files))
+        if (!QFile::copy(d.filePath(f), dst + "/" + f)) return false;
+    return true;
+}
+
+bool nomValide(const QString &n)
+{
+    static const QRegularExpression interdit(R"([\\/:*?"<>|])");
+    return !n.trimmed().isEmpty() && !n.contains(interdit) && !n.startsWith('.');
+}
+} // namespace
+
+// ═════════════════════════════════════════════════════════════
+ConfigPage::ConfigPage(QWidget *parent) : QWidget(parent)
+{
+    setObjectName("pageConfig");
+    auto *h = new QHBoxLayout(this);
+    h->setContentsMargins(8, 8, 8, 8);
+    h->setSpacing(8);
+
+    // ── Menu des rubriques ──
+    auto *menu = new QWidget(this);
+    menu->setObjectName("menuConfig");
+    menu->setFixedWidth(210);
+    auto *mv = new QVBoxLayout(menu);
+    mv->setContentsMargins(8, 8, 8, 8);
+    mv->setSpacing(6);
+    auto *lt = new QLabel(U("Configuration"), menu);
+    lt->setObjectName("titreMenu");
+    mv->addWidget(lt);
+    const QStringList noms = { U("Machine"), U("Langue"), U("Affichage"), U("Liaison CNC12"), U("Unités"), U("Dossiers") };
+    for (int k = 0; k < noms.size(); ++k) {
+        auto *b = new QToolButton(menu);
+        b->setText(noms[k]);
+        b->setCheckable(true);
+        b->setAutoExclusive(true);
+        b->setFocusPolicy(Qt::NoFocus);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        b->setMinimumHeight(44);
+        b->setObjectName("rubrique");
+        connect(b, &QToolButton::clicked, this, [this, k]{ ouvrir(Rubrique(k)); });
+        mv->addWidget(b);
+        m_menu << b;
+    }
+    mv->addStretch(1);
+    h->addWidget(menu);
+
+    m_pages = new QStackedWidget(this);
+    m_pages->addWidget(construireMachine());
+    m_pages->addWidget(construireLangue());
+    m_pages->addWidget(construireAffichage());
+    m_pages->addWidget(construireCnc12());
+    m_pages->addWidget(construireUnites());
+    m_pages->addWidget(construireDossiers());
+    h->addWidget(m_pages, 1);
+
+    // ── Softkeys (une rangée, textes selon la rubrique) ──
+    m_skBar = new QWidget;
+    auto *sk = new QHBoxLayout(m_skBar);
+    sk->setContentsMargins(4, 0, 4, 0);
+    sk->setSpacing(2);
+    for (int k = 0; k < 8; ++k) {
+        auto *b = new QToolButton(m_skBar);
+        b->setProperty("softkey", true);
+        b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+        b->setFocusPolicy(Qt::NoFocus);
+        b->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        connect(b, &QToolButton::clicked, this, [this, k]{ if (k < m_skFn.size() && m_skFn[k]) m_skFn[k](); });
+        sk->addWidget(b, 1);
+        m_sk << b;
+    }
+    m_skFn.resize(8);
+
+    remplirListe(MachineModel::nomActif());
+    ouvrir(RMachine);
+    appliquerTheme();
+}
+
+QWidget *ConfigPage::titre(const QString &t, const QString &sousTitre)
+{
+    auto *w = new QWidget;
+    w->setObjectName("transparent");
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(0, 0, 0, 4);
+    v->setSpacing(2);
+    auto *l = new QLabel(t, w); l->setObjectName("titre");
+    v->addWidget(l);
+    if (!sousTitre.isEmpty()) v->addWidget(note(w, sousTitre));
+    return w;
+}
+
+void ConfigPage::ouvrir(Rubrique r)
+{
+    m_rub = r;
+    m_pages->setCurrentIndex(int(r));
+    for (int k = 0; k < m_menu.size(); ++k) m_menu[k]->setChecked(k == int(r));
+    majInfos();
+    majSoftkeys();
+}
+
+void ConfigPage::setSk(int k, const QString &texte, std::function<void()> f)
+{
+    if (k < 0 || k >= m_sk.size()) return;
+    m_sk[k]->setText(texte);
+    m_sk[k]->setEnabled(bool(f));
+    m_skFn[k] = std::move(f);
+}
+
+void ConfigPage::majSoftkeys()
+{
+    for (int k = 0; k < m_sk.size(); ++k) setSk(k, QString(), nullptr);
+    switch (m_rub) {
+    case RMachine:
+        setSk(0, U("Nouvelle\nmachine"), [this]{ nouvelleMachine(); });
+        setSk(1, U("Dupliquer"), [this]{ dupliquerMachine(); });
+        setSk(2, U("Renommer"), [this]{ renommerMachine(); });
+        setSk(3, U("Rendre\nactive"), [this]{ rendreActive(); });
+        setSk(5, U("Centre table =\nbroche actuelle"), [this]{ calerCentre(); });
+        setSk(6, U("Ouvrir le\ndossier"), [this]{ ouvrirDossierMachine(); });
+        setSk(7, U("Enregistrer"), [this]{ enregistrerMachine(); });
+        break;
+    case RLangue:
+        setSk(7, U("Enregistrer"), [this]{
+            const QString code = m_cbLangue->currentData().toString();
+            QSettings().setValue("language", code);
+            QSettings("EazyNC", "EazyNC").setValue("language", code);
+            Translator::instance().setLanguage(code);
+            m_lblLangue->setText(U("Langue enregistrée : elle s'appliquera complètement au prochain démarrage d'EazyNC."));
+        });
+        break;
+    case RDossiers:
+        setSk(0, U("Ouvrir\nprogrammes"), [this]{ if (dossierProgrammes) QDesktopServices::openUrl(QUrl::fromLocalFile(dossierProgrammes())); });
+        setSk(1, U("Ouvrir\nmachines"), [] { QDir().mkpath(MachineModel::racine()); QDesktopServices::openUrl(QUrl::fromLocalFile(MachineModel::racine())); });
+        setSk(2, U("Ouvrir\nlangues"), [] {
+            const QString f = Translator::instance().filePath();
+            if (!f.isEmpty()) QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(f).absolutePath()));
+        });
+        break;
+    case RCnc12:
+        setSk(7, U("Actualiser"), [this]{ majInfos(); });
+        break;
+    default: break;
+    }
+}
+
+// ═════════════════════════════════════════════════════════════
+//  MACHINE
+// ═════════════════════════════════════════════════════════════
+QWidget *ConfigPage::construireMachine()
+{
+    auto *w = new QWidget;
+    auto *h = new QHBoxLayout(w);
+    h->setContentsMargins(0, 0, 0, 0);
+    h->setSpacing(8);
+
+    // Liste des machines
+    auto *gauche = new QWidget(w);
+    gauche->setObjectName("panneau");
+    gauche->setFixedWidth(230);
+    auto *gv = new QVBoxLayout(gauche);
+    gv->setContentsMargins(8, 8, 8, 8);
+    auto *lm = new QLabel(U("Machines"), gauche); lm->setObjectName("sousTitre");
+    gv->addWidget(lm);
+    m_liste = new QListWidget(gauche);
+    m_liste->setObjectName("listeMachines");
+    gv->addWidget(m_liste, 1);
+    gv->addWidget(note(gauche, U("Une machine = un dossier dans « machines ». La machine active (en vert) sert dans toutes les vues 3D.")));
+    connect(m_liste, &QListWidget::currentRowChanged, this, [this](int) {
+        const QString n = nomSelection();
+        if (!n.isEmpty() && n != m_nomCfg) chargerFormulaire(n);
+    });
+    h->addWidget(gauche);
+
+    // Réglages
+    auto *centre = new QWidget(w);
+    centre->setObjectName("panneau");
+    auto *cv = new QVBoxLayout(centre);
+    cv->setContentsMargins(10, 8, 10, 8);
+    auto *entete = new QHBoxLayout;
+    m_lblNom = new QLabel(centre); m_lblNom->setObjectName("titre");
+    m_lblSource = new QLabel(centre); m_lblSource->setObjectName("badge");
+    entete->addWidget(m_lblNom);
+    entete->addWidget(m_lblSource);
+    entete->addStretch(1);
+    cv->addLayout(entete);
+
+    m_onglets = new QTabWidget(centre);
+    m_onglets->setDocumentMode(true);
+    cv->addWidget(m_onglets, 1);
+
+    // 1. Type
+    {
+        auto *p = new QWidget;
+        p->setObjectName("transparent");
+        auto *v = new QVBoxLayout(p);
+        v->addWidget(note(p, U("Comment la machine bouge par rapport à la table :")));
+        auto *grp = new QButtonGroup(p);
+        const char *txt[3] = { "Portique mobile en Y (routeur, comme la machine de Jb)",
+                               "Table mobile en Y, portique fixe",
+                               "Fraiseuse : table en X et Y, tête fixe (col de cygne)" };
+        for (int k = 0; k < 3; ++k) {
+            m_rbType[k] = new QRadioButton(U(txt[k]), p);
+            grp->addButton(m_rbType[k], k);
+            v->addWidget(m_rbType[k]);
+        }
+        v->addSpacing(8);
+        v->addWidget(note(p, U("Modèle 3D « Simple » : EazyNC dessine la machine en blocs d'après ces réglages. "
+                               "Modèle « importé » : pièces tirées d'un assemblage CAO (fichiers .ezm du dossier). "
+                               "L'import direct d'un assemblage STEP arrive dans une prochaine version.")));
+        v->addStretch(1);
+        m_onglets->addTab(p, U("1  Type"));
+    }
+    // 2. Courses (lues dans CNC12)
+    {
+        auto *p = new QWidget;
+        p->setObjectName("transparent");
+        auto *v = new QVBoxLayout(p);
+        m_lblCourses = new QLabel(p);
+        m_lblCourses->setWordWrap(true);
+        v->addWidget(m_lblCourses);
+        v->addWidget(note(p, U("Les courses sont les limites logicielles de CNC12 : elles se règlent dans CNC12, "
+                               "EazyNC les lit après les prises d'origine machine (POM).")));
+        v->addStretch(1);
+        m_onglets->addTab(p, U("2  Courses"));
+    }
+    // 3. Table
+    {
+        auto *p = new QWidget;
+        p->setObjectName("transparent");
+        auto *f = new QFormLayout(p);
+        f->setLabelAlignment(Qt::AlignRight);
+        m_sL = spin(p, 50, 10000, 0); m_sW = spin(p, 50, 10000, 0); m_sEp = spin(p, 1, 500, 1);
+        m_cbMatiere = new QComboBox(p);
+        for (const char *m : {"acier", "rainures", "martyr", "alu"})
+            m_cbMatiere->addItem(MachineConfig::nomsMatiere(m), QString(m));
+        m_sTrouD = spin(p, 1, 100, 1); m_sPas = spin(p, 5, 1000, 1); m_sDepart = spin(p, 0, 1000, 1);
+        f->addRow(U("Longueur en X"), m_sL);
+        f->addRow(U("Largeur en Y"), m_sW);
+        f->addRow(U("Épaisseur"), m_sEp);
+        f->addRow(U("Matière / fixation"), m_cbMatiere);
+        f->addRow(U("Ø taraudage / largeur rainure"), m_sTrouD);
+        f->addRow(U("Pas"), m_sPas);
+        f->addRow(U("Premier trou depuis le bord"), m_sDepart);
+        auto maj = [this]{
+            const QString m = m_cbMatiere->currentData().toString();
+            const bool trous = (m == "acier" || m == "rainures");
+            m_sTrouD->setEnabled(trous); m_sPas->setEnabled(trous); m_sDepart->setEnabled(trous);
+        };
+        connect(m_cbMatiere, &QComboBox::currentIndexChanged, this, maj);
+        m_onglets->addTab(p, U("3  Table"));
+    }
+    // 4. Broche
+    {
+        auto *p = new QWidget;
+        p->setObjectName("transparent");
+        auto *f = new QFormLayout(p);
+        f->setLabelAlignment(Qt::AlignRight);
+        m_sNez = spin(p, 10, 2000, 1); m_sBroche = spin(p, 20, 400, 0);
+        m_sPalpD = spin(p, 1, 300, 1); m_sPalpH = spin(p, 1, 500, 1);
+        f->addRow(U("Nez de broche au-dessus de la table (Z machine 0)"), m_sNez);
+        f->addRow(U("Ø de la broche"), m_sBroche);
+        f->addRow(U("Palpeur d'outil : Ø"), m_sPalpD);
+        f->addRow(U("Palpeur d'outil : hauteur sur la table"), m_sPalpH);
+        f->addRow(note(p, U("Pour le nez de broche : en Z machine 0, mesurer la distance entre le nez (sans outil) et le dessus de la table.")));
+        m_onglets->addTab(p, U("4  Broche"));
+    }
+    // 5. Calage
+    {
+        auto *p = new QWidget;
+        p->setObjectName("transparent");
+        auto *v = new QVBoxLayout(p);
+        m_lblCalage = new QLabel(p);
+        m_lblCalage->setWordWrap(true);
+        v->addWidget(m_lblCalage);
+        auto *f = new QFormLayout;
+        f->setLabelAlignment(Qt::AlignRight);
+        m_cbPalp = new QCheckBox(U("Placer la table d'après le palpeur d'outil (G30 P3)"), p);
+        m_sPalpX = spin(p, -5000, 5000, 1); m_sPalpY = spin(p, -5000, 5000, 1);
+        f->addRow(m_cbPalp);
+        f->addRow(U("Palpeur : X depuis le centre de la table"), m_sPalpX);
+        f->addRow(U("Palpeur : Y depuis le centre de la table"), m_sPalpY);
+        v->addLayout(f);
+        v->addWidget(note(p, U("Méthode : après les POM, amener la broche à la main au-dessus du centre de la table, "
+                               "puis softkey « Centre table = broche actuelle ». EazyNC relève le centre et, si le palpeur "
+                               "d'outil est connu, sa position sur la table. Vérifier ensuite en déplaçant X et Y : "
+                               "la machine 3D doit suivre.")));
+        connect(m_cbPalp, &QCheckBox::toggled, this, [this](bool on){ m_sPalpX->setEnabled(on); m_sPalpY->setEnabled(on); });
+        v->addStretch(1);
+        m_onglets->addTab(p, U("5  Calage"));
+    }
+    h->addWidget(centre, 1);
+
+    // Aperçu 3D (machine active, outil à sa position réelle)
+    auto *droite = new QWidget(w);
+    droite->setObjectName("panneau");
+    droite->setMinimumWidth(360);
+    auto *dv = new QVBoxLayout(droite);
+    dv->setContentsMargins(6, 6, 6, 6);
+    auto *la = new QLabel(U("Aperçu 3D — machine active"), droite); la->setObjectName("sousTitre");
+    dv->addWidget(la);
+    m_apercu = new Sim3DWidget(droite);
+    m_apercu->setObjectName("simConfig");
+    if (QWidget *tp = m_apercu->findChild<QWidget *>("tpBar")) tp->hide();
+    m_apercu->setShowTool(true);
+    m_apercu->setShowToolPath(false);
+    m_apercu->setMinimumHeight(240);
+    dv->addWidget(m_apercu, 1);
+    dv->addWidget(note(droite, U("Visible après les prises d'origine machine. Double-clic : tout voir.")));
+    h->addWidget(droite, 1);
+    return w;
+}
+
+QString ConfigPage::nomSelection() const
+{
+    QListWidgetItem *it = m_liste ? m_liste->currentItem() : nullptr;
+    return it ? it->data(Qt::UserRole).toString() : QString();
+}
+
+void ConfigPage::remplirListe(const QString &selection)
+{
+    const QString actif = MachineModel::nomActif();
+    QSignalBlocker b(m_liste);
+    m_liste->clear();
+    for (const QString &n : MachineModel::liste()) {
+        auto *it = new QListWidgetItem(n == actif ? n + U("   ● active") : n, m_liste);
+        it->setData(Qt::UserRole, n);
+        if (n == actif) { QFont f = it->font(); f.setBold(true); it->setFont(f); it->setForeground(QColor("#5E8A12")); }
+    }
+    int row = 0;
+    for (int k = 0; k < m_liste->count(); ++k)
+        if (m_liste->item(k)->data(Qt::UserRole).toString() == selection) row = k;
+    if (m_liste->count()) { m_liste->setCurrentRow(row); chargerFormulaire(nomSelection()); }
+    else {
+        m_nomCfg.clear();
+        m_lblNom->setText(U("Aucune machine"));
+        m_lblSource->setText(U("softkey « Nouvelle machine »"));
+    }
+}
+
+void ConfigPage::chargerFormulaire(const QString &nom)
+{
+    MachineConfig c;
+    if (!c.lire(dossierDe(nom))) return;
+    if (!c.brut.contains("palpeur")) {           // ancien fichier : palpeur des réglages actuels
+        c.palpD = MachineGeo::i().palpD; c.palpH = MachineGeo::i().palpH;
+    }
+    m_cfg = c; m_nomCfg = nom;
+    m_lblNom->setText(nom);
+    m_lblSource->setText(c.source == "importee" ? U("Modèle importé (CAO)") : U("Modèle simple (blocs)"));
+    const int t = c.type == "table" ? 1 : c.type == "col" ? 2 : 0;
+    if (m_rbType[t]) m_rbType[t]->setChecked(true);
+    m_sL->setValue(c.tableL); m_sW->setValue(c.tableW); m_sEp->setValue(c.tableEp);
+    m_cbMatiere->setCurrentIndex(qMax(0, m_cbMatiere->findData(c.matiere)));
+    m_sTrouD->setValue(c.trouD); m_sPas->setValue(c.pas); m_sDepart->setValue(c.depart);
+    m_sNez->setValue(c.nezHaut); m_sBroche->setValue(c.brocheD);
+    m_sPalpD->setValue(c.palpD); m_sPalpH->setValue(c.palpH);
+    m_cbPalp->setChecked(c.palpConnu);
+    m_sPalpX->setValue(c.palpX); m_sPalpY->setValue(c.palpY);
+    m_sPalpX->setEnabled(c.palpConnu); m_sPalpY->setEnabled(c.palpConnu);
+    // Un modèle importé garde sa table et son type (pièces CAO)
+    const bool simple = c.source != "importee";
+    for (QRadioButton *rb : m_rbType) rb->setEnabled(simple);
+    for (QWidget *x : std::initializer_list<QWidget*>{m_cbMatiere, m_sTrouD, m_sPas, m_sDepart, m_sBroche}) x->setEnabled(simple);
+    if (simple) emit m_cbMatiere->currentIndexChanged(m_cbMatiere->currentIndex());
+    majInfos();
+}
+
+void ConfigPage::lireFormulaire(MachineConfig &c) const
+{
+    c.type = m_rbType[1]->isChecked() ? "table" : m_rbType[2]->isChecked() ? "col" : "portique";
+    c.tableL = m_sL->value(); c.tableW = m_sW->value(); c.tableEp = m_sEp->value();
+    c.matiere = m_cbMatiere->currentData().toString();
+    c.trouD = m_sTrouD->value(); c.pas = m_sPas->value(); c.depart = m_sDepart->value();
+    c.nezHaut = m_sNez->value(); c.brocheD = m_sBroche->value();
+    c.palpD = m_sPalpD->value(); c.palpH = m_sPalpH->value();
+    c.palpConnu = m_cbPalp->isChecked();
+    c.palpX = m_sPalpX->value(); c.palpY = m_sPalpY->value();
+}
+
+void ConfigPage::appliquerMachineActive()
+{
+    MachineModel &mm = MachineModel::i();
+    mm.recharger();
+    MachineConfig c;
+    if (c.lire(MachineModel::dossier())) {
+        // La table et le palpeur servent aussi aux alertes de la simulation
+        MachineGeo &g = MachineGeo::i();
+        g.tableL = c.tableL; g.tableW = c.tableW; g.tableEp = c.tableEp;
+        g.palpD = c.palpD; g.palpH = c.palpH;
+        g.enregistrer();
+        ++g.version;
+    }
+    emit machineChangee();
+}
+
+void ConfigPage::enregistrerMachine()
+{
+    if (m_nomCfg.isEmpty()) return;
+    lireFormulaire(m_cfg);
+    if (!m_cfg.ecrire(dossierDe(m_nomCfg))) {
+        QMessageBox::warning(this, U("Machine"), U("Impossible d'écrire machine.json dans\n") + dossierDe(m_nomCfg));
+        return;
+    }
+    if (m_nomCfg == MachineModel::nomActif()) appliquerMachineActive();
+    m_lblSource->setText(m_lblSource->text().section(U("  ·"), 0, 0) + U("  ·  enregistrée"));
+}
+
+void ConfigPage::nouvelleMachine()
+{
+    bool ok = false;
+    const QString n = QInputDialog::getText(this, U("Nouvelle machine"), U("Nom de la machine :"),
+                                            QLineEdit::Normal, U("Ma machine"), &ok).trimmed();
+    if (!ok) return;
+    if (!nomValide(n) || QFileInfo::exists(dossierDe(n))) {
+        QMessageBox::warning(this, U("Nouvelle machine"), U("Nom invalide ou déjà utilisé."));
+        return;
+    }
+    MachineConfig c;
+    c.nom = n;
+    const MachineGeo &g = MachineGeo::i();
+    c.tableL = g.tableL; c.tableW = g.tableW; c.tableEp = g.tableEp;
+    c.palpD = g.palpD; c.palpH = g.palpH;
+    if (!c.ecrire(dossierDe(n))) { QMessageBox::warning(this, U("Nouvelle machine"), U("Impossible de créer le dossier.")); return; }
+    const bool premiere = MachineModel::liste().size() == 1;
+    if (premiere) { MachineModel::setNomActif(n); appliquerMachineActive(); }
+    remplirListe(n);
+    m_onglets->setCurrentIndex(0);
+}
+
+void ConfigPage::dupliquerMachine()
+{
+    const QString src = nomSelection();
+    if (src.isEmpty()) return;
+    bool ok = false;
+    const QString n = QInputDialog::getText(this, U("Dupliquer"), U("Nom de la copie :"),
+                                            QLineEdit::Normal, src + U(" copie"), &ok).trimmed();
+    if (!ok) return;
+    if (!nomValide(n) || QFileInfo::exists(dossierDe(n))) {
+        QMessageBox::warning(this, U("Dupliquer"), U("Nom invalide ou déjà utilisé."));
+        return;
+    }
+    if (!copierDossier(dossierDe(src), dossierDe(n))) { QMessageBox::warning(this, U("Dupliquer"), U("Copie impossible.")); return; }
+    MachineConfig c;
+    if (c.lire(dossierDe(n))) { c.nom = n; c.ecrire(dossierDe(n)); }
+    remplirListe(n);
+}
+
+void ConfigPage::renommerMachine()
+{
+    const QString ancien = nomSelection();
+    if (ancien.isEmpty()) return;
+    bool ok = false;
+    const QString n = QInputDialog::getText(this, U("Renommer"), U("Nouveau nom :"),
+                                            QLineEdit::Normal, ancien, &ok).trimmed();
+    if (!ok || n == ancien) return;
+    if (!nomValide(n) || QFileInfo::exists(dossierDe(n))) {
+        QMessageBox::warning(this, U("Renommer"), U("Nom invalide ou déjà utilisé."));
+        return;
+    }
+    const bool etaitActive = (ancien == MachineModel::nomActif());
+    if (!QDir().rename(dossierDe(ancien), dossierDe(n))) {
+        QMessageBox::warning(this, U("Renommer"), U("Renommage impossible (fichier ouvert ?)."));
+        return;
+    }
+    MachineConfig c;
+    if (c.lire(dossierDe(n))) { c.nom = n; c.ecrire(dossierDe(n)); }
+    m_nomCfg.clear();
+    if (etaitActive) { MachineModel::setNomActif(n); MachineModel::i().dossierActif = dossierDe(n); }
+    remplirListe(n);
+}
+
+void ConfigPage::rendreActive()
+{
+    const QString n = nomSelection();
+    if (n.isEmpty()) return;
+    MachineModel::setNomActif(n);
+    appliquerMachineActive();
+    remplirListe(n);
+}
+
+void ConfigPage::calerCentre()
+{
+    if (m_nomCfg.isEmpty()) return;
+    double x = 0, y = 0, z = 0;
+    if (!positionMachine || !positionMachine(x, y, z)) {
+        QMessageBox::information(this, U("Calage"), U("Position machine inconnue : CNC12 doit être connecté et les prises d'origine machine (POM) faites."));
+        return;
+    }
+    lireFormulaire(m_cfg);
+    m_cfg.centreConnu = true; m_cfg.centreX = x; m_cfg.centreY = y;
+    const MachineGeo &g = MachineGeo::i();
+    QString txt = U("Centre de la table relevé : X %1  Y %2 (coordonnées machine).").arg(x, 0, 'f', 2).arg(y, 0, 'f', 2);
+    if (g.palpOk) {
+        m_cfg.palpConnu = true;
+        m_cfg.palpX = g.palpX - x; m_cfg.palpY = g.palpY - y;
+        txt += U("\nPalpeur d'outil : X %1  Y %2 depuis le centre de la table.").arg(m_cfg.palpX, 0, 'f', 1).arg(m_cfg.palpY, 0, 'f', 1);
+    }
+    m_cfg.ecrire(dossierDe(m_nomCfg));
+    chargerFormulaire(m_nomCfg);
+    if (m_nomCfg == MachineModel::nomActif()) appliquerMachineActive();
+    m_onglets->setCurrentIndex(4);
+    QMessageBox::information(this, U("Calage"), txt);
+}
+
+void ConfigPage::ouvrirDossierMachine()
+{
+    const QString n = nomSelection();
+    const QString d = n.isEmpty() ? MachineModel::racine() : dossierDe(n);
+    QDir().mkpath(d);
+    QDesktopServices::openUrl(QUrl::fromLocalFile(d));
+}
+
+// ═════════════════════════════════════════════════════════════
+//  LANGUE, AFFICHAGE, CNC12, UNITÉS, DOSSIERS
+// ═════════════════════════════════════════════════════════════
+QWidget *ConfigPage::construireLangue()
+{
+    auto *w = new QWidget; w->setObjectName("panneau");
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(14, 10, 14, 10);
+    v->addWidget(titre(U("Langue"), U("Les textes de l'interface sont dans le fichier eazync.msg (dossier « lang » à côté d'EazyNC), "
+                                    "une entrée par texte avec une ligne par langue (fr:, en:…). Pour ajouter une langue, "
+                                    "il suffit d'ajouter ses lignes dans ce fichier.")));
+    auto *f = new QFormLayout;
+    m_cbLangue = new QComboBox(w);
+    QStringList langs = Translator::instance().availableLanguages();
+    for (const char *l : {"fr", "en"}) if (!langs.contains(l)) langs << l;
+    const QHash<QString, QString> noms = { {"fr", U("Français")}, {"en", "English"}, {"de", "Deutsch"},
+                                           {"es", U("Español")}, {"it", "Italiano"}, {"pt", U("Português")} };
+    for (const QString &c : langs) m_cbLangue->addItem(noms.value(c, c), c);
+    m_cbLangue->setCurrentIndex(qMax(0, m_cbLangue->findData(Translator::instance().language())));
+    f->addRow(U("Langue de l'interface"), m_cbLangue);
+    v->addLayout(f);
+    m_lblLangue = note(w, U("La traduction est commencée : le fichier contient déjà les textes des onglets et de plusieurs menus, "
+                            "l'interface les utilisera petit à petit."));
+    v->addWidget(m_lblLangue);
+    v->addStretch(1);
+    return w;
+}
+
+QWidget *ConfigPage::construireAffichage()
+{
+    auto *w = new QWidget; w->setObjectName("panneau");
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(14, 10, 14, 10);
+    v->addWidget(titre(U("Affichage"), U("Thème de toute l'application (même effet que le bouton en haut).")));
+    m_rbClair = new QRadioButton(U("Mode clair"), w);
+    m_rbSombre = new QRadioButton(U("Mode sombre"), w);
+    auto *grp = new QButtonGroup(w);
+    grp->addButton(m_rbClair); grp->addButton(m_rbSombre);
+    v->addWidget(m_rbClair);
+    v->addWidget(m_rbSombre);
+    connect(m_rbSombre, &QRadioButton::toggled, this, [this](bool on){ if (on != Theme::sombre()) emit themeDemande(on); });
+    v->addStretch(1);
+    return w;
+}
+
+QWidget *ConfigPage::construireCnc12()
+{
+    auto *w = new QWidget; w->setObjectName("panneau");
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(14, 10, 14, 10);
+    v->addWidget(titre(U("Liaison CNC12"), U("EazyNC lance CNC12 au démarrage et dialogue avec lui par l'API Centroid (CentroidWrapper v2).")));
+    m_lblCnc12 = new QLabel(w);
+    m_lblCnc12->setWordWrap(true);
+    m_lblCnc12->setTextFormat(Qt::RichText);
+    v->addWidget(m_lblCnc12);
+    v->addStretch(1);
+    return w;
+}
+
+QWidget *ConfigPage::construireUnites()
+{
+    auto *w = new QWidget; w->setObjectName("panneau");
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(14, 10, 14, 10);
+    v->addWidget(titre(U("Unités")));
+    auto *mm = new QRadioButton(U("Millimètres (G21)"), w); mm->setChecked(true);
+    auto *po = new QRadioButton(U("Pouces (G20) — à venir"), w); po->setEnabled(false);
+    v->addWidget(mm); v->addWidget(po);
+    v->addWidget(note(w, U("Le mode pouce est dans la feuille de route.")));
+    v->addStretch(1);
+    return w;
+}
+
+QWidget *ConfigPage::construireDossiers()
+{
+    auto *w = new QWidget; w->setObjectName("panneau");
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(14, 10, 14, 10);
+    v->addWidget(titre(U("Dossiers"), U("Où EazyNC range ses fichiers.")));
+    m_lblDossiers = new QLabel(w);
+    m_lblDossiers->setWordWrap(true);
+    m_lblDossiers->setTextFormat(Qt::RichText);
+    m_lblDossiers->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    v->addWidget(m_lblDossiers);
+    v->addStretch(1);
+    return w;
+}
+
+void ConfigPage::majInfos()
+{
+    const MachineGeo &g = MachineGeo::i();
+    auto fc = [](double x){ return QString::number(x, 'f', 1); };
+    if (m_lblCourses) {
+        m_lblCourses->setText(g.coursesOk
+            ? U("Lues dans CNC12 :\nX  %1 → %2\nY  %3 → %4\nZ  %5 → %6")
+                  .arg(fc(g.cMin[0]), fc(g.cMax[0]), fc(g.cMin[1]), fc(g.cMax[1]), fc(g.cMin[2]), fc(g.cMax[2]))
+            : U("Courses non lues (CNC12 non connecté ou POM non faites)."));
+    }
+    if (m_lblCalage) {
+        QString t = g.palpOk ? U("Palpeur d'outil lu dans CNC12 (G30 P3) : X %1  Y %2.").arg(fc(g.palpX), fc(g.palpY))
+                             : U("Palpeur d'outil non lu dans CNC12.");
+        if (m_cfg.centreConnu) t += U("\nCentre de table relevé : X %1  Y %2.").arg(fc(m_cfg.centreX), fc(m_cfg.centreY));
+        else t += U("\nCentre de table pas encore relevé.");
+        m_lblCalage->setText(t);
+    }
+    if (m_rbSombre) { QSignalBlocker b1(m_rbSombre), b2(m_rbClair); (Theme::sombre() ? m_rbSombre : m_rbClair)->setChecked(true); }
+    if (m_lblCnc12 && infoCnc12) m_lblCnc12->setText(infoCnc12());
+    if (m_lblDossiers) {
+        auto ligne = [](const QString &nom, const QString &chemin) {
+            return QString("<p><b>%1</b><br>%2</p>").arg(nom, chemin.isEmpty() ? U("<i>non trouvé</i>") : QDir::toNativeSeparators(chemin).toHtmlEscaped());
+        };
+        m_lblDossiers->setText(ligne(U("Programmes"), dossierProgrammes ? dossierProgrammes() : QString())
+                               + ligne(U("Machines"), MachineModel::racine())
+                               + ligne(U("Machine active"), MachineModel::dossier())
+                               + ligne(U("Table d'outils"), fichierOutils ? fichierOutils() : QString())
+                               + ligne(U("Fichier des langues"), Translator::instance().filePath()));
+    }
+}
+
+// ═════════════════════════════════════════════════════════════
+void ConfigPage::appliquerTheme()
+{
+    const Theme::Pal &t = Theme::pal();
+    setStyleSheet(QString(
+        "QWidget#pageConfig{background:%1;}"
+        "QWidget#transparent,QTabWidget QStackedWidget{background:transparent;}"
+        "QWidget#menuConfig,QWidget#panneau{background:%2;border:1px solid %3;border-radius:8px;}"
+        "QLabel{color:%4;background:transparent;font-size:10pt;}"
+        "QLabel#titreMenu{font-size:13pt;font-weight:bold;padding:4px 2px 8px 2px;}"
+        "QLabel#titre{font-size:14pt;font-weight:bold;}"
+        "QLabel#sousTitre{font-size:11pt;font-weight:bold;}"
+        "QLabel#note{color:%5;font-size:9pt;}"
+        "QLabel#badge{background:%6;color:%7;border-radius:4px;padding:3px 8px;font-size:9pt;font-weight:bold;}"
+        "QToolButton#rubrique{background:%8;color:%9;border:1px solid %10;border-radius:6px;font-size:11pt;font-weight:bold;text-align:left;padding-left:12px;}"
+        "QToolButton#rubrique:hover{background:%11;}"
+        "QToolButton#rubrique:checked{background:%6;color:%7;border-color:%6;}"
+        "QRadioButton,QCheckBox{color:%4;background:transparent;font-size:10pt;spacing:8px;}"
+        "QTabBar{background:transparent;}"
+        "QDoubleSpinBox,QComboBox,QLineEdit{background:%12;color:%13;border:1px solid %3;border-radius:4px;padding:4px 6px;font-size:10pt;}"
+        "QDoubleSpinBox:disabled,QComboBox:disabled{color:%5;}"
+        "QListWidget{background:%12;color:%13;border:1px solid %3;border-radius:4px;font-size:10pt;}"
+        "QListWidget::item{padding:8px 6px;}"
+        "QListWidget::item:selected{background:%8;color:%9;}"
+        "QTabWidget::pane{border:none;}"
+        "QTabBar::tab{background:%8;color:%9;border-radius:5px;padding:7px 14px;margin:2px 3px 6px 0;font-weight:bold;}"
+        "QTabBar::tab:selected{background:%6;color:%7;}")
+        .arg(t.fond, t.panneau, t.bord, t.texte, t.texteSec, t.actif, t.actifTexte)
+        .arg(t.btn, t.btnTexte, t.btnBord, t.btnSurvol, t.champ, t.champTexte));
+    for (QToolButton *b : m_sk) {
+        QFont f = b->font(); f.setBold(true); f.setPointSize(9); b->setFont(f);
+    }
+    majInfos();
+}

@@ -2,29 +2,117 @@
 // ═════════════════════════════════════════════════════════════
 //  Modèle 3D de la machine (vues 3D Manuel / Exécution / Simulation)
 //
-//  Dossier « machine » (à côté de l'exe ou dans un dossier parent) :
-//    bati.ezm, portique.ezm, chariot.ezm, z.ezm  : pièces de l'assemblage
-//        Fusion « montage final cnc », en mm, repère machine, origine =
-//        centre du DESSUS de la table (X machine = -Y Fusion, Y = X Fusion)
-//    machine.json : « nez » = nez de broche dans ce repère (état du modèle)
-//    table.ezm, trous.ezm : table 1200×1200×19 (dessus à z = 0, centrée) et
-//        taraudages M12 au pas de 100 (12 × 12), comme « table cnc.step »
-//  Format .ezm : "EZM1", nbSommets, nbIndices, sommets (x y z nx ny nz,
-//  float32), indices (uint32).
+//  Plusieurs machines, une par dossier :
+//      machines/<nom>/machine.json   (+ *.ezm si modèle importé)
+//  La machine active est gardée dans les réglages (« machine/active »).
+//  Le dossier « machines » est cherché à côté de l'exe puis dans les
+//  dossiers parents (ancien emplacement « machine/ » encore lu).
+//
+//  machine.json :
+//    nom, source ("simple" = machine dessinée en blocs par EazyNC,
+//    "importee" = pièces .ezm tirées d'un assemblage CAO), type
+//    ("portique" | "table" | "col"), table { L, W, ep, matiere, trouD,
+//    pas, depart }, nezHautTable, brocheD, tablePalpeurStep [x, y]
+//    (palpeur d'outil par rapport au centre du dessus de table),
+//    centreTableMachine [x, y], nez [x, y, z] (modèle importé).
+//
+//  Repère des maillages : mm, origine = centre du DESSUS de la table.
+//  Pièces : bâti (fixe), portique (Y), chariot (X + Y), Z (X + Y + Z),
+//  table, taraudages / rainures, chanfreins.
+//  Format .ezm : "EZM1" (x y z nx ny nz) ou "EZM2" (+ r g b), nbSommets,
+//  nbIndices, sommets float32, indices uint32.
 // ═════════════════════════════════════════════════════════════
 #include <QVector>
 #include <QVector3D>
+#include <QVector2D>
+#include <utility>
 #include <QString>
+#include <QStringList>
 #include <QFile>
 #include <QDir>
 #include <QFileInfo>
+#include <QSettings>
 #include <QCoreApplication>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonArray>
-#include <QMutex>
 #include <QDebug>
-#include <atomic>
+#include <cmath>
+
+// ── Réglages d'une machine (machine.json) ─────────────────────
+struct MachineConfig
+{
+    QString nom;
+    QString source = "simple";        // "simple" ou "importee"
+    QString type   = "portique";      // "portique", "table", "col"
+    double tableL = 1000, tableW = 1200, tableEp = 20;
+    QString matiere = "acier";        // "acier", "rainures", "martyr", "alu"
+    double trouD = 12, pas = 100, depart = 50;   // taraudages / rainures
+    double nezHaut = 130;             // nez de broche au-dessus de la table, Z machine 0
+    double brocheD = 80;
+    double palpD = 30, palpH = 50;    // palpeur d'outil
+    bool   palpConnu = false;  double palpX = 0, palpY = 0;     // palpeur / centre table
+    bool   centreConnu = false; double centreX = 0, centreY = 0; // centre table en coordonnées machine
+    QJsonObject brut;                 // tout le fichier (garde les clés inconnues)
+
+    static QString nomsMatiere(const QString &m)
+    {
+        if (m == "rainures") return QString::fromUtf8("Rainures en T");
+        if (m == "martyr")   return QString::fromUtf8("Martyr bois");
+        if (m == "alu")      return QString::fromUtf8("Aluminium lisse");
+        return QString::fromUtf8("Acier taraudé");
+    }
+
+    bool lire(const QString &dossier)
+    {
+        QFile f(dossier + "/machine.json");
+        if (!f.open(QIODevice::ReadOnly)) return false;
+        brut = QJsonDocument::fromJson(f.readAll()).object();
+        const QJsonObject &o = brut;
+        nom = o.value("nom").toString(QFileInfo(dossier).fileName());
+        const bool aEzm = QFileInfo::exists(dossier + "/bati.ezm");
+        source = o.value("source").toString(aEzm ? "importee" : "simple");
+        type = o.value("type").toString("portique");
+        const QJsonObject t = o.value("table").toObject();
+        tableL = t.value("L").toDouble(1000); tableW = t.value("W").toDouble(1200);
+        tableEp = t.value("ep").toDouble(20);
+        matiere = t.value("matiere").toString("acier");
+        trouD = t.value("trouD").toDouble(12); pas = t.value("pas").toDouble(100);
+        depart = t.value("depart").toDouble(50);
+        nezHaut = o.value("nezHautTable").toDouble(130);
+        brocheD = o.value("brocheD").toDouble(80);
+        const QJsonObject p = o.value("palpeur").toObject();
+        palpD = p.value("D").toDouble(30); palpH = p.value("H").toDouble(50);
+        const QJsonArray ps = o.value("tablePalpeurStep").toArray();
+        palpConnu = ps.size() >= 2;
+        if (palpConnu) { palpX = ps[0].toDouble(); palpY = ps[1].toDouble(); }
+        const QJsonArray c = o.value("centreTableMachine").toArray();
+        centreConnu = c.size() >= 2;
+        if (centreConnu) { centreX = c[0].toDouble(); centreY = c[1].toDouble(); }
+        return true;
+    }
+
+    bool ecrire(const QString &dossier)
+    {
+        QJsonObject o = brut;
+        o["nom"] = nom; o["source"] = source; o["type"] = type;
+        QJsonObject t;
+        t["L"] = tableL; t["W"] = tableW; t["ep"] = tableEp; t["matiere"] = matiere;
+        t["trouD"] = trouD; t["pas"] = pas; t["depart"] = depart;
+        o["table"] = t;
+        o["nezHautTable"] = nezHaut; o["brocheD"] = brocheD;
+        QJsonObject p; p["D"] = palpD; p["H"] = palpH; o["palpeur"] = p;
+        if (palpConnu) o["tablePalpeurStep"] = QJsonArray{palpX, palpY}; else o.remove("tablePalpeurStep");
+        if (centreConnu) o["centreTableMachine"] = QJsonArray{centreX, centreY}; else o.remove("centreTableMachine");
+        if (!o.contains("unite")) o["unite"] = "mm";
+        QDir().mkpath(dossier);
+        QFile f(dossier + "/machine.json");
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+        f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
+        brut = o;
+        return true;
+    }
+};
 
 struct MachineModel
 {
@@ -32,17 +120,34 @@ struct MachineModel
     struct Maillage { QVector<float> v; QVector<quint32> i; int pas = 6; };   // pas 9 : + couleur r g b
 
     Maillage pieces[NbPieces];
-    QVector3D nez;                         // nez de broche (repère table)
-    float nezHaut = 130.f;                 // nez de broche au-dessus de la table, Z machine = 0 (mesuré par Jb)
-    QVector3D palpeurStep{-494.f, 279.f, 45.f};   // centre / dessus du palpeur dans la table STEP
+    QVector3D nez;                         // nez de broche (repère table, état du modèle)
+    float nezHaut = 130.f;                 // nez de broche au-dessus de la table, Z machine = 0
+    QVector3D palpeurStep{-494.f, 279.f, 45.f};   // palpeur d'outil / centre du dessus de table
+    bool palpeurConnu = false;
+    bool centreConnu = false; QVector2D centreMachine;
     bool modeleOk = false;                 // pièces de la machine chargées
     bool tableOk = false;                  // table + trous chargés
+    QString dossierActif;
     int version = 0;
 
     static MachineModel &i() { static MachineModel m; static bool fait = false; if (!fait) { fait = true; m.charger(); } return m; }
     bool pret() const { return modeleOk; }
 
-    static QString dossier()
+    // ── Dossiers ──────────────────────────────────────────────
+    // Dossier « machines » : à côté de l'exe ou dans un dossier parent
+    static QString racine()
+    {
+        QDir d(QCoreApplication::applicationDirPath());
+        for (int k = 0; k < 6; ++k) {
+            if (QFileInfo(d.filePath("machines")).isDir()) return d.filePath("machines");
+            if (!d.cdUp()) break;
+        }
+        // Ancien emplacement « machine/ » : on crée « machines » à côté
+        const QString ancien = ancienDossier();
+        if (!ancien.isEmpty()) return QFileInfo(ancien).absolutePath() + "/machines";
+        return QCoreApplication::applicationDirPath() + "/machines";
+    }
+    static QString ancienDossier()
     {
         QDir d(QCoreApplication::applicationDirPath());
         for (int k = 0; k < 6; ++k) {
@@ -51,7 +156,31 @@ struct MachineModel
         }
         return QString();
     }
+    static QStringList liste()
+    {
+        QStringList l;
+        const QDir r(racine());
+        for (const QString &n : r.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase))
+            if (QFileInfo::exists(r.filePath(n + "/machine.json"))) l << n;
+        return l;
+    }
+    static QString nomActif()
+    {
+        QSettings s("EazyNC", "EazyNC");
+        const QString n = s.value("machine/active").toString();
+        const QStringList l = liste();
+        if (!n.isEmpty() && l.contains(n)) return n;
+        return l.isEmpty() ? QString() : l.first();
+    }
+    static void setNomActif(const QString &n) { QSettings s("EazyNC", "EazyNC"); s.setValue("machine/active", n); }
+    static QString dossier()
+    {
+        const QString n = nomActif();
+        if (!n.isEmpty()) return racine() + "/" + n;
+        return ancienDossier();
+    }
 
+    // ── Lecture des maillages ─────────────────────────────────
     static bool lireEzm(const QString &f, Maillage &m)
     {
         QFile fi(f);
@@ -67,37 +196,165 @@ struct MachineModel
         if (fi.read(reinterpret_cast<char*>(m.i.data()), qint64(ni) * 4) != qint64(ni) * 4) return false;
         return true;
     }
-    static void ecrireEzm_inutilise(const QString &f, const Maillage &m)
-    {
-        QFile fo(f);
-        if (!fo.open(QIODevice::WriteOnly)) return;
-        const quint32 nv = quint32(m.v.size() / 6), ni = quint32(m.i.size());
-        fo.write("EZM1", 4); fo.write(reinterpret_cast<const char*>(&nv), 4); fo.write(reinterpret_cast<const char*>(&ni), 4);
-        fo.write(reinterpret_cast<const char*>(m.v.constData()), qint64(m.v.size()) * 4);
-        fo.write(reinterpret_cast<const char*>(m.i.constData()), qint64(m.i.size()) * 4);
-    }
+
+    void recharger() { for (Maillage &m : pieces) m = Maillage(); modeleOk = tableOk = false; charger(); }
 
     void charger()
     {
         const QString d = dossier();
-        if (d.isEmpty()) { qDebug() << "[MACHINE3D] dossier machine introuvable"; return; }
-        QFile j(d + "/machine.json");
-        if (j.open(QIODevice::ReadOnly)) {
-            const QJsonObject o = QJsonDocument::fromJson(j.readAll()).object();
-            const QJsonArray n = o.value("nez").toArray();
+        dossierActif = d;
+        // Première fois : la machine choisie devient la machine active enregistrée
+        // (sinon une machine ajoutée plus tard, plus haut dans l'ordre, prendrait sa place)
+        if (QSettings("EazyNC", "EazyNC").value("machine/active").toString().isEmpty() && !nomActif().isEmpty())
+            setNomActif(nomActif());
+        MachineConfig c;
+        if (d.isEmpty() || !c.lire(d)) { qDebug() << "[MACHINE3D] aucune machine configurée"; ++version; return; }
+        nezHaut = float(c.nezHaut);
+        palpeurConnu = c.palpConnu;
+        palpeurStep = QVector3D(float(c.palpX), float(c.palpY), 45.f);
+        centreConnu = c.centreConnu;
+        centreMachine = QVector2D(float(c.centreX), float(c.centreY));
+        if (c.source == "importee") {
+            const QJsonArray n = c.brut.value("nez").toArray();
             if (n.size() == 3) nez = QVector3D(float(n[0].toDouble()), float(n[1].toDouble()), float(n[2].toDouble()));
-            const QJsonArray p = o.value("tablePalpeurStep").toArray();
-            if (p.size() >= 2) palpeurStep = QVector3D(float(p[0].toDouble()), float(p[1].toDouble()), 45.f);
-            nezHaut = float(o.value("nezHautTable").toDouble(130.0));
+            const char *noms[4] = {"bati", "portique", "chariot", "z"};
+            bool ok = true;
+            for (int k = 0; k < 4; ++k) ok = lireEzm(QString("%1/%2.ezm").arg(d, noms[k]), pieces[k]) && ok;
+            modeleOk = ok;
+            tableOk = lireEzm(d + "/table.ezm", pieces[Table]) && lireEzm(d + "/trous.ezm", pieces[Trous]);
+            lireEzm(d + "/chanfreins.ezm", pieces[Chanfreins]);
+        } else {
+            dessinerSimple(c);
         }
-        const char *noms[4] = {"bati", "portique", "chariot", "z"};
-        bool ok = true;
-        for (int k = 0; k < 4; ++k) ok = lireEzm(QString("%1/%2.ezm").arg(d, noms[k]), pieces[k]) && ok;
-        modeleOk = ok;
-        qDebug() << "[MACHINE3D] pièces" << (ok ? "chargées" : "manquantes") << "depuis" << d;
-        // Table 1200 × 1200 × 19 (dessus à z = 0) et taraudages M12 au pas de 100
-        tableOk = lireEzm(d + "/table.ezm", pieces[Table]) && lireEzm(d + "/trous.ezm", pieces[Trous]);
-        lireEzm(d + "/chanfreins.ezm", pieces[Chanfreins]);       // bord clair des taraudages
+        qDebug() << "[MACHINE3D]" << c.nom << c.source << (modeleOk ? "prête" : "incomplète") << "depuis" << d;
         ++version;
+    }
+
+    // ── Machine simple dessinée en blocs ──────────────────────
+    struct Pinceau {
+        Maillage &m; float r = 0.5f, g = 0.5f, b = 0.5f;
+        void sommet(const QVector3D &p, const QVector3D &n) { m.v << p.x() << p.y() << p.z() << n.x() << n.y() << n.z() << r << g << b; }
+        void quad(const QVector3D &a, const QVector3D &bb, const QVector3D &c, const QVector3D &d, const QVector3D &n)
+        {
+            const quint32 o = quint32(m.v.size() / 9);
+            sommet(a, n); sommet(bb, n); sommet(c, n); sommet(d, n);
+            m.i << o << o + 1 << o + 2 << o << o + 2 << o + 3;
+        }
+        void boite(float x0, float y0, float z0, float x1, float y1, float z1)
+        {
+            if (x0 > x1) std::swap(x0, x1);
+            if (y0 > y1) std::swap(y0, y1);
+            if (z0 > z1) std::swap(z0, z1);
+            quad({x0,y0,z1},{x1,y0,z1},{x1,y1,z1},{x0,y1,z1},{0,0,1});
+            quad({x0,y0,z0},{x0,y1,z0},{x1,y1,z0},{x1,y0,z0},{0,0,-1});
+            quad({x1,y0,z0},{x1,y1,z0},{x1,y1,z1},{x1,y0,z1},{1,0,0});
+            quad({x0,y0,z0},{x0,y0,z1},{x0,y1,z1},{x0,y1,z0},{-1,0,0});
+            quad({x0,y1,z0},{x0,y1,z1},{x1,y1,z1},{x1,y1,z0},{0,1,0});
+            quad({x0,y0,z0},{x1,y0,z0},{x1,y0,z1},{x0,y0,z1},{0,-1,0});
+        }
+        void cylindre(float cx, float cy, float z0, float z1, float rr, int n = 36)
+        {
+            for (int k = 0; k < n; ++k) {
+                const float a0 = 2.f * 3.14159265f * k / n, a1 = 2.f * 3.14159265f * (k + 1) / n;
+                const QVector3D n0(cosf(a0), sinf(a0), 0), n1(cosf(a1), sinf(a1), 0);
+                const QVector3D nm = (n0 + n1).normalized();
+                quad({cx + rr*n0.x(), cy + rr*n0.y(), z0}, {cx + rr*n1.x(), cy + rr*n1.y(), z0},
+                     {cx + rr*n1.x(), cy + rr*n1.y(), z1}, {cx + rr*n0.x(), cy + rr*n0.y(), z1}, nm);
+            }
+            disque(cx, cy, z1, rr, n);
+            disque(cx, cy, z0, rr, n, true);
+        }
+        void disque(float cx, float cy, float z, float rr, int n = 24, bool dessous = false)
+        {
+            const quint32 o = quint32(m.v.size() / 9);
+            const QVector3D nz(0, 0, dessous ? -1.f : 1.f);
+            sommet({cx, cy, z}, nz);
+            for (int k = 0; k <= n; ++k) {
+                const float a = 2.f * 3.14159265f * k / n;
+                sommet({cx + rr * cosf(a), cy + rr * sinf(a), z}, nz);
+            }
+            for (int k = 0; k < n; ++k) {
+                if (dessous) m.i << o << o + 2 + k << o + 1 + k;
+                else         m.i << o << o + 1 + k << o + 2 + k;
+            }
+        }
+    };
+
+    void dessinerSimple(const MachineConfig &c)
+    {
+        for (Maillage &mm : pieces) { mm = Maillage(); mm.pas = 9; }
+        const float L = float(c.tableL), W = float(c.tableW), E = float(c.tableEp);
+        const float H = float(c.nezHaut), rb = float(qMax(20.0, c.brocheD * 0.5));
+        nez = QVector3D(0, 0, H);
+        auto pin = [this](Piece p, float r, float g, float b) { Pinceau q{pieces[p]}; q.r = r; q.g = g; q.b = b; return q; };
+
+        // Table et sa matière
+        {
+            float r = 0.62f, g = 0.64f, b = 0.68f;
+            if (c.matiere == "martyr") { r = 0.80f; g = 0.66f; b = 0.45f; }
+            if (c.matiere == "alu" || c.matiere == "rainures") { r = 0.72f; g = 0.74f; b = 0.77f; }
+            Pinceau t = pin(Table, r, g, b);
+            t.boite(-L/2, -W/2, -E, L/2, W/2, 0);
+            Pinceau tr = pin(Trous, 0.10f, 0.10f, 0.11f);
+            Pinceau ch = pin(Chanfreins, 0.80f, 0.82f, 0.85f);
+            const float p = float(qMax(5.0, c.pas)), d0 = float(qMax(0.0, c.depart)), rt = float(qMax(1.0, c.trouD)) * 0.5f;
+            if (c.matiere == "acier") {
+                for (float x = -L/2 + d0; x <= L/2 - rt; x += p)
+                    for (float y = -W/2 + d0; y <= W/2 - rt; y += p) {
+                        ch.disque(x, y, 0.05f, rt * 1.25f, 20);
+                        tr.disque(x, y, 0.08f, rt, 20);
+                    }
+            } else if (c.matiere == "rainures") {
+                for (float y = -W/2 + d0; y <= W/2 - rt; y += p)
+                    tr.boite(-L/2, y - rt, 0.02f, L/2, y + rt, 0.06f);
+            }
+        }
+        const float gris[3] = {0.40f, 0.43f, 0.47f}, clair[3] = {0.70f, 0.74f, 0.79f};
+        const float zb = H + 170.f;                  // dessous de la poutre
+        const float yp = rb + 45.f;                  // face avant de la poutre
+        if (c.type == "col") {
+            // Fraiseuse : la table bouge en X et Y, la colonne et la tête sont fixes
+            Pinceau col = pin(Chariot, gris[0], gris[1], gris[2]);
+            col.boite(-110, rb + 60, -E - 420, 110, rb + 280, H + 520);
+            col.boite(-90, rb + 10, H + 300, 90, rb + 60, H + 480);          // bras / tête
+            Pinceau base = pin(Chariot, 0.33f, 0.35f, 0.38f);
+            base.boite(-L/2 * 0.8f, -W/2 - 60, -E - 520, L/2 * 0.8f, rb + 300, -E - 420);
+            Pinceau sel = pin(Bati, clair[0], clair[1], clair[2]);
+            sel.boite(-L/2 * 0.7f, -W/2 * 0.8f, -E - 160, L/2 * 0.7f, W/2 * 0.8f, -E);
+        } else {
+            // Portique : bâti fixe (portique mobile en Y) ou portique fixe (table mobile)
+            const bool tableMobile = (c.type == "table");
+            Pinceau bati = pin(tableMobile ? Portique : Bati, 0.33f, 0.35f, 0.38f);
+            const float yb0 = tableMobile ? -W : -W/2 - 60, yb1 = tableMobile ? W : W/2 + 60;
+            bati.boite(-L/2 - 80, yb0, -E - 160, L/2 + 80, yb1, -E - 40);
+            Pinceau rail = pin(tableMobile ? Portique : Bati, gris[0], gris[1], gris[2]);
+            for (int s : {-1, 1}) {
+                rail.boite(s * (L/2 + 20), yb0, -E - 40, s * (L/2 + 75), yb1, 20);
+                Pinceau tige = pin(tableMobile ? Portique : Bati, 0.85f, 0.86f, 0.88f);
+                tige.boite(s * (L/2 + 35), yb0, 20, s * (L/2 + 60), yb1, 32);
+            }
+            if (tableMobile) {
+                Pinceau sel = pin(Bati, clair[0], clair[1], clair[2]);
+                sel.boite(-L/2 * 0.8f, -W/2 * 0.9f, -E - 40, L/2 * 0.8f, W/2 * 0.9f, -E);
+            }
+            Pinceau por = pin(Portique, clair[0], clair[1], clair[2]);
+            for (int s : {-1, 1})
+                por.boite(s * (L/2 + 20), yp - 30, 32, s * (L/2 + 75), yp + 130, zb + 150);
+            por.boite(-L/2 - 75, yp, zb, L/2 + 75, yp + 100, zb + 150);
+            Pinceau rp = pin(Portique, 0.85f, 0.86f, 0.88f);
+            rp.boite(-L/2 - 20, yp - 8, zb + 20, L/2 + 20, yp, zb + 40);
+            rp.boite(-L/2 - 20, yp - 8, zb + 110, L/2 + 20, yp, zb + 130);
+            Pinceau cha = pin(Chariot, 0.30f, 0.45f, 0.72f);
+            cha.boite(-95, rb + 15, zb - 30, 95, yp - 8, zb + 180);
+        }
+        // Ensemble broche (Z) : plaque, broche, moteur ; l'écrou de pince est dessiné avec l'outil
+        Pinceau pl = pin(AxeZ, 0.40f, 0.65f, 0.30f);
+        pl.boite(-70, rb, H + 24, 70, rb + 15, H + 340);
+        Pinceau br = pin(AxeZ, 0.13f, 0.13f, 0.14f);
+        br.cylindre(0, 0, H + 24, H + 250, rb);
+        Pinceau mo = pin(AxeZ, 0.22f, 0.23f, 0.25f);
+        mo.cylindre(0, 0, H + 250, H + 310, rb * 0.75f);
+        modeleOk = true;
+        tableOk = true;
     }
 };

@@ -13,6 +13,7 @@
 #include "stockalphasoftkey.h"
 #include "zoneimd.h"
 #include "theme.h"
+#include "configpage.h"
 #include <QToolButton>
 #include "sim3dwidget.h"
 #include "simulationpage.h"
@@ -233,6 +234,40 @@ MainWindow::MainWindow(QWidget *parent)
         fLay->addWidget(m_fileBrowserPage);
         ui->stackedPages->addWidget(pageFichiers);  // index 5
     }
+
+    // ── Page Configuration (bouton en haut des pages) ───────
+    m_configPage = new ConfigPage(this);
+    ui->stackedPages->addWidget(m_configPage);
+    m_idxConfig = ui->stackedPages->indexOf(m_configPage);
+    ui->softkeyStack->addWidget(m_configPage->softkeyBar());
+    m_skIdxConfig = ui->softkeyStack->indexOf(m_configPage->softkeyBar());
+    m_configPage->positionMachine = [this](double &x, double &y, double &z) {
+        if (!bridge || !bridge->isLoaded() || !MachineGeo::i().prisOrigine) return false;
+        x = bridge->getMachineDro(0); y = bridge->getMachineDro(1); z = bridge->getMachineDro(2);
+        return true;
+    };
+    m_configPage->infoCnc12 = [this]() {
+        const bool ok = bridge && bridge->isLoaded() && bridge->connecte();
+        auto rev = [](int r) { return r > 0 ? QString::number(r) : QString::fromUtf8("non communiquée"); };
+        const MachineGeo &g = MachineGeo::i();
+        return QString::fromUtf8(
+            "<p><b>Connexion :</b> <span style='color:%1'>%2</span></p>"
+            "<p><b>Version CNC12 :</b> %3<br><b>Version API :</b> %4</p>"
+            "<p><b>Prises d'origine machine (POM) :</b> %5</p>"
+            "<p><b>CNC12 :</b> C:/cncm/cncm.exe, lancé automatiquement par EazyNC</p>")
+            .arg(ok ? "#3B8A12" : "#C02020", ok ? QString::fromUtf8("connecté") : QString::fromUtf8("non connecté"),
+                 rev(bridge ? bridge->revisionCnc12() : -1), rev(bridge ? bridge->revisionApi() : -1),
+                 g.prisOrigine ? QString::fromUtf8("faites") : QString::fromUtf8("à faire"));
+    };
+    m_configPage->dossierProgrammes = []{ return QString("C:/cncm/ncfiles"); };
+    m_configPage->fichierOutils = []{ return QApplication::applicationDirPath() + "/tools.json"; };
+    connect(m_configPage, &ConfigPage::themeDemande, this, [this](bool sombre) {
+        Theme::setSombre(sombre); appliquerTheme();
+    });
+    connect(m_configPage, &ConfigPage::machineChangee, this, [this] {
+        for (Sim3DWidget *w : findChildren<Sim3DWidget*>()) w->update();
+        if (Sim3DWidget *a = m_configPage->apercu()) a->fitAll();
+    });
     connect(m_fileBrowserPage, &FileBrowserPage::openEncFile,
             this, [this](const QString &path){
                 // Chargement selon la page d'où on vient :
@@ -553,6 +588,12 @@ MainWindow::MainWindow(QWidget *parent)
         m_btnTheme->setFixedWidth(150);         // le texte change : largeur fixe, les onglets ne bougent pas
         lay->insertWidget(lay->indexOf(ui->tabFichiers) + 1, m_btnTheme);
         connect(m_btnTheme, &QToolButton::clicked, this, [this]{ Theme::setSombre(!Theme::sombre()); appliquerTheme(); });
+        m_btnConfig = new QToolButton(ui->tabFichiers->parentWidget());
+        m_btnConfig->setFocusPolicy(Qt::NoFocus);
+        m_btnConfig->setFixedWidth(160);
+        m_btnConfig->setText(QString::fromUtf8("⚙ Configuration"));
+        lay->insertWidget(lay->indexOf(m_btnTheme) + 1, m_btnConfig);
+        connect(m_btnConfig, &QToolButton::clicked, this, [this]{ ouvrirConfiguration(); });
     }
 
     switchPage(0);
@@ -1755,6 +1796,9 @@ void MainWindow::switchPage(int index)
     } else if (index == 2) {
         // Exécution → skPage_execution (index 4)
         ui->softkeyStack->setCurrentIndex(4);
+    } else if (index == m_idxConfig) {
+        ui->softkeyStack->setCurrentIndex(m_skIdxConfig);
+        if (m_configPage) m_configPage->majInfos();
     } else {
         // MDI(3)→5  Sim(4)→6  Fichiers(5)→7
         ui->softkeyStack->setCurrentIndex(index + 2);
@@ -1791,6 +1835,23 @@ void MainWindow::updateTabStyles(int active)
     };
     for (int i = 0; i < tabs.size(); ++i)
         tabs[i]->setStyleSheet(i == active ? styleOn : styleOff);
+    if (m_btnConfig) {
+        const bool on = (active == m_idxConfig && m_idxConfig >= 0);
+        m_btnConfig->setStyleSheet(QString(
+            "QToolButton{background:%1;color:%2;border:1px solid %3;border-radius:6px;font-size:9pt;font-weight:bold;"
+            "padding:6px 12px;margin:3px 2px 2px 2px;}QToolButton:hover{background:%4;}")
+            .arg(on ? t.actif : t.onglet, on ? t.actifTexte : t.ongletTexte, on ? t.actif : t.onglet, on ? t.actif : t.ongletSurvol));
+    }
+}
+
+void MainWindow::ouvrirConfiguration(int rubrique)
+{
+    if (!m_configPage || m_idxConfig < 0) return;
+    if (m_currentPage != m_idxConfig) m_previousPage = m_currentPage;
+    switchPage(m_idxConfig);
+    if (rubrique >= 0) m_configPage->ouvrir(ConfigPage::Rubrique(rubrique));
+    // Aperçu 3D : même programme que la vue Manuel / Exécution, outil réel
+    if (Sim3DWidget *a = m_configPage->apercu()) QTimer::singleShot(300, a, [a]{ a->fitAll(); });
 }
 
 // ── Thème clair / sombre : barre du haut, softkeys, page Manuel ──
@@ -1798,6 +1859,7 @@ void MainWindow::appliquerTheme()
 {
     const Theme::Pal &t = Theme::pal();
     updateTabStyles(m_currentPage);
+    if (m_configPage) m_configPage->appliquerTheme();
     if (m_btnTheme) {
         m_btnTheme->setText(Theme::sombre() ? QString::fromUtf8("☀ Mode clair") : QString::fromUtf8("☾ Mode sombre"));
         m_btnTheme->setStyleSheet(QString(
@@ -1928,6 +1990,11 @@ void MainWindow::refreshDroRapide()
     if (m_simManuel && m_currentPage == 0) {
         m_simManuel->setLiveToolPos(QVector3D(float(w[0]), float(w[1]), float(w[2])));
         if ((nTic % 40) == 1 && state.isLoaded()) m_simManuel->setLiveToolNumber(state.getToolNumber());
+    }
+    if (m_configPage && m_currentPage == m_idxConfig) {
+        Sim3DWidget *a = m_configPage->apercu();
+        a->setLiveToolPos(QVector3D(float(w[0]), float(w[1]), float(w[2])));
+        if ((nTic % 40) == 1 && state.isLoaded()) a->setLiveToolNumber(state.getToolNumber());
     }
 }
 
@@ -2622,56 +2689,8 @@ void MainWindow::afficherQuestionM2xx(int codeM, const QString &texte0, bool att
 // ═══════════════════════════════════════════════════════════════
 void MainWindow::reglagesMachine()
 {
-    MachineGeo &g = MachineGeo::i();
-    QDialog dlg(this);
-    dlg.setWindowTitle(QString::fromUtf8("Réglages machine"));
-    auto *lay = new QVBoxLayout(&dlg);
-    auto *form = new QFormLayout;
-    auto spin = [&dlg](double v, double mn, double mx) {
-        auto *s = new QDoubleSpinBox(&dlg);
-        s->setRange(mn, mx); s->setDecimals(2); s->setValue(v); s->setSuffix(" mm");
-        s->setMinimumWidth(140);
-        return s;
-    };
-    auto *sL = spin(g.tableL, 10, 10000), *sW = spin(g.tableW, 10, 10000), *sE = spin(g.tableEp, 1, 500);
-    auto *cbAuto = new QCheckBox(QString::fromUtf8("Coin X− / Y+ de la table au coin des courses"), &dlg);
-    cbAuto->setChecked(g.tablePosAuto);
-    auto *sX = spin(g.tableX0, -10000, 10000), *sY = spin(g.tableY0, -10000, 10000);
-    auto *sD = spin(g.palpD, 1, 300), *sH = spin(g.palpH, 1, 500);
-    form->addRow(QString::fromUtf8("Table : longueur X"), sL);
-    form->addRow(QString::fromUtf8("Table : largeur Y"), sW);
-    form->addRow(QString::fromUtf8("Table : épaisseur"), sE);
-    form->addRow(cbAuto);
-    form->addRow(QString::fromUtf8("X machine du bord X− de la table"), sX);
-    form->addRow(QString::fromUtf8("Y machine du bord Y+ de la table"), sY);
-    form->addRow(QString::fromUtf8("Palpeur d'outil : diamètre"), sD);
-    form->addRow(QString::fromUtf8("Palpeur d'outil : hauteur sur la table"), sH);
-    auto majAuto = [=]{ sX->setEnabled(!cbAuto->isChecked()); sY->setEnabled(!cbAuto->isChecked()); };
-    connect(cbAuto, &QCheckBox::toggled, &dlg, majAuto);
-    majAuto();
-    lay->addLayout(form);
-    auto fc = [](double v){ return QString::number(v, 'f', 1); };
-    auto *info = new QLabel(&dlg);
-    info->setWordWrap(true);
-    info->setText(QString::fromUtf8(g.prisOrigine ? "" : "<b style='color:#C02020;'>Prise d'origine machine (POM) non faite : "
-                                    "la table, les courses et le palpeur ne s'affichent qu'après les POM.</b><br>")
-                  + QString::fromUtf8("Lu dans CNC12 :<br>Courses : %1<br>Palpeur d'outil (point de référence 3, G30 P3) : %2<br>"
-                                    "<i>Le dessus de la table est pris sous le brut (le brut est posé dessus).</i>")
-        .arg(g.coursesOk ? QString("X %1 / %2   Y %3 / %4   Z %5 / %6").arg(fc(g.cMin[0]), fc(g.cMax[0]), fc(g.cMin[1]), fc(g.cMax[1]), fc(g.cMin[2]), fc(g.cMax[2]))
-                         : QString::fromUtf8("non lues (CNC12 non connecté ?)"),
-             g.palpOk ? QString("X %1   Y %2").arg(fc(g.palpX), fc(g.palpY)) : QString::fromUtf8("non lu")));
-    lay->addWidget(info);
-    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
-    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
-    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
-    lay->addWidget(bb);
-    if (dlg.exec() != QDialog::Accepted) return;
-    g.tableL = sL->value(); g.tableW = sW->value(); g.tableEp = sE->value();
-    g.tablePosAuto = cbAuto->isChecked(); g.tableX0 = sX->value(); g.tableY0 = sY->value();
-    g.palpD = sD->value(); g.palpH = sH->value();
-    g.enregistrer();
-    ++g.version;
-    for (Sim3DWidget *w : findChildren<Sim3DWidget*>()) w->update();
+    // Les réglages machine sont maintenant dans Configuration > Machine
+    ouvrirConfiguration(ConfigPage::RMachine);
 }
 
 

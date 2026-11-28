@@ -45,7 +45,11 @@ Other simulation improvements: stepless speed control (− / + buttons), sharp b
 
 ![Simulation with the machine model](docs/images/simulation-machine.jpg)
 
-> The developer's machine meshes are provided as an example in `machine/` (see `machine/LISEZMOI.md`). Without this folder, the simulation shows a plain table. A method to set up your own machine is in preparation.
+### Configuration: several machines
+
+A **Configuration** button at the top of the pages, with one section per setting: Machine, Language, Display, CNC12 link, Units, Folders. In **Machine**, each machine is a folder in `machines/`: create a new one, duplicate, rename and pick the active machine. A machine is set up in 5 tabs (Type, Travel read from CNC12, Table, Spindle, Calibration). Without a CAD file, EazyNC draws it in blocks from these settings: moving gantry, moving table or fixed-head mill, tapped steel table, T-slot table or spoil board. Calibration is done by bringing the spindle above the table centre ("Table centre = current spindle" softkey). The developer's machine is provided in `machines/Machine-Jb` (imported from Fusion 360) and an example router in `machines/Exemple-routeur` (see `machines/LISEZMOI.md`).
+
+![Configuration: Machine section](docs/images/configuration-machine.jpg)
 
 ### CNC12 link: CentroidWrapper v2
 
@@ -177,7 +181,8 @@ gcodeengine.*              program header and footer, data structures
 clipper2/ clipper2utils.*  offsets and boolean operations (Clipper2)
 cadviewwidget.* cadimporter.*   DXF / STEP converter
 sim3dwidget.* simulationpage.h  3D simulation
-machinemodel.h machinegeo.h  machine model and dimensions (machine/ folder)
+configpage.*                Configuration page (machines, language, display…)
+machinemodel.h machinegeo.h  machine models and dimensions (machines/ folder)
 zoneimd.*                  manual M / S / F commands and origin setting
 theme.h                    light / dark theme
 tooldatabase.* tooltabledialog.*  tool table

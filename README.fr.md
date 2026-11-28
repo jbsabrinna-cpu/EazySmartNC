@@ -43,7 +43,11 @@ Autres améliorations de la simulation : vitesse réglable sans paliers (boutons
 
 ![Simulation avec le modèle de la machine](docs/images/simulation-machine.jpg)
 
-> Les maillages de la machine du développeur sont fournis en exemple dans `machine/` (voir `machine/LISEZMOI.md`). Sans ce dossier, la simulation affiche une table simple. Une méthode pour configurer sa propre machine est en préparation.
+### Configuration : plusieurs machines
+
+Bouton **Configuration** en haut des pages, avec une rubrique par réglage : Machine, Langue, Affichage, Liaison CNC12, Unités, Dossiers. Dans **Machine**, chaque machine est un dossier de `machines/` : on en crée une nouvelle, on duplique, on renomme et on choisit la machine active. Une machine se règle en 5 onglets (Type, Courses lues dans CNC12, Table, Broche, Calage). Sans fichier CAO, EazyNC la dessine en blocs d'après ces réglages : portique mobile, table mobile ou fraiseuse à tête fixe, table acier taraudée, à rainures en T ou martyr. Le calage se fait en amenant la broche au-dessus du centre de la table (softkey « Centre table = broche actuelle »). La machine du développeur est fournie dans `machines/Machine-Jb` (modèle importé de Fusion 360) et un routeur d'exemple dans `machines/Exemple-routeur` (voir `machines/LISEZMOI.md`).
+
+![Configuration : rubrique Machine](docs/images/configuration-machine.jpg)
 
 ### Liaison CNC12 : CentroidWrapper v2
 
@@ -175,7 +179,8 @@ gcodeengine.*              en-tête et fin de programme, structures de données
 clipper2/ clipper2utils.*  calcul des décalages et booléens (Clipper2)
 cadviewwidget.* cadimporter.*   convertisseur DXF / STEP
 sim3dwidget.* simulationpage.h  simulation 3D
-machinemodel.h machinegeo.h  modèle et dimensions de la machine (dossier machine/)
+configpage.*                page Configuration (machines, langue, affichage…)
+machinemodel.h machinegeo.h  modèles et dimensions des machines (dossier machines/)
 zoneimd.*                  commande manuelle M / S / F et prise d'origine
 theme.h                    thème clair / sombre
 tooldatabase.* tooltabledialog.*  table d'outils

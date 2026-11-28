@@ -32,6 +32,7 @@ QT_END_NAMESPACE
 
 class ExecutionPage;
 class StockAlphaSoftkey;
+class ConfigPage;
 class QToolButton;
 
 class MainWindow : public QMainWindow
@@ -138,7 +139,12 @@ private:
     void appliquerTheme();              // mode clair / sombre (theme.h)
     double m_dureeAffMoy = 0, m_dureeAffMax = 0;   // durée de updateDisplay (ms)
     bool   m_msgParEvenements = false;           // CNC12 envoie ses messages (plus besoin de les relire)
-    QToolButton *m_btnTheme = nullptr;        // IMD caché + origines (centre bas)
+    QToolButton *m_btnTheme = nullptr;
+    // Page Configuration (bouton en haut des pages)
+    ConfigPage *m_configPage = nullptr;
+    QToolButton *m_btnConfig = nullptr;
+    int m_idxConfig = -1, m_skIdxConfig = -1;
+    void ouvrirConfiguration(int rubrique = -1);        // IMD caché + origines (centre bas)
 
     // Setup
     void setupNavigation();
