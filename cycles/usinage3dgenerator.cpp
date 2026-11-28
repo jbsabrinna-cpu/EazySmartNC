@@ -28,6 +28,7 @@
 #include <functional>
 #include <algorithm>
 #include <QVector3D>
+#include <QVector2D>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -739,7 +740,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-49";   // 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-52";   // 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1097,7 +1098,18 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
         return cd;
     };
     // Écrit le dessin d'une couche en .cnt (repère pièce)
-    auto ecrireDessin = [&](const Contour2D &ct, const QString &nom) -> QString {
+    // Toujours en sens TRIGO : avec « RR » (fraise à droite du trait), l'outil
+    // reste DEHORS quel que soit le sens d'usinage (avalant / opposition).
+    // Le cycle Contour décide maintenant du côté d'après le sens du dessin :
+    // un dessin dans le mauvais sens mettait la fraise DANS la pièce.
+    auto ecrireDessin = [&](const Contour2D &ct0, const QString &nom) -> QString {
+        Contour2D ct = ct0;
+        double aire = 0;
+        for (int i = 0; i < ct.size(); ++i) {
+            const QPointF &a = ct[i], &b = ct[(i + 1) % ct.size()];
+            aire += a.x() * b.y() - b.x() * a.y();
+        }
+        if (aire < 0) std::reverse(ct.begin(), ct.end());
         ContourFile cf;
         cf.name = nom;
         for (int i = 0; i <= ct.size(); ++i) {
@@ -1197,6 +1209,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                .arg(fc(z), c.facePlane ? "  (fond plat)" : ""), blkId);
                 Contour2D ct = dessinCouche(c.ombre, oEb.R);
                 ContourData cd = base(oEb, "Eb");
+                cd.positionOutil = 3;                        // RR + dessin trigo = fraise dehors (ébauche depuis le brut)
                 cd.modeUsin    = 1;                          // ébauche seule
                 cd.surepLat    = sLat;
                 cd.stepOverPct = 100 - m_d["recouvrement"].toInt(40);
@@ -2080,7 +2093,20 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                 }
                             }
                             if (cur.size() >= 2) morc << cur;
+                            // Les tours extérieurs longent le bord de la pièce : la boule y
+                            // touche tour à tour le dessus et la paroi, le tour se coupe en
+                            // petits morceaux, et chaque morceau coûtait une remontée et un
+                            // piquage. Les morceaux de moins de 1 mm sont ignorés : les tours
+                            // voisins (à « écart » près) couvrent déjà ces points.
+                            // (Pas de glissement d'un morceau à l'autre : la hauteur de pointe
+                            //  hors des faces choisies ne tient pas compte des autres faces.)
+                            auto longueur = [](const QVector<QVector3D> &m) {
+                                double l = 0;
+                                for (int i = 1; i < m.size(); ++i) l += double((m[i] - m[i - 1]).toVector2D().length());
+                                return l;
+                            };
                             for (const auto &m : morc) {
+                                if (longueur(m) < 1.0) continue;
                                 allerA(m[0].x(), m[0].y(), m[0].z(), 2.5 * pasB + 0.2);
                                 // simplification légère : on garde un point sur 3 hors des virages
                                 for (int i = 1; i < m.size(); ++i)
