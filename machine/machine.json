@@ -1,0 +1,15 @@
+{
+ "nez": [
+  56.99999999999999,
+  69.60000000000001,
+  -6.999999999999993
+ ],
+ "unite": "mm",
+ "repere": "machine, origine = centre du dessus de table",
+ "tablePalpeurStep": [
+  -394.0,
+  279.0
+ ],
+ "nezHautTable": 130.0,
+ "note": "X machine = -Y modele, Y machine = X modele"
+}

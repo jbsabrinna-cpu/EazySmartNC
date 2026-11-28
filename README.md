@@ -45,7 +45,7 @@ Other simulation improvements: stepless speed control (− / + buttons), sharp b
 
 ![Simulation with the machine model](docs/images/simulation-machine.jpg)
 
-> The machine meshes (`machine/*.ezm`, exported from the Fusion assembly) are not published. Without them, the simulation shows the plain table as before.
+> The developer's machine meshes are provided as an example in `machine/` (see `machine/LISEZMOI.md`). Without this folder, the simulation shows a plain table. A method to set up your own machine is in preparation.
 
 ### CNC12 link: CentroidWrapper v2
 

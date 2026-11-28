@@ -43,7 +43,7 @@ Autres améliorations de la simulation : vitesse réglable sans paliers (boutons
 
 ![Simulation avec le modèle de la machine](docs/images/simulation-machine.jpg)
 
-> Les maillages de la machine (`machine/*.ezm`, tirés de l'assemblage Fusion) ne sont pas publiés. Sans eux, la simulation affiche la table simple comme avant.
+> Les maillages de la machine du développeur sont fournis en exemple dans `machine/` (voir `machine/LISEZMOI.md`). Sans ce dossier, la simulation affiche une table simple. Une méthode pour configurer sa propre machine est en préparation.
 
 ### Liaison CNC12 : CentroidWrapper v2
 
