@@ -97,6 +97,7 @@
     <a class="logo" href="#">Eazy<span>SmartNC</span></a>
     <nav>
       <a href="#apercu">Aperçu</a>
+      <a href="#nouveautes">Nouveautés</a>
       <a href="#fonctions">Fonctions</a>
       <a href="#english">English</a>
       <a class="gh" href="https://github.com/jbsabrinna-cpu/EazySmartNC">GitHub</a>
@@ -117,11 +118,55 @@
     <p>EazySmartNC est en cours de développement et de test. Vérifiez toujours le programme en simulation avant d'usiner, et faites le premier passage avec prudence (avance réduite, Z de sécurité).</p>
     <p><strong>Configuration de test du développeur :</strong> Intel Core i3-12100F, 16 Go de RAM, carte graphique NVIDIA RTX 3060, Windows 11, Centroid CNC12 Acorn Mill v5.42.10 avec carte Acorn.</p>
     <p>Le logiciel n'a pas encore été essayé sur des PC plus modestes. Avec une carte graphique intégrée (Intel, AMD) ou peu de mémoire, la simulation 3D et le calcul de l'usinage 3D peuvent être lents. Il faut un pilote graphique à jour (OpenGL).</p>
-    <p><strong>Liaison avec CNC12 (API Centroid) :</strong> les appels à l'API ont été corrigés, EazyNC arrive maintenant à charger le programme dans CNC12. Aucun essai d'usinage n'a encore été fait avec cette liaison. D'autres corrections des appels à l'API sont prévues dans un futur proche.</p>
+    <p><strong>Liaison avec CNC12 (API Centroid) :</strong> EazyNC lance CNC12, lit l'état de la machine en direct et charge le programme dans CNC12, avec une nouvelle version du pont vers l'API (CentroidWrapper v2). Un premier chevalet en sapin a été usiné avec un programme EazyNC ; la liaison reste en test.</p>
   </div>
   <div class="tags"><span>Gratuit</span><span>Open source</span><span>Windows</span><span>C++ / Qt 6</span><span>Écrit par un fraiseur</span></div>
   <div class="shot"><img src="images/simulation-poche-etagee.gif" alt="Simulation 3D d'une poche étagée avec îlots dans EazySmartNC" width="640" height="383"></div>
 </div>
+
+<section id="nouveautes">
+  <div class="wrap">
+    <h2><small>Nouveautés · novembre 2026</small>La machine en direct dans EazyNC</h2>
+    <p class="intro">EazyNC suit maintenant la vraie machine : positions fluides, vue 3D en direct et modèle de la machine dans la simulation.</p>
+
+    <div class="feature">
+      <div class="txt">
+        <h3>Mode manuel</h3>
+        <p>Gros DRO pièce, fluides (40 lectures par seconde au lieu de sauts de 2 mm). Un clic sur un axe pour prendre l'origine, le bouton passe en orange. Reste à parcourir et position machine réduits, vue 3D de la machine juste en dessous. Softkeys M, S et F pour taper une commande, comme le MDI caché d'une TNC. Nouveau thème vert, gris et bleu-gris, avec un bouton mode clair / mode sombre.</p>
+      </div>
+      <figure><img src="images/mode-manuel.jpg" alt="Page Mode manuel d'EazySmartNC avec DRO et vue 3D de la machine" loading="lazy"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="txt">
+        <h3>Exécution avec la 3D en direct</h3>
+        <p>Le programme en blocs ou en G-code, et à côté la vue 3D qui suit la machine réelle : la fraise bouge avec les axes, même en manuel à la manivelle. Repères « Origine pièce » et « Origine machine ».</p>
+      </div>
+      <figure><img src="images/execution-3d-direct.jpg" alt="Page Exécution avec la vue 3D en direct de la machine" loading="lazy"></figure>
+    </div>
+
+    <div class="feature">
+      <div class="txt">
+        <h3>La vraie machine dans la simulation</h3>
+        <p>La machine du développeur, reprise de son assemblage Fusion 360 : portique en Y, chariot en X, ensemble broche en Z, table acier 1000 × 1200 mm avec ses taraudages M12. La fraise est dessinée d'après la table d'outils (longueur utile, sortie sous pince, écrou de pince). Vitesse de simulation sans paliers et arêtes nettes sur les parois usinées.</p>
+      </div>
+      <figure><img src="images/simulation-machine.jpg" alt="Simulation 3D avec le modèle de la machine CNC du développeur" loading="lazy"></figure>
+    </div>
+
+    <div class="grid">
+      <div class="card"><h3>API Centroid : CentroidWrapper v2</h3><ul>
+        <li>File d'événements : chaque message de CNC12 est traité dès sa réception (fini la pile qui débordait vers 1 000 messages)</li>
+        <li>Réponse aux M0, M1, M200, M201, M222, M224, M225</li>
+        <li>Table d'outils complète en un seul appel, nom d'outil écrit dans CNC12</li>
+        <li>Version de CNC12 et de l'API, état de la connexion, mode rafale</li></ul></div>
+      <div class="card"><h3>Côté EazyNC</h3><ul>
+        <li>CNC12 lancé au démarrage, EazyNC reste au premier plan</li>
+        <li>Positions lues toutes les 25 ms</li>
+        <li>Messages CNC12 reçus par événements, plus de lecture lente dans la boucle d'affichage</li>
+        <li>CNC12 maître des hauteurs H, EazyNC du nom et du diamètre</li></ul></div>
+    </div>
+  </div>
+</section>
 
 <section id="apercu">
   <div class="wrap">
@@ -193,7 +238,8 @@
       <div class="card"><h3>Outils, import, machine</h3><ul>
         <li>Table d'outils : avances en mm/min, mm/tr ou mm/dent</li>
         <li>Import DXF, et STEP/IGES via OpenCASCADE</li>
-        <li>Pages Manuel, Exécution et MDI reliées à CNC12 via l'API Centroid</li></ul></div>
+        <li>Pages Manuel, Exécution et MDI reliées à CNC12 via l'API Centroid</li>
+        <li>Modèle 3D de la machine réelle, thème clair / sombre</li></ul></div>
     </div>
   </div>
 </section>
@@ -218,8 +264,9 @@
       <p>EazySmartNC is still under development and testing. Always check the program in simulation before machining, and run the first pass with care (reduced feed, safe Z).</p>
       <p><strong>Developer's test setup:</strong> Intel Core i3-12100F, 16 GB RAM, NVIDIA RTX 3060 graphics card, Windows 11, Centroid CNC12 Acorn Mill v5.42.10 with an Acorn board.</p>
       <p>Not yet tried on lower-end PCs: with integrated graphics (Intel, AMD) or little memory, 3D simulation and 3D toolpath computation may be slow. An up-to-date graphics driver (OpenGL) is required.</p>
-      <p><strong>Link with CNC12 (Centroid API):</strong> the API calls have been fixed, and EazyNC can now load the program into CNC12. No machining test has been done with this link yet. Further fixes to the API calls are planned in the near future.</p>
+      <p><strong>Link with CNC12 (Centroid API):</strong> EazyNC starts CNC12, reads the machine state live and loads the program into CNC12, through a new version of the API bridge (CentroidWrapper v2). A first pine stand has been machined with an EazyNC program; the link is still being tested.</p>
     </div>
+    <p><strong>What's new (November 2026):</strong> a redesigned Manual page with large, smooth DROs (40 readings per second) and a live 3D view; a Run page whose 3D view follows the real machine, even when jogging with the handwheel; the developer's real machine (from its Fusion 360 assembly) moving in the simulation, with the tool drawn from the tool table; a light / dark theme; and CentroidWrapper v2 with an event queue (every CNC12 message handled on arrival), answers to M0 / M1 / M2xx, the whole tool table in one call and burst mode.</p>
     <div class="btns">
       <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC">View on GitHub</a>
       <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=12525">Centroid forum thread</a>
