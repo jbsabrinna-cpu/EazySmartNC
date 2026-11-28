@@ -15,9 +15,47 @@ EazySmartNC (application *EazyNC*) permet de programmer une fraiseuse CNC **sans
 >
 > Le logiciel n'a pas encore été essayé sur des PC plus modestes. Avec une carte graphique intégrée (Intel, AMD) ou peu de mémoire, la simulation 3D et le calcul de l'usinage 3D peuvent être lents. Il faut un pilote graphique à jour (OpenGL).
 >
-> **Liaison avec CNC12 (API Centroid) :** les appels à l'API ont été corrigés, EazyNC arrive maintenant à charger le programme dans CNC12. Aucun essai d'usinage n'a encore été fait avec cette liaison. D'autres corrections des appels à l'API sont prévues dans un futur proche.
+> **Liaison avec CNC12 (API Centroid) :** EazyNC lance CNC12, lit l'état de la machine en direct et charge le programme dans CNC12. Le wrapper de l'API est passé en version 2 (voir [Liaison CNC12](#liaison-cnc12--centroidwrapper-v2)). Un premier chevalet en sapin a été usiné avec un programme EazyNC ; la liaison reste en test.
 
 ![Simulation d'une poche étagée avec îlots](docs/images/simulation-poche-etagee.gif)
+
+---
+
+## Nouveautés (novembre 2026)
+
+### Mode manuel
+
+Gros DRO pièce (clic sur un axe pour prendre l'origine, le bouton passe en orange), reste à parcourir et position machine réduits, vue 3D de la machine en direct juste en dessous. Les DRO sont fluides : 40 lectures par seconde au lieu de sauts de 2 mm. Softkeys **M**, **S** et **F** pour taper une commande (MDI caché, comme sur TNC), palpage manuel et table d'outils. Nouveau thème vert, gris et bleu-gris, avec un bouton **mode clair / mode sombre**.
+
+![Page Mode manuel](docs/images/mode-manuel.jpg)
+
+### Exécution avec la vue 3D en direct
+
+Le programme en blocs EazyNC ou en G-code, et à côté la vue 3D qui suit la machine réelle : la fraise bouge avec les axes, même en manuel à la manivelle (MPG). Repères « Origine pièce » et « Origine machine ».
+
+![Page Exécution, vue 3D en direct](docs/images/execution-3d-direct.jpg)
+
+### La vraie machine dans la simulation
+
+La machine du développeur est reprise de son assemblage Fusion 360 : bâti, portique qui avance en Y, chariot en X le long de la poutre, ensemble broche qui descend en Z, et table acier 1000 × 1200 mm avec ses taraudages M12 au pas de 100. Tout bouge avec la simulation ou avec la machine réelle. La fraise est dessinée d'après la table d'outils : partie coupante (longueur utile), queue jusqu'au nez de broche (longueur sortie sous pince), puis l'écrou de pince. Quand l'outil change, seul l'ensemble broche monte ou descend.
+
+Autres améliorations de la simulation : vitesse réglable sans paliers (boutons − / +), arêtes noires nettes sur les parois usinées, finition en aller-retour (cycle contour).
+
+![Simulation avec le modèle de la machine](docs/images/simulation-machine.jpg)
+
+> Les maillages de la machine (`machine/*.ezm`, tirés de l'assemblage Fusion) ne sont pas publiés. Sans eux, la simulation affiche la table simple comme avant.
+
+### Liaison CNC12 : CentroidWrapper v2
+
+`CentroidWrapper` est la petite DLL en C qui fait le pont entre EazyNC (Qt / C++) et la DLL .NET de l'API Centroid. La version 2 ajoute :
+
+- **Connexion** : `CNC_IsConnected` (pipe coupé ou non), `CNC_GetCNC12BuildRevision` et `CNC_GetAPIBuildRevision` (versions affichées au démarrage), `CNC_Connect` qui referme proprement l'ancienne connexion.
+- **File d'événements** : chaque message de CNC12 est marqué « traité » dès sa réception, ce qui supprime la pile de messages non traités qui débordait vers 1 000 messages. Les événements (message, programme en cours, programme terminé, arrêt de CNC12, M0 / M1 / M2xx en attente…) sont rangés dans une file lue par EazyNC : `CNC_PopEvent`, `CNC_PendingEvents`, `CNC_ClearEvents`, `CNC_GetLastDroEvent`.
+- **Réponse aux M0, M1, M200, M201, M222, M224, M225** : `CNC_InboundComm_RespondToM2XX` (continuer ou annuler, avec une valeur pour M222 / M224).
+- **Table d'outils en un seul appel** : `CNC_Tool_GetLibrary` lit tous les outils (numéro, H, D, hauteur, diamètre, broche, arrosage, nom) ; `CNC_Tool_SetDescriptionInfo` écrit le nom de l'outil. CNC12 reste maître des hauteurs H mesurées, EazyNC du nom et du diamètre.
+- **Mode rafale** : `CNC_SetBurstMode` évite une sauvegarde après chaque commande, par exemple pour écrire toute la table d'outils.
+
+Côté EazyNC : CNC12 est lancé automatiquement au démarrage et EazyNC reste au premier plan ; les positions pièce, machine et reste à parcourir sont lues toutes les 25 ms, et la lecture lente des messages (≈ 300 ms par appel) est sortie de la boucle d'affichage, remplacée par les événements.
 
 ---
 
@@ -87,7 +125,9 @@ Enlèvement de matière en temps réel, une couleur par outil, lecture ligne à 
 
 **Simulation et machine**
 - Simulation 3D (OpenGL) avec légende par outil.
-- Pages Mode manuel, Exécution et MDI reliées à CNC12 via l'API Centroid (optionnel).
+- Modèle 3D de la machine réelle dans la simulation, l'exécution et le mode manuel.
+- Pages Mode manuel, Exécution et MDI reliées à CNC12 via l'API Centroid (optionnel) : DRO en direct, outil qui suit la machine, messages CNC12, table d'outils synchronisée.
+- Thème clair / sombre.
 
 ---
 
@@ -135,6 +175,9 @@ gcodeengine.*              en-tête et fin de programme, structures de données
 clipper2/ clipper2utils.*  calcul des décalages et booléens (Clipper2)
 cadviewwidget.* cadimporter.*   convertisseur DXF / STEP
 sim3dwidget.* simulationpage.h  simulation 3D
+machinemodel.h machinegeo.h  modèle et dimensions de la machine (dossier machine/)
+zoneimd.*                  commande manuelle M / S / F et prise d'origine
+theme.h                    thème clair / sombre
 tooldatabase.* tooltabledialog.*  table d'outils
 modules/ CentroidWrapper/  liaison avec CNC12 (optionnel)
 icons/                     icônes et images d'aide

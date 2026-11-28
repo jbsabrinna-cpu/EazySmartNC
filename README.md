@@ -17,9 +17,47 @@ Written in C++ / Qt 6 by a machinist, for machinists.
 >
 > Not yet tried on lower-end PCs: with integrated graphics (Intel, AMD) or little memory, 3D simulation and 3D toolpath computation may be slow. An up-to-date graphics driver (OpenGL) is required.
 >
-> **Link with CNC12 (Centroid API):** the API calls have been fixed, and EazyNC can now load the program into CNC12. No machining test has been done with this link yet. Further fixes to the API calls are planned in the near future.
+> **Link with CNC12 (Centroid API):** EazyNC starts CNC12, reads the machine state live and loads the program into CNC12. The API wrapper is now at version 2 (see [CNC12 link](#cnc12-link-centroidwrapper-v2)). A first pine stand has been machined with an EazyNC program; the link is still being tested.
 
 ![Stepped pocket with islands, 3D simulation](docs/images/simulation-poche-etagee.gif)
+
+---
+
+## What's new (November 2026)
+
+### Manual mode
+
+Large part DROs (click an axis to set the origin; the button turns orange), compact distance-to-go and machine position, and a live 3D view of the machine right below. The DROs are smooth: 40 readings per second instead of 2 mm jumps. **M**, **S** and **F** softkeys to type a command (hidden MDI, as on a TNC), manual probing and tool table. New green, grey and blue-grey theme with a **light / dark mode** button.
+
+![Manual mode page](docs/images/mode-manuel.jpg)
+
+### Run page with live 3D view
+
+The program as EazyNC blocks or as G-code, next to a 3D view that follows the real machine: the tool moves with the axes, even when jogging with the handwheel (MPG). "Part origin" and "Machine origin" markers.
+
+![Run page, live 3D view](docs/images/execution-3d-direct.jpg)
+
+### The real machine in the simulation
+
+The developer's machine comes from its Fusion 360 assembly: frame, gantry moving in Y, carriage moving in X along the beam, spindle assembly moving in Z, and a 1000 × 1200 mm steel table with M12 tapped holes on a 100 mm grid. Everything moves with the simulation or with the real machine. The tool is drawn from the tool table: cutting part (useful length), shank up to the spindle nose (stick-out), then the collet nut. When the tool changes, only the spindle assembly moves up or down.
+
+Other simulation improvements: stepless speed control (− / + buttons), sharp black edges on machined walls, back-and-forth finishing (profile cycle).
+
+![Simulation with the machine model](docs/images/simulation-machine.jpg)
+
+> The machine meshes (`machine/*.ezm`, exported from the Fusion assembly) are not published. Without them, the simulation shows the plain table as before.
+
+### CNC12 link: CentroidWrapper v2
+
+`CentroidWrapper` is the small C DLL bridging EazyNC (Qt / C++) and the .NET Centroid API DLL. Version 2 adds:
+
+- **Connection**: `CNC_IsConnected` (pipe broken or not), `CNC_GetCNC12BuildRevision` and `CNC_GetAPIBuildRevision` (versions shown at startup), and `CNC_Connect` now closes the previous connection cleanly.
+- **Event queue**: every CNC12 message is marked "handled" as soon as it arrives, which removes the stack of unhandled messages that used to overflow around 1,000 messages. Events (message, running job, job concluded, CNC12 shutdown, pending M0 / M1 / M2xx…) go into a queue read by EazyNC: `CNC_PopEvent`, `CNC_PendingEvents`, `CNC_ClearEvents`, `CNC_GetLastDroEvent`.
+- **Answering M0, M1, M200, M201, M222, M224, M225**: `CNC_InboundComm_RespondToM2XX` (continue or cancel, with a value for M222 / M224).
+- **Whole tool table in one call**: `CNC_Tool_GetLibrary` reads every tool (number, H, D, height, diameter, spindle, coolant, name); `CNC_Tool_SetDescriptionInfo` writes the tool name. CNC12 stays the master of measured H heights, EazyNC of the name and diameter.
+- **Burst mode**: `CNC_SetBurstMode` skips the save after each command, for example when writing the whole tool table.
+
+On the EazyNC side: CNC12 is started automatically and EazyNC stays in front; part, machine and distance-to-go positions are read every 25 ms, and the slow message read (≈ 300 ms per call) has been taken out of the display loop and replaced by events.
 
 ---
 
@@ -89,7 +127,9 @@ Real-time stock removal, one color per tool, line-by-line G-code playback.
 
 **Simulation and machine**
 - 3D simulation (OpenGL) with a per-tool legend.
-- Manual, Run and MDI pages connected to CNC12 through the Centroid API (optional).
+- 3D model of the real machine in simulation, Run and Manual pages.
+- Manual, Run and MDI pages connected to CNC12 through the Centroid API (optional): live DROs, tool following the machine, CNC12 messages, synchronized tool table.
+- Light / dark theme.
 
 ---
 
@@ -137,6 +177,9 @@ gcodeengine.*              program header and footer, data structures
 clipper2/ clipper2utils.*  offsets and boolean operations (Clipper2)
 cadviewwidget.* cadimporter.*   DXF / STEP converter
 sim3dwidget.* simulationpage.h  3D simulation
+machinemodel.h machinegeo.h  machine model and dimensions (machine/ folder)
+zoneimd.*                  manual M / S / F commands and origin setting
+theme.h                    light / dark theme
 tooldatabase.* tooltabledialog.*  tool table
 modules/ CentroidWrapper/  link with CNC12 (optional)
 icons/                     icons and help images
