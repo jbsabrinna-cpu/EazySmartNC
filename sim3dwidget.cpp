@@ -3383,12 +3383,12 @@ void Sim3DWidget::drawTool()
         drawCylinder(ti.rQueue, ti.sortie - len);
         glPopMatrix();
     }
-    // Écrou de pince entre le nez de broche et le corps de broche (24 mm)
+    // Écrou de pince entre le nez de broche et le corps de broche (machine.json « ecrouH »)
     if (MachineModel::i().pret()) {
         const float s = qMax(ti.sortie, len);
         glColor4f(0.25f, 0.26f, 0.28f, 1.f);
         glPushMatrix(); glTranslatef(0, 0, s);
-        drawCylinder(17.f, 24.f);
+        drawCylinder(17.f, MachineModel::i().ecrouH);
         glPopMatrix();
     }
     // Vue « en direct » (page Manuel, Exécution) : nez de broche au-dessus de

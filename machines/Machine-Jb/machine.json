@@ -2,7 +2,7 @@
  "nez": [
   56.99999999999999,
   69.60000000000001,
-  -6.999999999999993
+  -24.0
  ],
  "unite": "mm",
  "repere": "machine, origine = centre du dessus de table",
@@ -11,5 +11,7 @@
   279.0
  ],
  "nezHautTable": 130.0,
- "note": "X machine = -Y modele, Y machine = X modele"
+ "note": "X machine = -Y modele, Y machine = X modele",
+ "ecrouH": 41.0,
+ "noteNez": "nez = 50 mm sous le bas de la plaque support (z 26) ; ecrouH = nez -> bas du corps de broche (z 17)"
 }

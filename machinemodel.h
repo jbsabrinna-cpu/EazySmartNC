@@ -122,6 +122,7 @@ struct MachineModel
     Maillage pieces[NbPieces];
     QVector3D nez;                         // nez de broche (repère table, état du modèle)
     float nezHaut = 130.f;                 // nez de broche au-dessus de la table, Z machine = 0
+    float ecrouH = 24.f;                   // écrou de pince : du nez au bas du corps de broche
     QVector3D palpeurStep{-494.f, 279.f, 45.f};   // palpeur d'outil / centre du dessus de table
     bool palpeurConnu = false;
     bool centreConnu = false; QVector2D centreMachine;
@@ -210,6 +211,7 @@ struct MachineModel
         MachineConfig c;
         if (d.isEmpty() || !c.lire(d)) { qDebug() << "[MACHINE3D] aucune machine configurée"; ++version; return; }
         nezHaut = float(c.nezHaut);
+        ecrouH = float(c.brut.value("ecrouH").toDouble(24.0));
         palpeurConnu = c.palpConnu;
         palpeurStep = QVector3D(float(c.palpX), float(c.palpY), 45.f);
         centreConnu = c.centreConnu;

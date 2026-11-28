@@ -239,8 +239,6 @@ MainWindow::MainWindow(QWidget *parent)
     m_configPage = new ConfigPage(this);
     ui->stackedPages->addWidget(m_configPage);
     m_idxConfig = ui->stackedPages->indexOf(m_configPage);
-    ui->softkeyStack->addWidget(m_configPage->softkeyBar());
-    m_skIdxConfig = ui->softkeyStack->indexOf(m_configPage->softkeyBar());
     m_configPage->positionMachine = [this](double &x, double &y, double &z) {
         if (!bridge || !bridge->isLoaded() || !MachineGeo::i().prisOrigine) return false;
         x = bridge->getMachineDro(0); y = bridge->getMachineDro(1); z = bridge->getMachineDro(2);
@@ -382,6 +380,10 @@ MainWindow::MainWindow(QWidget *parent)
     m_ctxSoftkeyLayout->setSpacing(3);
     ui->softkeyStack->addWidget(m_ctxSoftkeyPage);
     m_ctxSoftkeyPageIndex = ui->softkeyStack->indexOf(m_ctxSoftkeyPage);
+    // Softkeys de la page Configuration : APRÈS la page contextuelle (la page
+    // Fichiers utilise l'index 7 du softkeyStack)
+    ui->softkeyStack->addWidget(m_configPage->softkeyBar());
+    m_skIdxConfig = ui->softkeyStack->indexOf(m_configPage->softkeyBar());
 
     connect(m_programmePage->unitEditor(),
             SIGNAL(softkeyContextChanged(UnitEditor::SoftkeyContext,QStringList,int,QString)),

@@ -26,6 +26,7 @@ Simulation).
 | `tablePalpeurStep` | position du palpeur d'outil depuis le centre du dessus de table [x, y] |
 | `centreTableMachine` | centre de la table en coordonnées machine [x, y] (relevé par « Centre table = broche actuelle ») |
 | `nez` | modèle importé : nez de broche dans le repère des maillages [x, y, z] |
+| `ecrouH` | hauteur de l’écrou de pince dessiné entre le nez et le bas du corps de broche (24 mm par défaut) |
 
 ## Modèle importé (Machine-Jb)
 
