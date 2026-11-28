@@ -2875,6 +2875,16 @@ void Sim3DWidget::rebuildEdgeLines()
             const float zM = sampleZ(mx - nx*probe, my - ny*probe);
             const float zH = qMax(zP, zM), zB = qMin(zP, zM);
             if (zH - zB < 0.1f) continue;
+            // Vraie paroi seulement : sur une pente lisse (finition boule) la
+            // hauteur varie régulièrement, trois fois plus loin elle varie trois
+            // fois plus ; sur une marche, presque tout le saut est concentré ici.
+            // Sans ce test, la pente se couvrait de traits « fantômes » aux
+            // anciennes cotes des couches d'ébauche.
+            {
+                const float zP3 = sampleZ(mx + nx*probe*3.f, my + ny*probe*3.f);
+                const float zM3 = sampleZ(mx - nx*probe*3.f, my - ny*probe*3.f);
+                if ((zH - zB) < 0.6f * qAbs(zP3 - zM3)) continue;
+            }
             // Si la marche traverse plusieurs paliers, un seul trait par
             // marche : celui de l'iso-contour juste sous le haut
             if (zSeuil < zH - (paliers[p + 1] - paliers[p])) {
