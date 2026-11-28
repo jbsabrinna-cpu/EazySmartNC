@@ -740,7 +740,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-52";   // 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-54";   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1239,8 +1239,22 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             out << comment("    reprise de la bande restee au milieu", blkId);
                         }
                         for (const PathD &p0 : anneau) {
-                            const PathD p = SimplifyPath(p0, 0.01, true);
+                            PathD p = SimplifyPath(p0, 0.01, true);
                             if (p.size() < 3) continue;
+                            // du bord vers le centre, broche M3 : sens HORAIRE = avalant
+                            // (la matière à surfacer reste à droite de la fraise)
+                            if (Area(p) > 0) std::reverse(p.begin(), p.end());
+                            // tour suivant : départ au plus près de la fin du tour précédent
+                            // (sinon liaison en diagonale à travers la matière)
+                            if (!premier && !faits.empty()) {
+                                const PointD fin = faits.back().front();
+                                size_t im = 0; double dm = 1e30;
+                                for (size_t i = 0; i < p.size(); ++i) {
+                                    const double dd = std::hypot(p[i].x - fin.x, p[i].y - fin.y);
+                                    if (dd < dm) { dm = dd; im = i; }
+                                }
+                                std::rotate(p.begin(), p.begin() + im, p.end());
+                            }
                             faits.push_back(p);
                             if (premier) {
                                 if (pl.zone.isEmpty()) {
@@ -1319,6 +1333,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         for (const PathD &p0 : anneau) {
                             PathD p = SimplifyPath(p0, 0.01, true);
                             if (p.size() < 3) continue;
+                            if (Area(p) > 0) std::reverse(p.begin(), p.end());   // horaire = avalant en M3
                             faits.push_back(p);
                             if (aPos) {                                   // départ au plus près
                                 size_t im = 0; double dm = 1e30;
