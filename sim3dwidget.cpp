@@ -2900,10 +2900,21 @@ void Sim3DWidget::rebuildEdgeLines()
 
 void Sim3DWidget::drawEdgeLines()
 {
-    if (m_edgeDirty && (!m_playing || !m_edgeTimer.isValid() || m_edgeTimer.elapsed() > 300)) {
-        rebuildEdgeLines();
-        m_edgeDirty = false;
-        m_edgeTimer.restart();
+    // Traits des arêtes : recalculés sur toute la pièce. Pendant la lecture,
+    // s'ils ne peuvent pas suivre chaque image (calcul > 6 ms), on ne les
+    // montre pas : des traits en retard sur la matière donnaient l'impression
+    // d'un enlèvement en avance / en retard, avec des traits qui disparaissent.
+    // Ils reviennent dès la pause et en fin de programme.
+    static double dureeMs = 0.0;
+    glUseProgram(0);   // le shader de la matière ne doit pas rester actif (sinon la fraise est mal placée)
+    if (m_edgeDirty) {
+        if (!m_playing || dureeMs < 6.0) {
+            QElapsedTimer t; t.start();
+            rebuildEdgeLines();
+            dureeMs = t.nsecsElapsed() / 1e6;
+            m_edgeDirty = false;
+            m_edgeTimer.restart();
+        } else return;
     }
     if (m_edgeVerts.empty()) return;
     glUseProgram(0);
