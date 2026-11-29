@@ -31,6 +31,9 @@ public:
     // Couches d'ébauche (orange, fonds plats jaunes) et de finition (vert) ; vide = effacer
     void setCouches(const QVector<Couche3D> &ebauche);
     void setCouches(const QVector<Couche3D> &ebauche, const QVector<Couche3D> &finition);
+    // Chemin outil d'un bloc 3D validé (segments par paires de points, repère du STEP) :
+    // coupe dans la couleur donnée, rapides en rouge. Vide = rien.
+    void setChemin(const QVector<QVector3D> &coupe, const QVector<QVector3D> &rapide, const QVector3D &col);
     void setAffichage(bool ebauche, bool finition, bool pave);   // cases « Afficher »
     // Pavé de surfaçage : contour XY de la zone, de z0 (dessus pièce) à z1 (dessus brut)
     void setPave(const QVector<QPointF> &contour, double z0, double z1);
@@ -117,6 +120,10 @@ private:
     QVector<float> m_pave;
     QOpenGLBuffer m_vboPave{QOpenGLBuffer::VertexBuffer};
     QVector<Plage> m_plages;
+    QOpenGLBuffer m_vboChemin{QOpenGLBuffer::VertexBuffer};
+    QVector<float> m_chemin;              // coupe puis rapides (pos + normale)
+    int m_nCheminCoupe = 0, m_nCheminRapide = 0;
+    QVector3D m_colChemin{1.0f, 0.58f, 0.15f};
     QString m_infoCouches;
     int  m_nTri = 0, m_nArete = 0;
     bool m_aTeleverser = false;

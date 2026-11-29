@@ -17,6 +17,7 @@
 #include <QPixmap>
 #include <QTimer>
 #include <QIcon>
+#include <QHash>
 
 #include "uniteditor.h"
 #include "cadviewwidget.h"
@@ -59,6 +60,8 @@ public:
     void   setIncPlus(int axe, bool inc);
     double zLiaison()      const;
     double zApproche()     const;
+    double martyr()        const;   // mm sous le dessous du brut (usinages traversants)
+    void   setMartyr(double v);
     double avanceLiaison() const;   // 0 = G0 (rapide)
     bool   m25RetourOrigine() const; // true=M25 (origine machine) false=parking (saut de bride seul)
     void   setParamsGlobaux(bool origineDefinie, int origine,
@@ -100,6 +103,8 @@ private:
     QDoubleSpinBox* spMinus(int axe) const;
     QDoubleSpinBox *m_spZLiaison     = nullptr;
     QDoubleSpinBox *m_spZApproche    = nullptr;
+    QDoubleSpinBox *m_spMartyr       = nullptr;   // plateau martyr : descente sous le brut
+    QLabel         *m_lblVerrouBrut  = nullptr;   // « brut figé par le modèle 3D »
     QDoubleSpinBox *m_spAvanceLiaison= nullptr;
     QRadioButton   *m_rbM25Origine   = nullptr;  // M25 - retour origine machine
     QRadioButton   *m_rbM25Parking   = nullptr;  // pas de M25 - saut de bride seul
@@ -154,7 +159,7 @@ inline QIcon blockIcon(BlockType t) {
     case BlockType::RainureCirc:   return QIcon(":/unit/rainure circulaire.png");
     case BlockType::TenonRect:     return QIcon(":/unit/tenon rectangulaire.png");
     case BlockType::TenonCirc:     return QIcon(":/unit/tenon circulaire.png");
-    case BlockType::Usinage3D:     return QIcon(":/unit/fraisage de poche contour.png");
+    case BlockType::Usinage3D:     return QIcon(":/u3d/mixte.png");
     case BlockType::Poche:         return QIcon(":/unit/fraisage de poche rectangulaire.png");
     case BlockType::Trou:          return QIcon(":/unit/tous les cycle percage.png");
     }
@@ -210,6 +215,9 @@ public:
     void    saveFiles();
     QString currentEncPath() const { return m_currentPath; }
     bool    genererGCode();                       // softkey « Générer G-code »
+    // Bloc 3D : « Valider » = calcul de son chemin outil (blocs d'avant compris),
+    // gardé en mémoire : « Générer G-code » le reprend sans recalcul
+    void    validerBloc3D();
     bool    gcodeAJour() const { return m_gcodeAJour; }
 
     UnitEditor* unitEditor() const { return m_editor; }
@@ -286,6 +294,10 @@ private:
     void    updateSelectionHighlight();
     void    emitGCodeReady();
     QString labelForBlock(const BlockData &b, int pos = -1) const;
+    // Empreinte des blocs 0..index (types + données) : chemin 3D encore valable ?
+    QByteArray signatureJusqua(int index) const;
+    QHash<int, QByteArray>          m_sigValide;   // id bloc 3D -> empreinte au moment du calcul
+    QHash<int, QVector<GCodeLine>>  m_chemins;     // id bloc 3D -> son G-code (chemin outil)
     // Helpers serialisation pour les nouveaux types
     // (réutilisent TrouData / PocheData avec modeUsinage adapté)
 

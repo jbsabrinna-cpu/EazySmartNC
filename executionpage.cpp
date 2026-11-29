@@ -18,6 +18,9 @@
 #include <QProgressBar>
 #include <QRegularExpression>
 #include <QFileInfo>
+#include <QFile>
+#include <QTextStream>
+#include "gcodeengine.h"
 #include <QMessageBox>
 #include <QShowEvent>
 #include <QTimer>
@@ -233,6 +236,16 @@ void ExecutionPage::construire()
     m_listeBlocs->setSpacing(3);
     m_listeBlocs->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_listeBlocs->setStyleSheet("QListWidget{background:transparent;}");
+    // Un clic choisit un bloc (pour « Exécuter ce bloc » / « Exécuter à partir de ce bloc »)
+    connect(m_listeBlocs, &QListWidget::itemClicked, this, [this](QListWidgetItem *it){
+        const int k = m_listeBlocs->row(it);
+        if (k < 0 || k >= m_sections.size()) return;
+        const Section &s = m_sections[k];
+        const int ancien = m_choix;
+        m_choix = (s.op || s.nom == "BLK FORM" || k == m_choix) ? -1 : k;   // re-clic : on enlève le choix
+        for (int j : {ancien, m_choix}) if (j >= 0 && j < m_rangs.size()) m_rangs[j].etat = -1;
+        majBlocs();
+    });
     m_pile->addWidget(m_listeBlocs);
 
     m_listeGcode = new QListView;
@@ -412,6 +425,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
     QElapsedTimer chrono; chrono.start();
     m_lignes = lignes;
     m_sections.clear();
+    m_choix = -1;
     m_ligne = 0;
     m_enCours = false;
     m_tempsAvant = 0;
@@ -671,6 +685,8 @@ void ExecutionPage::majBlocs()
             st = QString("QFrame{background:#fff;border:2px solid %1;border-left:5px solid %2;border-radius:6px;}").arg(VERT, VERT2);
         else
             st = "QFrame{background:#F7F8F7;border:1px solid #C9CEC9;border-left:4px solid #C9CEC9;border-radius:6px;}";
+        if (k == m_choix)                         // bloc choisi pour « Exécuter… »
+            st = "QFrame{background:#E8F1FF;border:2px solid #1E5FD0;border-left:5px solid #1E5FD0;border-radius:6px;}";
         r.f->setStyleSheet(st + "QLabel{border:none;}");
         r.st->setText(etat == 2 ? QString::fromUtf8("✓") : etat == 1 ? QString::fromUtf8("▶ en cours") : QString());
         r.pb->setVisible(etat == 1);
@@ -700,7 +716,11 @@ void ExecutionPage::setLigneCourante(int ligne, bool enCours)
     majBlocs();
     if (!change) return;
     if (m_pile->currentIndex() == 1) allerALigne(m_ligne);
-    if (m_simCharge && enCours && (!m_dernier3D.isValid() || m_dernier3D.elapsed() > 5000)) {
+    // Secours seulement : la matière suit la position réelle de la fraise
+    // (updateDro). La ligne de CNC12 est lue EN AVANCE : s'y caler enlevait
+    // la matière avant le passage de la fraise.
+    const bool suiviRecent = m_suiviOk.isValid() && m_suiviOk.elapsed() < 5000;
+    if (m_simCharge && enCours && !suiviRecent && (!m_dernier3D.isValid() || m_dernier3D.elapsed() > 5000)) {
         m_sim->seekToLine(qMax(0, m_ligne - 1));
         m_dernier3D.start();
     }
@@ -715,8 +735,16 @@ void ExecutionPage::updateDro(double wx, double wy, double wz, double mx, double
         for (int a = 0; a < 3; ++a) m_val[i][a] = v[i][a];
     majPositions();
     // La fraise suit toujours la machine (programme, MDI, jog, MPG)
-    if (m_simCharge && m_sim)
+    if (m_simCharge && m_sim) {
         m_sim->setLiveToolPos(QVector3D(float(wx), float(wy), float(wz)));
+        // matière enlevée jusqu'à la fraise, une fois par seconde (calcul en tâche de fond,
+        // pas plus souvent : le PC pilote aussi la machine)
+        if (m_enCours && (!m_suivi.isValid() || m_suivi.elapsed() > 1000)) {
+            m_suivi.start();
+            if (m_sim->suivreMachine(QVector3D(float(wx), float(wy), float(wz)), qMax(0, m_ligne - 1) + 2))
+                m_suiviOk.start();
+        }
+    }
 }
 
 void ExecutionPage::majPositions()
@@ -757,4 +785,75 @@ void ExecutionPage::updateMessages(const QString &msg)
     const QString t = QString::fromUtf8("CNC12 : ") + m;
     m_lblMsg->setToolTip(t);
     m_lblMsg->setText(m_lblMsg->fontMetrics().elidedText(t, Qt::ElideRight, qMax(50, m_lblMsg->width() - 4)));
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  Exécuter un bloc seul / à partir d'un bloc
+// ═══════════════════════════════════════════════════════════════
+QString ExecutionPage::nomBlocChoisi() const
+{
+    return (m_choix >= 0 && m_choix < m_sections.size()) ? m_sections[m_choix].nom : QString();
+}
+
+QString ExecutionPage::fabriquerPartiel(bool seul, QString *err)
+{
+    auto erreur = [err](const QString &m) { if (err) *err = m; return QString(); };
+    if (m_choix < 0 || m_choix >= m_sections.size()) return erreur(QString::fromUtf8("Choisissez d'abord un bloc dans la liste (un clic)."));
+    if (m_ncPath.isEmpty() || m_lignes.isEmpty()) return erreur(QString::fromUtf8("Aucun programme chargé."));
+    const Section &s = m_sections[m_choix];
+    // Début du premier bloc (tout ce qui est avant = en-tête du programme)
+    int debutBlocs = -1;
+    for (const Section &x : std::as_const(m_sections))
+        if (!x.op && x.nom != "BLK FORM") { debutBlocs = x.debut; break; }
+    // Fin de programme
+    int fin = int(m_lignes.size());
+    for (int i = int(m_lignes.size()) - 1; i >= 0; --i)
+        if (m_lignes[i].type == GCodeLine::Comment && m_lignes[i].comment.contains("End of Program", Qt::CaseInsensitive)) { fin = i; break; }
+    if (debutBlocs < 0 || s.debut < debutBlocs) return erreur(QString::fromUtf8("Programme sans blocs EazyNC : impossible de le découper."));
+    const int finBloc = seul ? qMin(s.fin + 1, fin) : fin;
+    QVector<GCodeLine> out;
+    out.reserve(debutBlocs + (finBloc - s.debut) + (m_lignes.size() - fin) + 4);
+    for (int i = 0; i < debutBlocs; ++i) out << m_lignes[i];
+    GCodeLine note; note.type = GCodeLine::Comment;
+    note.comment = QString("== %1 : %2 (extrait de %3) ==")
+                       .arg(seul ? "BLOC SEUL" : "A PARTIR DU BLOC", s.nom, QFileInfo(m_ncPath).fileName());
+    note.code = "( " + note.comment + " )";
+    out << note;
+    // Changement d'outil retiré (« T.. deja en broche ») : on le remet, l'outil
+    // en broche n'est peut-être plus le bon
+    static const QRegularExpression reDeja(R"(^T(\d+) deja en broche)");
+    static const QRegularExpression reTM6(R"(^\s*T\d+\s+M0*6\b)", QRegularExpression::CaseInsensitiveOption);
+    bool outilVu = false;
+    for (int i = s.debut; i < finBloc; ++i) {
+        GCodeLine l = m_lignes[i];
+        if (!outilVu) {
+            if (l.type != GCodeLine::Comment && reTM6.match(l.code).hasMatch()) outilVu = true;
+            else if (l.type == GCodeLine::Comment) {
+                const QRegularExpressionMatch m = reDeja.match(l.comment.trimmed());
+                if (m.hasMatch()) {
+                    l.type = GCodeLine::ToolCall;
+                    l.code = QString("T%1 M6").arg(m.captured(1));
+                    l.comment = QString::fromUtf8("outil remis : programme partiel");
+                    outilVu = true;
+                }
+            }
+        }
+        out << l;
+    }
+    for (int i = fin; i < m_lignes.size(); ++i) out << m_lignes[i];
+    if (!outilVu) return erreur(QString::fromUtf8("Pas d'appel d'outil trouvé dans ce bloc : programme partiel refusé."));
+    // Fichier à côté du programme complet
+    const QFileInfo fi(m_ncPath);
+    QString nomS = s.nom;
+    nomS.replace(QRegularExpression("[^A-Za-z0-9_-]+"), "_");
+    const QString chemin = fi.absolutePath() + "/" + fi.completeBaseName() + (seul ? "-SEUL-" : "-DEPUIS-") + nomS.left(30) + ".nc";
+    QFile f(chemin);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate))
+        return erreur(QString::fromUtf8("Écriture impossible : ") + f.errorString());
+    QTextStream ts(&f);
+    ts.setEncoding(QStringConverter::Latin1);
+    ts << GCodeEngine::toText(out);
+    f.close();
+    return chemin;
 }

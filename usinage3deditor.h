@@ -29,7 +29,9 @@ class ModeUsinWidget;
 class CadView3D;
 class QTimer;
 struct CadDocument;
+struct GCodeLine;
 #include <memory>
+#include <QVector>
 
 class Usinage3DEditor : public QWidget
 {
@@ -49,12 +51,17 @@ public:
     void        majVueSansCouches();     // modèle seulement (ouverture du bloc : rien de calculé)
     // Barre des familles de cycles (posée au-dessus de la vue 3D par la page)
     QWidget    *barreFamilles();
+    // Chemin outil du bloc (G-code du bloc, repère pièce) : affiché dans la vue 3D
+    void        afficherChemin(const QVector<GCodeLine> &lignes);
+    void        effacerChemin(const QString &etat);   // état affiché sous « Valider »
 
 signals:
     void dataChanged();
     // remplir le BLK FORM du programme : xMinus xPlus yMinus yPlus zMinus zPlus
     void remplirBlkForm(const QJsonObject &limites);
     void helpRequested(const QString &key);
+    // « Valider » : calculer le chemin outil de ce bloc (en tenant compte des blocs d'avant)
+    void validerDemande();
 
 private:
     void choisirFichier();
@@ -87,6 +94,9 @@ private:
     QListWidget *m_listeOps = nullptr;
     QList<QWidget*> m_cacheOps;          // liste d'opérations : cachée (un bloc = une opération)
     class QLabel *m_titreBloc = nullptr;
+    class QLabel *m_infoChemin = nullptr;
+    QPushButton  *m_bValider = nullptr;
+    bool          m_cheminAffiche = false;
     QWidget     *m_grpEb = nullptr, *m_grpFin = nullptr, *m_grpCt = nullptr;
     class QFormLayout *m_formEb = nullptr;                      // pour masquer les lignes propres à l'ébauche
     class QPushButton *m_bCouches = nullptr;

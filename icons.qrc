@@ -200,4 +200,12 @@
         <file alias="autre/help_Repaul.png">icons/help/autre/help_Repaul.png</file>
         <file alias="autre/help_angleRampe.png">icons/help/autre/help_angleRampe.png</file>
     </qresource>
+    <qresource prefix="/u3d">
+        <file alias="ebauche.png">icons/u3d/ebauche.png</file>
+        <file alias="contour.png">icons/u3d/contour.png</file>
+        <file alias="zconst.png">icons/u3d/zconst.png</file>
+        <file alias="balayage.png">icons/u3d/balayage.png</file>
+        <file alias="escargot.png">icons/u3d/escargot.png</file>
+        <file alias="mixte.png">icons/u3d/mixte.png</file>
+    </qresource>
 </RCC>

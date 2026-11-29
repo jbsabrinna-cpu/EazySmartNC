@@ -2,6 +2,7 @@
 #include "progression.h"
 #include "calculdialog.h"
 #include <QThread>
+#include <QCryptographicHash>
 #include <QDateTime>
 #include "cycles/usinage3dgenerator.h"
 #include "blkmodele3d.h"
@@ -725,6 +726,21 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     QJsonObject gModele3D;                       // modèle 3D + origine figée du BLK FORM
     bool    gBlkValid       = false;
     double  gBlkXmin        = 0, gBlkXmax = 0;
+    double  gMartyr         = 0.3;       // plateau martyr : descente sous le brut
+    double  gBlkZmin        = -1e9;      // dessous du brut (BLK FORM)
+    // Usinage qui atteint le dessous du brut : on descend du martyr en plus
+    // (la matière disparaît, pas de peau au fond). Renvoie la profondeur.
+    auto avecMartyr = [&](double zDep, double prof, QVector<GCodeLine> &out, int id) {
+        if (gMartyr <= 0.0 || gBlkZmin < -1e8) return prof;
+        if (zDep - prof > gBlkZmin + 0.001) return prof;             // ne traverse pas
+        const double p2 = (zDep - gBlkZmin) + gMartyr;
+        GCodeLine c; c.type = GCodeLine::Comment;
+        c.comment = QString("Traverse le brut : profondeur %1 -> %2 (martyr %3 mm)")
+                        .arg(prof, 0, 'f', 2).arg(p2, 0, 'f', 2).arg(gMartyr, 0, 'f', 2);
+        c.code = "( " + c.comment + " )"; c.blockId = id;
+        out << c;
+        return p2;
+    };
     double  gBlkYmin        = 0, gBlkYmax = 0;
     for (const BlockData &b : std::as_const(blocks)) {
         if (b.type == BlockType::BlkForm && !b.data.isEmpty()) {
@@ -737,6 +753,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             gAvanceLiaison  = b.data["avanceLiaison"].toDouble(0.0);
             gM25RetourOrigine = b.data["m25RetourOrigine"].toBool(true);
             gModele3D       = b.data["modele3d"].toObject();
+            gMartyr         = qMax(0.0, b.data["martyr"].toDouble(0.3));
+            gBlkZmin        = b.data["zMinus"].toDouble(-1e9);
             gBlkXmin        = b.data["xMinus"].toDouble(0);
             gBlkXmax        = b.data["xPlus"].toDouble(0);
             gBlkYmin        = b.data["yMinus"].toDouble(0);
@@ -850,6 +868,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 default: break;
                 }
                 d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, zDep);
+                d.profondeur = avecMartyr(zDep, d.profondeur, lines, b.id);
             }
             if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
             if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
@@ -927,6 +946,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 default: break;
                 }
                 d.sautBride    = sautBrideAbs(td.sautBride, td.sautBrideInc, zDep);
+                d.profondeur   = avecMartyr(zDep, d.profondeur, lines, b.id);
             }
             d.positionnementG0 = td.positionnementG0;
             d.positionnementF  = td.positionnementF;
@@ -975,6 +995,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             if (!ftd.approcheLocal)      ftd.approche      = gZApproche;
             if (!ftd.sautBrideLocal)   { ftd.sautBride     = gZSautBride; ftd.sautBrideInc = gZSautBrideInc; }
             ftd.sautBride = sautBrideAbs(ftd.sautBride, ftd.sautBrideInc, ftd.zSurface);
+            if (ftd.profondeur > 0) ftd.profondeur = avecMartyr(ftd.zSurface, ftd.profondeur, lines, b.id);
             if (!ftd.zLiaisonLocal)      ftd.zLiaison      = gZLiaison;
             if (!ftd.avanceLiaisonLocal) ftd.avanceLiaison = gAvanceLiaison;
             if (ftd.profondeur <= 0) { skipNote(b, "profondeur nulle"); continue; }
@@ -1046,6 +1067,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     }
                 }
             }
+            cd.profondeur = avecMartyr(cd.origineZ, cd.profondeur, lines, b.id);
             // ── Architecture Strategy : cycle contournage ──
             const int debut = lines.size();
             if (b.type == BlockType::PocheContour) {
@@ -1625,6 +1647,7 @@ void BlkFormWidget::setupUi()
         // origine figée : les dimensions du brut ne se tapent plus à la main
         for (QDoubleSpinBox *s : {m_xMinus, m_xPlus, m_yMinus, m_yPlus, m_zMinus, m_zPlus})
             if (s) s->setEnabled(!v);
+        if (m_lblVerrouBrut) m_lblVerrouBrut->setVisible(v);
     });
     mainLay->addWidget(m_tabs);
 }
@@ -1636,6 +1659,7 @@ void BlkFormWidget::setModele3D(const QJsonObject &d)
     m_modele->charger(d);
     for (QDoubleSpinBox *s : {m_xMinus, m_xPlus, m_yMinus, m_yPlus, m_zMinus, m_zPlus})
         if (s) s->setEnabled(!m_modele->verrouille());
+    if (m_lblVerrouBrut) m_lblVerrouBrut->setVisible(m_modele->verrouille());
 }
 
 QWidget* BlkFormWidget::buildDimensionsTab()
@@ -1657,6 +1681,15 @@ QWidget* BlkFormWidget::buildDimensionsTab()
     auto *sep = new QFrame; sep->setFrameShape(QFrame::HLine);
     sep->setStyleSheet("QFrame{background:#A0A0A0;}"); sep->setFixedHeight(2);
     mainLay->addWidget(sep);
+
+    // Origine 3D figée : on dit POURQUOI les cotes ne se tapent plus
+    m_lblVerrouBrut = new QLabel(QString::fromUtf8(
+        "🔒  Brut figé par le modèle 3D (origine figée) : ces cotes ne se tapent plus ici.\n"
+        "Pour les changer : onglet « Modèle 3D » → « Débloquer », puis refiger."));
+    m_lblVerrouBrut->setStyleSheet("color:#8A5A00;background:#FFF4D6;border:1px solid #E0B040;"
+                                   "border-radius:4px;padding:6px 10px;font-size:10pt;font-weight:bold;");
+    m_lblVerrouBrut->setVisible(false);
+    mainLay->addWidget(m_lblVerrouBrut);
 
     // ── Entêtes colonnes ──────────────────────────────────────
     auto *grid = new QGridLayout; grid->setSpacing(18);
@@ -1950,6 +1983,24 @@ QWidget* BlkFormWidget::buildParamsTab()
     hM25->addWidget(m_rbM25Parking);
     hM25->addStretch();
 
+    // ══════════════════════════════════════════════════════════
+    //  Ligne 7 : plateau martyr — un usinage qui atteint le dessous du
+    //  brut descend de cette valeur de plus : la matière disparaît
+    //  (pas de peau au fond), la fraise entre un peu dans le martyr.
+    // ══════════════════════════════════════════════════════════
+    m_spMartyr = new QDoubleSpinBox; styleSpin(m_spMartyr);
+    m_spMartyr->setRange(0.0, 10.0);
+    m_spMartyr->setDecimals(2);
+    m_spMartyr->setSingleStep(0.1);
+    m_spMartyr->setValue(0.3);
+    m_spMartyr->setSuffix(" mm");
+    connect(m_spMartyr, qOverload<double>(&QDoubleSpinBox::valueChanged),
+            this, [this](double){ emit dataChanged(); });
+    grid->addWidget(makeLabel("Plateau martyr"), 6, 0);
+    grid->addWidget(m_spMartyr,                  6, 1);
+    grid->addWidget(makeBadgeG("Usinage qui traverse le brut : descend de cette valeur\n"
+                               "sous le brut, dans le martyr (0 = pile au dessous du brut)."), 6, 2);
+
     grid->addWidget(makeLabel("Retour Z prog."), 5, 0);
     grid->addLayout(hM25,                        5, 1);
     grid->addWidget(makeBadgeG("M25 : sécurité machine réelle, mais affichage\n"
@@ -2060,6 +2111,8 @@ int    BlkFormWidget::origine()       const { return m_cbOrigine       ? m_cbOri
 double BlkFormWidget::zSautBride()    const { return m_spZSautBride    ? m_spZSautBride->value()     : 50.0; }
 double BlkFormWidget::zLiaison()      const { return m_spZLiaison      ? m_spZLiaison->value()       : 5.0; }
 double BlkFormWidget::zApproche()     const { return m_spZApproche     ? m_spZApproche->value()      : 2.0; }
+double BlkFormWidget::martyr()        const { return m_spMartyr        ? m_spMartyr->value()         : 0.3; }
+void   BlkFormWidget::setMartyr(double v)   { if (m_spMartyr) m_spMartyr->setValue(v); }
 double BlkFormWidget::avanceLiaison() const { return m_spAvanceLiaison ? m_spAvanceLiaison->value()  : 0.0; }
 bool   BlkFormWidget::m25RetourOrigine() const { return m_rbM25Origine ? m_rbM25Origine->isChecked() : true; }
 
@@ -2440,6 +2493,7 @@ void ProgrammePage::setupUi()
     connect(m_saveTimer, &QTimer::timeout, this, &ProgrammePage::saveCurrentBlock);
     connect(m_editor, &UnitEditor::dataChanged,   this, [this]{ m_saveTimer->start(); marquerModifie(); });
     connect(m_u3d, &Usinage3DEditor::dataChanged, this, [this]{ m_saveTimer->start(); marquerModifie(); });
+    connect(m_u3d, &Usinage3DEditor::validerDemande, this, &ProgrammePage::validerBloc3D);
     connect(m_blkForm, &BlkFormWidget::dataChanged, this, [this]{ marquerModifie(); });
     connect(m_u3d, &Usinage3DEditor::helpRequested, this, &ProgrammePage::showHelp);
     // Usinage 3D → remplit le brut du BLK FORM (premier bloc BlkForm)
@@ -2787,6 +2841,7 @@ void ProgrammePage::saveCurrentBlock()
             o["zApproche"]     = m_blkForm->zApproche();
             o["avanceLiaison"] = m_blkForm->avanceLiaison();
             o["m25RetourOrigine"] = m_blkForm->m25RetourOrigine();
+            o["martyr"]        = m_blkForm->martyr();
             // Onglet 3 : modèle 3D + origine figée
             o["modele3d"] = m_blkForm->modele3D();
             b.data = o;
@@ -3178,6 +3233,57 @@ bool ProgrammePage::genererGCode()
     return true;
 }
 
+QByteArray ProgrammePage::signatureJusqua(int index) const
+{
+    QCryptographicHash h(QCryptographicHash::Md5);
+    for (int i = 0; i <= index && i < m_blocks.size(); ++i) {
+        h.addData(QByteArray::number(int(m_blocks[i].type)));
+        h.addData(QJsonDocument(m_blocks[i].data).toJson(QJsonDocument::Compact));
+    }
+    return h.result();
+}
+
+void ProgrammePage::validerBloc3D()
+{
+    saveCurrentBlock();
+    const int idx = m_currentIndex;
+    if (idx < 0 || idx >= m_blocks.size() || m_blocks[idx].type != BlockType::Usinage3D) return;
+    // Même calcul que « Générer G-code », arrêté à ce bloc : les blocs d'avant
+    // donnent la matière restante, et la mémoire du calcul est la même
+    const QVector<BlockData> blocs = m_blocks.mid(0, idx + 1);
+    QStringList noms; QVector<double> poids;
+    for (const BlockData &b : blocs) {
+        noms << b.name;
+        poids << (b.type == BlockType::Usinage3D ? 20.0 : b.type == BlockType::BlkForm ? 0.05 : 1.0);
+    }
+    const QString base = QFileInfo(m_currentPath).baseName();
+    QVector<GCodeLine> lignes;
+    Progression::raz();
+    CalculDialog dlg(noms, poids, this);
+    QThread *fil = QThread::create([&lignes, blocs, base]{ lignes = buildGCode(blocs, base); });
+    connect(fil, &QThread::finished, &dlg, [&dlg]{ dlg.terminer(); });
+    Progression::enCours = true;
+    fil->start();
+    dlg.exec();
+    fil->wait();
+    delete fil;
+    Progression::enCours = false;
+    if (Progression::annuler) {
+        Progression::raz();
+        afficherMessage(QString::fromUtf8("  Calcul annulé  "), 2000);
+        return;
+    }
+    Progression::raz();
+    const int id = m_blocks[idx].id;
+    QVector<GCodeLine> duBloc;
+    for (const GCodeLine &l : std::as_const(lignes)) if (l.blockId == id) duBloc << l;
+    m_chemins[id] = duBloc;
+    m_sigValide[id] = signatureJusqua(idx);
+    if (m_u3d) m_u3d->afficherChemin(duBloc);
+    refreshList();
+    afficherMessage(QString::fromUtf8("  ✓  Chemin outil calculé  ·  %1 lignes  ").arg(duBloc.size()), 2000);
+}
+
 void ProgrammePage::setGcodeAJour(bool ok)
 {
     if (m_gcodeAJour == ok) return;
@@ -3267,6 +3373,7 @@ void ProgrammePage::showBlockInEditor(int index)
                 bd["zApproche"].toDouble(2.0),
                 bd["avanceLiaison"].toDouble(0.0),
                 bd["m25RetourOrigine"].toBool(true));
+            m_blkForm->setMartyr(bd["martyr"].toDouble(0.3));
             m_blkForm->setModele3D(bd["modele3d"].toObject());
             CrashHandler::log("BlkForm: setValues OK");
         }
@@ -3289,6 +3396,11 @@ void ProgrammePage::showBlockInEditor(int index)
         }
         m_u3d->charger(b.data);
         m_u3d->majVueSansCouches();          // rien de calculé à l'ouverture (ça ramait)
+        if (m_chemins.contains(b.id)) {      // chemin déjà calculé : affiché tout de suite
+            if (m_sigValide.value(b.id) == signatureJusqua(index)) m_u3d->afficherChemin(m_chemins.value(b.id));
+            else m_u3d->effacerChemin(QString::fromUtf8("<span style='color:#B06000;'>Ce bloc ou un bloc d'avant a changé : "
+                                                        "« Valider » pour recalculer le chemin outil</span>"));
+        }
         if (b.data.isEmpty() && m_currentIndex >= 0 && m_currentIndex < m_blocks.size())
             m_blocks[m_currentIndex].data = m_u3d->donnees();
     } else if (b.type == BlockType::Contour || b.type == BlockType::PocheContour) {
@@ -3578,6 +3690,11 @@ QString ProgrammePage::labelForBlock(const BlockData &b, int pos) const
         else     info += QString("  passe %1").arg(QString::number(op["passe"].toDouble(2.0)));
         const bool zone = !op["facesZone"].toArray().isEmpty() || !op["contoursZone"].toArray().isEmpty();
         info += zone ? QString::fromUtf8("  zone choisie") : QString::fromUtf8("  toute la pièce");
+        // chemin outil : calculé et toujours bon / à recalculer
+        if (m_chemins.contains(b.id)) {
+            const bool ok = pos >= 1 && m_sigValide.value(b.id) == signatureJusqua(pos - 1);
+            info += ok ? QString::fromUtf8("  ✔") : QString::fromUtf8("  ⟳ à recalculer");
+        }
         return QString("%1  %2%3").arg(num).arg(Usinage3DGenerator::nomBloc(op), info);
     }
     return QString("%1  ?").arg(num);
@@ -3588,8 +3705,18 @@ void ProgrammePage::refreshList()
     const int savedRow = m_list->currentRow();
     m_list->blockSignals(true); m_list->clear();
     for (int i = 0; i < m_blocks.size(); ++i) {
-        auto *item = new QListWidgetItem(blockIcon(m_blocks[i].type),
-                                         labelForBlock(m_blocks[i], i + 1));
+        QIcon ic = blockIcon(m_blocks[i].type);
+        if (m_blocks[i].type == BlockType::Usinage3D) {          // icône du cycle 3D du bloc
+            const QJsonArray ops = Usinage3DGenerator::operations(m_blocks[i].data);
+            if (ops.size() == 1) {
+                const QJsonObject op = ops[0].toObject();
+                const QString t = op["type"].toString();
+                const QString f = t == "ebauche" ? "ebauche" : t == "contour" ? "contour" : t == "zconst" ? "zconst"
+                                : t == "balayage" ? (op["motifBal"].toInt(0) == 1 ? "escargot" : "balayage") : "mixte";
+                ic = QIcon(":/u3d/" + f + ".png");
+            }
+        }
+        auto *item = new QListWidgetItem(ic, labelForBlock(m_blocks[i], i + 1));
         item->setSizeHint(QSize(0,72));
         m_list->addItem(item);
     }

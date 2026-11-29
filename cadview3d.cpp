@@ -64,6 +64,7 @@ CadView3D::~CadView3D()
     m_vboTri.destroy();
     m_vboArete.destroy();
     m_vboCouches.destroy();
+    m_vboChemin.destroy();
     m_vboPave.destroy();
     m_vboSel.destroy();
     m_vboCand.destroy();
@@ -227,6 +228,18 @@ int CadView3D::facePointee(const QPoint &pos, QVector3D *impact) const
     return best;
 }
 
+void CadView3D::setChemin(const QVector<QVector3D> &coupe, const QVector<QVector3D> &rapide, const QVector3D &col)
+{
+    m_chemin.clear();
+    m_chemin.reserve((coupe.size() + rapide.size()) * 6);
+    for (const QVector3D &p : coupe)  m_chemin << p.x() << p.y() << p.z() << 0.f << 0.f << 1.f;
+    for (const QVector3D &p : rapide) m_chemin << p.x() << p.y() << p.z() << 0.f << 0.f << 1.f;
+    m_nCheminCoupe = int(coupe.size()); m_nCheminRapide = int(rapide.size());
+    m_colChemin = col;
+    m_aTeleverser = true;
+    update();
+}
+
 void CadView3D::setCouches(const QVector<Couche3D> &ebauche)
 {
     setCouches(ebauche, QVector<Couche3D>());
@@ -304,6 +317,7 @@ void CadView3D::initializeGL()
     m_vboTri.create();
     m_vboArete.create();
     m_vboCouches.create();
+    m_vboChemin.create();
     m_vboPave.create();
     m_vboSel.create();
     m_vboCand.create();
@@ -326,6 +340,8 @@ void CadView3D::televerser()
     m_vboArete.allocate(m_aretes.constData(), int(m_aretes.size() * sizeof(float)));
     m_vboCouches.bind();
     m_vboCouches.allocate(m_couches.constData(), int(m_couches.size() * sizeof(float)));
+    m_vboChemin.bind();
+    m_vboChemin.allocate(m_chemin.constData(), int(m_chemin.size() * sizeof(float)));
     m_vboPave.bind();
     m_vboPave.allocate(m_pave.constData(), int(m_pave.size() * sizeof(float)));
     m_vboSel.bind();
@@ -451,6 +467,22 @@ void CadView3D::paintGL()
                 if ((pl.type == 0 && !m_voirEb) || (pl.type == 1 && !m_voirFin)) continue;
                 m_prog.setUniformValue("uCol", pl.col);
                 glDrawArrays(GL_LINES, pl.debut, pl.nb);
+            }
+            glLineWidth(1.0f);
+            glEnable(GL_DEPTH_TEST);
+        }
+        // Chemin outil du bloc validé : coupe (couleur du cycle), rapides en rouge
+        if (m_nCheminCoupe + m_nCheminRapide > 0) {
+            glDisable(GL_DEPTH_TEST);                 // le chemin est SUR la surface : toujours visible
+            glLineWidth(1.5f);
+            m_vboChemin.bind();
+            m_prog.setAttributeBuffer(0, GL_FLOAT, 0, 3, 6 * sizeof(float));
+            m_prog.setAttributeBuffer(1, GL_FLOAT, 3 * sizeof(float), 3, 6 * sizeof(float));
+            m_prog.setUniformValue("uLignes", 1.0f);
+            if (m_nCheminCoupe > 0) { m_prog.setUniformValue("uCol", m_colChemin); glDrawArrays(GL_LINES, 0, m_nCheminCoupe); }
+            if (m_nCheminRapide > 0) {
+                m_prog.setUniformValue("uCol", QVector3D(0.95f, 0.20f, 0.20f));
+                glDrawArrays(GL_LINES, m_nCheminCoupe, m_nCheminRapide);
             }
             glLineWidth(1.0f);
             glEnable(GL_DEPTH_TEST);

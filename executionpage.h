@@ -50,6 +50,14 @@ public:
     int  ligneCourante() const { return m_ligne; }
 
     QString currentNcPath() const { return m_ncPath; }
+    // Bloc choisi d'un clic dans la liste (-1 = aucun) ; nom affiché
+    int     blocChoisi() const { return m_choix; }
+    QString nomBlocChoisi() const;
+    // Programme partiel : le bloc choisi seul, ou de ce bloc jusqu'à la fin.
+    // Mêmes trajectoires que le programme complet (découpé dedans), en-tête et
+    // fin de programme remis, changement d'outil remis s'il avait été retiré.
+    // Écrit à côté du .nc complet ; renvoie son chemin (vide + err sinon).
+    QString fabriquerPartiel(bool seul, QString *err);
     void    setNcPath(const QString &p) { m_ncPath = p; }
     void    setInfoCnc12(const QString &txt);           // « chargé dans CNC12 ✓ », erreur…
 
@@ -117,5 +125,7 @@ private:
     int  m_ligne = 0;
     bool m_enCours = false;
     QElapsedTimer m_chrono, m_dernier3D;
+    QElapsedTimer m_suivi, m_suiviOk;      // matière qui suit la position réelle de la fraise
     qint64 m_tempsAvant = 0;                              // temps cumulé des périodes précédentes
+    int    m_choix = -1;                                  // section choisie (exécuter ce bloc / à partir de)
 };

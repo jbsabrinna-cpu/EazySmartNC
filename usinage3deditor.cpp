@@ -30,6 +30,8 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QDialog>
+#include <QRegularExpression>
+#include <cmath>
 #include <QToolButton>
 #include <QJsonArray>
 #include <QSet>
@@ -649,6 +651,24 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
     }
     m_grpEb->setVisible(false); m_grpFin->setVisible(false); m_grpCt->setVisible(false);
 
+    // ── VALIDER : calcul du chemin outil de ce bloc ──
+    m_bValider = new QPushButton(QString::fromUtf8("✔  Valider : calculer le chemin outil"));
+    m_bValider->setMinimumHeight(46);
+    m_bValider->setStyleSheet("QPushButton{font-size:13pt;font-weight:bold;color:#FFFFFF;background:#2E8B3A;"
+                              "border:1px solid #1E6B2A;border-radius:4px;}"
+                              "QPushButton:hover{background:#38A047;}QPushButton:pressed{background:#1E6B2A;}");
+    vl->addWidget(m_bValider);
+    connect(m_bValider, &QPushButton::clicked, this, &Usinage3DEditor::validerDemande);
+    m_infoChemin = new QLabel;
+    m_infoChemin->setStyleSheet("color:#205080;font-size:11pt;");
+    m_infoChemin->setWordWrap(true);
+    vl->addWidget(m_infoChemin);
+    // réglage changé : le chemin affiché n'est plus le bon
+    connect(this, &Usinage3DEditor::dataChanged, this, [this]{
+        if (m_chargement || !m_cheminAffiche) return;
+        effacerChemin(QString::fromUtf8("<span style='color:#B06000;'>Réglages changés : « Valider » pour recalculer le chemin outil</span>"));
+    });
+
     auto *note = new QLabel(QString::fromUtf8(
         "Là où l'outil d'ébauche est trop gros pour passer, l'ébauche laisse plus de matière ;\n"
         "la finition en tient compte."));
@@ -850,6 +870,7 @@ void Usinage3DEditor::charger(const QJsonObject &d)
     m_bH->setValue(d["brutH"].toDouble(15.0));
     m_opCour = -1;
     m_chargement = false;
+    effacerChemin(QString::fromUtf8("« Valider » pour calculer et voir le chemin outil de ce bloc"));
     majListeOps();
     if (!m_ops.isEmpty()) choisirOperation(0);
     else { m_grpEb->setVisible(false); m_grpFin->setVisible(false); m_grpCt->setVisible(false); majInfoFonds(); }
@@ -1702,4 +1723,67 @@ void Usinage3DEditor::majParcours()
         m_sensBal->setCurrentIndex(1);
         m_sensBal->blockSignals(b);
     }
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  Chemin outil du bloc validé (G-code du bloc, repère pièce)
+//   pièce -> machine (+ origine du BLK FORM) -> repère du STEP (sens des axes)
+// ═══════════════════════════════════════════════════════════════
+void Usinage3DEditor::afficherChemin(const QVector<GCodeLine> &lignes)
+{
+    if (!m_vue) return;
+    const Orientation3D or_ = Orientation3D::depuis(m_blk["orient"].toArray());
+    const QJsonArray o = m_blk["origine"].toArray();
+    const QVector3D om = o.size() == 3 ? QVector3D(float(o[0].toDouble()), float(o[1].toDouble()), float(o[2].toDouble()))
+                                       : QVector3D();
+    auto versVue = [&](double x, double y, double z) { return or_.versModele(QVector3D(float(x), float(y), float(z)) + om); };
+    static const QRegularExpression reMot("([GXYZ])\\s*([-+]?\\d*\\.?\\d+)");
+    QVector<QVector3D> coupe, rapide;
+    double x = 0, y = 0, z = 0, zHaut = -1e30; int mode = 0; bool aPos = false;
+    double Lc = 0, Lr = 0;
+    for (const GCodeLine &l : lignes) {
+        QString c = l.code;
+        const int p = c.indexOf('(');
+        if (p >= 0) c.truncate(p);
+        c = c.trimmed().toUpper();
+        if (c.isEmpty()) continue;
+        if (c.contains("G53")) { if (zHaut > -1e29) z = zHaut; continue; }   // dégagement machine : en haut
+        double nx = x, ny = y, nz = z; bool mv = false;
+        auto it = reMot.globalMatch(c);
+        while (it.hasNext()) {
+            const auto m = it.next();
+            const QChar w = m.captured(1)[0];
+            const double v = m.captured(2).toDouble();
+            if (w == 'G') { const int g = int(std::lround(v)); if (g >= 0 && g <= 3) mode = g; }
+            else if (w == 'X') { nx = v; mv = true; }
+            else if (w == 'Y') { ny = v; mv = true; }
+            else if (w == 'Z') { nz = v; mv = true; }
+        }
+        if (!mv) continue;
+        if (aPos) {
+            const double L = std::sqrt((nx - x) * (nx - x) + (ny - y) * (ny - y) + (nz - z) * (nz - z));
+            QVector<QVector3D> &dst = (mode == 0) ? rapide : coupe;
+            dst << versVue(x, y, z) << versVue(nx, ny, nz);
+            (mode == 0 ? Lr : Lc) += L;
+        }
+        x = nx; y = ny; z = nz; aPos = true;
+        zHaut = qMax(zHaut, z);
+    }
+    const QString t = opCourante()["type"].toString();
+    const QVector3D col = t == "ebauche" ? QVector3D(1.0f, 0.58f, 0.15f)
+                        : t == "contour" ? QVector3D(0.25f, 0.55f, 1.0f) : QVector3D(0.25f, 0.88f, 0.40f);
+    m_vue->setChemin(coupe, rapide, col);
+    m_cheminAffiche = true;
+    if (m_infoChemin)
+        m_infoChemin->setText(QString::fromUtf8("<span style='color:#1E7A2E;'><b>✔ Chemin outil calculé</b></span> : "
+                                                "%1 m en usinage, %2 m en rapide (rouge)")
+                              .arg(Lc / 1000.0, 0, 'f', 2).arg(Lr / 1000.0, 0, 'f', 2));
+}
+
+void Usinage3DEditor::effacerChemin(const QString &etat)
+{
+    if (m_vue) m_vue->setChemin({}, {}, QVector3D());
+    m_cheminAffiche = false;
+    if (m_infoChemin) m_infoChemin->setText(etat);
 }

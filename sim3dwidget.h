@@ -196,6 +196,10 @@ public:
     // ── Lecture type magnétoscope (barre blanche dans la vue) ──
     void seekToMove(int idx);        // positionne la simu au début du move idx
     void seekToLine(int lineIdx);    // idem, depuis une ligne de G-code
+    // Usinage en direct : la matière suit la POSITION RÉELLE de la fraise
+    // (CNC12 annonce une ligne lue en avance). Cherche, en remontant depuis
+    // ligneMax, le bout de trajectoire où se trouve la fraise. false = pas trouvé.
+    bool suivreMachine(const QVector3D &p, int ligneMax);
     void setLiveToolPos(const QVector3D &p); // exécution en direct : outil à la position réelle (repère pièce)
     void setLiveToolNumber(int t) { if (t != m_liveToolT) { m_liveToolT = t; update(); } }
     void stepForward();              // finit le déplacement en cours

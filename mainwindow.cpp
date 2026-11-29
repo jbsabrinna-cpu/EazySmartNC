@@ -1503,11 +1503,36 @@ void MainWindow::setupSoftkeys()
         struct Sk { QToolButton *b; const char *txt; };
         const Sk sks[] = { {ui->sk_exec_e1, "CHARGER\nPROGRAMME"}, {ui->sk_exec_e2, "BLOCS /\nG-CODE"},
                            {ui->sk_exec_e3, "AGRANDIR\n3D"},       {ui->sk_exec_e4, "MESSAGES\nCNC12"},
-                           {ui->sk_exec_goto, "CHERCHER\nLIGNE"} };
+                           {ui->sk_exec_goto, "CHERCHER\nLIGNE"},
+                           {ui->sk_exec_e5, "EXÉCUTER\nCE BLOC"}, {ui->sk_exec_e6, "EXÉCUTER À\nPARTIR DU BLOC"} };
         for (const Sk &k : sks) { k.b->setText(QString::fromUtf8(k.txt)); k.b->setEnabled(true); }
-        ui->sk_exec_e5->hide();
-        ui->sk_exec_e6->hide();
     }
+    // Exécuter un bloc seul / à partir d'un bloc : programme partiel fabriqué
+    // dans le G-code complet, chargé dans CNC12 (jamais de départ cycle).
+    auto executerPartiel = [this](bool seul) {
+        if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
+            QMessageBox::information(this, QString::fromUtf8("Exécuter un bloc"),
+                                     QString::fromUtf8("Un programme tourne dans CNC12 : attendez la fin ou arrêtez-le."));
+            return;
+        }
+        if (m_executionPage->blocChoisi() < 0) {
+            QMessageBox::information(this, QString::fromUtf8("Exécuter un bloc"),
+                                     QString::fromUtf8("Touchez d'abord un bloc dans la liste des blocs (il passe en bleu)."));
+            return;
+        }
+        const QString nom = m_executionPage->nomBlocChoisi();
+        const QString complet = m_executionPage->currentNcPath();
+        QString err;
+        const QString chemin = m_executionPage->fabriquerPartiel(seul, &err);
+        if (chemin.isEmpty()) { QMessageBox::warning(this, QString::fromUtf8("Exécuter un bloc"), err); return; }
+        m_executionPage->loadRawFile(chemin);
+        m_executionPage->setInfoCnc12(QString::fromUtf8("%1 « %2 » — programme complet : %3")
+                                          .arg(seul ? QString::fromUtf8("bloc seul") : QString::fromUtf8("à partir de"), nom,
+                                               QFileInfo(complet).fileName()));
+        if (bridge && bridge->isLoaded()) chargerDansCnc12(chemin, nullptr);
+    };
+    connect(ui->sk_exec_e5, &QToolButton::clicked, this, [executerPartiel]{ executerPartiel(true); });
+    connect(ui->sk_exec_e6, &QToolButton::clicked, this, [executerPartiel]{ executerPartiel(false); });
     connect(ui->sk_exec_e1, &QToolButton::clicked, this, [this](){
         m_previousPage = m_currentPage;
         m_fileBrowserPage->setFilterType(EazyFileType::Unknown);    // .enc (son .nc) ou .nc
@@ -2520,7 +2545,7 @@ void MainWindow::setupProgSoftkeys()
                                      {":/unit/tous les cycle percage.png",         "Perçage"},
                                      {":/unit/tous les cycle filet.png",           "Filetage"},
                                      {":/unit/tous les cycle de contour.png",      "Contour"},
-                                     {"",                                          "Usinage\n3D"},
+                                     {":/u3d/mixte.png",                           "Usinage 3D"},
                                      }, btns, m_programmePage);
     m_skIdx_familles = stack->indexOf(pgFam);
     btns[4]->setStyleSheet(btns[4]->styleSheet().replace("font-size:7pt;", "font-size:12pt;font-weight:bold;"));
@@ -2586,12 +2611,12 @@ void MainWindow::setupProgSoftkeys()
 
     // ── Page USINAGE 3D (famille 3D : un bloc par opération) ──
     auto *pg3D = makeSKPage(stack, {
-                                    {"", QString::fromUtf8("Ébauche 3D")},
-                                    {"", QString::fromUtf8("Contournage\n3D")},
-                                    {"", QString::fromUtf8("Finition\nZ constant")},
-                                    {"", QString::fromUtf8("Finition\nbalayage")},
-                                    {"", QString::fromUtf8("Finition\nescargot")},
-                                    {"", QString::fromUtf8("Finition\nmixte")},
+                                    {":/u3d/ebauche.png",  QString::fromUtf8("Ébauche 3D")},
+                                    {":/u3d/contour.png",  QString::fromUtf8("Contournage 3D")},
+                                    {":/u3d/zconst.png",   QString::fromUtf8("Finition Z constant")},
+                                    {":/u3d/balayage.png", QString::fromUtf8("Finition balayage")},
+                                    {":/u3d/escargot.png", QString::fromUtf8("Finition escargot")},
+                                    {":/u3d/mixte.png",    QString::fromUtf8("Finition mixte")},
                                     }, btns, m_programmePage);
     m_skIdx_3d = stack->indexOf(pg3D);
     for (QToolButton *b : std::as_const(btns))      // softkeys texte, lisibles

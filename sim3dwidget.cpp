@@ -4298,6 +4298,39 @@ void Sim3DWidget::seekToMove(int idx)
     update();
 }
 
+bool Sim3DWidget::suivreMachine(const QVector3D &p, int ligneMax)
+{
+    if (m_moves.isEmpty() || m_playing || !m_stock.valid) return false;
+    // dernier move dont la ligne n'est pas après celle lue par CNC12
+    int hi = int(m_moves.size()) - 1;
+    {
+        int a = 0, b = int(m_moves.size());           // lignes croissantes : recherche binaire
+        while (a < b) { const int m = (a + b) / 2; if (m_moves[m].lineIdx > ligneMax) b = m; else a = m + 1; }
+        hi = qMin(hi, a);                              // + le move en cours de lecture
+    }
+    int best = -1, bestSeg = 0; float bestT = 0.f, bestD = 1e9f;
+    const int lo = qMax(0, hi - 6000);
+    for (int i = hi; i >= lo; --i) {
+        const QVector<QVector3D> &pts = m_moves[i].pts;
+        for (int s = 0; s + 1 < pts.size(); ++s) {
+            const QVector3D a = pts[s], ab = pts[s + 1] - a;
+            const float L2 = QVector3D::dotProduct(ab, ab);
+            const float t = L2 > 1e-12f ? qBound(0.f, QVector3D::dotProduct(p - a, ab) / L2, 1.f) : 0.f;
+            const float d = (a + ab * t - p).length();
+            if (d < bestD - 1e-4f) { bestD = d; best = i; bestSeg = s; bestT = t; }
+        }
+        if (bestD < 0.05f) break;                      // le plus récent bout où est la fraise
+    }
+    if (best < 0 || bestD > 1.0f) return false;        // hors trajectoire (changement d'outil...)
+    if (best == m_curMove && bestSeg == m_curSeg && std::fabs(bestT - m_curSegT) < 0.01f) return true;
+    m_curMove = best; m_curSeg = bestSeg; m_curSegT = bestT;
+    m_dlDirty = true; m_lastEmittedLine = -1;
+    m_needSyncRebuild = true;
+    requestBuildCurrent(m_animRes < m_hmapRes ? m_animRes : m_hmapRes);
+    update();
+    return true;
+}
+
 void Sim3DWidget::seekToLine(int lineIdx)
 {
     if (m_moves.isEmpty()) return;
