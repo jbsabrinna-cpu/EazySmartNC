@@ -948,7 +948,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-63";   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-64";   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1556,22 +1556,38 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     if (lier) {
                         out << line(GCodeLine::Linear, "G1 X" + fc(r[0].x - ox) + " Y" + fc(r[0].y - oy) + " " + FEbG, "", blkId);
                     } else {
-                        const double hs = hSous(r[0].x, r[0].y);
-                        const double zH = qMin(zSecu, qMax(z, hs) + 0.5);
+                        // Départ : s'il y a de la matière sous la fraise, on cherche le point
+                        // dans le vide le plus proche (hors du brut / à côté de la matière) :
+                        // descente là, puis entrée de côté. Rampe seulement si matière partout.
+                        bool vide = mat.hMax(r[0].x - ox, r[0].y - oy, oEb.R - 0.1) <= z + 0.1;
+                        PointD cAir = r[0];
+                        for (double dd = 1.0; !vide && dd <= oEb.R + 3.0; dd += 1.0)
+                            for (int ia = 0; ia < 32 && !vide; ++ia) {
+                                const double an = ia * M_PI / 16.0;
+                                const PointD cc(r[0].x + dd * std::cos(an), r[0].y + dd * std::sin(an));
+                                if (!permis.empty() && !dansPoly(permis, cc.x, cc.y)) continue;
+                                if (mat.hMax(cc.x - ox, cc.y - oy, oEb.R - 0.1) > z + 0.1) continue;
+                                if (traverse(cc, r[0])) continue;
+                                cAir = cc; vide = true;
+                            }
+                        const PointD dep = vide ? cAir : r[0];
+                        const double zH = qMin(zSecu, qMax(z, hSous(dep.x, dep.y)) + 0.5);
                         if (aPos) {
                             double hm = zH - 0.5;
-                            const double L = std::hypot(r[0].x - pos.x, r[0].y - pos.y);
+                            const double L = std::hypot(dep.x - pos.x, dep.y - pos.y);
                             const int nS = qMax(1, int(L / 2.0));
                             for (int i = 0; i <= nS; ++i)
-                                hm = qMax(hm, hSous(pos.x + (r[0].x - pos.x) * i / nS, pos.y + (r[0].y - pos.y) * i / nS));
+                                hm = qMax(hm, hSous(pos.x + (dep.x - pos.x) * i / nS, pos.y + (dep.y - pos.y) * i / nS));
                             out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, hm + qMax(0.5, m_approche))), "", blkId);
                         } else {
                             out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
                         }
-                        out << line(GCodeLine::Rapid, "G0 X" + fc(r[0].x - ox) + " Y" + fc(r[0].y - oy), "", blkId);
+                        out << line(GCodeLine::Rapid, "G0 X" + fc(dep.x - ox) + " Y" + fc(dep.y - oy), vide ? "Depart dans le vide" : "", blkId);
                         out << line(GCodeLine::Rapid, "G0 Z" + fc(zH), "", blkId);
-                        if (mat.hMax(r[0].x - ox, r[0].y - oy, oEb.R - 0.1) <= z + 0.1) {   // rien sous la fraise
+                        if (vide) {
                             out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpEbG, "Descente dans le vide", blkId);
+                            if (std::hypot(cAir.x - r[0].x, cAir.y - r[0].y) > 1e-6)
+                                out << line(GCodeLine::Linear, "G1 X" + fc(r[0].x - ox) + " Y" + fc(r[0].y - oy) + " " + FEbG, "Entree de cote", blkId);
                         } else {
                             // matière sous l'outil : entrée en RAMPE le long de la passe
                             double s = 0, zc = zH;
