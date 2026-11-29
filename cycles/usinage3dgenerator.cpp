@@ -962,6 +962,20 @@ QString Usinage3DGenerator::nomCycle(const QString &t)
     return t;
 }
 
+QString Usinage3DGenerator::nomBloc(const QJsonObject &op)
+{
+    const QString t = op.value(QStringLiteral("type")).toString();
+    if (t == QLatin1String("ebauche"))  return QString::fromUtf8("Ébauche 3D");
+    if (t == QLatin1String("contour"))  return QString::fromUtf8("Contournage 3D");
+    if (t == QLatin1String("zconst"))   return QString::fromUtf8("Finition Z constant");
+    if (t == QLatin1String("mixte"))    return QString::fromUtf8("Finition mixte");
+    if (t == QLatin1String("zbal"))     return QString::fromUtf8("Finition Z const. + balayage");
+    if (t == QLatin1String("balayage"))
+        return op.value(QStringLiteral("motifBal")).toInt(0) == 1 ? QString::fromUtf8("Finition escargot")
+                                                                   : QString::fromUtf8("Finition balayage");
+    return QString::fromUtf8("Usinage 3D");
+}
+
 QJsonArray Usinage3DGenerator::operations(const QJsonObject &d)
 {
     if (d.contains(QStringLiteral("operations"))) return d.value(QStringLiteral("operations")).toArray();

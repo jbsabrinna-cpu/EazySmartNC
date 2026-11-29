@@ -2520,8 +2520,10 @@ void MainWindow::setupProgSoftkeys()
                                      {":/unit/tous les cycle percage.png",         "Perçage"},
                                      {":/unit/tous les cycle filet.png",           "Filetage"},
                                      {":/unit/tous les cycle de contour.png",      "Contour"},
+                                     {"",                                          "Usinage\n3D"},
                                      }, btns, m_programmePage);
     m_skIdx_familles = stack->indexOf(pgFam);
+    btns[4]->setStyleSheet(btns[4]->styleSheet().replace("font-size:7pt;", "font-size:12pt;font-weight:bold;"));
     addBack(pgFam, false);
 
 
@@ -2537,6 +2539,10 @@ void MainWindow::setupProgSoftkeys()
     connect(btns[3], &QToolButton::clicked, this, [this]{
         // Contour — ouvre la famille des usinages de contour
         showCycleNav(m_skIdx_contour);
+    });
+    connect(btns[4], &QToolButton::clicked, this, [this]{
+        // Usinage 3D — une opération 3D = un bloc
+        showCycleNav(m_skIdx_3d);
     });
 
     // ── Page POCHE / TENON ────────────────────────────────────
@@ -2566,7 +2572,6 @@ void MainWindow::setupProgSoftkeys()
     auto *pgCont = makeSKPage(stack, {
                                       {":/unit/cycle de contournage.png", "Contournage"},
                                       {":/unit/fraisage de poche contour.png", "Poche contour"},
-                                      {":/unit/fraisage de poche contour.png", "Usinage 3D"},
                                       }, btns, m_programmePage);
     m_skIdx_contour = stack->indexOf(pgCont);
     addBack(pgCont, true);
@@ -2578,10 +2583,31 @@ void MainWindow::setupProgSoftkeys()
         m_navHistory.clear(); showProgPage(0);
         m_programmePage->insertPocheContour();
     });
-    connect(btns[2], &QToolButton::clicked, this, [this]{
-        m_navHistory.clear(); showProgPage(0);
-        m_programmePage->insertUsinage3D();
-    });
+
+    // ── Page USINAGE 3D (famille 3D : un bloc par opération) ──
+    auto *pg3D = makeSKPage(stack, {
+                                    {"", QString::fromUtf8("Ébauche 3D")},
+                                    {"", QString::fromUtf8("Contournage\n3D")},
+                                    {"", QString::fromUtf8("Finition\nZ constant")},
+                                    {"", QString::fromUtf8("Finition\nbalayage")},
+                                    {"", QString::fromUtf8("Finition\nescargot")},
+                                    {"", QString::fromUtf8("Finition\nmixte")},
+                                    }, btns, m_programmePage);
+    m_skIdx_3d = stack->indexOf(pg3D);
+    for (QToolButton *b : std::as_const(btns))      // softkeys texte, lisibles
+        b->setStyleSheet(b->styleSheet().replace("font-size:7pt;", "font-size:12pt;font-weight:bold;"));
+    addBack(pg3D, true);
+    {
+        const QList<QPair<QString, int>> types = {{"ebauche", -1}, {"contour", -1}, {"zconst", -1},
+                                                  {"balayage", 0}, {"balayage", 1}, {"mixte", -1}};
+        for (int i = 0; i < types.size(); ++i) {
+            const QString t = types[i].first; const int motif = types[i].second;
+            connect(btns[i], &QToolButton::clicked, this, [this, t, motif]{
+                m_navHistory.clear(); showProgPage(0);
+                m_programmePage->insertUsinage3D(t, motif);
+            });
+        }
+    }
 
     // ── Page PERÇAGE (famille perçage) ────────────────────────
     auto *pgPerc = makeSKPage(stack, {

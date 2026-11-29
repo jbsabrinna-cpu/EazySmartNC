@@ -46,6 +46,7 @@ public:
     // Vue 3D intégrée à la page (colonne de droite) : zone cliquée, couches en direct
     void        setVue(CadView3D *v);
     void        majVueMaintenant();
+    void        majVueSansCouches();     // modèle seulement (ouverture du bloc : rien de calculé)
     // Barre des familles de cycles (posée au-dessus de la vue 3D par la page)
     QWidget    *barreFamilles();
 
@@ -84,6 +85,8 @@ private:
     int          m_opCour = -1;
     bool         m_majListe = false;
     QListWidget *m_listeOps = nullptr;
+    QList<QWidget*> m_cacheOps;          // liste d'opérations : cachée (un bloc = une opération)
+    class QLabel *m_titreBloc = nullptr;
     QWidget     *m_grpEb = nullptr, *m_grpFin = nullptr, *m_grpCt = nullptr;
     class QFormLayout *m_formEb = nullptr;                      // pour masquer les lignes propres à l'ébauche
     class QPushButton *m_bCouches = nullptr;

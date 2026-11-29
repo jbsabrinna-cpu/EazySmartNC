@@ -2802,8 +2802,11 @@ void ProgrammePage::saveCurrentBlock()
             b.data = trouToJson(td);
         }
     } else if (b.type == BlockType::Usinage3D) {
-        if (m_u3d && m_rightStack && m_rightStack->currentIndex() == 2)
+        if (m_u3d && m_rightStack && m_rightStack->currentIndex() == 2) {
             b.data = m_u3d->donnees();
+            const QJsonArray ops = Usinage3DGenerator::operations(b.data);
+            if (ops.size() == 1) b.name = Usinage3DGenerator::nomBloc(ops[0].toObject());
+        }
     } else if (b.type == BlockType::FraisageTrou) {
         if (m_editor && m_rightStack && m_rightStack->currentIndex() == 1) {
             FraisageTrouData ftd = m_editor->saveFraisageTrou();
@@ -2897,6 +2900,34 @@ void ProgrammePage::loadEncFile(const QString &filePath)
     if (!hasBlkForm) {
         BlockData blk; blk.id=m_nextId++; blk.type=BlockType::BlkForm; blk.name="BlkForm";
         m_blocks.prepend(blk);
+    }
+    // Ancien bloc « Usinage 3D » à plusieurs opérations : un bloc par opération
+    // (famille 3D : ébauche, finitions, contournage sont des blocs séparés)
+    for (int i = 0; i < m_blocks.size(); ++i) {
+        if (m_blocks[i].type != BlockType::Usinage3D || m_blocks[i].data.isEmpty()) continue;
+        const QJsonArray ops = Usinage3DGenerator::operations(m_blocks[i].data);
+        if (ops.isEmpty()) continue;
+        QJsonObject communs = m_blocks[i].data;
+        communs.remove(QStringLiteral("operations"));
+        for (const char *k : {"modeUsin", "outilEb", "outilFin", "passeEb", "recouvrement", "surepLat", "surepFond",
+                              "passeFin", "pasFin", "stratFin", "angleSep", "facesZone", "contoursZone", "zBas", "zBasModele",
+                              "sEb", "modeSEb", "avanceEb", "modeAvanceEb", "avPlongeeEb", "modeAvPlongeeEb",
+                              "sFin", "modeSFin", "avanceFin", "modeAvanceFin", "avPlongeeFin", "modeAvPlongeeFin"})
+            communs.remove(QString::fromLatin1(k));
+        for (int k = 0; k < ops.size(); ++k) {
+            QJsonObject d = communs;
+            d["operations"] = QJsonArray{ops[k]};
+            if (k == 0) {
+                m_blocks[i].data = d;
+                m_blocks[i].name = Usinage3DGenerator::nomBloc(ops[k].toObject());
+            } else {
+                BlockData nb; nb.id = m_nextId++; nb.type = BlockType::Usinage3D;
+                nb.name = Usinage3DGenerator::nomBloc(ops[k].toObject());
+                nb.data = d;
+                m_blocks.insert(i + k, nb);
+            }
+        }
+        i += int(ops.size()) - 1;
     }
 
     refreshList();
@@ -3257,7 +3288,7 @@ void ProgrammePage::showBlockInEditor(int index)
             m_u3d->setModeleBlk(blk3d);
         }
         m_u3d->charger(b.data);
-        m_u3d->majVueMaintenant();
+        m_u3d->majVueSansCouches();          // rien de calculé à l'ouverture (ça ramait)
         if (b.data.isEmpty() && m_currentIndex >= 0 && m_currentIndex < m_blocks.size())
             m_blocks[m_currentIndex].data = m_u3d->donnees();
     } else if (b.type == BlockType::Contour || b.type == BlockType::PocheContour) {
@@ -3533,9 +3564,21 @@ QString ProgrammePage::labelForBlock(const BlockData &b, int pos) const
     }
     }
     if (b.type == BlockType::Usinage3D) {
-        const QString f = b.data["fichier"].toString();
-        return QString("%1  Usinage 3D%2").arg(num)
-            .arg(f.isEmpty() ? QString::fromUtf8(" — choisir le fichier 3D") : "  " + QFileInfo(f).baseName());
+        // Un bloc = une opération : « Ébauche 3D  T1  passe 1  toute la pièce »
+        const QJsonArray ops = Usinage3DGenerator::operations(b.data);
+        if (ops.size() != 1) {
+            const QString f = b.data["fichier"].toString();
+            return QString("%1  Usinage 3D%2").arg(num)
+                .arg(f.isEmpty() ? QString::fromUtf8(" — choisir le fichier 3D") : "  " + QFileInfo(f).baseName());
+        }
+        const QJsonObject op = ops[0].toObject();
+        const bool fin = !Usinage3DGenerator::estEbauche(op) && !Usinage3DGenerator::estContour(op);
+        QString info = QString("  T%1").arg(op["outil"].toString());
+        if (fin) info += QString("  pas %1").arg(QString::number(op["pas"].toDouble(0.3)));
+        else     info += QString("  passe %1").arg(QString::number(op["passe"].toDouble(2.0)));
+        const bool zone = !op["facesZone"].toArray().isEmpty() || !op["contoursZone"].toArray().isEmpty();
+        info += zone ? QString::fromUtf8("  zone choisie") : QString::fromUtf8("  toute la pièce");
+        return QString("%1  %2%3").arg(num).arg(Usinage3DGenerator::nomBloc(op), info);
     }
     return QString("%1  ?").arg(num);
 }
@@ -3618,8 +3661,65 @@ void ProgrammePage::insertAlesage()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Alesage;        b.name="Alesage";         addBlock(b); }
 void ProgrammePage::insertContour()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Contour;        b.name="Contour";         addBlock(b); }
-void ProgrammePage::insertUsinage3D()
-{ BlockData b; b.id=m_nextId++; b.type=BlockType::Usinage3D; b.name="Usinage 3D"; addBlock(b); }
+void ProgrammePage::insertUsinage3D(const QString &type, int motif)
+{
+    saveCurrentBlock();
+    // Réglages communs (zone exclue, fonds...) et outil / vitesses repris du
+    // dernier bloc 3D au-dessus, de la même famille (ébauche ou finition).
+    const bool eb = (type == QLatin1String("ebauche") || type == QLatin1String("contour"));
+    QJsonObject data, op;
+    const int dep = (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()) ? m_currentIndex : int(m_blocks.size()) - 1;
+    bool communs = false, outilPris = false;
+    for (int i = dep; i >= 0 && (!communs || !outilPris); --i) {
+        const BlockData &bk = m_blocks[i];
+        if (bk.type != BlockType::Usinage3D || bk.data.isEmpty()) continue;
+        if (!communs) { data = bk.data; data.remove(QStringLiteral("operations")); communs = true; }
+        const QJsonArray ops = Usinage3DGenerator::operations(bk.data);
+        for (int k = ops.size() - 1; k >= 0 && !outilPris; --k) {
+            const QJsonObject p = ops[k].toObject();
+            const bool pEb = Usinage3DGenerator::estEbauche(p) || Usinage3DGenerator::estContour(p);
+            if (pEb != eb) continue;
+            for (const char *c : {"outil", "s", "modeS", "avance", "modeAvance", "avPlongee", "modeAvPlongee",
+                                  "passe", "pas", "recouvrement", "surepLat", "surepFond", "sensEb", "sensBal", "departEsc"})
+                if (p.contains(QString::fromLatin1(c))) op[QString::fromLatin1(c)] = p[QString::fromLatin1(c)];
+            outilPris = true;
+        }
+    }
+    // Z bas de l'usinage / découpe : ceux du dernier bloc 3D (toutes familles)
+    for (int i = dep, ok = 0; i >= 0 && !ok; --i) {
+        if (m_blocks[i].type != BlockType::Usinage3D) continue;
+        const QJsonArray ops = Usinage3DGenerator::operations(m_blocks[i].data);
+        if (ops.isEmpty()) continue;
+        const QJsonObject p = ops.last().toObject();
+        for (const char *c : {"zBas", "zBasModele", "decoupeSous"})
+            if (p.contains(QString::fromLatin1(c))) op[QString::fromLatin1(c)] = p[QString::fromLatin1(c)];
+        ok = 1;
+    }
+    op["type"] = type;
+    if (motif >= 0) op["motifBal"] = motif;
+    if (eb) {
+        if (!op.contains("s")) { op["s"] = 8000; op["avance"] = 1200; op["avPlongee"] = 400; }
+        if (!op.contains("passe")) op["passe"] = 2.0;
+        if (type == QLatin1String("contour")) {
+            op["surepLat"] = 0.2; op["finCt"] = true; op["sensCt"] = 0; op["rEntreeCt"] = 3.0; op["avanceFinCt"] = 0.0;
+            op.remove("recouvrement"); op.remove("surepFond");
+        } else {
+            if (!op.contains("recouvrement")) op["recouvrement"] = 40;
+            if (!op.contains("surepLat")) op["surepLat"] = 0.3;
+            if (!op.contains("surepFond")) op["surepFond"] = 0.2;
+        }
+    } else {
+        if (!op.contains("s")) { op["s"] = 10000; op["avance"] = 1500; op["avPlongee"] = 400; }
+        if (!op.contains("passe")) op["passe"] = 0.5;
+        if (!op.contains("pas")) op["pas"] = 0.3;
+        op["angleSep"] = 35.0;
+    }
+    data["operations"] = QJsonArray{op};
+    BlockData b; b.id = m_nextId++; b.type = BlockType::Usinage3D;
+    b.name = Usinage3DGenerator::nomBloc(op);
+    b.data = data;
+    addBlock(b);
+}
 
 void ProgrammePage::insertPocheContour()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::PocheContour;   b.name="Poche contour";   addBlock(b); }

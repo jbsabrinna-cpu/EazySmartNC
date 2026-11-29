@@ -86,6 +86,8 @@ public:
     static bool estEbauche(const QJsonObject &op) { return op["type"].toString() == "ebauche"; }
     static bool estContour(const QJsonObject &op) { return op["type"].toString() == "contour"; }   // contournage (fraise plate)
     static QString nomCycle(const QString &type);
+    // Nom court d'un bloc 3D (une opération) : « Ébauche 3D », « Finition escargot »...
+    static QString nomBloc(const QJsonObject &op);
     // Zone d'une opération dans le plan XY (contours + empreinte des faces) ; vide = toute la pièce
     static Contours2D zoneOperation(const QJsonObject &op, const CadDocument &doc);
     // Avertissement de l'opération i (vide si rien à signaler) : finition qui

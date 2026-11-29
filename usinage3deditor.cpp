@@ -174,6 +174,7 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
     auto *titre = new QLabel("Usinage 3D");
     titre->setStyleSheet("font-size:15pt;font-weight:bold;color:#202020;");
     vl->addWidget(titre);
+    m_titreBloc = titre;
 
 
     auto *form = new QFormLayout;
@@ -327,8 +328,8 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
     // ── OPÉRATIONS ────────────────────────────────────────────
     //  Une opération = un cycle + un outil + SA zone (faces cliquées).
     //  On ajoute un cycle par la barre des familles au-dessus de la vue 3D.
-    form->addRow(ligne());
-    form->addRow(section(QString::fromUtf8("OPÉRATIONS")));
+    { QWidget *lg = ligne(); form->addRow(lg); m_cacheOps << lg; }
+    { QWidget *sc = section(QString::fromUtf8("OPÉRATIONS")); form->addRow(sc); m_cacheOps << sc; }
     m_listeOps = new QListWidget;
     m_listeOps->setIconSize(QSize(34, 34));
     m_listeOps->setMinimumHeight(4 * 50 + 6);
@@ -337,6 +338,7 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         "QListWidget::item{padding:4px;border-bottom:1px solid #E0E0E0;color:#202020;}"
         "QListWidget::item:selected{background:#EEFAEE;color:#101010;border:2px solid #1F9E1F;}");
     form->addRow(m_listeOps);
+    m_cacheOps << m_listeOps;
     connect(m_listeOps, &QListWidget::currentRowChanged, this, [this](int r){
         if (m_majListe || r < 0) return;
         choisirOperation(r);
@@ -352,6 +354,9 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
             b->setMinimumHeight(32); b->setStyleSheet("QPushButton{font-size:10pt;padding:4px 8px;}"); h->addWidget(b);
         }
         form->addRow(w);
+        m_cacheOps << w;
+        // Un bloc 3D = une opération (softkeys de la famille 3D) : pas de liste
+        for (QWidget *x : std::as_const(m_cacheOps)) form->setRowVisible(x, false);
         auto deplacer = [this](int de, int vers) {
             if (de < 0 || vers < 0 || de >= m_ops.size() || vers >= m_ops.size()) return;
             sauverOpCourante();
@@ -612,7 +617,11 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
             hp->addWidget(ld); hp->addWidget(m_departEsc);
             hp->addStretch(1);
             f->addRow(QString::fromUtf8("Parcours"), w);
-            auto chg = [this]{ majParcours(); if (!m_chargement) { majListeOps(); emit dataChanged(); } };
+            auto chg = [this]{
+                majParcours();
+                if (m_titreBloc && m_opCour >= 0) m_titreBloc->setText(Usinage3DGenerator::nomBloc(opCourante()));
+                if (!m_chargement) { majListeOps(); emit dataChanged(); }
+            };
             connect(m_motifBal, &QComboBox::currentIndexChanged, this, chg);
             connect(m_sensBal, &QComboBox::currentIndexChanged, this, chg);
             connect(m_departEsc, &QComboBox::currentIndexChanged, this, chg);
@@ -631,9 +640,10 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
             m_passeProf->setEnabled(i != 0 && m_cbProf->isChecked());
             if (m_chargement) return;
             majListeOps();
-            if (m_opCour >= 0)
-                m_titreOp->setText(QString::fromUtf8("RÉGLAGES DE L'OPÉRATION %1 — %2").arg(m_opCour + 1)
-                    .arg(Usinage3DGenerator::nomCycle(opCourante()["type"].toString()).toUpper()));
+            if (m_opCour >= 0) {
+                m_titreOp->setText(QString::fromUtf8("RÉGLAGES"));
+                if (m_titreBloc) m_titreBloc->setText(Usinage3DGenerator::nomBloc(opCourante()));
+            }
             emit dataChanged();
         });
     }
@@ -1084,8 +1094,8 @@ void Usinage3DEditor::choisirOperation(int i)
     m_opCour = i;
     const QJsonObject op = m_ops[i].toObject();
     chargerOp(op);
-    m_titreOp->setText(QString::fromUtf8("RÉGLAGES DE L'OPÉRATION %1 — %2").arg(i + 1)
-                       .arg(Usinage3DGenerator::nomCycle(op["type"].toString()).toUpper()));
+    m_titreOp->setText(QString::fromUtf8("RÉGLAGES"));
+    if (m_titreBloc) m_titreBloc->setText(Usinage3DGenerator::nomBloc(op));
     if (m_listeOps && m_listeOps->currentRow() != i) {
         m_majListe = true; m_listeOps->setCurrentRow(i); m_majListe = false;
     }
@@ -1110,8 +1120,11 @@ void Usinage3DEditor::majListeOps()
         if (cour >= 0 && cour < tous.size()) tous[cour] = opCourante();
         for (int i = 0; i < m_ops.size(); ++i) {
             QJsonObject o = m_ops[i].toObject();
-            const QString a = (m_doc && !m_doc->mesh.isEmpty()) ? Usinage3DGenerator::avertissement(tous, i, *m_doc)
-                                                                : o["avertissement"].toString();
+            // Un bloc = une opération : l'ébauche est dans un AUTRE bloc. La vraie
+            // vérification (matière restante de tous les blocs d'avant) est faite au
+            // calcul du G-code (« !! ATTENTION : matiere non ebauchee... »).
+            const QString a = (m_ops.size() > 1 && m_doc && !m_doc->mesh.isEmpty())
+                              ? Usinage3DGenerator::avertissement(tous, i, *m_doc) : QString();
             if (a.isEmpty()) o.remove("avertissement"); else o["avertissement"] = a;
             m_ops[i] = o;
         }
@@ -1475,6 +1488,18 @@ void Usinage3DEditor::cacherCouches()
     if (m_vue) { m_vue->setCouches({}); m_vue->setPave({}, 0, 0); }
     if (m_infoCouches)
         m_infoCouches->setText(QString::fromUtf8("Couches cachées pendant la sélection — « Recalculer les couches » pour les voir"));
+}
+
+// Ouverture du bloc : on montre le modèle et la zone, SANS calculer les couches
+// (avant : tout était recalculé à chaque ouverture -> ça ramait).
+void Usinage3DEditor::majVueSansCouches()
+{
+    m_couchesCachees = true;
+    m_selAJour = true;
+    if (m_tmrVue) m_tmrVue->stop();
+    majVue();
+    if (m_infoCouches)
+        m_infoCouches->setText(QString::fromUtf8("« Recalculer les couches » pour les voir dans la vue 3D"));
 }
 
 void Usinage3DEditor::majVueMaintenant()

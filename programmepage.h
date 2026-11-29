@@ -226,7 +226,9 @@ public:
     void insertAlesage();
     void insertContour();
     void insertPocheContour();
-    void insertUsinage3D();
+    // Famille 3D : un bloc = une opération (type : ebauche, contour, zconst,
+    // balayage, mixte ; motif 1 = escargot pour le balayage)
+    void insertUsinage3D(const QString &type = QStringLiteral("ebauche"), int motif = -1);
     void insertSurfacage();
     void insertRainure();
     void insertRainureCirc();
