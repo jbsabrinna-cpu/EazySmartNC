@@ -116,6 +116,12 @@ private:
     QComboBox *m_motifBal = nullptr, *m_sensBal = nullptr, *m_departEsc = nullptr;
     QDoubleSpinBox *m_angleBal = nullptr; QWidget *m_lblAngleBal = nullptr, *m_lblDepEsc = nullptr;
     void majParcours();
+    // Finition : seulement les champs utiles au cycle, « Pas » + hauteur de crête, réglages avancés repliés
+    void majChampsFin();
+    QFormLayout *m_formFin = nullptr;
+    QLabel      *m_lblCrete = nullptr;
+    QToolButton *m_btnAvFin = nullptr;
+    QWidget     *m_lignePas = nullptr, *m_ligneProf = nullptr;
     class QCheckBox *m_cbProf = nullptr; QDoubleSpinBox *m_passeProf = nullptr;   // balayage : passes en profondeur                    // finition mixte : pente de séparation
     class QCheckBox *m_cbEb = nullptr, *m_cbFin = nullptr, *m_cbPave = nullptr;   // « Afficher »
     QPushButton *m_bModeZone = nullptr, *m_bModeExcl = nullptr;

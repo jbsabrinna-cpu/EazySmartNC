@@ -30,6 +30,7 @@
 #include <QFileInfo>
 #include <QFrame>
 #include <QDialog>
+#include <QToolButton>
 #include <QJsonArray>
 #include <QSet>
 #include <algorithm>
@@ -540,6 +541,7 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
     // ── Opération de FINITION ──
     {
         QFormLayout *f = groupe(m_grpFin);
+        m_formFin = f;
         m_stratFin = new QComboBox;
         m_stratFin->addItems({QString::fromUtf8("Finition Z constant (parois raides)"),
                               QString::fromUtf8("Finition balayage (dessus peu pentus)"),
@@ -552,7 +554,15 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         m_passeFin = champ(0.5, 0.01, 20.0, 2, " mm");
         m_pasFin   = champ(0.3, 0.01, 20.0, 2, " mm");
         f->addRow("Profondeur de passe", m_passeFin);
-        f->addRow("Écart max entre passes", m_pasFin);
+        {   // Pas (écart entre passes) + hauteur de crête que ça donne avec l'outil
+            m_lignePas = new QWidget; auto *hp = new QHBoxLayout(m_lignePas); hp->setContentsMargins(0, 0, 0, 0); hp->setSpacing(10);
+            m_lblCrete = new QLabel;
+            m_lblCrete->setStyleSheet("color:#6a7090;font-size:10pt;font-style:italic;");
+            hp->addWidget(m_pasFin, 1); hp->addWidget(m_lblCrete);
+            f->addRow("Pas", m_lignePas);
+            connect(m_pasFin, &QDoubleSpinBox::valueChanged, this, [this]{ majChampsFin(); });
+            connect(m_outilFin, &QLineEdit::textChanged, this, [this]{ majChampsFin(); });
+        }
         m_angleSep = champ(35.0, 5.0, 85.0, 0, QString::fromUtf8(" °"));
         m_angleSep->setToolTip(QString::fromUtf8("Pente au-dessus de laquelle on passe en Z constant (les deux finitions se recouvrent d'environ 1 mm)"));
         f->addRow(QString::fromUtf8("Angle de séparation"), m_angleSep);
@@ -564,6 +574,17 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
                                                    "pour ne pas prendre toute la matière d'un coup sans ébauche avant."));
             m_passeProf = champ(1.0, 0.1, 20.0, 2, " mm");
             hp->addWidget(m_cbProf); hp->addWidget(m_passeProf, 1);
+            // Réglages avancés repliés (passes en profondeur)
+            m_btnAvFin = new QToolButton;
+            m_btnAvFin->setText(QString::fromUtf8("Avancé ▸"));
+            m_btnAvFin->setCheckable(true);
+            m_btnAvFin->setStyleSheet("font-size:11pt;");
+            f->addRow("", m_btnAvFin);
+            connect(m_btnAvFin, &QToolButton::toggled, this, [this](bool on){
+                m_btnAvFin->setText(on ? QString::fromUtf8("Avancé ▾") : QString::fromUtf8("Avancé ▸"));
+                majChampsFin();
+            });
+            m_ligneProf = w;
             f->addRow(QString::fromUtf8("Balayage"), w);
             connect(m_cbProf, &QCheckBox::toggled, this, [this](bool on){
                 m_passeProf->setEnabled(on);
@@ -599,6 +620,7 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         f->addRow("", bord);
         connect(m_stratFin, &QComboBox::currentIndexChanged, this, [this](int i){
             m_angleSep->setEnabled(i == 3);
+            majChampsFin();
             m_cbProf->setEnabled(i != 0);                  // Z constant : déjà par couches
             majParcours();
             m_passeProf->setEnabled(i != 0 && m_cbProf->isChecked());
@@ -1015,6 +1037,7 @@ void Usinage3DEditor::chargerOp(const QJsonObject &op)
         m_passeProf->setValue(op["passeProf"].toDouble(1.0));
         m_cbProf->setEnabled(m_stratFin->currentIndex() != 0);
         m_passeProf->setEnabled(m_cbProf->isEnabled() && m_cbProf->isChecked());
+        majChampsFin();
         m_motifBal->setCurrentIndex(qBound(0, op["motifBal"].toInt(0), 1));
         m_sensBal->setCurrentIndex(qBound(0, op["sensBal"].toInt(0), 2));
         m_angleBal->setValue(op["angleBal"].toDouble(-1.0));
@@ -1595,6 +1618,42 @@ void Usinage3DEditor::zoneDepuisVue()
 
 // Parcours du balayage : l'angle ne sert qu'aux lignes, le départ qu'à l'escargot ;
 // en escargot, « aller-retour » n'existe pas (on tourne toujours dans le même sens).
+// Finition : l'écran ne montre que les réglages utiles au cycle choisi.
+//  Balayage seul : un seul « Pas » (écart entre passes) ; profondeur de passe
+//  pour le Z constant, angle de séparation pour la mixte ; passes en
+//  profondeur sous « Avancé ». À côté du pas : la crête qu'il laisse.
+void Usinage3DEditor::majChampsFin()
+{
+    if (!m_formFin || !m_stratFin || !m_lignePas || !m_btnAvFin || !m_ligneProf || !m_cbProf || !m_lblCrete) return;
+    const int s = m_stratFin->currentIndex();          // 0 Z const, 1 balayage, 2 Z const + balayage, 3 mixte
+    m_formFin->setRowVisible(m_passeFin, s != 1);
+    m_formFin->setRowVisible(m_angleSep, s == 3);
+    if (QWidget *l = m_formFin->labelForField(m_lignePas))
+        if (auto *lbl = qobject_cast<QLabel*>(l))
+            lbl->setText(s == 1 ? QString::fromUtf8("Pas") : QString::fromUtf8("Écart max entre passes"));
+    m_formFin->setRowVisible(m_btnAvFin, s != 0);
+    m_formFin->setRowVisible(m_ligneProf, s != 0 && (m_btnAvFin->isChecked() || m_cbProf->isChecked()));
+    // Hauteur de crête laissée entre deux passes
+    QString t;
+    bool ok = false;
+    const int T = m_outilFin ? m_outilFin->text().trimmed().toInt(&ok) : 0;
+    if (ok && T > 0) {
+        if (const ToolData *td = ToolDatabase::instance().toolByT(T)) {
+            const double r = td->Routil, p = m_pasFin->value();
+            if (r > 0) {
+                if (td->toolType == ToolData::Boule) {
+                    const double h = (p * 0.5 < r) ? r - std::sqrt(r * r - p * p * 0.25) : r;
+                    t = QString::fromUtf8("crête ≈ %1 mm").arg(QLocale().toString(h, 'f', h < 0.01 ? 4 : 3));
+                } else {
+                    t = (p < 2.0 * r) ? QString::fromUtf8("fraise plate : passes jointives")
+                                      : QString::fromUtf8("pas plus grand que l'outil !");
+                }
+            }
+        }
+    }
+    m_lblCrete->setText(t);
+}
+
 void Usinage3DEditor::majParcours()
 {
     if (!m_motifBal) return;

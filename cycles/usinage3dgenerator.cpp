@@ -76,6 +76,7 @@ double longueur(const PathD &p)
 
 struct Outil {
     int T = 0; double R = 0; int dents = 0; bool boule = false; QString nom;
+    double rampe = 15.0;      // angle de rampe (tableau outil)
 };
 
 Outil lireOutil(const QString &t)
@@ -87,6 +88,7 @@ Outil lireOutil(const QString &t)
     if (const ToolData *td = ToolDatabase::instance().toolByT(o.T)) {
         o.R = td->Routil; o.dents = td->nbDents; o.nom = td->description;
         o.boule = (td->toolType == ToolData::Boule);
+        if (td->angleRampe > 0.5) o.rampe = td->angleRampe;
     }
     return o;
 }
@@ -740,7 +742,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-54";   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-55";   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1733,10 +1735,13 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     }
                 return m;
             };
+            // Distance d'approche (BLK FORM) : rapide jusqu'à cette hauteur au-dessus
+            // du point d'entrée, puis descente à l'avance de plongée
+            const double dApp = qMax(0.5, m_approche);
             auto allerA = [&](double x, double y, double z, double lienMax) {
                 if (!posOk) {
                     out << line(GCodeLine::Rapid, "G0 X" + fc(x - ox) + " Y" + fc(y - oy), "", blkId);
-                    out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, z - oz + 1.0)), "", blkId);
+                    out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, z - oz + dApp)), "", blkId);
                     out << line(GCodeLine::Linear, "G1 Z" + fc(z - oz) + " " + FpFin, "", blkId);
                     posOk = true; px = x; py = y; pz = z; fAMettre = true;
                     return;
@@ -1762,11 +1767,11 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         return;
                     }
                 }
-                double zp = qMax(qMax(pz, z), zSurvol(px, py, x, y)) + 1.0;     // juste au-dessus de la surface
+                double zp = qMax(qMax(pz, z), zSurvol(px, py, x, y)) + dApp;    // distance d'approche au-dessus de la surface
                 const double zpG = qMin(zSecu, zp - oz);
                 out << line(GCodeLine::Rapid, "G0 Z" + fc(zpG), "", blkId);
                 out << line(GCodeLine::Rapid, "G0 X" + fc(x - ox) + " Y" + fc(y - oy), "", blkId);
-                if (z - oz + 0.5 < zpG) out << line(GCodeLine::Rapid, "G0 Z" + fc(z - oz + 0.5), "", blkId);
+                if (z - oz + dApp < zpG - 1e-6) out << line(GCodeLine::Rapid, "G0 Z" + fc(z - oz + dApp), "", blkId);
                 out << line(GCodeLine::Linear, "G1 Z" + fc(z - oz) + " " + FpFin, "", blkId);
                 px = x; py = y; pz = z; fAMettre = true;
             };
@@ -2067,8 +2072,40 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     PathsD base;
                     if (aZone) base = versClip(limFin);
                     else base = chemin(zMin + 0.01);          // ombre de la pièce
+                    // « Droit au but » : les tours partent du bord de la zone où la boule
+                    // travaille vraiment (points valides : contact sur les faces à finir),
+                    // pas du bord de la pièce. Avant, une quarantaine de tours longeaient
+                    // l'arête où la boule touche la paroi : tours coupés en petits bouts,
+                    // une remontée + un piquage par bout.
+                    {
+                        const RectD bb = GetBounds(base);
+                        const double g = 0.25;
+                        PathsD cases;
+                        if (bb.right > bb.left && bb.top < bb.bottom) {
+                            for (double y = bb.top + g * 0.5; y < bb.bottom; y += g) {
+                                double xd = 0; bool dedans = false;
+                                for (double x = bb.left + g * 0.5; x < bb.right + g; x += g) {
+                                    const bool v = x < bb.right && pointValide(x, y);
+                                    if (v && !dedans) { xd = x; dedans = true; }
+                                    if (!v && dedans) {
+                                        dedans = false;
+                                        const double x0 = xd - g * 0.5, x1 = x - g * 0.5;
+                                        cases.push_back(PathD{PointD(x0, y - g * 0.5), PointD(x1, y - g * 0.5),
+                                                              PointD(x1, y + g * 0.5), PointD(x0, y + g * 0.5)});
+                                    }
+                                }
+                            }
+                        }
+                        PathsD zv = Union(cases, FillRule::NonZero, 3);
+                        // lissage de l'escalier des cases, petits morceaux retirés
+                        zv = InflatePaths(InflatePaths(zv, -0.3, JoinType::Round, EndType::Polygon, 2.0, 3),
+                                          0.3, JoinType::Round, EndType::Polygon, 2.0, 3);
+                        PathsD zvp;
+                        for (const PathD &pp : zv) if (std::fabs(Area(pp)) >= 2.0) zvp.push_back(pp);
+                        if (!zvp.empty()) base = Intersect(zvp, base, FillRule::NonZero, 3);
+                    }
                     std::vector<PathsD> tours;
-                    PathsD an = InflatePaths(base, -pasB * 0.5, JoinType::Round, EndType::Polygon, 2.0, 3);
+                    PathsD an = InflatePaths(base, -0.05, JoinType::Round, EndType::Polygon, 2.0, 3);
                     int garde2 = 0;
                     while (!an.empty() && garde2++ < 5000) { tours.push_back(an); an = InflatePaths(an, -pasB, JoinType::Round, EndType::Polygon, 2.0, 3); }
                     if (depCentre) std::reverse(tours.begin(), tours.end());
@@ -2078,6 +2115,35 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     out << comment(QString("FINITION ESCARGOT  %1 tours, ecart %2 mm, depart %3, %4")
                                    .arg(int(tours.size())).arg(fc(pasB)).arg(depCentre ? "centre" : "exterieur")
                                    .arg(sensBal == 2 ? "opposition" : "avalant"), blkId);
+                    // Départ du centre : entrée en RAMPE le long du premier tour, depuis la
+                    // distance d'approche, à l'angle de rampe de l'outil (tableau outil).
+                    // Renvoie l'indice du point où la rampe rejoint la surface.
+                    bool premiereEntree = true;
+                    auto entreeRampe = [&](const QVector<QVector3D> &m) -> int {
+                        const double x0 = m[0].x(), y0 = m[0].y(), z0 = m[0].z();
+                        if (posOk) {
+                            const double zp = qMax(qMax(pz, z0), zSurvol(px, py, x0, y0)) + dApp;
+                            out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, zp - oz)), "", blkId);
+                        }
+                        out << line(GCodeLine::Rapid, "G0 X" + fc(x0 - ox) + " Y" + fc(y0 - oy), "", blkId);
+                        out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, z0 - oz + dApp)), "Entree en rampe", blkId);
+                        const double tanA = std::tan(qDegreesToRadians(qBound(1.0, oFin.rampe, 45.0)));
+                        double s = 0; int i = 1; bool premier = true;
+                        for (; i < m.size(); ++i) {
+                            s += double((m[i] - m[i - 1]).toVector2D().length());
+                            const double sur = qMax(0.0, dApp - s * tanA);
+                            out << line(GCodeLine::Linear, "G1 X" + fc(m[i].x() - ox) + " Y" + fc(m[i].y() - oy)
+                                                           + " Z" + fc(m[i].z() + sur - oz) + (premier ? " " + FpFin : QString()), "", blkId);
+                            premier = false;
+                            if (sur <= 0.0) break;
+                        }
+                        if (i >= m.size()) {                       // tour trop court : fin de descente sur place
+                            i = int(m.size()) - 1;
+                            out << line(GCodeLine::Linear, "G1 Z" + fc(m[i].z() - oz) + " " + FpFin, "", blkId);
+                        }
+                        posOk = true; px = m[i].x(); py = m[i].y(); pz = m[i].z(); fAMettre = true;
+                        return qMin(i + 1, int(m.size()) - 1);
+                    };
                     int nt = 0;
                     for (const PathsD &tour : tours) {
                         Progression::phase = 3; Progression::nbEtapes = int(tours.size()); Progression::etape = ++nt;
@@ -2122,10 +2188,13 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             };
                             for (const auto &m : morc) {
                                 if (longueur(m) < 1.0) continue;
-                                allerA(m[0].x(), m[0].y(), m[0].z(), 2.5 * pasB + 0.2);
+                                int i0 = 1;
+                                if (depCentre && premiereEntree) i0 = entreeRampe(m);   // départ du centre : en rampe
+                                else allerA(m[0].x(), m[0].y(), m[0].z(), 2.5 * pasB + 0.2);
+                                premiereEntree = false;
                                 // simplification légère : on garde un point sur 3 hors des virages
-                                for (int i = 1; i < m.size(); ++i)
-                                    if (i == m.size() - 1 || i % 3 == 0) couper(m[i].x(), m[i].y(), m[i].z(), i < 3);
+                                for (int i = i0; i < m.size(); ++i)
+                                    if (i == m.size() - 1 || i % 3 == 0 || i == i0) couper(m[i].x(), m[i].y(), m[i].z(), i < i0 + 2);
                             }
                         }
                     }
