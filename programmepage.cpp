@@ -995,6 +995,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     dd[QString::fromLatin1(k)] = gModele3D[QString::fromLatin1(k)];
             }
             Usinage3DGenerator gen(dd, gZApproche, gZSautBride);
+            gen.setAvant(lines);           // matière restante : tout ce qui est usiné avant
             lines << gen.generate(b.id);
             continue;
         } else if (b.type == BlockType::Contour || b.type == BlockType::PocheContour) {

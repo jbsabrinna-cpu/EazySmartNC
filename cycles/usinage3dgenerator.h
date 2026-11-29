@@ -69,6 +69,10 @@ class Usinage3DGenerator : public BlockGenerator
 public:
     Usinage3DGenerator(const QJsonObject &d, double approche, double sautBride);
     QVector<GCodeLine> generate(int blkId) override;
+    // G-code de tout ce qui est usiné AVANT ce bloc (repère pièce) : la
+    // matière restante en est déduite (ébauche seulement là où il en reste,
+    // entrées et liaisons qui tiennent compte de la matière laissée).
+    void setAvant(const QVector<GCodeLine> &avant) { m_avant = avant; }
 
     // ── Opérations du bloc ──────────────────────────────────────
     //  Bloc = réglages communs (STEP, origine, brut, cavités exclues)
@@ -102,6 +106,7 @@ private:
     QVector<GCodeLine> calculer(int blkId);    // calcul complet (sans la mémoire)
     QVector<GCodeLine> generateUne(int blkId); // une opération (réglages à plat), avec la mémoire
     QJsonObject m_d;
+    QVector<GCodeLine> m_avant;    // G-code des opérations précédentes
     double m_approche = 2.0;
     double m_sautBride = 50.0;
 };
