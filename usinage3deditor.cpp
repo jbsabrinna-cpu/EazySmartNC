@@ -494,6 +494,11 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         m_surepFond = champ(0.2, 0.0, 10.0, 2, " mm");
         f->addRow("Profondeur de passe", m_passeEb);
         f->addRow("Recouvrement", m_recouvrement);
+        m_sensEb = new QComboBox;
+        m_sensEb->addItems({QString::fromUtf8("Avalant"), QString::fromUtf8("Opposition"), QString::fromUtf8("Les deux (aller-retour)")});
+        m_sensEb->setStyleSheet("font-size:12pt;");
+        connect(m_sensEb, &QComboBox::currentIndexChanged, this, [this]{ if (!m_chargement) emit dataChanged(); });
+        f->addRow(QString::fromUtf8("Sens d'usinage"), m_sensEb);
         f->addRow("Surépaisseur latérale", m_surepLat);
         f->addRow("Surépaisseur de fond", m_surepFond);
         m_passeEb->installEventFilter(new Survol(this, "prof_passe", m_passeEb));
@@ -973,6 +978,7 @@ QJsonObject Usinage3DEditor::opDepuisChamps(const QJsonObject &base) const
         o["outil"] = m_outilEb->text().trimmed();
         o["passe"] = m_passeEb->value();
         o["recouvrement"] = m_recouvrement->value();
+        o["sensEb"] = m_sensEb->currentIndex();
         o["surepLat"] = m_surepLat->value();
         o["surepFond"] = m_surepFond->value();
     } else {
@@ -1023,6 +1029,7 @@ void Usinage3DEditor::chargerOp(const QJsonObject &op)
         m_outilEb->setText(op["outil"].toString());
         m_passeEb->setValue(op["passe"].toDouble(2.0));
         m_recouvrement->setValue(op["recouvrement"].toInt(40));
+        m_sensEb->setCurrentIndex(qBound(0, op["sensEb"].toInt(0), 2));
         m_surepLat->setValue(op["surepLat"].toDouble(0.3));
         m_surepFond->setValue(op["surepFond"].toDouble(0.2));
     } else {
@@ -1059,6 +1066,7 @@ void Usinage3DEditor::chargerOp(const QJsonObject &op)
     // lignes propres à l'ébauche par couches : cachées pour le contournage
     if (m_formEb) {
         m_formEb->setRowVisible(m_recouvrement, !ct);
+        m_formEb->setRowVisible(m_sensEb, !ct);
         m_formEb->setRowVisible(m_surepFond, !ct);
         if (m_bCouches) m_formEb->setRowVisible(m_bCouches, !ct);
         if (m_infoCouches) m_formEb->setRowVisible(m_infoCouches, !ct);

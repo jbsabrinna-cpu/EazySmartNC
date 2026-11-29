@@ -139,6 +139,7 @@ private:
     QLabel *m_infoBrut = nullptr;
     QLabel *m_infoCouches = nullptr;
     QSpinBox *m_recouvrement = nullptr;
+    QComboBox *m_sensEb = nullptr;      // ébauche : avalant / opposition / les deux
     // paramètres de coupe d'un outil (valeur + mode S/Vc, F/Fu/Fz)
     struct Coupe3D {
         QLineEdit *t = nullptr;

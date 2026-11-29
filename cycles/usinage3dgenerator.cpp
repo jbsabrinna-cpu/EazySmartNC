@@ -948,7 +948,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-61";   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-63";   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1033,6 +1033,7 @@ QJsonObject Usinage3DGenerator::pourOperation(const QJsonObject &d, const QJsonO
         r.insert(QStringLiteral("outilEb"), op.value(QStringLiteral("outil")).toString());
         r.insert(QStringLiteral("passeEb"), op.value(QStringLiteral("passe")).toDouble(2.0));
         r.insert(QStringLiteral("recouvrement"), op.value(QStringLiteral("recouvrement")).toInt(40));
+        r.insert(QStringLiteral("sensEb"), op.value(QStringLiteral("sensEb")).toInt(0));
         r.insert(QStringLiteral("surepLat"), op.value(QStringLiteral("surepLat")).toDouble(0.3));
         r.insert(QStringLiteral("surepFond"), op.value(QStringLiteral("surepFond")).toDouble(0.2));
     } else {
@@ -1422,397 +1423,255 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                            .arg(oEb.T).arg(oEb.nom).arg(pl.couches.size())
                            .arg(fc(sLat), fc(m_d["surepFond"].toDouble())), blkId);
             appelOutil(oEb, "Eb");
-            // ── Matière restante (opérations précédentes + couches déjà faites) ──
+            // ═══ ÉBAUCHE PAR COUCHES, comme le bloc contournage, zone par zone ═══
+            //  À chaque couche : passes parallèles au contour de la pièce, de la plus
+            //  éloignée vers la pièce (dernière passe à la surépaisseur), seulement là
+            //  où il reste de la matière (carte : opérations précédentes + couches
+            //  déjà faites). Sens unique au choix : avalant / opposition / les deux.
+            //  Jamais de plongée dans la matière : descente dans le vide, sinon rampe.
+            //  Couche sans pièce au-dessus : tours de l'extérieur vers le centre.
             double SEbG = m_d["sEb"].toDouble();
             if (m_d["modeSEb"].toInt(0) == 1 && oEb.R > 0) SEbG = SEbG * 1000.0 / (M_PI * 2.0 * oEb.R);
             const QString FEbG  = avanceStr(m_d["avanceEb"].toDouble(), m_d["modeAvanceEb"].toInt(0), SEbG, oEb.dents);
             const QString FpEbG = avanceStr(m_d["avPlongeeEb"].toDouble(), m_d["modeAvPlongeeEb"].toInt(0), SEbG, oEb.dents);
             const double pasG = qMax(0.1, 2.0 * oEb.R * (100 - m_d["recouvrement"].toInt(40)) / 100.0);
+            const int sensEb = qBound(0, m_d["sensEb"].toInt(0), 2);    // 0 avalant, 1 opposition, 2 les deux
+            const double tanR = std::tan(qDegreesToRadians(qBound(2.0, oEb.rampe, 45.0)));
             const PathsD limP = versClip(pl.limite);
-            double aLim = 0; for (const PathD &p : limP) aLim += std::fabs(Area(p));
             // centres d'outil permis : brut entier -> jusqu'à R dehors (c'est du vide) ;
-            // zone choisie -> dans la limite (on ne touche pas la matière hors zone : talon...)
+            // zone choisie -> dans la limite (la matière hors zone reste : talon...)
             const PathsD limA = pl.zone.isEmpty() ? InflatePaths(limP, oEb.R, JoinType::Round, EndType::Polygon, 2.0, 4) : limP;
-            // Couche où des opérations précédentes ont déjà enlevé de la matière ?
-            //  Mreste = matière encore plus haute que z (repère modèle)
-            auto resteCouche = [&](double z, PathsD &Mreste) -> bool {
-                if (!matUtile) return false;
-                Mreste = versModele(mat.auDessus(z));
-                double aM = 0;
-                for (const PathD &p : Intersect(Mreste, limP, FillRule::NonZero, 3)) aM += std::fabs(Area(p));
-                return aM < aLim - qMax(1.0, 0.002 * aLim);
-            };
-            // Zone des centres d'outil qui enlèvent de la matière restante :
-            //  matière ⊕ (R − pas/2) : le 1er tour mord de pas/2, entrée dans le vide
-            //  Bandes minces (moins de pas/2 : reste le long de la pièce, ou laissé
-            //  entre deux opérations) : l'outil doit pouvoir aller jusqu'à R d'elles.
-            auto zoneReste = [&](const PathsD &Mreste, const PathsD &obst) -> PathsD {
-                const double w = 0.5 * pasG;
-                const PathsD ouv = InflatePaths(InflatePaths(Mreste, -0.5 * w, JoinType::Round, EndType::Polygon, 2.0, 4),
-                                                0.5 * w, JoinType::Round, EndType::Polygon, 2.0, 4);
-                // (petite ouverture : l'escalier de la carte n'est pas une bande mince)
-                const PathsD mince = InflatePaths(InflatePaths(Difference(Mreste, ouv, FillRule::NonZero, 4), -0.3,
-                                                               JoinType::Round, EndType::Polygon, 2.0, 4),
-                                                  0.3, JoinType::Round, EndType::Polygon, 2.0, 4);
-                PathsD mg = InflatePaths(ouv, qMax(0.1, oEb.R - w), JoinType::Round, EndType::Polygon, 2.0, 4);
-                if (!mince.empty())
-                    mg = Union(mg, InflatePaths(mince, oEb.R - 0.05, JoinType::Round, EndType::Polygon, 2.0, 4), FillRule::NonZero, 4);
-                if (!obst.empty()) {
-                    // le long de la pièce : toute la matière jusqu'à la surépaisseur
-                    const PathsD pres = Intersect(InflatePaths(Mreste, oEb.R - 0.05, JoinType::Round, EndType::Polygon, 2.0, 4),
-                                                  InflatePaths(obst, w + 0.1, JoinType::Round, EndType::Polygon, 2.0, 4),
-                                                  FillRule::NonZero, 4);
-                    mg = Union(mg, pres, FillRule::NonZero, 4);
-                }
-                const PathsD a = obst.empty() ? limA : Difference(limA, obst, FillRule::NonZero, 4);
-                return Intersect(mg, a, FillRule::NonZero, 4);
-            };
-            // hauteur de la plus haute matière sous l'outil (repère pièce)
+            out << comment(QString("    passes de l'exterieur vers la piece, sens %1, pas %2 mm, entree dans le vide ou en rampe %3 deg")
+                           .arg(sensEb == 0 ? "avalant" : sensEb == 1 ? "opposition" : "aller-retour")
+                           .arg(fc(pasG)).arg(fc(qBound(2.0, oEb.rampe, 45.0))), blkId);
             auto hSous = [&](double xm, double ym) { return mat.hMax(xm - ox, ym - oy, oEb.R + 0.5); };
-            // Vider une zone de centres d'outil (repère modèle) au Z z (repère pièce) :
-            //  îlot par îlot, tours vers l'intérieur (horaire = avalant en M3),
-            //  entrée là où il n'y a pas de matière sous l'outil, liaisons au fond
-            //  seulement courtes et dans la zone, sinon remontée au-dessus de la
-            //  matière réellement restante (talon compris).
-            int dernierSim = out.size();
-            auto vider = [&](const PathsD &zoneC, const PathsD &obst, double z) {
-                std::vector<PathsD> comps;
-                {
-                    ClipperD cl(4);
-                    cl.AddSubject(zoneC);
-                    PolyTreeD arbre;
-                    cl.Execute(ClipType::Union, FillRule::NonZero, arbre);
-                    std::function<void(const PolyPathD &)> parcourir = [&](const PolyPathD &nd) {
-                        for (size_t i = 0; i < nd.Count(); ++i) {
-                            const PolyPathD *ext = nd.Child(i);
-                            if (std::fabs(Area(ext->Polygon())) < 0.5) continue;
-                            PathsD c{ext->Polygon()};
-                            for (size_t j = 0; j < ext->Count(); ++j) {
-                                c.push_back(ext->Child(j)->Polygon());
-                                parcourir(*ext->Child(j));
-                            }
-                            comps.push_back(c);
+            auto dansPoly = [](const PathsD &ps, double x, double y) {
+                bool in = false;
+                for (const PathD &q : ps) if (PointInPolygon(PointD(x, y), q) != PointInPolygonResult::IsOutside) in = !in;
+                return in;
+            };
+            // Contours rangés : extérieurs en sens trigo, trous en sens horaire
+            auto ranger = [](const PathsD &in) {
+                PathsD res;
+                ClipperD cl(4);
+                cl.AddSubject(in);
+                PolyTreeD arbre;
+                cl.Execute(ClipType::Union, FillRule::NonZero, arbre);
+                std::function<void(const PolyPathD &, bool)> parc = [&](const PolyPathD &nd, bool trou) {
+                    for (size_t i = 0; i < nd.Count(); ++i) {
+                        const PolyPathD *c = nd.Child(i);
+                        PathD p = SimplifyPath(c->Polygon(), 0.01, true);
+                        if (p.size() >= 3) {
+                            if ((Area(p) > 0) == trou) std::reverse(p.begin(), p.end());
+                            res.push_back(p);
                         }
-                    };
-                    parcourir(arbre);
+                        parc(*c, !trou);
+                    }
+                };
+                parc(arbre, false);
+                return res;
+            };
+            int dernierSim = out.size();
+            PointD pos(0, 0); bool aPos = false;
+            int numPasse = 0;
+            // Une passe (contour fermé rangé) : orientée selon le sens, coupée aux
+            // morceaux qui enlèvent de la matière, chaque morceau usiné.
+            //  Avalant (M3) : matière à DROITE de la fraise = inverse du sens rangé.
+            auto passe = [&](PathD p, double z, const PathsD &permis, const PathsD &obst) {
+                const bool inv = (sensEb == 0) || (sensEb == 2 && numPasse % 2 == 0);
+                if (inv) std::reverse(p.begin(), p.end());
+                mat.simuler(out.mid(dernierSim)); dernierSim = out.size();
+                PathD dp;
+                for (size_t i = 0; i < p.size(); ++i) {
+                    const PointD &u = p[i], &v = p[(i + 1) % p.size()];
+                    dp.push_back(u);
+                    const int k = int(std::hypot(v.x - u.x, v.y - u.y) / 1.0);
+                    for (int j = 1; j <= k; ++j) dp.push_back(PointD(u.x + (v.x - u.x) * j / (k + 1), u.y + (v.y - u.y) * j / (k + 1)));
                 }
-                if (comps.empty()) return;
-                const PathsD obstA = obst;
+                const size_t m = dp.size();
+                if (m < 3) return;
+                std::vector<char> ok(m, 0), dedans(m, 0);
+                size_t nOk = 0;
+                for (size_t i = 0; i < m; ++i) {
+                    dedans[i] = permis.empty() || dansPoly(permis, dp[i].x, dp[i].y);
+                    ok[i] = dedans[i] && mat.hMax(dp[i].x - ox, dp[i].y - oy, oEb.R - 0.3) > z + 0.1;
+                    if (ok[i]) ++nOk;
+                }
+                if (nOk == 0) return;                                   // passe dans le vide : pas faite
+                ++numPasse;
+                // morceaux qui coupent (+ un point dans le vide de chaque côté)
+                std::vector<PathD> runs; std::vector<bool> fermes;
+                if (nOk == m) { runs.push_back(dp); fermes.push_back(true); }
+                else {
+                    size_t s0 = 0; while (ok[s0]) ++s0;                // un point qui ne coupe pas
+                    PathD cur;
+                    for (size_t k = 1; k <= m; ++k) {
+                        const size_t i = (s0 + k) % m;
+                        if (ok[i]) {
+                            if (cur.empty()) { const size_t ip = (i + m - 1) % m; if (dedans[ip]) cur.push_back(dp[ip]); }
+                            cur.push_back(dp[i]);
+                        } else if (!cur.empty()) {
+                            if (dedans[i]) cur.push_back(dp[i]);
+                            runs.push_back(cur); fermes.push_back(false); cur.clear();
+                        }
+                    }
+                    if (!cur.empty()) { runs.push_back(cur); fermes.push_back(false); }
+                }
                 auto traverse = [&](const PointD &a, const PointD &b) {
-                    if (obstA.empty()) return false;
+                    if (obst.empty()) return false;
                     ClipperD cl(4);
                     cl.AddOpenSubject(PathsD{PathD{a, b}});
-                    cl.AddClip(obstA);
+                    cl.AddClip(obst);
                     PathsD f1, o1;
                     cl.Execute(ClipType::Intersection, FillRule::NonZero, f1, o1);
                     for (const PathD &q : o1) if (longueur(q) > 0.01) return true;
                     return false;
                 };
-                const PathsD zoneL = InflatePaths(zoneC, 0.05, JoinType::Round, EndType::Polygon, 2.0, 4);
-                auto dansZone = [&](const PointD &a, const PointD &b) {
-                    const double L = std::hypot(b.x - a.x, b.y - a.y);
-                    if (L < 0.01) return true;
-                    ClipperD cl(4);
-                    cl.AddOpenSubject(PathsD{PathD{a, b}});
-                    cl.AddClip(zoneL);
-                    PathsD f1, o1;
-                    cl.Execute(ClipType::Intersection, FillRule::NonZero, f1, o1);
-                    double l = 0; for (const PathD &q : o1) l += longueur(q);
-                    return l >= L - 0.02;
-                };
-                out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
-                PointD pos(0, 0); bool aPos = false;
-                std::vector<bool> fait(comps.size(), false);
-                for (size_t nc = 0; nc < comps.size(); ++nc) {
-                    // îlot le plus proche d'abord
-                    size_t ic = 0; double bd = 1e30;
-                    for (size_t k = 0; k < comps.size(); ++k) {
-                        if (fait[k]) continue;
-                        double dk = double(k);
-                        if (aPos) { dk = 1e30; for (const PointD &q : comps[k][0]) dk = qMin(dk, std::hypot(q.x - pos.x, q.y - pos.y)); }
-                        if (dk < bd) { bd = dk; ic = k; }
+                // morceaux dans l'ordre, du plus proche au plus loin
+                std::vector<bool> faitR(runs.size(), false);
+                for (size_t nr = 0; nr < runs.size(); ++nr) {
+                    size_t ir = 0; double bd = 1e30;
+                    for (size_t k = 0; k < runs.size(); ++k) {
+                        if (faitR[k]) continue;
+                        const double dk = aPos ? std::hypot(runs[k][0].x - pos.x, runs[k][0].y - pos.y) : double(k);
+                        if (dk < bd) { bd = dk; ir = k; }
                     }
-                    fait[ic] = true;
-                    const PathsD comp = comps[ic];
-                    // Un tour (ou une reprise) : sauté s'il ne coupe rien, ouvert s'il est
-                    // en partie dans le vide, lié au précédent ou entrée dans le vide.
-                    auto emettre = [&](const PathD &p0) {
-                            PathD p = SimplifyPath(p0, 0.01, true);
-                            if (p.size() < 3) return;
-                            if (Area(p) > 0) std::reverse(p.begin(), p.end());   // horaire = avalant en M3
-                            // Le tour enlève-t-il de la matière ? (carte à jour, tour par tour)
-                            mat.simuler(out.mid(dernierSim)); dernierSim = out.size();
-                            PathD dp;
-                            for (size_t i = 0; i < p.size(); ++i) {
-                                const PointD &u = p[i], &v = p[(i + 1) % p.size()];
-                                dp.push_back(u);
-                                const int k = int(std::hypot(v.x - u.x, v.y - u.y) / 1.0);
-                                for (int j = 1; j <= k; ++j) dp.push_back(PointD(u.x + (v.x - u.x) * j / (k + 1), u.y + (v.y - u.y) * j / (k + 1)));
-                            }
-                            const size_t m = dp.size();
-                            std::vector<char> coupe(m, 0);
-                            size_t s0 = m;
-                            for (size_t i = 0; i < m; ++i) {
-                                coupe[i] = mat.hMax(dp[i].x - ox, dp[i].y - oy, oEb.R - 0.3) > z + 0.1;   // vraie prise (> 0,3 mm), pas un frôlement de paroi
-                                if (coupe[i] && s0 == m) s0 = i;
-                            }
-                            if (s0 == m) return;                         // tout dans le vide : tour inutile
-                            // plus long passage dans le vide (cyclique)
-                            size_t bestLen = 0, bestEnd = 0, run = 0;
-                            for (size_t k = 1; k <= m; ++k) {
-                                const size_t idx = (s0 + k) % m;
-                                if (!coupe[idx]) { if (++run > bestLen) { bestLen = run; bestEnd = idx; } } else run = 0;
-                            }
-                            PathD chemin;
-                            bool ouvert = false;
-                            if (bestLen >= 3 && double(bestLen) > 2.0 * pasG / 1.0 * 0.5) {
-                                // tour ouvert : seulement la partie qui coupe (+ 1 point dans le vide de chaque côté)
-                                ouvert = true;
-                                const size_t nb = m - bestLen + 2;
-                                for (size_t k = 0; k < nb; ++k) chemin.push_back(dp[(bestEnd + k) % m]);
-                            } else {
-                                chemin = p;
-                                if (aPos) {                               // départ au plus près
-                                    size_t im = 0; double dm = 1e30;
-                                    for (size_t i = 0; i < chemin.size(); ++i) {
-                                        const double dd = std::hypot(chemin[i].x - pos.x, chemin[i].y - pos.y);
-                                        if (dd < dm) { dm = dd; im = i; }
-                                    }
-                                    std::rotate(chemin.begin(), chemin.begin() + im, chemin.end());
-                                }
-                            }
-                            const bool lier = aPos && std::hypot(chemin[0].x - pos.x, chemin[0].y - pos.y) <= 2.5 * pasG
-                                              && !traverse(pos, chemin[0]) && dansZone(pos, chemin[0]);
-                            if (!lier) {
-                                if (!ouvert) {
-                                    // entrée : sommet du tour avec le moins de matière sous l'outil
-                                    size_t ib = 0; double hb = 1e30;
-                                    const size_t st = qMax<size_t>(1, chemin.size() / 200);
-                                    for (size_t i = 0; i < chemin.size(); i += st) {
-                                        const double hv = hSous(chemin[i].x, chemin[i].y);
-                                        if (hv < hb - 1e-6) { hb = hv; ib = i; }
-                                        if (hb <= z + 1e-3) break;                 // dans le vide
-                                    }
-                                    std::rotate(chemin.begin(), chemin.begin() + ib, chemin.end());
-                                }
-                                const double zDesc = qMin(zSecu, qMax(z, hSous(chemin[0].x, chemin[0].y)) + 0.5);
-                                if (aPos) {
-                                    // remontée au-dessus de la matière restante le long du trajet
-                                    double hm = qMax(z, zDesc - 0.5);
-                                    const double L = std::hypot(chemin[0].x - pos.x, chemin[0].y - pos.y);
-                                    const int nS = qMax(1, int(L / 2.0));
-                                    for (int i = 0; i <= nS; ++i)
-                                        hm = qMax(hm, hSous(pos.x + (chemin[0].x - pos.x) * i / nS, pos.y + (chemin[0].y - pos.y) * i / nS));
-                                    const double zL = qMin(zSecu, hm + qMax(0.5, m_approche));
-                                    out << line(GCodeLine::Rapid, "G0 Z" + fc(zL), "", blkId);
-                                    out << line(GCodeLine::Rapid, "G0 X" + fc(chemin[0].x - ox) + " Y" + fc(chemin[0].y - oy), "", blkId);
-                                    if (zDesc < zL - 1e-6) out << line(GCodeLine::Rapid, "G0 Z" + fc(zDesc), "", blkId);
-                                } else {
-                                    out << line(GCodeLine::Rapid, "G0 X" + fc(chemin[0].x - ox) + " Y" + fc(chemin[0].y - oy), "", blkId);
-                                    out << line(GCodeLine::Rapid, "G0 Z" + fc(zDesc), "", blkId);
-                                }
-                                out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpEbG, "", blkId);
-                            } else {
-                                out << line(GCodeLine::Linear, "G1 X" + fc(chemin[0].x - ox) + " Y" + fc(chemin[0].y - oy) + " " + FEbG, "", blkId);
-                            }
-                            const size_t fin = ouvert ? chemin.size() - 1 : chemin.size();
-                            for (size_t q = 1; q <= fin; ++q) {
-                                const PointD &pq = chemin[q % chemin.size()];
-                                out << line(GCodeLine::Linear, "G1 X" + fc(pq.x - ox) + " Y" + fc(pq.y - oy)
-                                                               + (q == 1 ? " " + FEbG : QString()), "", blkId);
-                            }
-                            pos = ouvert ? chemin.back() : chemin[0]; aPos = true;
-                    };
-                    // Tours vers l'intérieur. Après chaque tour : ce qui reste entre ce tour
-                    // et le précédent (coins aigus : la fraise n'y arrive pas) est repris
-                    // TOUT DE SUITE, pas à la fin de la couche (plus d'îlots qui attendent).
-                    PathsD niveau = comp, prevNiv, prevTraj, faits;
-                    auto reprendre = [&](const PathsD &region, const PathsD &traj) {
-                        for (const PathD &q : nonCouvert(region, traj, oEb.R)) {
-                            if (std::fabs(Area(q)) < 0.05) continue;
-                            emettre(q);
-                            faits.push_back(q);
+                    faitR[ir] = true;
+                    PathD r = runs[ir];
+                    const bool ferme = fermes[ir];
+                    if (r.size() < 2) continue;
+                    if (ferme && aPos) {
+                        size_t im = 0; double dm = 1e30;
+                        for (size_t i = 0; i < r.size(); ++i) {
+                            const double dd = std::hypot(r[i].x - pos.x, r[i].y - pos.y);
+                            if (dd < dm) { dm = dd; im = i; }
                         }
-                    };
-                    int garde = 0;
-                    while (!niveau.empty() && garde++ < 2000) {
-                        PathsD traj;
-                        PathsD aFaire;
-                        for (const PathD &p0 : niveau) {
-                            PathD p = SimplifyPath(p0, 0.01, true);
-                            if (p.size() >= 3) aFaire.push_back(p);
-                        }
-                        const PathsD bande = prevNiv.empty() ? PathsD{} : Difference(prevNiv, niveau, FillRule::NonZero, 4);
-                        while (!aFaire.empty()) {
-                            // tour le plus proche de la position actuelle
-                            size_t ib = 0;
-                            if (aPos) {
-                                double bd = 1e30;
-                                for (size_t k = 0; k < aFaire.size(); ++k)
-                                    for (const PointD &q : aFaire[k]) {
-                                        const double dd = std::hypot(q.x - pos.x, q.y - pos.y);
-                                        if (dd < bd) { bd = dd; ib = k; }
-                                    }
-                            }
-                            const PathD p = aFaire[ib];
-                            aFaire.erase(aFaire.begin() + long(ib));
-                            emettre(p);
-                            traj.push_back(p); faits.push_back(p);
-                            // reprise LOCALE : coins entre ce tour et le précédent, tout de suite
-                            if (!bande.empty()) {
-                                const PathsD autour = InflatePaths(PathsD{p}, pasG + oEb.R, JoinType::Round, EndType::Joined, 2.0, 4);
-                                reprendre(Intersect(bande, autour, FillRule::NonZero, 4), faits);
-                            }
-                        }
-                        if (!bande.empty()) reprendre(bande, faits);           // ce qui reste de la bande
-                        prevNiv = niveau; prevTraj = traj;
-                        niveau = InflatePaths(niveau, -pasG, JoinType::Round, EndType::Polygon, 2.0, 3);
+                        std::rotate(r.begin(), r.begin() + long(im), r.end());
                     }
-                    if (!prevNiv.empty()) reprendre(prevNiv, faits);         // cœur du dernier tour
-                    reprendre(comp, faits);                                   // sécurité : tout le reste
+                    if (ferme) r.push_back(r.front());
+                    const bool lier = aPos && std::hypot(r[0].x - pos.x, r[0].y - pos.y) <= 2.5 * pasG
+                                      && !traverse(pos, r[0])
+                                      && (permis.empty() || dansPoly(permis, 0.5 * (pos.x + r[0].x), 0.5 * (pos.y + r[0].y)));
+                    size_t i0 = 1;
+                    if (lier) {
+                        out << line(GCodeLine::Linear, "G1 X" + fc(r[0].x - ox) + " Y" + fc(r[0].y - oy) + " " + FEbG, "", blkId);
+                    } else {
+                        const double hs = hSous(r[0].x, r[0].y);
+                        const double zH = qMin(zSecu, qMax(z, hs) + 0.5);
+                        if (aPos) {
+                            double hm = zH - 0.5;
+                            const double L = std::hypot(r[0].x - pos.x, r[0].y - pos.y);
+                            const int nS = qMax(1, int(L / 2.0));
+                            for (int i = 0; i <= nS; ++i)
+                                hm = qMax(hm, hSous(pos.x + (r[0].x - pos.x) * i / nS, pos.y + (r[0].y - pos.y) * i / nS));
+                            out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, hm + qMax(0.5, m_approche))), "", blkId);
+                        } else {
+                            out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
+                        }
+                        out << line(GCodeLine::Rapid, "G0 X" + fc(r[0].x - ox) + " Y" + fc(r[0].y - oy), "", blkId);
+                        out << line(GCodeLine::Rapid, "G0 Z" + fc(zH), "", blkId);
+                        if (mat.hMax(r[0].x - ox, r[0].y - oy, oEb.R - 0.1) <= z + 0.1) {   // rien sous la fraise
+                            out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpEbG, "Descente dans le vide", blkId);
+                        } else {
+                            // matière sous l'outil : entrée en RAMPE le long de la passe
+                            double s = 0, zc = zH;
+                            bool prem = true;
+                            for (; i0 < r.size(); ++i0) {
+                                s += std::hypot(r[i0].x - r[i0 - 1].x, r[i0].y - r[i0 - 1].y);
+                                zc = qMax(z, zH - s * tanR);
+                                out << line(GCodeLine::Linear, "G1 X" + fc(r[i0].x - ox) + " Y" + fc(r[i0].y - oy) + " Z" + fc(zc)
+                                                               + (prem ? " " + FpEbG : QString()), prem ? "Entree en rampe" : "", blkId);
+                                prem = false;
+                                if (zc <= z + 1e-6) { ++i0; break; }
+                            }
+                            if (zc > z + 1e-6) {                        // passe trop courte : on revient en rampe
+                                for (size_t j = r.size() - 1; j-- > 0 && zc > z + 1e-6; ) {
+                                    s += std::hypot(r[j + 1].x - r[j].x, r[j + 1].y - r[j].y);
+                                    zc = qMax(z, zH - s * tanR);
+                                    out << line(GCodeLine::Linear, "G1 X" + fc(r[j].x - ox) + " Y" + fc(r[j].y - oy) + " Z" + fc(zc), "", blkId);
+                                    if (j == 0) break;
+                                }
+                                out << line(GCodeLine::Linear, "G1 X" + fc(r[0].x - ox) + " Y" + fc(r[0].y - oy) + " Z" + fc(z), "", blkId);
+                                i0 = 1;
+                            } else if (ferme) {
+                                // fermé : on refera le début (la rampe) à la fin du tour
+                                for (size_t j = 1; j < i0 && j < r.size(); ++j) r.push_back(r[j]);
+                            }
+                        }
+                    }
+                    for (size_t q = i0; q < r.size(); ++q)
+                        out << line(GCodeLine::Linear, "G1 X" + fc(r[q].x - ox) + " Y" + fc(r[q].y - oy)
+                                                       + (q == i0 ? " " + FEbG : QString()), "", blkId);
+                    pos = r.back(); aPos = true;
                 }
-                out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
             };
-            int nReste = 0;
             int n = 0;
-            double zAvant = zDessus;                         // Z de la couche précédente (déjà vidée)
             for (const Couche3D &c : pl.couches) {
                 ++n;
                 Progression::phase = 1; Progression::nbEtapes = int(pl.couches.size()); Progression::etape = n;
                 if (Progression::annuler) break;
                 const double z = c.z - oz;
-                mat.simuler(out.mid(dernierSim));           // couches déjà faites -> carte à jour
-                dernierSim = out.size();
+                mat.simuler(out.mid(dernierSim)); dernierSim = out.size();
                 out << comment(QString("--- Couche %1/%2  Z%3%4 ---").arg(n).arg(pl.couches.size())
                                .arg(fc(z), c.facePlane ? "  (fond plat)" : ""), blkId);
-                PathsD Mreste;
-                const bool resteM = resteCouche(z, Mreste);
-                if (resteM && Mreste.empty()) {
-                    out << comment("    plus de matiere a ce Z (deja enlevee avant)", blkId);
-                    ++nReste; zAvant = z; continue;
-                }
-                Contour2D ct = dessinCouche(c.ombre, oEb.R);
-                ContourData cd = base(oEb, "Eb");
-                cd.positionOutil = 3;                        // RR + dessin trigo = fraise dehors (ébauche depuis le brut)
-                cd.modeUsin    = 1;                          // ébauche seule
-                cd.surepLat    = sLat;
-                cd.stepOverPct = 100 - m_d["recouvrement"].toInt(40);
-                cd.profondeur  = zDessus - z;                // profondeur depuis le dessus du brut
-                cd.profPasse   = cd.profondeur;              // une seule passe, à ce Z
-                cd.plongeeRapide = true;                     // entrée par le bord du brut (dans le vide)
-                if (ct.size() < 3 && resteM) {
-                    // surfaçage, mais seulement là où il reste de la matière
-                    out << comment("    surfacage de la matiere restante (operations precedentes)", blkId);
-                    vider(zoneReste(Mreste, {}), {}, z);
-                    ++nReste; zAvant = z; continue;
-                }
-                if (ct.size() < 3) {
-                    // Rien de la pièce au-dessus de ce Z : SURFAÇAGE en escargot
-                    // de toute la limite (brut ou zone), du bord vers le centre.
-                    double SEb = m_d["sEb"].toDouble();
-                    if (m_d["modeSEb"].toInt(0) == 1 && oEb.R > 0) SEb = SEb * 1000.0 / (M_PI * 2.0 * oEb.R);
-                    const QString FEb  = avanceStr(m_d["avanceEb"].toDouble(), m_d["modeAvanceEb"].toInt(0), SEb, oEb.dents);
-                    const QString FpEb = avanceStr(m_d["avPlongeeEb"].toDouble(), m_d["modeAvPlongeeEb"].toInt(0), SEb, oEb.dents);
-                    const double pas = qMax(0.1, 2.0 * oEb.R * (100 - m_d["recouvrement"].toInt(40)) / 100.0);
-                    out << comment(QString("    surfacage escargot, pas %1 mm").arg(fc(pas)), blkId);
-                    PathsD anneau = versClip(pl.limite);
-                    bool premier = true;
-                    int garde = 0;
-                    PathsD faits;
-                    bool reste = false;                       // 2e tour : bandes oubliées
-                    while (garde++ < 2000) {
-                        if (anneau.empty()) {
-                            if (reste) break;
-                            reste = true;
-                            anneau = nonCouvert(versClip(pl.limite), faits, oEb.R);
-                            if (anneau.empty()) break;
-                            out << comment("    reprise de la bande restee au milieu", blkId);
-                        }
-                        for (const PathD &p0 : anneau) {
-                            PathD p = SimplifyPath(p0, 0.01, true);
-                            if (p.size() < 3) continue;
-                            // du bord vers le centre, broche M3 : sens HORAIRE = avalant
-                            // (la matière à surfacer reste à droite de la fraise)
-                            if (Area(p) > 0) std::reverse(p.begin(), p.end());
-                            // tour suivant : départ au plus près de la fin du tour précédent
-                            // (sinon liaison en diagonale à travers la matière)
-                            if (!premier && !faits.empty()) {
-                                const PointD fin = faits.back().front();
-                                size_t im = 0; double dm = 1e30;
-                                for (size_t i = 0; i < p.size(); ++i) {
-                                    const double dd = std::hypot(p[i].x - fin.x, p[i].y - fin.y);
-                                    if (dd < dm) { dm = dd; im = i; }
-                                }
-                                std::rotate(p.begin(), p.begin() + im, p.end());
-                            }
-                            faits.push_back(p);
-                            if (premier) {
-                                if (pl.zone.isEmpty()) {
-                                    // Brut entier : départ HORS du brut, décalé de R + 3 mm vers l'extérieur,
-                                    // descente dans le vide, puis entrée de côté dans la matière.
-                                    double cxB = 0, cyB = 0;
-                                    for (const PointD &q : p) { cxB += q.x; cyB += q.y; }
-                                    cxB /= double(p.size()); cyB /= double(p.size());
-                                    double dx = p[0].x - cxB, dy = p[0].y - cyB;
-                                    const double n = std::hypot(dx, dy);
-                                    if (n > 1e-9) { dx /= n; dy /= n; } else { dx = -1; dy = 0; }
-                                    const double dec = oEb.R + 3.0;
-                                    const double sx = p[0].x + dx * dec, sy = p[0].y + dy * dec;
-                                    out << line(GCodeLine::Rapid, "G0 X" + fc(sx - ox) + " Y" + fc(sy - oy), "Depart hors du brut (R + 3 mm)", blkId);
-                                    out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, zDessus + 0.5)), "", blkId);
-                                    out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpEb, "Descente dans le vide", blkId);
-                                    out << line(GCodeLine::Linear, "G1 X" + fc(p[0].x - ox) + " Y" + fc(p[0].y - oy) + " " + FEb,
-                                                "Entree laterale dans le brut", blkId);
-                                } else {
-                                    out << line(GCodeLine::Rapid, "G0 X" + fc(p[0].x - ox) + " Y" + fc(p[0].y - oy), "", blkId);
-                                    // jamais de rapide sous le dessus du brut
-                                    out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, qMax(z + 1.0, zDessus + 0.5))), "", blkId);
-                                    out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + FpEb, "Plongee au bord de la zone", blkId);
-                                }
-                                premier = false;
-                            } else {
-                                out << line(GCodeLine::Linear, "G1 X" + fc(p[0].x - ox) + " Y" + fc(p[0].y - oy) + " " + FEb, "", blkId);
-                            }
-                            for (size_t q = 1; q <= p.size(); ++q) {
-                                const PointD &pq = p[q % p.size()];
-                                out << line(GCodeLine::Linear, "G1 X" + fc(pq.x - ox) + " Y" + fc(pq.y - oy)
-                                                               + (q == 1 ? " " + FEb : QString()), "", blkId);
-                            }
-                        }
-                        anneau = reste ? PathsD{} : InflatePaths(anneau, -pas, JoinType::Round, EndType::Polygon, 2.0, 3);
-                    }
-                    out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
-                    zAvant = z;
-                    continue;
-                }
+                const PathsD Mr = versModele(mat.auDessus(z));
+                if (Mr.empty()) { out << comment("    plus de matiere a ce Z", blkId); continue; }
                 const PathsD morc = morceauxCouche(c.ombre, oEb.R);
-                const PathsD obst = InflatePaths(morc, oEb.R + sLat, JoinType::Round, EndType::Polygon, 2.0, 4);
-                if (morc.size() > 1 || resteM) {
-                    // Plusieurs îlots de matière à ce Z : poche autour de CHACUN
-                    // (avant : une enveloppe autour de tous -> îlot à bords droits).
-                    // Matière déjà enlevée avant : on ne vide que ce qui reste.
-                    if (resteM) {
-                        out << comment(QString("    matiere restante seulement (operations precedentes), %1 ilot(s), pas %2 mm")
-                                       .arg(morc.size()).arg(fc(pasG)), blkId);
-                        vider(zoneReste(Mreste, obst), obst, z);
-                        ++nReste;
-                    } else {
-                        out << comment(QString("    poche autour de %1 ilots, pas %2 mm").arg(morc.size()).arg(fc(pasG)), blkId);
-                        vider(Difference(limP, obst, FillRule::NonZero, 4), obst, z);
+                if (!morc.empty()) {
+                    // ── passes autour de la pièce, de la plus loin vers la pièce ──
+                    const PathsD obst = InflatePaths(morc, oEb.R + sLat - 0.01, JoinType::Round, EndType::Polygon, 2.0, 4);
+                    const PathsD horsPiece = Difference(Mr, InflatePaths(morc, sLat + 0.05, JoinType::Round, EndType::Polygon, 2.0, 4),
+                                                        FillRule::NonZero, 4);
+                    double aH = 0; for (const PathD &q : horsPiece) aH += std::fabs(Area(q));
+                    if (aH < 0.5) { out << comment("    rien autour de la piece a ce Z", blkId); continue; }
+                    int K = 0;
+                    for (; K < 400; ++K) {
+                        const PathsD couv = InflatePaths(morc, oEb.R + sLat + K * pasG + oEb.R - 0.05, JoinType::Round, EndType::Polygon, 2.0, 4);
+                        double aR = 0; for (const PathD &q : Difference(horsPiece, couv, FillRule::NonZero, 4)) aR += std::fabs(Area(q));
+                        if (aR < 0.5) break;
                     }
-                    zAvant = z;
-                    continue;
+                    for (int k = K; k >= 0; --k) {
+                        if (Progression::annuler) break;
+                        PathsD tour = ranger(InflatePaths(morc, oEb.R + sLat + k * pasG, JoinType::Round, EndType::Polygon, 2.0, 4));
+                        // tours de ce niveau : le plus proche d'abord
+                        while (!tour.empty()) {
+                            size_t ib = 0; double bd = 1e30;
+                            if (aPos) for (size_t t = 0; t < tour.size(); ++t)
+                                for (const PointD &q : tour[t]) { const double dd = std::hypot(q.x - pos.x, q.y - pos.y); if (dd < bd) { bd = dd; ib = t; } }
+                            const PathD p = tour[ib];
+                            tour.erase(tour.begin() + long(ib));
+                            passe(p, z, limA, obst);
+                        }
+                    }
+                } else {
+                    // ── surfaçage : tours de l'extérieur vers le centre ──
+                    PathsD zoneC = Intersect(InflatePaths(Mr, qMax(0.1, oEb.R - 0.5 * pasG), JoinType::Round, EndType::Polygon, 2.0, 4),
+                                             limA, FillRule::NonZero, 4);
+                    out << comment("    surfacage de l'exterieur vers le centre", blkId);
+                    int garde = 0;
+                    while (!zoneC.empty() && garde++ < 2000) {
+                        if (Progression::annuler) break;
+                        PathsD tour = ranger(zoneC);
+                        while (!tour.empty()) {
+                            size_t ib = 0; double bd = 1e30;
+                            if (aPos) for (size_t t = 0; t < tour.size(); ++t)
+                                for (const PointD &q : tour[t]) { const double dd = std::hypot(q.x - pos.x, q.y - pos.y); if (dd < bd) { bd = dd; ib = t; } }
+                            const PathD p = tour[ib];
+                            tour.erase(tour.begin() + long(ib));
+                            passe(p, z, limA, {});
+                        }
+                        zoneC = InflatePaths(zoneC, -pasG, JoinType::Round, EndType::Polygon, 2.0, 3);
+                    }
+                    // centre / coins aigus restés : leurs contours, même sens, entrée en rampe si besoin
+                    mat.simuler(out.mid(dernierSim)); dernierSim = out.size();
+                    const PathsD resteC = Intersect(InflatePaths(versModele(mat.auDessus(z, 0.3)), qMax(0.1, oEb.R - 0.5 * pasG),
+                                                                 JoinType::Round, EndType::Polygon, 2.0, 4), limA, FillRule::NonZero, 4);
+                    for (const PathD &p : ranger(resteC)) passe(p, z, limA, {});
                 }
-                cd.contourName = QString("u3d_eb_%1").arg(n, 2, 10, QChar('0'));
-                cd.contourFile = ecrireDessin(ct, cd.contourName);
-                ContourGenerator gen(cd);
-                ajouterMouvements(out, gen.generate(blkId), zDessus);
-                zAvant = z;
             }
             out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "Fin ebauche", blkId);
             mat.simuler(out.mid(dernierSim));
-            if (nReste > 0)
-                out.insert(iTeteEb + 1, comment(QString("    %1 couche(s) calculee(s) sur la matiere restante des operations precedentes").arg(nReste), blkId));
+            Q_UNUSED(iTeteEb);
         }
     }
 
@@ -2589,6 +2448,40 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     // distance d'approche, à l'angle de rampe de l'outil (tableau outil).
                     // Renvoie l'indice du point où la rampe rejoint la surface.
                     bool premiereEntree = true;
+                    // Morceau qui commence au bord de la pièce : au lieu de piquer en Z
+                    // sur la surface (trace), descente DANS LE VIDE dans le prolongement
+                    // du morceau, puis entrée de côté à la hauteur du point de départ.
+                    auto glisse = [&](double x, double y, double lienMax) {
+                        if (!posOk) return false;
+                        const double d = std::hypot(x - px, y - py);
+                        if (d > lienMax) return false;
+                        const int nS = qMax(1, int(d / 0.1));
+                        for (int i = 1; i <= nS; ++i) {
+                            const double xx = px + (x - px) * i / nS, yy = py + (y - py) * i / nS;
+                            const double t = Tval(xx, yy);
+                            if (t <= VIDE + 1) return false;
+                            if (zMat(xx, yy) > qMax(t, zMinF) + seuilMat) return false;
+                        }
+                        return true;
+                    };
+                    auto entreeLaterale = [&](const QVector<QVector3D> &m, double lienMax) -> bool {
+                        if (m.size() < 2 || glisse(m[0].x(), m[0].y(), lienMax)) return false;
+                        const int k = qMin(3, int(m.size()) - 1);
+                        double dx = m[0].x() - m[k].x(), dy = m[0].y() - m[k].y();
+                        const double L = std::hypot(dx, dy);
+                        if (L < 1e-6) return false;
+                        dx /= L; dy /= L;
+                        const double z0 = m[0].z();
+                        const double Lx = qMin(r, 4.0) + 0.5;
+                        for (double s2 = 0.2; s2 <= Lx + 1e-9; s2 += 0.2) {
+                            const double x = m[0].x() + dx * s2, y = m[0].y() + dy * s2;
+                            if (Tval(x, y) > z0 + 0.02) return false;        // la pièce remonte : pas de place
+                            if (zMat(x, y) > z0 + seuilMat) return false;    // matière laissée
+                        }
+                        allerA(m[0].x() + dx * Lx, m[0].y() + dy * Lx, z0, 0.0);
+                        couper(m[0].x(), m[0].y(), z0, true);
+                        return true;
+                    };
                     auto entreeRampe = [&](const QVector<QVector3D> &m) -> int {
                         const double x0 = m[0].x(), y0 = m[0].y(), z0 = m[0].z();
                         if (posOk) {
@@ -2660,7 +2553,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                 if (longueur(m) < 1.0) continue;
                                 int i0 = 1;
                                 if (depCentre && premiereEntree) i0 = entreeRampe(m);   // départ du centre : en rampe
-                                else allerA(m[0].x(), m[0].y(), m[0].z(), 2.5 * pasB + 0.2);
+                                else if (!entreeLaterale(m, 2.5 * pasB + 0.2)) allerA(m[0].x(), m[0].y(), m[0].z(), 2.5 * pasB + 0.2);
                                 premiereEntree = false;
                                 // simplification légère : on garde un point sur 3 hors des virages
                                 for (int i = i0; i < m.size(); ++i)
