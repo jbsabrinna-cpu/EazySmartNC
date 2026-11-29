@@ -523,7 +523,7 @@ static ContourData contourFromJson(const QJsonObject &o)
     d.profondeur    = o["profondeur"].toDouble(10.0);
     d.profPasse     = o["profPasse"].toDouble(3.0);
     d.surepLat      = o["surepLat"].toDouble(0.2);
-    d.surepProf     = o["surepProf"].toDouble(0.1);
+    d.surepProf     = o["surepProf"].toDouble(0.0);
     d.passeFinition = o["passeFinition"].toDouble();
     d.modeFraisage  = o["modeFraisage"].toInt(0);
     d.modePlongee   = o["modePlongee"].toInt(0);

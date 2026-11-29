@@ -185,7 +185,7 @@ struct ContourData {
     double  profondeur   = 10.0;
     double  profPasse    = 3.0;
     double  surepLat     = 0.2;
-    double  surepProf    = 0.1;
+    double  surepProf    = 0.0;      // défaut : rien en fond (la matière disparaît à la profondeur)
     double  passeFinition= 0.0;
     double  approche     = 2.0;
     double  sautBride    = 50.0;
@@ -221,7 +221,7 @@ struct ContourData {
     //  1 = R0 sur la ligne (gorge, rainure, gravure)
     //  2 = RL a gauche du sens de parcours
     //  3 = RR a droite du sens de parcours
-    int     positionOutil = 0;
+    int     positionOutil = 2;       // défaut : RL
     bool    toolByName   = false;
     bool    spindleByVc  = false;
     bool    brocheCW     = true;

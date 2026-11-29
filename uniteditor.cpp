@@ -2890,13 +2890,20 @@ void UnitEditor::applyToolData(const ToolData &tool)
     if (m_lblSomToolName) m_lblSomToolName->setText(nameTxt);
 
     double S = (tool.spindleSpeed > 0) ? (double)tool.spindleSpeed : 0.0;
-    if (S > 0) { ui->editSomS->setText(QString::number(qRound(S))); m_modeS=0; updateBadgeS(); }
-    ui->editToolS->setText(QString::number(qRound(S)));
+    // La vitesse du tableau ne remplace la saisie que si elle est vide :
+    // une Vc déjà réglée (m/min) reste telle quelle.
+    if (S > 0 && (ui->editSomS->text().trimmed().isEmpty() || ui->editSomS->text().toDouble() <= 0)) {
+        ui->editSomS->setText(QString::number(qRound(S))); m_modeS=0; updateBadgeS();
+    }
+    if (S > 0 && (ui->editToolS->text().trimmed().isEmpty() || ui->editToolS->text().toDouble() <= 0))
+        ui->editToolS->setText(QString::number(qRound(S)));
     ui->editToolDL->setText("0.000");
     ui->editToolDR->setText("0.000");
     ui->editToolDR2->setText(tool.Routil2>0 ? QString::number(tool.Routil2,'f',3) : "0.000");
-    if (tool.spindleDir != 0)
-        ui->radioM04->setChecked(true);
+    // Sens CNC12 : 0 = arrêt (on ne touche pas), 1 = horaire (M3), 2 = anti-horaire (M4).
+    // Avant : tout ce qui n'était pas 0 passait en M4 (même un outil horaire).
+    if (tool.spindleDir == 1)      ui->radioM03->setChecked(true);
+    else if (tool.spindleDir == 2) ui->radioM04->setChecked(true);
     m_toolByName = false;
 }
 
