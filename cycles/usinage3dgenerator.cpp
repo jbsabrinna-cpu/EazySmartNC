@@ -948,7 +948,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-59";   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-61";   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1534,21 +1534,12 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     }
                     fait[ic] = true;
                     const PathsD comp = comps[ic];
-                    PathsD anneau = comp, faits;
-                    bool reste = false;
-                    int garde = 0;
-                    while (garde++ < 2000) {
-                        if (anneau.empty()) {
-                            if (reste) break;
-                            reste = true;
-                            anneau = nonCouvert(comp, faits, oEb.R);
-                            if (anneau.empty()) break;
-                        }
-                        for (const PathD &p0 : anneau) {
+                    // Un tour (ou une reprise) : sauté s'il ne coupe rien, ouvert s'il est
+                    // en partie dans le vide, lié au précédent ou entrée dans le vide.
+                    auto emettre = [&](const PathD &p0) {
                             PathD p = SimplifyPath(p0, 0.01, true);
-                            if (p.size() < 3) continue;
+                            if (p.size() < 3) return;
                             if (Area(p) > 0) std::reverse(p.begin(), p.end());   // horaire = avalant en M3
-                            faits.push_back(p);
                             // Le tour enlève-t-il de la matière ? (carte à jour, tour par tour)
                             mat.simuler(out.mid(dernierSim)); dernierSim = out.size();
                             PathD dp;
@@ -1565,7 +1556,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                 coupe[i] = mat.hMax(dp[i].x - ox, dp[i].y - oy, oEb.R - 0.3) > z + 0.1;   // vraie prise (> 0,3 mm), pas un frôlement de paroi
                                 if (coupe[i] && s0 == m) s0 = i;
                             }
-                            if (s0 == m) continue;                         // tout dans le vide : tour inutile
+                            if (s0 == m) return;                         // tout dans le vide : tour inutile
                             // plus long passage dans le vide (cyclique)
                             size_t bestLen = 0, bestEnd = 0, run = 0;
                             for (size_t k = 1; k <= m; ++k) {
@@ -1631,9 +1622,54 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                                                + (q == 1 ? " " + FEbG : QString()), "", blkId);
                             }
                             pos = ouvert ? chemin.back() : chemin[0]; aPos = true;
+                    };
+                    // Tours vers l'intérieur. Après chaque tour : ce qui reste entre ce tour
+                    // et le précédent (coins aigus : la fraise n'y arrive pas) est repris
+                    // TOUT DE SUITE, pas à la fin de la couche (plus d'îlots qui attendent).
+                    PathsD niveau = comp, prevNiv, prevTraj, faits;
+                    auto reprendre = [&](const PathsD &region, const PathsD &traj) {
+                        for (const PathD &q : nonCouvert(region, traj, oEb.R)) {
+                            if (std::fabs(Area(q)) < 0.05) continue;
+                            emettre(q);
+                            faits.push_back(q);
                         }
-                        anneau = reste ? PathsD{} : InflatePaths(anneau, -pasG, JoinType::Round, EndType::Polygon, 2.0, 3);
+                    };
+                    int garde = 0;
+                    while (!niveau.empty() && garde++ < 2000) {
+                        PathsD traj;
+                        PathsD aFaire;
+                        for (const PathD &p0 : niveau) {
+                            PathD p = SimplifyPath(p0, 0.01, true);
+                            if (p.size() >= 3) aFaire.push_back(p);
+                        }
+                        const PathsD bande = prevNiv.empty() ? PathsD{} : Difference(prevNiv, niveau, FillRule::NonZero, 4);
+                        while (!aFaire.empty()) {
+                            // tour le plus proche de la position actuelle
+                            size_t ib = 0;
+                            if (aPos) {
+                                double bd = 1e30;
+                                for (size_t k = 0; k < aFaire.size(); ++k)
+                                    for (const PointD &q : aFaire[k]) {
+                                        const double dd = std::hypot(q.x - pos.x, q.y - pos.y);
+                                        if (dd < bd) { bd = dd; ib = k; }
+                                    }
+                            }
+                            const PathD p = aFaire[ib];
+                            aFaire.erase(aFaire.begin() + long(ib));
+                            emettre(p);
+                            traj.push_back(p); faits.push_back(p);
+                            // reprise LOCALE : coins entre ce tour et le précédent, tout de suite
+                            if (!bande.empty()) {
+                                const PathsD autour = InflatePaths(PathsD{p}, pasG + oEb.R, JoinType::Round, EndType::Joined, 2.0, 4);
+                                reprendre(Intersect(bande, autour, FillRule::NonZero, 4), faits);
+                            }
+                        }
+                        if (!bande.empty()) reprendre(bande, faits);           // ce qui reste de la bande
+                        prevNiv = niveau; prevTraj = traj;
+                        niveau = InflatePaths(niveau, -pasG, JoinType::Round, EndType::Polygon, 2.0, 3);
                     }
+                    if (!prevNiv.empty()) reprendre(prevNiv, faits);         // cœur du dernier tour
+                    reprendre(comp, faits);                                   // sécurité : tout le reste
                 }
                 out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "", blkId);
             };
