@@ -59,7 +59,8 @@ public:
     // Écrit à côté du .nc complet ; renvoie son chemin (vide + err sinon).
     QString fabriquerPartiel(bool seul, QString *err);
     void    setNcPath(const QString &p) { m_ncPath = p; }
-    void    setInfoCnc12(const QString &txt);           // « chargé dans CNC12 ✓ », erreur…
+    void    setInfoCnc12(const QString &txt);
+    void    setAlerteCnc12(const QString &txt);         // bandeau rouge : CNC12 n'a pas ce programme           // « chargé dans CNC12 ✓ », erreur…
 
     // Touches du bas
     void basculerBlocsGcode();
@@ -96,6 +97,7 @@ private:
     // Programme
     QPushButton *m_bBlocs = nullptr, *m_bGcode = nullptr;
     QLabel *m_lblProg = nullptr;
+    QLabel *m_lblAlerteCnc = nullptr;
     QStackedWidget *m_pile = nullptr;
     QListWidget *m_listeBlocs = nullptr;
     QListView *m_listeGcode = nullptr;

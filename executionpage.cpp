@@ -221,6 +221,13 @@ void ExecutionPage::construire()
     m_lblProg->setFixedHeight(QFontMetrics(m_lblProg->font()).height() + 6);
     m_lblProg->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     cc->addWidget(m_lblProg);
+    // Garde-fou : CNC12 n'a pas le programme affiché (bandeau rouge, caché si tout va bien)
+    m_lblAlerteCnc = new QLabel;
+    m_lblAlerteCnc->setWordWrap(true);
+    m_lblAlerteCnc->setStyleSheet("color:#FFFFFF;background:#C62828;border-radius:4px;"
+                                  "padding:6px 8px;font-size:10pt;font-weight:bold;");
+    m_lblAlerteCnc->hide();
+    cc->addWidget(m_lblAlerteCnc);
     m_lblMsg = new QLabel(" ");
     m_lblMsg->setWordWrap(false);
     m_lblMsg->setStyleSheet("color:#B07000;font-size:9pt;font-weight:bold;");
@@ -407,6 +414,14 @@ void ExecutionPage::loadRawFile(const QString &path)
     m_nomProg = QFileInfo(path).completeBaseName();
     m_infoCnc.clear();
     chargerLignes(l);
+}
+
+void ExecutionPage::setAlerteCnc12(const QString &txt)
+{
+    if (!m_lblAlerteCnc) return;
+    if (txt == m_lblAlerteCnc->text() && m_lblAlerteCnc->isVisible() == !txt.isEmpty()) return;
+    m_lblAlerteCnc->setText(txt);
+    m_lblAlerteCnc->setVisible(!txt.isEmpty());
 }
 
 void ExecutionPage::setInfoCnc12(const QString &txt)

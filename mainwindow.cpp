@@ -1658,6 +1658,43 @@ void MainWindow::setupSoftkeys()
             vcp->cycleStart();
         }
     });
+
+    // ── GARDE-FOU programme : CNC12 doit avoir chargé CE QUI EST AFFICHÉ ──
+    // Avant : ouvrir un programme depuis la page Exécution l'affichait sans
+    // l'envoyer à CNC12 ; le Départ cycle du pupitre relançait l'ancien
+    // (ex. le martyr) -> outil dans la matière. Chaque seconde on compare ;
+    // machine arrêtée -> on charge le bon (jamais de départ cycle) ;
+    // tant que ça diffère -> bandeau rouge.
+    {
+        auto *garde = new QTimer(this);
+        garde->setInterval(1000);
+        auto essai = std::make_shared<QElapsedTimer>();
+        auto essaiCible = std::make_shared<QString>();
+        connect(garde, &QTimer::timeout, this, [this, essai, essaiCible]{
+            if (!m_executionPage) return;
+            if (!bridge || !bridge->isLoaded()) { m_executionPage->setAlerteCnc12(QString()); return; }
+            const QString voulu = m_executionPage->currentNcPath();
+            if (voulu.isEmpty() || !QFileInfo::exists(voulu)) { m_executionPage->setAlerteCnc12(QString()); return; }
+            const QString cible  = CentroidBridgeWrapper::cheminCnc(voulu);
+            const QString charge = bridge->programmeCharge();
+            if (charge.compare(cible, Qt::CaseInsensitive) == 0) { m_executionPage->setAlerteCnc12(QString()); return; }
+            const QString nomVoulu  = QFileInfo(voulu).fileName();
+            const QString nomCharge = charge.isEmpty() ? QString::fromUtf8("aucun programme") : QFileInfo(charge).fileName();
+            if (bridge->programmeEnCours()) {
+                m_executionPage->setAlerteCnc12(QString::fromUtf8(
+                    "⚠ CNC12 EXÉCUTE « %1 » — ce n'est PAS le programme affiché (« %2 »).").arg(nomCharge, nomVoulu));
+                return;
+            }
+            m_executionPage->setAlerteCnc12(QString::fromUtf8(
+                "⚠ CNC12 a « %1 » chargé, pas « %2 » : envoi en cours… NE PAS faire Départ cycle.").arg(nomCharge, nomVoulu));
+            // un essai toutes les 25 s max pour le même fichier (le chargement attend 20 s la confirmation)
+            if (essai->isValid() && *essaiCible == cible && essai->elapsed() < 25000) return;
+            essai->start(); *essaiCible = cible;
+            qDebug() << "[GARDE] CNC12 a" << charge << "au lieu de" << cible << "-> chargement";
+            chargerDansCnc12(voulu, nullptr);
+        });
+        garde->start();
+    }
 }
 
 // ─────────────────────────────────────────────────────────────
