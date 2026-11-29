@@ -263,6 +263,7 @@ public:
 signals:
     void clipboardChanged(bool hasClip);
     void gcodeAJourChanged(bool aJour);          // softkey « Générer G-code » orange si false
+    void encOuvert(const QString &ncPath, bool ncAJour);   // .enc ouvert : son .nc et s'il est à jour
     // Programme chargé depuis un .enc : pour la simulation seulement
     // (l'exécution reste mise à jour par « Enr enc »)
     void simGCodeReady(const QVector<BlockData> &blocks,

@@ -11,6 +11,7 @@
 #include <functional>
 #include <QPair>
 #include <QDateTime>
+#include <QElapsedTimer>
 class QPushButton;
 class QFrame;
 #include "centroidbridgewrapper.h"
@@ -170,6 +171,9 @@ private:
     void fermerQuestionM2xx();
     QToolButton *m_skGenerer = nullptr;        // softkey « Générer G-code »
     void chargerDansCnc12(const QString &path, std::function<void(bool)> fini);
+    void verifierProgrammeCnc12();              // garde-fou : CNC12 doit avoir le programme affiché
+    QElapsedTimer m_gardeEssai;                 // dernier essai de chargement du garde-fou
+    QString       m_gardeCible;
     QPair<QString, QDateTime> m_dernierEnvoi;   // dernier .nc chargé dans CNC12 (chemin, date)
     int  m_ticsAffichage = 0;
     void setupConfigButton();

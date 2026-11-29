@@ -3000,12 +3000,14 @@ void ProgrammePage::loadEncFile(const QString &filePath)
                 CrashHandler::log("loadEncFile: simulation depuis le .nc existant (pas de recalcul)");
                 emit simGCodeReady(m_blocks, lignes, fe.fileName());
                 setGcodeAJour(true);
+                emit encOuvert(fn.absoluteFilePath(), true);
                 return;
             }
         }
         // Pas de .nc à jour : rien n'est calculé à l'ouverture, le softkey
         // « Générer G-code » passe en orange.
         setGcodeAJour(false);
+        emit encOuvert(fn.absoluteFilePath(), false);
     }
 }
 

@@ -402,7 +402,9 @@ void ExecutionPage::offerProgram(const QVector<BlockData> &blocks, const QVector
     m_nomProg = QFileInfo(name).completeBaseName();
     if (m_nomProg.isEmpty()) m_nomProg = "Programme";
     m_infoCnc.clear();
+    m_perime.clear();
     chargerLignes(gcode);
+    emit programmeChange();
 }
 
 void ExecutionPage::loadRawFile(const QString &path)
@@ -413,7 +415,20 @@ void ExecutionPage::loadRawFile(const QString &path)
     m_blocks.clear();
     m_nomProg = QFileInfo(path).completeBaseName();
     m_infoCnc.clear();
+    m_perime.clear();
     chargerLignes(l);
+    emit programmeChange();
+}
+
+void ExecutionPage::attendreGeneration(const QString &ncPrevu, const QString &raison)
+{
+    m_ncPath = ncPrevu;
+    m_blocks.clear();
+    m_nomProg = QFileInfo(ncPrevu).completeBaseName();
+    m_infoCnc = QString::fromUtf8("G-code pas généré");
+    m_perime = raison;
+    chargerLignes({});
+    emit programmeChange();
 }
 
 void ExecutionPage::setAlerteCnc12(const QString &txt)

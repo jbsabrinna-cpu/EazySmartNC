@@ -58,7 +58,12 @@ public:
     // fin de programme remis, changement d'outil remis s'il avait été retiré.
     // Écrit à côté du .nc complet ; renvoie son chemin (vide + err sinon).
     QString fabriquerPartiel(bool seul, QString *err);
-    void    setNcPath(const QString &p) { m_ncPath = p; }
+    void    setNcPath(const QString &p) { m_ncPath = p; m_perime.clear(); emit programmeChange(); }
+    // Programme ouvert dans la page Programme mais G-code pas (re)généré :
+    // on affiche son nom, on vide les lignes, et le garde-fou NE charge RIEN.
+    void    attendreGeneration(const QString &ncPrevu, const QString &raison);
+    void    setPerime(const QString &raison) { m_perime = raison; emit programmeChange(); }
+    QString perime() const { return m_perime; }
     void    setInfoCnc12(const QString &txt);
     void    setAlerteCnc12(const QString &txt);         // bandeau rouge : CNC12 n'a pas ce programme           // « chargé dans CNC12 ✓ », erreur…
 
@@ -72,6 +77,7 @@ public:
 signals:
     void requestOpenFile();
     void lignesChargees();                               // nouveau programme (vue 3D de la page Manuel)
+    void programmeChange();                              // programme affiché changé -> garde-fou CNC12 tout de suite
     void cycleStartRequested();
     void feedHoldRequested();
     void cycleStopRequested();
@@ -98,6 +104,7 @@ private:
     QPushButton *m_bBlocs = nullptr, *m_bGcode = nullptr;
     QLabel *m_lblProg = nullptr;
     QLabel *m_lblAlerteCnc = nullptr;
+    QString m_perime;                                    // non vide : le .nc ne correspond pas au programme ouvert
     QStackedWidget *m_pile = nullptr;
     QListWidget *m_listeBlocs = nullptr;
     QListView *m_listeGcode = nullptr;
