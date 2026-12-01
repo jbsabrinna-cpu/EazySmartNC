@@ -3714,7 +3714,7 @@ void ProgrammePage::refreshList()
                 const QJsonObject op = ops[0].toObject();
                 const QString t = op["type"].toString();
                 const QString f = t == "ebauche" ? "ebauche" : t == "contour" ? "contour" : t == "zconst" ? "zconst"
-                                : t == "balayage" ? (op["motifBal"].toInt(0) == 1 ? "escargot" : "balayage") : "mixte";
+                                : t == "balayage" ? (op["motifBal"].toInt(0) >= 1 ? "escargot" : "balayage") : "mixte";
                 ic = QIcon(":/u3d/" + f + ".png");
             }
         }

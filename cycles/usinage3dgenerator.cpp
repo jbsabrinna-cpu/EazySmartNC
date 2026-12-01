@@ -32,6 +32,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <queue>
+#include <climits>
 
 namespace {
 
@@ -948,7 +950,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-64";   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-66";   // 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -971,8 +973,11 @@ QString Usinage3DGenerator::nomBloc(const QJsonObject &op)
     if (t == QLatin1String("mixte"))    return QString::fromUtf8("Finition mixte");
     if (t == QLatin1String("zbal"))     return QString::fromUtf8("Finition Z const. + balayage");
     if (t == QLatin1String("balayage"))
-        return op.value(QStringLiteral("motifBal")).toInt(0) == 1 ? QString::fromUtf8("Finition escargot")
-                                                                   : QString::fromUtf8("Finition balayage");
+    {
+        const int m = op.value(QStringLiteral("motifBal")).toInt(0);
+        return m == 1 ? QString::fromUtf8("Finition escargot") : m == 2 ? QString::fromUtf8("Finition écart constant")
+                                                                        : QString::fromUtf8("Finition balayage");
+    }
     return QString::fromUtf8("Usinage 3D");
 }
 
@@ -2032,9 +2037,13 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 zf = res;
             }
 
-            out << comment(QString("FINITION  T%1 %2 (%3)  %4 couches : pas max %5 mm, ecart max %6 mm, chemin du centre calcule")
-                           .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : "plate")
-                           .arg(zf.size()).arg(fc(passeFin), fc(ecartMax)), blkId);
+            if (m_d["stratFin"].toInt(2) == 1)                // balayage seul : pas de couches en Z
+                out << comment(QString("FINITION  T%1 %2 (%3)  suit la surface, ecart %4 mm, chemin du centre calcule")
+                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : "plate").arg(fc(ecartMax)), blkId);
+            else
+                out << comment(QString("FINITION  T%1 %2 (%3)  %4 couches : pas max %5 mm, ecart max %6 mm, chemin du centre calcule")
+                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : "plate")
+                               .arg(zf.size()).arg(fc(passeFin), fc(ecartMax)), blkId);
             const int iTeteFin = out.size();
             appelOutil(oFin, "Fin");
             double SFin = m_d["sFin"].toDouble();
@@ -2369,9 +2378,9 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 // ── Réglages : motif (lignes / escargot), sens, angle, départ ──
                 //  sensBal : 0 aller-retour, 1 avalant, 2 opposition (M3)
                 //  angleBal : < 0 = auto (dans la plus grande longueur), sinon degrés (0 = X)
-                //  motifBal : 0 lignes, 1 escargot ; departEsc : 0 extérieur, 1 centre
+                //  motifBal : 0 lignes, 1 escargot, 2 écart constant ; departEsc : 0 extérieur, 1 centre
                 const int sensBal  = qBound(0, m_d["sensBal"].toInt(0), 2);
-                const int motifBal = qBound(0, m_d["motifBal"].toInt(0), 1);
+                const int motifBal = qBound(0, m_d["motifBal"].toInt(0), 2);
                 const bool depCentre = m_d["departEsc"].toInt(0) == 1;
                 double angB = m_d["angleBal"].toDouble(-1.0);
                 if (angB < 0) angB = (doc.bbMax[1] - doc.bbMin[1]) >= (doc.bbMax[0] - doc.bbMin[0]) ? 90.0 : 0.0;
@@ -2589,6 +2598,361 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                 for (int i = i0; i < m.size(); ++i)
                                     if (i == m.size() - 1 || i % 3 == 0 || i == i0) couper(m[i].x(), m[i].y(), m[i].z(), i < i0 + 2);
                             }
+                        }
+                    }
+                }
+
+                // ════════ ÉCART CONSTANT : passes à distance constante LE LONG DE LA SURFACE ════════
+                //  Le Z constant laisse le dessus peu pentu sans passe (plat jamais touché,
+                //  bandes entre les couches) ; l'escargot XY s'écarte trop sur les flancs.
+                //  Ici : distance mesurée SUR la surface de la pointe (T), depuis le bord de
+                //  la zone (Dijkstra 16 voisins, poids = longueur 3D). Chaque passe est la
+                //  courbe d'égale distance (carrés marchants interpolés : pas d'escalier),
+                //  à (k + ½) × écart. Les passes sont reliées en SPIRALE continue : pendant
+                //  le tour, l'outil se rapproche progressivement de la passe suivante.
+                if (motifBal == 2) {
+                    const int N = nx * ny;
+                    QVector<char> okc(N, 0);
+                    for (int j = 1; j + 1 < ny; ++j) for (int i = 1; i + 1 < nx; ++i)
+                        okc[j * nx + i] = pointValide(gx0 + i * res, gy0 + j * res) ? 1 : 0;
+                    // morceaux isolés trop petits (< 2 mm²) retirés
+                    {
+                        QVector<int> lab(N, -1); QVector<int> pile;
+                        const int mini = int(2.0 / (res * res));
+                        for (int k0 = 0; k0 < N; ++k0) {
+                            if (!okc[k0] || lab[k0] >= 0) continue;
+                            QVector<int> comp; pile.clear(); pile << k0; lab[k0] = k0;
+                            while (!pile.isEmpty()) {
+                                const int k = pile.takeLast(); comp << k;
+                                const int i = k % nx, j = k / nx;
+                                const int vs[4] = {i > 0 ? k - 1 : -1, i + 1 < nx ? k + 1 : -1, j > 0 ? k - nx : -1, j + 1 < ny ? k + nx : -1};
+                                for (int v : vs) if (v >= 0 && okc[v] && lab[v] < 0) { lab[v] = k0; pile << v; }
+                            }
+                            if (comp.size() < mini) for (int k : comp) okc[k] = 0;
+                        }
+                    }
+                    // distance le long de la surface depuis le bord de la zone
+                    QVector<float> D(N, 1e30f);
+                    {
+                        using Q = std::pair<float, int>;
+                        std::priority_queue<Q, std::vector<Q>, std::greater<Q>> pq;
+                        for (int j = 1; j + 1 < ny; ++j) for (int i = 1; i + 1 < nx; ++i) {
+                            const int k = j * nx + i;
+                            if (!okc[k]) continue;
+                            if (!okc[k - 1] || !okc[k + 1] || !okc[k - nx] || !okc[k + nx]) { D[k] = 0.f; pq.push({0.f, k}); }
+                        }
+                        static const int V[16][2] = {{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1},
+                                                     {2,1},{2,-1},{-2,1},{-2,-1},{1,2},{1,-2},{-1,2},{-1,-2}};
+                        while (!pq.empty()) {
+                            const auto [dk, k] = pq.top(); pq.pop();
+                            if (dk > D[k]) continue;
+                            const int i = k % nx, j = k / nx;
+                            for (const auto &v : V) {
+                                const int i2 = i + v[0], j2 = j + v[1];
+                                if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue;
+                                const int k2 = j2 * nx + i2;
+                                if (!okc[k2]) continue;
+                                const double dz = double(T[k2]) - double(T[k]);
+                                const float nd = dk + float(std::sqrt(double(v[0] * v[0] + v[1] * v[1]) * res * res + dz * dz));
+                                if (nd < D[k2]) { D[k2] = nd; pq.push({nd, k2}); }
+                            }
+                        }
+                        // lissage léger (bruit de grille de Dijkstra)
+                        for (int it = 0; it < 2; ++it) {
+                            QVector<float> D2 = D;
+                            for (int j = 1; j + 1 < ny; ++j) for (int i = 1; i + 1 < nx; ++i) {
+                                const int k = j * nx + i;
+                                if (!okc[k] || D[k] <= 0.f) continue;
+                                double s = 0, w = 0;
+                                for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {
+                                    const int k2 = k + dj * nx + di;
+                                    if (!okc[k2]) continue;
+                                    const double wt = (di == 0 ? 2.0 : 1.0) * (dj == 0 ? 2.0 : 1.0);
+                                    s += wt * D[k2]; w += wt;
+                                }
+                                D2[k] = float(s / w);
+                            }
+                            D = D2;
+                        }
+                    }
+                    float dMaxZ = 0.f;
+                    for (int k = 0; k < N; ++k) if (okc[k]) dMaxZ = qMax(dMaxZ, D[k]);
+                    // courbes d'égale distance (carrés marchants, segments reliés par arête)
+                    struct Passe { int niv; QVector<QPointF> p; bool ferme; };
+                    QVector<Passe> passes;
+                    auto isolignes = [&](double L, int niv) {
+                        QHash<qint64, QPointF> pt;               // point d'une arête
+                        QHash<qint64, QVector<qint64>> voisin;   // arête -> arêtes reliées
+                        auto ar = [&](int i, int j, int dir) { return (qint64(j) * nx + i) * 2 + dir; };   // 0 = horizontale, 1 = verticale
+                        auto pose = [&](qint64 e, int i, int j, int dir) {
+                            if (pt.contains(e)) return;
+                            const int k1 = j * nx + i, k2 = dir == 0 ? k1 + 1 : k1 + nx;
+                            const double a = D[k1], b = D[k2];
+                            const double t = qBound(0.0, (L - a) / (b - a), 1.0);
+                            pt.insert(e, dir == 0 ? QPointF(gx0 + (i + t) * res, gy0 + j * res) : QPointF(gx0 + i * res, gy0 + (j + t) * res));
+                        };
+                        for (int j = 1; j + 2 < ny; ++j) for (int i = 1; i + 2 < nx; ++i) {
+                            const int k = j * nx + i;
+                            if (!okc[k] || !okc[k + 1] || !okc[k + nx] || !okc[k + nx + 1]) continue;
+                            const double c0 = D[k], c1 = D[k + 1], c2 = D[k + nx + 1], c3 = D[k + nx];   // bas-g, bas-d, haut-d, haut-g
+                            const int code = (c0 > L ? 1 : 0) | (c1 > L ? 2 : 0) | (c2 > L ? 4 : 0) | (c3 > L ? 8 : 0);
+                            if (code == 0 || code == 15) continue;
+                            const qint64 eB = ar(i, j, 0), eD = ar(i + 1, j, 1), eH = ar(i, j + 1, 0), eG = ar(i, j, 1);
+                            auto seg = [&](qint64 e1, qint64 e2) { voisin[e1] << e2; voisin[e2] << e1; };
+                            pose(eB, i, j, 0); pose(eD, i + 1, j, 1); pose(eH, i, j + 1, 0); pose(eG, i, j, 1);
+                            switch (code) {
+                            case 1: case 14: seg(eG, eB); break;
+                            case 2: case 13: seg(eB, eD); break;
+                            case 3: case 12: seg(eG, eD); break;
+                            case 4: case 11: seg(eD, eH); break;
+                            case 6: case 9:  seg(eB, eH); break;
+                            case 7: case 8:  seg(eG, eH); break;
+                            case 5: case 10: {
+                                const bool centre = (c0 + c1 + c2 + c3) * 0.25 > L;
+                                if ((code == 5) == centre) { seg(eG, eH); seg(eB, eD); }
+                                else { seg(eG, eB); seg(eD, eH); }
+                                break;
+                            }
+                            }
+                        }
+                        QSet<qint64> vu;
+                        for (auto it = voisin.cbegin(); it != voisin.cend(); ++it) {
+                            if (vu.contains(it.key())) continue;
+                            // départ : un bout de ligne ouverte s'il y en a un, sinon n'importe où
+                            qint64 dep = it.key();
+                            {
+                                QSet<qint64> vu2; qint64 e = dep, prec = -1;
+                                while (true) {
+                                    vu2.insert(e);
+                                    const QVector<qint64> &v = voisin[e];
+                                    if (v.size() < 2) { dep = e; break; }
+                                    const qint64 n2 = (v[0] != prec) ? v[0] : v[1];
+                                    if (vu2.contains(n2)) break;
+                                    prec = e; e = n2;
+                                }
+                            }
+                            Passe ps; ps.niv = niv; ps.ferme = false;
+                            qint64 e = dep, prec = -1;
+                            while (true) {
+                                vu.insert(e); ps.p << pt.value(e);
+                                const QVector<qint64> &v = voisin[e];
+                                qint64 n2 = -1;
+                                for (qint64 c : v) if (c != prec && !vu.contains(c)) { n2 = c; break; }
+                                if (n2 < 0) { for (qint64 c : v) if (c == dep && prec != -1 && c != prec) ps.ferme = true; break; }
+                                prec = e; e = n2;
+                            }
+                            if (ps.p.size() >= 3) passes << ps;
+                        }
+                    };
+                    int nNiv = 0;
+                    for (double L = 0.5 * pasB; L < dMaxZ; L += pasB, ++nNiv) {
+                        Progression::phase = 3; Progression::nbEtapes = int(dMaxZ / pasB) + 1; Progression::etape = nNiv + 1;
+                        if (Progression::annuler) break;
+                        isolignes(L, nNiv);
+                    }
+                    // rééchantillonnage tous les 0,1 mm, longueur, sens (avalant en M3 : horaire de l'extérieur)
+                    const bool horaire = (sensBal == 2) ? false : true;
+                    auto reech = [&](const QVector<QPointF> &p, bool ferme) {
+                        QVector<QPointF> r2; if (p.isEmpty()) return r2;
+                        const int n = p.size(); r2 << p[0]; double reste = 0;
+                        for (int i = 0; i + 1 < n + (ferme ? 1 : 0); ++i) {
+                            const QPointF a = p[i], b = p[(i + 1) % n];
+                            const double L = std::hypot(b.x() - a.x(), b.y() - a.y());
+                            double t = pech - reste;
+                            while (t <= L) { r2 << a + (b - a) * (t / L); t += pech; }
+                            reste = L - (t - pech);
+                        }
+                        if (!ferme && (r2.last() - p.last()).manhattanLength() > 1e-6) r2 << p.last();
+                        if (ferme && r2.size() > 1 && std::hypot(r2.last().x() - r2[0].x(), r2.last().y() - r2[0].y()) < 0.5 * pech) r2.removeLast();
+                        return r2;
+                    };
+                    auto longueurP = [](const QVector<QPointF> &p, bool ferme) {
+                        double l = 0; for (int i = 1; i < p.size(); ++i) l += std::hypot(p[i].x() - p[i - 1].x(), p[i].y() - p[i - 1].y());
+                        if (ferme && p.size() > 1) l += std::hypot(p[0].x() - p.last().x(), p[0].y() - p.last().y());
+                        return l;
+                    };
+                    QVector<Passe> P2;
+                    for (Passe ps : passes) {
+                        if (longueurP(ps.p, ps.ferme) < 1.0) continue;
+                        if (ps.ferme) {
+                            double a = 0; const int n = ps.p.size();
+                            for (int i = 0; i < n; ++i) { const QPointF &u = ps.p[i], &v = ps.p[(i + 1) % n]; a += u.x() * v.y() - v.x() * u.y(); }
+                            if ((a > 0) == horaire) std::reverse(ps.p.begin(), ps.p.end());
+                        }
+                        ps.p = reech(ps.p, ps.ferme);
+                        if (ps.p.size() >= 3) P2 << ps;
+                    }
+                    passes = P2;
+                    out << comment(QString("FINITION ECART CONSTANT  %1 passes, ecart %2 mm mesure le long de la surface, depart exterieur, %3")
+                                   .arg(passes.size()).arg(fc(pasB)).arg(sensBal == 2 ? "opposition" : "avalant"), blkId);
+                    // simplification 3D (Douglas-Peucker, 0,002 mm)
+                    auto simplifier = [](const QVector<QVector3D> &m) {
+                        const int n = m.size(); if (n < 3) return m;
+                        QVector<char> g(n, 0); g[0] = g[n - 1] = 1;
+                        QVector<QPair<int, int>> pile{{0, n - 1}};
+                        while (!pile.isEmpty()) {
+                            const auto [i0, i1] = pile.takeLast();
+                            if (i1 <= i0 + 1) continue;
+                            const QVector3D a = m[i0], ab = m[i1] - m[i0]; const float L2 = QVector3D::dotProduct(ab, ab);
+                            float dM = -1; int iM = -1;
+                            for (int i = i0 + 1; i < i1; ++i) {
+                                const QVector3D ap = m[i] - a;
+                                const float t = L2 > 1e-12f ? qBound(0.f, QVector3D::dotProduct(ap, ab) / L2, 1.f) : 0.f;
+                                const float d = (ap - ab * t).length();
+                                if (d > dM) { dM = d; iM = i; }
+                            }
+                            if (dM > 0.002f) { g[iM] = 1; pile << qMakePair(i0, iM) << qMakePair(iM, i1); }
+                        }
+                        QVector<QVector3D> r2; for (int i = 0; i < n; ++i) if (g[i]) r2 << m[i];
+                        return r2;
+                    };
+                    auto Dval = [&](double x, double y) -> double {
+                        const double fx = (x - gx0) / res, fy = (y - gy0) / res;
+                        const int a = int(std::floor(fx)), b = int(std::floor(fy));
+                        if (a < 0 || b < 0 || a + 1 >= nx || b + 1 >= ny) return 0;
+                        const double u = fx - a, v = fy - b;
+                        auto g = [&](int i, int j) { const int k = j * nx + i; return okc[k] ? double(D[k]) : 0.0; };
+                        return (1 - u) * (1 - v) * g(a, b) + u * (1 - v) * g(a + 1, b) + (1 - u) * v * g(a, b + 1) + u * v * g(a + 1, b + 1);
+                    };
+                    // entrée de côté, venant de l'extérieur de la zone (sens où la distance diminue)
+                    auto entreeCote = [&](const QVector3D &p0) -> bool {
+                        const double e = 0.3;
+                        double gx = Dval(p0.x() + e, p0.y()) - Dval(p0.x() - e, p0.y());
+                        double gy = Dval(p0.x(), p0.y() + e) - Dval(p0.x(), p0.y() - e);
+                        const double g = std::hypot(gx, gy);
+                        if (g < 1e-6) return false;
+                        gx = -gx / g; gy = -gy / g;                        // vers le bord
+                        const double z0 = p0.z();
+                        const double Lx = qMin(r, 4.0) + 0.5 + 0.5 * pasB;
+                        for (double s2 = 0.2; s2 <= Lx + 1e-9; s2 += 0.2) {
+                            const double x = p0.x() + gx * s2, y = p0.y() + gy * s2;
+                            const double t = Tval(x, y);
+                            if (t > VIDE + 1 && t > z0 + 0.02) return false;     // la pièce remonte : pas de place
+                            if (zMat(x, y) > z0 + seuilMat) return false;        // matière laissée
+                        }
+                        allerA(p0.x() + gx * Lx, p0.y() + gy * Lx, z0, 0.0);
+                        couper(p0.x(), p0.y(), z0, true);
+                        return true;
+                    };
+                    auto versSurface = [&](const QVector<QPointF> &p) {
+                        QVector<QVector3D> m; m.reserve(p.size());
+                        for (const QPointF &q : p) m << QVector3D(float(q.x()), float(q.y()), float(qMax(Tval(q.x(), q.y()), zMin)));
+                        return m;
+                    };
+                    auto tourner = [](QVector<QPointF> &p, double x, double y) {   // départ au plus près de (x, y)
+                        int kb = 0; double db = 1e30;
+                        for (int i = 0; i < p.size(); ++i) { const double d = std::hypot(p[i].x() - x, p[i].y() - y); if (d < db) { db = d; kb = i; } }
+                        std::rotate(p.begin(), p.begin() + kb, p.end());
+                        return db;
+                    };
+                    // entrée en RAMPE le long de la passe (au milieu de la pièce : pas de
+                    // piquage vertical sur la surface finie), à l'angle de rampe de l'outil
+                    auto entreeRampeEC = [&](const QVector<QVector3D> &m) -> int {
+                        const double x0 = m[0].x(), y0 = m[0].y(), z0 = m[0].z();
+                        if (posOk) {
+                            const double zp = qMax(qMax(pz, z0), zSurvol(px, py, x0, y0)) + dApp;
+                            out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, zp - oz)), "", blkId);
+                        }
+                        out << line(GCodeLine::Rapid, "G0 X" + fc(x0 - ox) + " Y" + fc(y0 - oy), "", blkId);
+                        out << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, qMax(z0, zMat(x0, y0)) - oz + dApp)), "Entree en rampe", blkId);
+                        const double tanA = std::tan(qDegreesToRadians(qBound(1.0, oFin.rampe, 45.0)));
+                        double s2 = 0; int i = 1; bool premier = true;
+                        for (; i < m.size(); ++i) {
+                            s2 += double((m[i] - m[i - 1]).toVector2D().length());
+                            const double sur = qMax(0.0, dApp - s2 * tanA);
+                            out << line(GCodeLine::Linear, "G1 X" + fc(m[i].x() - ox) + " Y" + fc(m[i].y() - oy)
+                                                           + " Z" + fc(m[i].z() + sur - oz) + (premier ? " " + FpFin : QString()), "", blkId);
+                            premier = false;
+                            if (sur <= 0.0) break;
+                        }
+                        if (i >= m.size()) { i = int(m.size()) - 1; out << line(GCodeLine::Linear, "G1 Z" + fc(m[i].z() - oz) + " " + FpFin, "", blkId); }
+                        posOk = true; px = m[i].x(); py = m[i].y(); pz = m[i].z(); fAMettre = true;
+                        return qMin(i + 1, int(m.size()) - 1);
+                    };
+                    auto emettre = [&](const QVector<QPointF> &p) {
+                        const QVector<QVector3D> m = simplifier(versSurface(p));
+                        if (m.size() < 2) return;
+                        const double lien = 2.5 * pasB + 0.2;
+                        const double dl = posOk ? std::hypot(m[0].x() - px, m[0].y() - py) : 1e30;
+                        int i0 = 1;
+                        if (dl <= lien) allerA(m[0].x(), m[0].y(), m[0].z(), lien);   // passe voisine : on glisse
+                        else if (!entreeCote(m[0])) {
+                            // trop dense pour une rampe (moins de 3 mm) : descente classique
+                            double Lm = 0; for (int i = 1; i < m.size(); ++i) Lm += double((m[i] - m[i - 1]).toVector2D().length());
+                            if (Lm >= 3.0) i0 = entreeRampeEC(m);
+                            else allerA(m[0].x(), m[0].y(), m[0].z(), lien);
+                        }
+                        for (int i = i0; i < m.size(); ++i) couper(m[i].x(), m[i].y(), m[i].z(), i == i0);
+                    };
+                    QVector<char> fait(passes.size(), 0);
+                    int restant = passes.size();
+                    while (restant > 0 && !Progression::annuler) {
+                        // la passe la plus extérieure, puis la plus proche de l'outil
+                        int cur = -1; int nivB = INT_MAX; double dB = 1e30;
+                        for (int i = 0; i < passes.size(); ++i) {
+                            if (fait[i]) continue;
+                            const double d = posOk ? std::hypot(passes[i].p[0].x() - px, passes[i].p[0].y() - py) : 0.0;
+                            if (passes[i].niv < nivB || (passes[i].niv == nivB && d < dB)) { cur = i; nivB = passes[i].niv; dB = d; }
+                        }
+                        if (cur < 0) break;
+                        QVector<QPointF> A = passes[cur].p;
+                        if (passes[cur].ferme && posOk) tourner(A, px, py);
+                        else if (!passes[cur].ferme && posOk) {
+                            // passe ouverte : on la prend par le bout le plus proche
+                            if (std::hypot(A.last().x() - px, A.last().y() - py) < std::hypot(A[0].x() - px, A[0].y() - py))
+                                std::reverse(A.begin(), A.end());
+                        }
+                        bool fermeA = passes[cur].ferme;
+                        while (cur >= 0) {
+                            fait[cur] = 1; --restant;
+                            // passe suivante : fermée, niveau +1, proche du départ de A (même îlot)
+                            int nxt = -1;
+                            QVector<QPointF> B;
+                            if (fermeA) {
+                                double dN = 3.0 * pasB;
+                                for (int i = 0; i < passes.size(); ++i) {
+                                    if (fait[i] || !passes[i].ferme || passes[i].niv != passes[cur].niv + 1) continue;
+                                    double dm = 1e30;
+                                    for (const QPointF &q : passes[i].p) dm = qMin(dm, std::hypot(q.x() - A[0].x(), q.y() - A[0].y()));
+                                    if (dm < dN) { dN = dm; nxt = i; }
+                                }
+                                if (nxt >= 0) { B = passes[nxt].p; tourner(B, A[0].x(), A[0].y()); }
+                            }
+                            QVector<QPointF> chemin2;
+                            if (nxt >= 0) {
+                                // spirale : passage progressif de A vers B pendant le tour
+                                const double LA = longueurP(A, true);
+                                double s = 0; int jc = 0; const int nB = B.size();
+                                for (int i = 0; i < A.size(); ++i) {
+                                    if (i) s += std::hypot(A[i].x() - A[i - 1].x(), A[i].y() - A[i - 1].y());
+                                    const double t = qBound(0.0, s / LA, 1.0);
+                                    // point de B le plus proche (fenêtre qui avance) puis projection sur le segment
+                                    int jb = jc; double db = 1e30;
+                                    for (int dj = -3; dj <= 60; ++dj) {
+                                        const int j = ((jc + dj) % nB + nB) % nB;
+                                        const double d = std::hypot(B[j].x() - A[i].x(), B[j].y() - A[i].y());
+                                        if (d < db) { db = d; jb = j; }
+                                    }
+                                    jc = jb;
+                                    QPointF q = B[jb]; double dq = db;
+                                    for (int sg : {-1, 0}) {
+                                        const QPointF a = B[((jb + sg) % nB + nB) % nB], b = B[(jb + sg + 1) % nB];
+                                        const QPointF ab = b - a; const double L2 = ab.x() * ab.x() + ab.y() * ab.y();
+                                        if (L2 < 1e-12) continue;
+                                        const double u = qBound(0.0, ((A[i].x() - a.x()) * ab.x() + (A[i].y() - a.y()) * ab.y()) / L2, 1.0);
+                                        const QPointF pr = a + ab * u;
+                                        const double d = std::hypot(pr.x() - A[i].x(), pr.y() - A[i].y());
+                                        if (d < dq) { dq = d; q = pr; }
+                                    }
+                                    chemin2 << A[i] + (q - A[i]) * t;
+                                }
+                            } else {
+                                chemin2 = A;
+                                if (fermeA) chemin2 << A[0];                // tour complet
+                            }
+                            emettre(chemin2);
+                            if (nxt < 0) break;
+                            cur = nxt; A = B; fermeA = true;
                         }
                     }
                 }

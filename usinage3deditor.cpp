@@ -616,7 +616,8 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         }
         {   // Parcours du balayage : une seule ligne, 3 choix
             auto *w = new QWidget; auto *hp = new QHBoxLayout(w); hp->setContentsMargins(0, 0, 0, 0); hp->setSpacing(6);
-            m_motifBal = new QComboBox; m_motifBal->addItems({QString::fromUtf8("Lignes"), QString::fromUtf8("Escargot")});
+            m_motifBal = new QComboBox; m_motifBal->addItems({QString::fromUtf8("Lignes"), QString::fromUtf8("Escargot"), QString::fromUtf8("Écart constant")});
+            m_motifBal->setToolTip(QString::fromUtf8("Écart constant : passes à la même distance les unes des autres LE LONG de la surface (plat et pentes), reliées en spirale"));
             m_sensBal = new QComboBox; m_sensBal->addItems({QString::fromUtf8("Aller-retour"), QString::fromUtf8("Avalant"), QString::fromUtf8("Opposition")});
             m_angleBal = champ(-1.0, -1.0, 179.0, 0, QString::fromUtf8(" °"));
             m_angleBal->setSpecialValueText(QString::fromUtf8("auto"));
@@ -1087,7 +1088,7 @@ void Usinage3DEditor::chargerOp(const QJsonObject &op)
         m_cbProf->setEnabled(m_stratFin->currentIndex() != 0);
         m_passeProf->setEnabled(m_cbProf->isEnabled() && m_cbProf->isChecked());
         majChampsFin();
-        m_motifBal->setCurrentIndex(qBound(0, op["motifBal"].toInt(0), 1));
+        m_motifBal->setCurrentIndex(qBound(0, op["motifBal"].toInt(0), 2));
         m_sensBal->setCurrentIndex(qBound(0, op["sensBal"].toInt(0), 2));
         m_angleBal->setValue(op["angleBal"].toDouble(-1.0));
         m_departEsc->setCurrentIndex(qBound(0, op["departEsc"].toInt(0), 1));
@@ -1724,12 +1725,13 @@ void Usinage3DEditor::majParcours()
     if (!m_motifBal) return;
     const bool actif = m_stratFin && m_stratFin->currentIndex() != 0;   // Z constant seul : pas de balayage
     const bool esc = m_motifBal->currentIndex() == 1;
+    const bool tours = m_motifBal->currentIndex() >= 1;          // escargot ou écart constant : pas d'angle, un seul sens
     m_motifBal->setEnabled(actif);
     m_sensBal->setEnabled(actif);
-    m_angleBal->setVisible(!esc); m_lblAngleBal->setVisible(!esc);
+    m_angleBal->setVisible(!tours); m_lblAngleBal->setVisible(!tours);
     m_departEsc->setVisible(esc); m_lblDepEsc->setVisible(esc);
     m_angleBal->setEnabled(actif); m_departEsc->setEnabled(actif);
-    if (esc && m_sensBal->currentIndex() == 0) {
+    if (tours && m_sensBal->currentIndex() == 0) {
         const bool b = m_sensBal->blockSignals(true);
         m_sensBal->setCurrentIndex(1);
         m_sensBal->blockSignals(b);
