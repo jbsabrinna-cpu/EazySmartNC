@@ -1,3 +1,4 @@
+#include "crashhandler.h"
 #include "VcpController.h"
 #include "VcpEvents.h"
 #include <QThread>
@@ -192,7 +193,11 @@ void VcpController::spindlePreset100()
 //────────────────────────────────────────────
 // Cycle
 //────────────────────────────────────────────
-void VcpController::cycleStart() { momentary(VcpEvent::CYCLE_START); }
+void VcpController::cycleStart()
+{
+    CrashHandler::journal(QStringLiteral("Depart cycle envoye par EazyNC"));
+    momentary(VcpEvent::CYCLE_START);
+}
 void VcpController::cycleStop()  { momentary(VcpEvent::CYCLE_STOP); }
 void VcpController::reset()      { momentary(VcpEvent::RESET); }
 

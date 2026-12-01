@@ -39,6 +39,7 @@
 #include <functional>
 #include <QVector3D>
 #include <QButtonGroup>
+#include <QSettings>
 #include <QToolButton>
 #include <QGridLayout>
 #include <QMap>
@@ -234,12 +235,22 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         m_cbFin  = new QCheckBox(QString::fromUtf8("Finition (vert)"));
         m_cbPave = new QCheckBox(QString::fromUtf8("Surfaçage (bleu)"));
         for (QCheckBox *c : {m_cbEb, m_cbFin, m_cbPave}) { c->setChecked(true); c->setStyleSheet("font-size:11pt;"); h->addWidget(c); }
+        // G0 du chemin outil (traits rouges) : on peut les cacher pour mieux voir les passes
+        m_cbG0 = new QCheckBox(QString::fromUtf8("G0 (rouge)"));
+        m_cbG0->setChecked(QSettings("EazyNC", "EazyNC").value("u3d/afficherG0", true).toBool());
+        m_cbG0->setStyleSheet("font-size:11pt;");
+        m_cbG0->setToolTip(QString::fromUtf8("Afficher les déplacements rapides (G0) du chemin outil"));
+        h->addWidget(m_cbG0);
         h->addStretch();
         form->addRow(QString::fromUtf8("Afficher"), w);
         for (QCheckBox *c : {m_cbEb, m_cbFin, m_cbPave})
             connect(c, &QCheckBox::toggled, this, [this]{
                 if (m_vue) m_vue->setAffichage(m_cbEb->isChecked(), m_cbFin->isChecked(), m_cbPave->isChecked());
             });
+        connect(m_cbG0, &QCheckBox::toggled, this, [this](bool on){
+            QSettings("EazyNC", "EazyNC").setValue("u3d/afficherG0", on);
+            if (m_vue && m_cheminAffiche) m_vue->setChemin(m_cheminCoupe, on ? m_cheminRapide : QVector<QVector3D>(), m_cheminCol);
+        });
     }
     m_zBas = champ(0.0, -1000.0, 1000.0, 3, " mm");
     m_decoupe = champ(0.5, 0.0, 20.0, 2, " mm");
@@ -1771,9 +1782,11 @@ void Usinage3DEditor::afficherChemin(const QVector<GCodeLine> &lignes)
         zHaut = qMax(zHaut, z);
     }
     const QString t = opCourante()["type"].toString();
+    // finitions en MAGENTA : en vert, le chemin se perdait sur les faces de la zone (vertes)
     const QVector3D col = t == "ebauche" ? QVector3D(1.0f, 0.58f, 0.15f)
-                        : t == "contour" ? QVector3D(0.25f, 0.55f, 1.0f) : QVector3D(0.25f, 0.88f, 0.40f);
-    m_vue->setChemin(coupe, rapide, col);
+                        : t == "contour" ? QVector3D(0.25f, 0.55f, 1.0f) : QVector3D(0.90f, 0.15f, 0.65f);
+    m_cheminCoupe = coupe; m_cheminRapide = rapide; m_cheminCol = col;
+    m_vue->setChemin(coupe, (m_cbG0 && !m_cbG0->isChecked()) ? QVector<QVector3D>() : rapide, col);
     m_cheminAffiche = true;
     if (m_infoChemin)
         m_infoChemin->setText(QString::fromUtf8("<span style='color:#1E7A2E;'><b>✔ Chemin outil calculé</b></span> : "
@@ -1784,6 +1797,7 @@ void Usinage3DEditor::afficherChemin(const QVector<GCodeLine> &lignes)
 void Usinage3DEditor::effacerChemin(const QString &etat)
 {
     if (m_vue) m_vue->setChemin({}, {}, QVector3D());
+    m_cheminCoupe.clear(); m_cheminRapide.clear();
     m_cheminAffiche = false;
     if (m_infoChemin) m_infoChemin->setText(etat);
 }

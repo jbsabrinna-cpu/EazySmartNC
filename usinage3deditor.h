@@ -11,6 +11,8 @@
 //               zBasModele, zBas, decoupeSous). Voir Usinage3DGenerator.
 //    Un ancien bloc (modeUsin + outilEb/outilFin...) est converti à la lecture.
 // ═══════════════════════════════════════════════════════════════
+#include <QVector3D>
+#include <QVector>
 #include <QWidget>
 #include <QJsonObject>
 #include <QJsonArray>
@@ -97,6 +99,8 @@ private:
     class QLabel *m_infoChemin = nullptr;
     QPushButton  *m_bValider = nullptr;
     bool          m_cheminAffiche = false;
+    QVector<QVector3D> m_cheminCoupe, m_cheminRapide;   // chemin affiché (pour cacher / remontrer les G0)
+    QVector3D     m_cheminCol;
     QWidget     *m_grpEb = nullptr, *m_grpFin = nullptr, *m_grpCt = nullptr;
     class QFormLayout *m_formEb = nullptr;                      // pour masquer les lignes propres à l'ébauche
     class QPushButton *m_bCouches = nullptr;
@@ -137,6 +141,7 @@ private:
     QWidget     *m_lignePas = nullptr, *m_ligneProf = nullptr;
     class QCheckBox *m_cbProf = nullptr; QDoubleSpinBox *m_passeProf = nullptr;   // balayage : passes en profondeur                    // finition mixte : pente de séparation
     class QCheckBox *m_cbEb = nullptr, *m_cbFin = nullptr, *m_cbPave = nullptr;   // « Afficher »
+    class QCheckBox *m_cbG0 = nullptr;                                            // G0 du chemin outil
     QPushButton *m_bModeZone = nullptr, *m_bModeExcl = nullptr;
     QPushButton *m_bRecalc = nullptr;
     bool m_couchesCachees = false;      // sélection en cours : couches masquées

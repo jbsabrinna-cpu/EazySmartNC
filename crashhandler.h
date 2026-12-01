@@ -14,4 +14,9 @@ public:
 
     // Ecrire une ligne dans crash_log.txt
     static void log(const QString &msg);
+
+    // Journal machine CONSERVÉ d'un lancement à l'autre (journal_cnc12.txt,
+    // à côté de l'exe) : IMD envoyés + réponse CNC12, programmes chargés,
+    // démarrés / terminés, garde-fou. Pour comprendre un incident après coup.
+    static void journal(const QString &msg);
 };

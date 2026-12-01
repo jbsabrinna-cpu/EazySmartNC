@@ -22,6 +22,8 @@
 #include <QTextStream>
 #include <QDateTime>
 #include <QDir>
+#include <QCoreApplication>
+#include <QStringConverter>
 #include <csignal>
 #include <cstdio>
 
@@ -171,6 +173,21 @@ void CrashHandler::install()
     signal(SIGABRT, signalHandler);
     signal(SIGFPE,  signalHandler);
     signal(SIGILL,  signalHandler);
+}
+
+void CrashHandler::journal(const QString &msg)
+{
+    const QString chemin = QCoreApplication::applicationDirPath() + "/journal_cnc12.txt";
+    QFile f(chemin);
+    if (f.exists() && f.size() > 5 * 1024 * 1024) {            // 5 Mo : on garde l'ancien en .old
+        QFile::remove(chemin + ".old");
+        QFile::rename(chemin, chemin + ".old");
+    }
+    if (!f.open(QIODevice::Append | QIODevice::Text)) return;
+    QTextStream ts(&f);
+    ts.setEncoding(QStringConverter::Utf8);
+    ts << QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss.zzz") << "  " << msg << "\n";
+    qDebug().noquote() << "[JOURNAL]" << msg;
 }
 
 void CrashHandler::log(const QString &msg)

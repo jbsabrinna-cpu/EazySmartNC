@@ -139,10 +139,24 @@ static void setSoftkeyIcon(QToolButton* btn, const QString& resPath,
 // ─────────────────────────────────────────────────────────────
 void MainWindow::sendCommand(const QString &cmd)
 {
-    if (!bridge || !bridge->isLoaded()) return;
-    bridge->sendMdiCommand(cmd);
-    // Afficher dans l'historique MDI
-    ui->txtMdiHistory->append(QString("<span style='color:#0000AA;'>%1</span>").arg(cmd));
+    if (!bridge || !bridge->isLoaded()) {
+        ui->txtMdiHistory->append(QString::fromUtf8("<span style='color:#C62828;font-weight:bold;'>%1 — CNC12 non connecté : rien envoyé</span>")
+                                      .arg(cmd.toHtmlEscaped()));
+        return;
+    }
+    const int rc = bridge->sendMdiCommand(cmd);
+    if (rc == 0) {
+        ui->txtMdiHistory->append(QString("<span style='color:#0000AA;'>%1</span>").arg(cmd.toHtmlEscaped()));
+        return;
+    }
+    // Refusé : AVANT, rien ne le disait -> l'opérateur faisait Départ cycle
+    // et CNC12 lançait le PROGRAMME chargé (son changement d'outil…).
+    const QString prog = QFileInfo(bridge->programmeCharge()).fileName();
+    const QString msg = QString::fromUtf8("%1 — REFUSÉ par CNC12 (code %2) : rien n'a été exécuté. "
+                                          "N'appuie PAS sur Départ cycle : ça lancerait le programme chargé%3.")
+                            .arg(cmd, QString::number(rc), prog.isEmpty() ? QString() : QString::fromUtf8(" « %1 »").arg(prog));
+    ui->txtMdiHistory->append(QString("<span style='color:#C62828;font-weight:bold;'>⚠ %1</span>").arg(msg.toHtmlEscaped()));
+    ajouterMessageCnc(QString::fromUtf8("⚠ IMD ") + msg);
 }
 
 MainWindow::MainWindow(QWidget *parent)
@@ -878,8 +892,18 @@ void MainWindow::construirePageManuel()
     };
     connect(m_zoneImd, &ZoneImd::commande, this, [this](const QString &cmd) {
         if (!bridge || !bridge->isLoaded()) { m_zoneImd->ajouterHistorique(QString::fromUtf8("CNC12 non connecté")); return; }
-        bridge->sendMdiCommand(cmd, true);                 // attend ▶ départ (comme le TNC)
-        ui->txtMdiHistory->append(QString("<span style='color:#0000AA;'>%1</span>").arg(cmd));
+        const int rc = bridge->sendMdiCommand(cmd, true);  // attend ▶ départ (comme le TNC)
+        if (rc != 0) {
+            const QString prog = QFileInfo(bridge->programmeCharge()).fileName();
+            const QString msg = QString::fromUtf8("%1 — REFUSÉ par CNC12 (code %2) : rien n'a été exécuté. "
+                                                  "N'appuie PAS sur Départ cycle : ça lancerait le programme chargé%3.")
+                                    .arg(cmd, QString::number(rc), prog.isEmpty() ? QString() : QString::fromUtf8(" « %1 »").arg(prog));
+            m_zoneImd->ajouterHistorique(QString::fromUtf8("⚠ ") + msg);
+            ui->txtMdiHistory->append(QString("<span style='color:#C62828;font-weight:bold;'>⚠ %1</span>").arg(msg.toHtmlEscaped()));
+            ajouterMessageCnc(QString::fromUtf8("⚠ IMD ") + msg);
+            return;
+        }
+        ui->txtMdiHistory->append(QString("<span style='color:#0000AA;'>%1</span>").arg(cmd.toHtmlEscaped()));
         m_demande = "start";
         majCouleursPupitre(true);
     });
@@ -1720,7 +1744,7 @@ void MainWindow::verifierProgrammeCnc12()
         "⚠ CNC12 a « %1 » chargé, pas « %2 » : envoi en cours… NE PAS faire Départ cycle.").arg(nomCharge, nomVoulu));
     // un essai toutes les 25 s max pour le même fichier (le chargement attend 20 s la confirmation)
     if (m_gardeEssai.isValid() && m_gardeCible == cible && m_gardeEssai.elapsed() < 25000) return;
-    qDebug() << "[GARDE] CNC12 a" << charge << "au lieu de" << cible << "-> chargement";
+    CrashHandler::journal(QString("Garde-fou : CNC12 a %1 au lieu de %2 -> chargement").arg(charge, cible));
     chargerDansCnc12(voulu, nullptr);
 }
 
@@ -1768,14 +1792,19 @@ void MainWindow::chargerDansCnc12(const QString &path, std::function<void(bool)>
         return;
     }
     QString err;
-    if (!bridge->envoyerProgramme(path, &err)) {
+    const bool dejaParti = m_gardeEssai.isValid() && m_gardeEssai.elapsed() < 20000
+                           && m_gardeCible.compare(cible, Qt::CaseInsensitive) == 0
+                           && !(m_dernierEnvoi.first.compare(cible, Qt::CaseInsensitive) == 0
+                                && m_dernierEnvoi.second == mt);   // pas encore confirmé pour ce fichier
+    if (dejaParti) qDebug() << "[CNC12] chargement déjà en cours :" << cible << "(pas de renvoi)";
+    else if (!bridge->envoyerProgramme(path, &err)) {
         m_executionPage->setInfoCnc12(QString::fromUtf8("non envoyé : ") + err);
         if (fini) QMessageBox::warning(this, "CNC12", err);
         if (fini) fini(false);
         return;
     }
     m_executionPage->setInfoCnc12(QString::fromUtf8("chargement dans CNC12…"));
-    m_gardeEssai.start(); m_gardeCible = cible;     // le garde-fou ne renvoie pas pendant ce chargement
+    if (!dejaParti) { m_gardeEssai.start(); m_gardeCible = cible; }   // le garde-fou ne renvoie pas pendant ce chargement
     auto *t = new QTimer(this);
     auto debut = std::make_shared<QElapsedTimer>(); debut->start();
     t->setInterval(250);

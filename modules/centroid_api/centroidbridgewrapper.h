@@ -41,7 +41,8 @@ public:
 
     // MDI — envoie une commande G-code immédiatement
     // (utilise CNC_Job_RunCommand)
-    void sendMdiCommand(const QString &cmd, bool attendreDepart = false);
+    // Renvoie le code CNC12 (0 = accepté). Refus -> RIEN n'est exécuté.
+    int  sendMdiCommand(const QString &cmd, bool attendreDepart = false);
     // Voyant du panneau CNC12 (sortie PLC OUT1057…OUT1312, voir acorn_mill_plc.src)
     bool voyant(int sortie);
     bool memoire(int bit);          // bit mémoire PLC (MEMxxx)
@@ -95,6 +96,7 @@ private:
     bool m_perteSignalee = false;
     int  m_codeLoad = 0;
     int  m_revCnc12 = -1, m_revApi = -1, m_ligneJob = -1;
+    QString m_jobTexte; int m_jobNiveau = -1;     // dernier programme / niveau journalisé
     // DRO lus une fois par rafraîchissement (au lieu d'un appel par axe)
     bool lireDro(int type, double *pos, int &n);
     double m_dro[3][8] = {};

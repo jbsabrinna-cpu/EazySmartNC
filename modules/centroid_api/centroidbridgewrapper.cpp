@@ -1,3 +1,4 @@
+#include "../../crashhandler.h"
 #include "CentroidBridgeWrapper.h"
 #include <QDebug>
 #include <QThread>
@@ -131,8 +132,16 @@ void CentroidBridgeWrapper::traiterEvenements()
         switch (ev.type) {
         case CNC_EVT_MESSAGE:       emit messageCnc(texte); break;
         case CNC_EVT_JOB_INFO:      m_ligneJob = ev.lineNumber;
+                                    // journal : seulement quand le programme ou le niveau change (pas chaque ligne)
+                                    if (texte != m_jobTexte || int(ev.stackLevel) != m_jobNiveau) {
+                                        m_jobTexte = texte; m_jobNiveau = int(ev.stackLevel);
+                                        CrashHandler::journal(QString("CNC12 execute : niveau %1, ligne %2, %3")
+                                                                  .arg(ev.stackLevel).arg(ev.lineNumber).arg(texte));
+                                    }
                                     emit ligneJob(ev.lineNumber, ev.stackLevel, texte); break;
-        case CNC_EVT_JOB_CONCLUDED: m_ligneJob = -1; emit programmeTermine(texte); break;
+        case CNC_EVT_JOB_CONCLUDED: m_ligneJob = -1; m_jobTexte.clear(); m_jobNiveau = -1;
+                                    CrashHandler::journal(QString("CNC12 termine : %1").arg(texte));
+                                    emit programmeTermine(texte); break;
         case CNC_EVT_M2XX_ACTIVE:   emit questionM2xx(ev.stackLevel, ev.lineNumber, texte, ev.flag != 0); break;
         case CNC_EVT_M2XX_CLEARED:  emit questionM2xxEffacee(); break;
         case CNC_EVT_CNC12_SHUT_DOWN:
@@ -278,14 +287,17 @@ bool CentroidBridgeWrapper::voyant(int sortie)
     return loaded && CNC_Plc_GetOutputStateBool(sortie) != 0;
 }
 
-void CentroidBridgeWrapper::sendMdiCommand(const QString &cmd, bool attendreDepart)
+int CentroidBridgeWrapper::sendMdiCommand(const QString &cmd, bool attendreDepart)
 {
-    if (!loaded) return;
+    if (!loaded) return -1;
     QByteArray ba = cmd.toLatin1();
     // attendreDepart : CNC12 attend Cycle Start avant d'exécuter (comme le TNC)
     int rc = CNC_Job_RunCommand(ba.constData(), attendreDepart ? 1 : 0);
-    if (rc != CNC_SUCCESS)
-        qDebug() << "[BRIDGE] sendMdiCommand:" << cmd << "rc=" << rc;
+    CrashHandler::journal(QString("IMD %1%2 -> %3  (programme charge : %4, en cours : %5)")
+                              .arg(cmd, attendreDepart ? " [attend Depart]" : "")
+                              .arg(rc == CNC_SUCCESS ? QString("accepte") : QString("REFUSE code %1").arg(rc))
+                              .arg(programmeCharge()).arg(programmeEnCours() ? "oui" : "non"));
+    return rc == CNC_SUCCESS ? 0 : (rc == 0 ? -2 : rc);
 }
 
 bool CentroidBridgeWrapper::loadFile(const QString &path)
@@ -332,6 +344,7 @@ bool CentroidBridgeWrapper::envoyerProgramme(const QString &path, QString *erreu
     const QString cible = cheminCnc(path);
     const QByteArray ba = cible.toLocal8Bit();
     qDebug() << "[BRIDGE] CNC_Job_Load" << cible << fi.size() << "octets";
+    CrashHandler::journal(QString("Chargement dans CNC12 : %1 (avant : %2)").arg(cible, programmeCharge()));
     // Code retour : 30 observé alors que CNC12 charge bien le programme ->
     // on ne s'y fie pas ; la vraie preuve est programmeCharge() == chemin.
     m_codeLoad = CNC_Job_Load(ba.constData());
@@ -372,8 +385,8 @@ double CentroidBridgeWrapper::getDroDTG(int)     { return 0.0; }
 int CentroidBridgeWrapper::setWorkOffset(int axis, double value)
 { qDebug() << "[BRIDGE STUB] setWorkOffset ignoré axis=" << axis << "val=" << value; return -1; }
 
-void CentroidBridgeWrapper::sendMdiCommand(const QString &cmd, bool)
-{ qDebug() << "[BRIDGE STUB] sendMdiCommand ignoré:" << cmd; }
+int CentroidBridgeWrapper::sendMdiCommand(const QString &cmd, bool)
+{ qDebug() << "[BRIDGE STUB] sendMdiCommand ignoré:" << cmd; return -1; }
 bool CentroidBridgeWrapper::voyant(int) { return false; }
 bool CentroidBridgeWrapper::memoire(int) { return false; }
 double CentroidBridgeWrapper::variableSysteme(int, double defaut) { return defaut; }
