@@ -950,7 +950,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-67";   // 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-69";   // 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -2716,7 +2716,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     // courbes d'égale distance (carrés marchants, segments reliés par arête)
                     struct Passe { int niv; QVector<QPointF> p; bool ferme; };
                     QVector<Passe> passes;
-                    auto isolignes = [&](double L, int niv) {
+                    auto isolignes = [&](double L, int niv, QVector<Passe> &dest) {
                         QHash<qint64, QPointF> pt;               // point d'une arête
                         QHash<qint64, QVector<qint64>> voisin;   // arête -> arêtes reliées
                         auto ar = [&](int i, int j, int dir) { return (qint64(j) * nx + i) * 2 + dir; };   // 0 = horizontale, 1 = verticale
@@ -2777,14 +2777,14 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                 if (n2 < 0) { for (qint64 c : v) if (c == dep && prec != -1 && c != prec) ps.ferme = true; break; }
                                 prec = e; e = n2;
                             }
-                            if (ps.p.size() >= 3) passes << ps;
+                            if (ps.p.size() >= 3) dest << ps;
                         }
                     };
                     int nNiv = 0;
                     for (double L = 0.5 * pasB; L < dMaxZ; L += pasB, ++nNiv) {
                         Progression::phase = 3; Progression::nbEtapes = int(dMaxZ / pasB) + 1; Progression::etape = nNiv + 1;
                         if (Progression::annuler) break;
-                        isolignes(L, nNiv);
+                        isolignes(L, nNiv, passes);
                     }
                     // rééchantillonnage tous les 0,1 mm, longueur, sens (avalant en M3 : horaire de l'extérieur)
                     const bool horaire = (sensBal == 2) ? false : true;
@@ -2905,14 +2905,14 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         posOk = true; px = m[i].x(); py = m[i].y(); pz = m[i].z(); fAMettre = true;
                         return qMin(i + 1, int(m.size()) - 1);
                     };
-                    auto emettre = [&](const QVector<QPointF> &p) {
+                    auto emettre = [&](const QVector<QPointF> &p, bool cote = true) {
                         const QVector<QVector3D> m = simplifier(versSurface(p));
                         if (m.size() < 2) return;
                         const double lien = 2.5 * pasB + 0.2;
                         const double dl = posOk ? std::hypot(m[0].x() - px, m[0].y() - py) : 1e30;
                         int i0 = 1;
                         if (dl <= lien) allerA(m[0].x(), m[0].y(), m[0].z(), lien);   // passe voisine : on glisse
-                        else if (!entreeCote(m[0])) {
+                        else if (!cote || !entreeCote(m[0])) {
                             // trop dense pour une rampe (moins de 3 mm) : descente classique
                             double Lm = 0; for (int i = 1; i < m.size(); ++i) Lm += double((m[i] - m[i - 1]).toVector2D().length());
                             if (Lm >= 3.0) i0 = entreeRampeEC(m);
@@ -2989,6 +2989,95 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             emettre(chemin2);
                             if (nxt < 0) break;
                             cur = nxt; A = B; fermeA = true;
+                        }
+                    }
+
+                    // ── REMPLISSAGE DES COUTURES ──
+                    //  Là où les passes de deux bords opposés se rejoignent (couture) et au
+                    //  fond des passes qui se referment (îlot), l'écart entre passes peut
+                    //  aller jusqu'à 2 x écart. On mesure la distance de chaque case à la
+                    //  passe la plus proche et on ajoute, seulement là où elle dépasse
+                    //  0,55 x écart, les morceaux des courbes de mi-niveau ((k+1) x écart).
+                    if (!Progression::annuler) {
+                        QVector<float> C(N, 1e30f);
+                        using Q = std::pair<float, int>;
+                        std::priority_queue<Q, std::vector<Q>, std::greater<Q>> pq;
+                        // distance EXACTE aux segments des passes pour les cases voisines
+                        // (arrondir aux cases donnait jusqu'à 0,18 mm d'erreur : faux trous)
+                        auto segment = [&](const QPointF &a, const QPointF &b) {
+                            const int i0 = qMax(0, int(std::floor((qMin(a.x(), b.x()) - gx0) / res)) - 2);
+                            const int i1 = qMin(nx - 1, int(std::ceil((qMax(a.x(), b.x()) - gx0) / res)) + 2);
+                            const int j0 = qMax(0, int(std::floor((qMin(a.y(), b.y()) - gy0) / res)) - 2);
+                            const int j1 = qMin(ny - 1, int(std::ceil((qMax(a.y(), b.y()) - gy0) / res)) + 2);
+                            const double vx = b.x() - a.x(), vy = b.y() - a.y(), L2 = vx * vx + vy * vy;
+                            for (int j = j0; j <= j1; ++j) for (int i = i0; i <= i1; ++i) {
+                                const double x = gx0 + i * res, y = gy0 + j * res;
+                                const double t = L2 > 1e-12 ? qBound(0.0, ((x - a.x()) * vx + (y - a.y()) * vy) / L2, 1.0) : 0.0;
+                                const float d = float(std::hypot(x - a.x() - t * vx, y - a.y() - t * vy));
+                                const int k = j * nx + i;
+                                if (d < C[k]) { C[k] = d; pq.push({d, k}); }
+                            }
+                        };
+                        for (const Passe &ps : passes) {
+                            for (int i = 0; i + 1 < ps.p.size(); ++i) segment(ps.p[i], ps.p[i + 1]);
+                            if (ps.ferme && ps.p.size() > 2) segment(ps.p.last(), ps.p.first());
+                        }
+                        static const int W[8][2] = {{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1}};
+                        while (!pq.empty()) {
+                            const auto [dk, k] = pq.top(); pq.pop();
+                            if (dk > C[k]) continue;
+                            const int i = k % nx, j = k / nx;
+                            for (const auto &v : W) {
+                                const int i2 = i + v[0], j2 = j + v[1];
+                                if (i2 < 0 || j2 < 0 || i2 >= nx || j2 >= ny) continue;
+                                const int k2 = j2 * nx + i2;
+                                const float nd = dk + float(res * ((v[0] && v[1]) ? 1.41421356 : 1.0));
+                                if (nd < C[k2]) { C[k2] = nd; pq.push({nd, k2}); }
+                            }
+                        }
+                        auto Cval = [&](double x, double y) -> double {
+                            const double fx = (x - gx0) / res, fy = (y - gy0) / res;
+                            const int a = int(std::floor(fx)), b = int(std::floor(fy));
+                            if (a < 0 || b < 0 || a + 1 >= nx || b + 1 >= ny) return 0;
+                            const double u = fx - a, v = fy - b;
+                            return (1 - u) * (1 - v) * C[b * nx + a] + u * (1 - v) * C[b * nx + a + 1]
+                                 + (1 - u) * v * C[(b + 1) * nx + a] + u * v * C[(b + 1) * nx + a + 1];
+                        };
+                        const double seuilTrou = 0.6 * pasB;
+                        QVector<Passe> brut, rempl;
+                        for (double L = pasB; L < dMaxZ; L += pasB) isolignes(L, -1, brut);
+                        for (const Passe &ps : brut) {
+                            const QVector<QPointF> q = reech(ps.p, ps.ferme);
+                            QVector<QPointF> run;
+                            auto finir = [&]() {
+                                if (run.size() >= 2 && longueurP(run, false) >= 1.5) { Passe r2; r2.niv = -1; r2.ferme = false; r2.p = run; rempl << r2; }
+                                run.clear();
+                            };
+                            const int n = q.size();
+                            for (int i = 0; i < n + (ps.ferme ? 1 : 0); ++i) {
+                                const QPointF &pt = q[i % n];
+                                if (Cval(pt.x(), pt.y()) > seuilTrou) run << pt; else finir();
+                            }
+                            finir();
+                        }
+                        if (!rempl.isEmpty())
+                            out << comment(QString("--- Remplissage des coutures : %1 morceaux (ecart > %2 mm entre passes) ---")
+                                           .arg(rempl.size()).arg(fc(seuilTrou)), blkId);
+                        QVector<char> faitR(rempl.size(), 0);
+                        for (int nR = 0; nR < rempl.size() && !Progression::annuler; ++nR) {
+                            int best = -1; bool inv = false; double dB = 1e30;
+                            for (int i = 0; i < rempl.size(); ++i) {
+                                if (faitR[i]) continue;
+                                const double d0 = posOk ? std::hypot(rempl[i].p.first().x() - px, rempl[i].p.first().y() - py) : 0.0;
+                                const double d1 = posOk ? std::hypot(rempl[i].p.last().x() - px, rempl[i].p.last().y() - py) : 0.0;
+                                if (d0 < dB) { dB = d0; best = i; inv = false; }
+                                if (d1 < dB) { dB = d1; best = i; inv = true; }
+                            }
+                            if (best < 0) break;
+                            faitR[best] = 1;
+                            QVector<QPointF> q = rempl[best].p;
+                            if (inv) std::reverse(q.begin(), q.end());
+                            emettre(q, false);          // pas d'entrée de côté : elle traverserait la surface finie
                         }
                     }
                 }
