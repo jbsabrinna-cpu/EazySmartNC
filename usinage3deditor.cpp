@@ -1692,7 +1692,9 @@ void Usinage3DEditor::majChampsFin()
 {
     if (!m_formFin || !m_stratFin || !m_lignePas || !m_btnAvFin || !m_ligneProf || !m_cbProf || !m_lblCrete) return;
     const int s = m_stratFin->currentIndex();          // 0 Z const, 1 balayage, 2 Z const + balayage, 3 mixte
-    m_formFin->setRowVisible(m_passeFin, s != 1);
+    // mixte + écart constant : pas en Z des parois calculé (règle de l'hypoténuse)
+    const bool hypo = s == 3 && m_motifBal && m_motifBal->currentIndex() == 2;
+    m_formFin->setRowVisible(m_passeFin, s != 1 && !hypo);
     m_formFin->setRowVisible(m_angleSep, s == 3);
     if (QWidget *l = m_formFin->labelForField(m_lignePas))
         if (auto *lbl = qobject_cast<QLabel*>(l))
@@ -1710,6 +1712,13 @@ void Usinage3DEditor::majChampsFin()
                 if (td->toolType == ToolData::Boule) {
                     const double h = (p * 0.5 < r) ? r - std::sqrt(r * r - p * p * 0.25) : r;
                     t = QString::fromUtf8("crête ≈ %1 mm").arg(QLocale().toString(h, 'f', h < 0.01 ? 4 : 3));
+                    // Z constant : l'écart n'est tenu que sur les parois ; sur un dessus
+                    // peu pentu les couches s'écartent beaucoup (le plat n'est pas usiné)
+                    if (s == 0 || s == 2)
+                        t += QString::fromUtf8(" sur les parois — dessus peu pentu : bien plus (mixte conseillé)");
+                    else if (hypo && m_angleSep)
+                        t += QString::fromUtf8(" partout (parois : pas Z auto %1 mm)")
+                                 .arg(QLocale().toString(p * std::sin(qDegreesToRadians(m_angleSep->value())), 'f', 3));
                 } else {
                     t = (p < 2.0 * r) ? QString::fromUtf8("fraise plate : passes jointives")
                                       : QString::fromUtf8("pas plus grand que l'outil !");
@@ -1723,6 +1732,7 @@ void Usinage3DEditor::majChampsFin()
 void Usinage3DEditor::majParcours()
 {
     if (!m_motifBal) return;
+    majChampsFin();
     const bool actif = m_stratFin && m_stratFin->currentIndex() != 0;   // Z constant seul : pas de balayage
     const bool esc = m_motifBal->currentIndex() == 1;
     const bool tours = m_motifBal->currentIndex() >= 1;          // escargot ou écart constant : pas d'angle, un seul sens

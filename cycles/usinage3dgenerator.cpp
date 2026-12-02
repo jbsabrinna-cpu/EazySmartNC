@@ -950,7 +950,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-66";   // 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-67";   // 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -2013,10 +2013,17 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
 
             // Couches : pas maximum = passe de finition, puis couches ajoutées
             // tant que l'écart à plat dépasse « écart max » (dessus peu pentu)
+            //  Mixte + écart constant : règle de l'HYPOTÉNUSE sur les parois. Le pas en Z
+            //  vaut écart x sin(angle de séparation) : sur toute paroi plus raide que
+            //  l'angle, l'écart mesuré le long de la surface (hypoténuse) <= écart.
+            //  Même écart partout (dessus en écart constant, parois en Z constant).
+            const bool hypo = m_d["stratFin"].toInt(2) == 3 && m_d["motifBal"].toInt(0) == 2;
+            const double angSepH = qBound(5.0, m_d["angleSep"].toDouble(35.0), 85.0);
+            const double passeZ = hypo ? qMax(0.01, ecartMax * std::sin(qDegreesToRadians(angSepH))) : passeFin;
             QVector<double> zf;
-            for (double z = doc.bbMax[2] - passeFin; z > pl.zFin + 1e-6; z -= passeFin) zf << z;
+            for (double z = doc.bbMax[2] - passeZ; z > pl.zFin + 1e-6; z -= passeZ) zf << z;
             zf << pl.zFin;
-            {
+            if (!hypo) {
                 QVector<double> res;
                 double zHautPrec = doc.bbMax[2];                  // au-dessus : rien
                 for (double zb : zf) {
@@ -2043,7 +2050,10 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             else
                 out << comment(QString("FINITION  T%1 %2 (%3)  %4 couches : pas max %5 mm, ecart max %6 mm, chemin du centre calcule")
                                .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : "plate")
-                               .arg(zf.size()).arg(fc(passeFin), fc(ecartMax)), blkId);
+                               .arg(zf.size()).arg(fc(passeZ), fc(ecartMax)), blkId);
+            if (hypo)
+                out << comment(QString("MIXTE : parois (> %1 deg) en Z constant pas %2 mm = ecart x sin %1 deg (hypotenuse <= %3 mm), dessus en ecart constant %3 mm")
+                               .arg(fc(angSepH), fc(passeZ), fc(ecartMax)), blkId);
             const int iTeteFin = out.size();
             appelOutil(oFin, "Fin");
             double SFin = m_d["sFin"].toDouble();
@@ -2226,7 +2236,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 for (int i = 0; i < nM; ++i)
                     for (int j = i + 1; j < nM; ++j) {
                         if (std::abs(tousZ[i].niv - tousZ[j].niv) > 2
-                            && std::fabs(tousZ[i].zt - tousZ[j].zt) > passeFin * 1.5 + 0.01) continue;
+                            && std::fabs(tousZ[i].zt - tousZ[j].zt) > passeZ * 1.5 + 0.01) continue;
                         if (distM(tousZ[i].pts, tousZ[j].pts) > 2.0 * ecartMax + 1.0) continue;
                         par[rac(i)] = rac(j);
                     }
@@ -2631,15 +2641,40 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             if (comp.size() < mini) for (int k : comp) okc[k] = 0;
                         }
                     }
-                    // distance le long de la surface depuis le bord de la zone
+                    // BORD LISSÉ : la zone en cases de 0,25 mm a un bord en escalier ; la
+                    // distance partant de ce bord recopiait l'escalier dans toutes les
+                    // passes (ondulations de ±0,3 mm). On floute la zone (~0,9 mm), le
+                    // bord devient le niveau 0,5 et la distance de départ est continue.
+                    QVector<float> S(N, 0.f);
+                    for (int k = 0; k < N; ++k) S[k] = okc[k] ? 1.f : 0.f;
+                    {
+                        const int rb = 3;                        // boîte 7 cases, 3 passes ≈ gaussienne σ ≈ 3,5 cases
+                        QVector<float> tmp(N);
+                        for (int pass = 0; pass < 3; ++pass) {
+                            for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+                                double a = 0; for (int d = -rb; d <= rb; ++d) a += S[j * nx + qBound(0, i + d, nx - 1)];
+                                tmp[j * nx + i] = float(a / (2 * rb + 1));
+                            }
+                            for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+                                double a = 0; for (int d = -rb; d <= rb; ++d) a += tmp[qBound(0, j + d, ny - 1) * nx + i];
+                                S[j * nx + i] = float(a / (2 * rb + 1));
+                            }
+                        }
+                    }
+                    for (int k = 0; k < N; ++k) okc[k] = (okc[k] && S[k] > 0.5f) ? 1 : 0;
+                    // distance le long de la surface depuis le bord (lissé) de la zone
                     QVector<float> D(N, 1e30f);
                     {
                         using Q = std::pair<float, int>;
                         std::priority_queue<Q, std::vector<Q>, std::greater<Q>> pq;
                         for (int j = 1; j + 1 < ny; ++j) for (int i = 1; i + 1 < nx; ++i) {
                             const int k = j * nx + i;
-                            if (!okc[k]) continue;
-                            if (!okc[k - 1] || !okc[k + 1] || !okc[k - nx] || !okc[k + nx]) { D[k] = 0.f; pq.push({0.f, k}); }
+                            if (!okc[k] || S[k] >= 0.97f) continue;
+                            // distance (continue) au niveau 0,5 du flou
+                            const double gx = (S[k + 1] - S[k - 1]) / (2 * res), gy = (S[k + nx] - S[k - nx]) / (2 * res);
+                            const double g = std::hypot(gx, gy);
+                            const float d0 = g > 1e-3 ? float(qMin(1.5, (S[k] - 0.5) / g)) : 0.f;
+                            if (d0 < D[k]) { D[k] = d0; pq.push({d0, k}); }
                         }
                         static const int V[16][2] = {{1,0},{-1,0},{0,1},{0,-1},{1,1},{1,-1},{-1,1},{-1,-1},
                                                      {2,1},{2,-1},{-2,1},{-2,-1},{1,2},{1,-2},{-1,2},{-1,-2}};
@@ -2657,16 +2692,16 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                 if (nd < D[k2]) { D[k2] = nd; pq.push({nd, k2}); }
                             }
                         }
-                        // lissage léger (bruit de grille de Dijkstra)
-                        for (int it = 0; it < 2; ++it) {
+                        // lissage (bruit de grille de Dijkstra) : σ ≈ 0,4 mm
+                        for (int it = 0; it < 6; ++it) {
                             QVector<float> D2 = D;
                             for (int j = 1; j + 1 < ny; ++j) for (int i = 1; i + 1 < nx; ++i) {
                                 const int k = j * nx + i;
-                                if (!okc[k] || D[k] <= 0.f) continue;
+                                if (!okc[k] || D[k] > 1e29f) continue;
                                 double s = 0, w = 0;
                                 for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {
                                     const int k2 = k + dj * nx + di;
-                                    if (!okc[k2]) continue;
+                                    if (!okc[k2] || D[k2] > 1e29f) continue;
                                     const double wt = (di == 0 ? 2.0 : 1.0) * (dj == 0 ? 2.0 : 1.0);
                                     s += wt * D[k2]; w += wt;
                                 }
@@ -2676,7 +2711,8 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         }
                     }
                     float dMaxZ = 0.f;
-                    for (int k = 0; k < N; ++k) if (okc[k]) dMaxZ = qMax(dMaxZ, D[k]);
+                    for (int k = 0; k < N; ++k) if (okc[k] && D[k] < 1e29f) dMaxZ = qMax(dMaxZ, D[k]);
+                    for (int k = 0; k < N; ++k) if (okc[k] && D[k] > 1e29f) okc[k] = 0;   // case non atteinte
                     // courbes d'égale distance (carrés marchants, segments reliés par arête)
                     struct Passe { int niv; QVector<QPointF> p; bool ferme; };
                     QVector<Passe> passes;
@@ -2773,7 +2809,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     };
                     QVector<Passe> P2;
                     for (Passe ps : passes) {
-                        if (longueurP(ps.p, ps.ferme) < 1.0) continue;
+                        if (longueurP(ps.p, ps.ferme) < (ps.ferme ? 1.0 : 3.0)) continue;   // bouts ouverts < 3 mm : dents de scie du bord
                         if (ps.ferme) {
                             double a = 0; const int n = ps.p.size();
                             for (int i = 0; i < n; ++i) { const QPointF &u = ps.p[i], &v = ps.p[(i + 1) % n]; a += u.x() * v.y() - v.x() * u.y(); }
