@@ -34,6 +34,8 @@
 #include <limits>
 #include <queue>
 #include <climits>
+#include <unordered_map>
+#include <QtConcurrent/QtConcurrentMap>
 
 namespace {
 
@@ -203,6 +205,193 @@ CarteH carteHauteurs(const CadDocument &doc, double res, double marge)
         }
     }
     return g;
+}
+
+// ── Drop-cutter EXACT sur le maillage du STEP ──
+//  Pour chaque nœud (x,y) de la grille : l'outil descend en Z jusqu'au premier
+//  contact avec la pièce. T = hauteur de la POINTE, src = nœud le plus proche
+//  du point de contact. Contacts testés : facettes (toutes), arêtes vives et
+//  leurs sommets (angle entre facettes > 4°, ou bord). Sur une surface lisse,
+//  le maillage est très fin : la facette suffit (écart < 1 µm).
+//  Rien n'est arrondi à la grille : la position d'une paroi est exacte,
+//  plus de « marches » de la taille d'une maille dans les contours.
+void dropCutter(const CadDocument &doc, const QSet<int> &exclues, double r, bool boule,
+                double gx0, double gy0, double res, int nx, int ny,
+                QVector<float> &T, QVector<int> &src)
+{
+    T = QVector<float>(nx * ny, VIDE_H);
+    src = QVector<int>(nx * ny, -1);
+    struct V3 { double x, y, z; };
+    struct Fac { V3 a, b, c; double n[3]; };
+    struct Seg { V3 a, b; };
+    QVector<Fac> facs;
+    QVector<Seg> segs;
+    QVector<V3> pts;
+    {
+        // soudure des sommets (même position à 0,1 µm) -> arêtes partagées
+        struct Cle { qint64 x, y, z; bool operator==(const Cle &o) const { return x == o.x && y == o.y && z == o.z; } };
+        struct HC { size_t operator()(const Cle &k) const { return size_t(k.x * 73856093LL ^ k.y * 19349663LL ^ k.z * 83492791LL); } };
+        std::unordered_map<Cle, int, HC> ids;
+        QVector<V3> sommets;
+        auto id = [&](double x, double y, double z) {
+            const Cle k{qRound64(x * 1e4), qRound64(y * 1e4), qRound64(z * 1e4)};
+            auto it = ids.find(k);
+            if (it != ids.end()) return it->second;
+            const int n = sommets.size(); sommets << V3{x, y, z}; ids.emplace(k, n); return n;
+        };
+        struct Ar { int nb = 0; double n[3] = {0, 0, 0}; bool vive = false; };
+        std::unordered_map<qint64, Ar> aretes;
+        const int nt = doc.mesh.size() / 18;
+        for (int t = 0; t < nt; ++t) {
+            if (!exclues.isEmpty() && t < doc.meshFace.size() && exclues.contains(doc.meshFace[t])) continue;
+            const float *p = doc.mesh.constData() + t * 18;
+            const V3 A{p[0], p[1], p[2]}, B{p[6], p[7], p[8]}, C{p[12], p[13], p[14]};
+            const double ux = B.x - A.x, uy = B.y - A.y, uz = B.z - A.z, vx = C.x - A.x, vy = C.y - A.y, vz = C.z - A.z;
+            double n[3] = {uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx};
+            const double l = std::sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+            if (l < 1e-12) continue;
+            for (double &v : n) v /= l;
+            Fac f{A, B, C, {n[0], n[1], n[2]}};
+            if (f.n[2] < 0) for (double &v : f.n) v = -v;
+            if (f.n[2] > 1e-6) facs << f;                        // facettes verticales : arêtes seules
+            const int ia = id(A.x, A.y, A.z), ib = id(B.x, B.y, B.z), ic = id(C.x, C.y, C.z);
+            const int e[3][2] = {{ia, ib}, {ib, ic}, {ic, ia}};
+            for (const auto &ed : e) {
+                if (ed[0] == ed[1]) continue;
+                const qint64 k = (qint64(qMin(ed[0], ed[1])) << 32) | qint64(qMax(ed[0], ed[1]));
+                Ar &a = aretes[k];
+                if (a.nb == 0) { for (int i = 0; i < 3; ++i) a.n[i] = n[i]; }
+                else if (std::fabs(a.n[0] * n[0] + a.n[1] * n[1] + a.n[2] * n[2]) < 0.99756) a.vive = true;   // > 4°
+                ++a.nb;
+            }
+        }
+        QSet<int> sv;
+        for (const auto &kv : aretes) {
+            if (kv.second.nb >= 2 && !kv.second.vive) continue;
+            const int i = int(kv.first >> 32), j = int(kv.first & 0xffffffffLL);
+            segs << Seg{sommets[i], sommets[j]};
+            sv.insert(i); sv.insert(j);
+        }
+        for (int i : sv) pts << sommets[i];
+    }
+    // ── répartition par bandes de lignes (calcul en parallèle) ──
+    const int BH = 16, nb = (ny + BH - 1) / BH;
+    struct Ref { int type, i, j0, j1, i0, i1; };
+    QVector<QVector<Ref>> bandes(nb);
+    auto ranger = [&](int type, int i, double xmin, double xmax, double ymin, double ymax) {
+        const int i0 = qMax(1, int(std::floor((xmin - gx0) / res))), i1 = qMin(nx - 2, int(std::ceil((xmax - gx0) / res)));
+        const int j0 = qMax(1, int(std::floor((ymin - gy0) / res))), j1 = qMin(ny - 2, int(std::ceil((ymax - gy0) / res)));
+        if (i0 > i1 || j0 > j1) return;
+        for (int b = j0 / BH; b <= j1 / BH; ++b) bandes[b] << Ref{type, i, j0, j1, i0, i1};
+    };
+    for (int i = 0; i < facs.size(); ++i) {
+        const Fac &f = facs[i];
+        double ox = 0, oy = 0;                                 // décalage contact -> centre outil
+        double marge = 0;
+        if (boule) { ox = r * f.n[0]; oy = r * f.n[1]; }
+        else {
+            const double gx = -f.n[0] / f.n[2], gy = -f.n[1] / f.n[2], g = std::hypot(gx, gy);
+            if (g < 1e-9) marge = r; else { ox = -r * gx / g; oy = -r * gy / g; }
+        }
+        ranger(0, i, qMin(f.a.x, qMin(f.b.x, f.c.x)) + ox - marge, qMax(f.a.x, qMax(f.b.x, f.c.x)) + ox + marge,
+                     qMin(f.a.y, qMin(f.b.y, f.c.y)) + oy - marge, qMax(f.a.y, qMax(f.b.y, f.c.y)) + oy + marge);
+    }
+    for (int i = 0; i < segs.size(); ++i) {
+        const Seg &s = segs[i];
+        ranger(1, i, qMin(s.a.x, s.b.x) - r, qMax(s.a.x, s.b.x) + r, qMin(s.a.y, s.b.y) - r, qMax(s.a.y, s.b.y) + r);
+    }
+    for (int i = 0; i < pts.size(); ++i) ranger(2, i, pts[i].x - r, pts[i].x + r, pts[i].y - r, pts[i].y + r);
+
+    auto noeudProche = [&](double x, double y) {
+        const int a = qBound(0, int(std::lround((x - gx0) / res)), nx - 1), b = qBound(0, int(std::lround((y - gy0) / res)), ny - 1);
+        return b * nx + a;
+    };
+    auto bande = [&](int bi) {
+        const int jb0 = bi * BH, jb1 = qMin(ny - 1, jb0 + BH - 1);
+        for (const Ref &rf : bandes[bi]) {
+            const int j0 = qMax(rf.j0, jb0), j1 = qMin(rf.j1, jb1);
+            if (rf.type == 0) {
+                const Fac &f = facs[rf.i];
+                const double den = (f.b.y - f.c.y) * (f.a.x - f.c.x) + (f.c.x - f.b.x) * (f.a.y - f.c.y);
+                if (std::fabs(den) < 1e-14) continue;
+                double ox = 0, oy = 0; bool plat = false;
+                if (boule) { ox = r * f.n[0]; oy = r * f.n[1]; }
+                else {
+                    const double gx = -f.n[0] / f.n[2], gy = -f.n[1] / f.n[2], g = std::hypot(gx, gy);
+                    if (g < 1e-9) plat = true; else { ox = -r * gx / g; oy = -r * gy / g; }
+                }
+                for (int j = j0; j <= j1; ++j) for (int i = rf.i0; i <= rf.i1; ++i) {
+                    const double px = gx0 + i * res, py = gy0 + j * res;
+                    double qx = px - ox, qy = py - oy;             // point de contact
+                    double l1 = ((f.b.y - f.c.y) * (qx - f.c.x) + (f.c.x - f.b.x) * (qy - f.c.y)) / den;
+                    double l2 = ((f.c.y - f.a.y) * (qx - f.c.x) + (f.a.x - f.c.x) * (qy - f.c.y)) / den;
+                    double l3 = 1 - l1 - l2;
+                    if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) {
+                        if (!plat) continue;
+                        // fraise plate sur facette horizontale : le disque touche-t-il le triangle ?
+                        auto dseg = [&](const V3 &u, const V3 &v, double &cx, double &cy) {
+                            const double dx = v.x - u.x, dy = v.y - u.y, L = dx * dx + dy * dy;
+                            const double t = L > 0 ? qBound(0.0, ((px - u.x) * dx + (py - u.y) * dy) / L, 1.0) : 0.0;
+                            cx = u.x + t * dx; cy = u.y + t * dy; return std::hypot(px - cx, py - cy);
+                        };
+                        double cx, cy, bx, by, d = dseg(f.a, f.b, bx, by), d2;
+                        if ((d2 = dseg(f.b, f.c, cx, cy)) < d) { d = d2; bx = cx; by = cy; }
+                        if ((d2 = dseg(f.c, f.a, cx, cy)) < d) { d = d2; bx = cx; by = cy; }
+                        if (d > r) continue;
+                        qx = bx; qy = by; l1 = 1; l2 = 0; l3 = 0;
+                        const float tip = float((f.a.z + f.b.z + f.c.z) / 3.0);
+                        const int k = j * nx + i;
+                        if (tip > T[k]) { T[k] = tip; src[k] = noeudProche(qx, qy); }
+                        continue;
+                    }
+                    const double zq = l1 * f.a.z + l2 * f.b.z + l3 * f.c.z;
+                    const float tip = float(boule ? zq + r * f.n[2] - r : zq);
+                    const int k = j * nx + i;
+                    if (tip > T[k]) { T[k] = tip; src[k] = noeudProche(qx, qy); }
+                }
+            } else if (rf.type == 1) {
+                const Seg &s = segs[rf.i];
+                const double dx = s.b.x - s.a.x, dy = s.b.y - s.a.y, L2 = dx * dx + dy * dy;
+                if (L2 < 1e-14) continue;                         // arête verticale : sommets
+                const double L = std::sqrt(L2), m = (s.b.z - s.a.z) / L, w = std::sqrt(1 + m * m);
+                for (int j = j0; j <= j1; ++j) for (int i = rf.i0; i <= rf.i1; ++i) {
+                    const double px = gx0 + i * res, py = gy0 + j * res;
+                    const double t0 = ((px - s.a.x) * dx + (py - s.a.y) * dy) / L;      // le long (mm)
+                    const double d = std::fabs((px - s.a.x) * dy - (py - s.a.y) * dx) / L;
+                    if (d >= r) continue;
+                    double tip, lc;
+                    if (boule) {
+                        const double sr = std::sqrt(r * r - d * d);
+                        lc = t0 + sr * m / w;
+                        if (lc < 0 || lc > L) continue;
+                        tip = s.a.z + m * t0 + sr * w - r;
+                    } else {
+                        const double sr = std::sqrt(r * r - d * d);
+                        const double t1 = qMax(0.0, t0 - sr), t2 = qMin(L, t0 + sr);
+                        if (t1 > t2) continue;
+                        lc = (m >= 0) ? t2 : t1;
+                        tip = s.a.z + m * lc;
+                    }
+                    const int k = j * nx + i;
+                    if (float(tip) > T[k]) { T[k] = float(tip); src[k] = noeudProche(s.a.x + dx * lc / L, s.a.y + dy * lc / L); }
+                }
+            } else {
+                const V3 &v = pts[rf.i];
+                for (int j = j0; j <= j1; ++j) for (int i = rf.i0; i <= rf.i1; ++i) {
+                    const double px = gx0 + i * res, py = gy0 + j * res;
+                    const double d2 = (px - v.x) * (px - v.x) + (py - v.y) * (py - v.y);
+                    if (d2 > r * r) continue;
+                    const float tip = float(boule ? v.z + std::sqrt(r * r - d2) - r : v.z);
+                    const int k = j * nx + i;
+                    if (tip > T[k]) { T[k] = tip; src[k] = noeudProche(v.x, v.y); }
+                }
+            }
+        }
+    };
+    QVector<int> idx(nb);
+    for (int i = 0; i < nb; ++i) idx[i] = i;
+    QtConcurrent::blockingMap(idx, [&](int bi) { bande(bi); });
+    qDebug() << "[U3D] drop-cutter exact :" << facs.size() << "facettes," << segs.size() << "aretes vives," << pts.size() << "sommets, grille" << nx << "x" << ny;
 }
 
 // Empreinte XY des cavités exclues (faces cliquées en rouge), bouchée pleine.
@@ -950,7 +1139,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-69";   // 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-70";   // 70 : finition, drop-cutter exact sur le maillage (grille 0,1) ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1738,65 +1927,59 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             //  T(x,y) = plus haute position de la pointe de l'outil centré en
             //  (x,y) sans toucher la pièce (« drop-cutter »). Le chemin du centre
             //  à une hauteur zt est la courbe de niveau T = zt. Calcul fait UNE fois.
-            const double res = 0.25;
-            CarteH carte = carteHauteurs(doc, res, r + 2 * res);
-            {   // cavités exclues : surface prolongée (la finition passe dessus)
-                QVector<char> masque;
-                remplirExclus(carte, empreinteExclue(doc, m_d["facesExclues"].toArray()), masque);
+            //  Grille fine (0,1 mm) : T est calculé EXACTEMENT sur le maillage
+            //  (drop-cutter), les contours sont interpolés entre les nœuds.
+            double res = 0.1;
+            {
+                const double sx = doc.bbMax[0] - doc.bbMin[0] + 2 * r + 2, sy = doc.bbMax[1] - doc.bbMin[1] + 2 * r + 2;
+                while ((sx / res) * (sy / res) > 6.0e6) res *= 1.25;      // grandes pièces : grille limitée
             }
+            CarteH carte = carteHauteurs(doc, res, r + 2 * res);
+            QVector<char> masqueEx;                                   // nœuds de cavités exclues (peau tendue)
+            remplirExclus(carte, empreinteExclue(doc, m_d["facesExclues"].toArray()), masqueEx);
             const double gx0 = carte.x0, gy0 = carte.y0;
             const int nx = carte.nx, ny = carte.ny;
             const float VIDE = VIDE_H;
             QVector<float> &H = carte.h;
-            QVector<float> T(nx * ny, VIDE);
-            QVector<int> src(nx * ny, -1);                             // nœud où l'outil touche la pièce
+            QVector<float> T;
+            QVector<int> src;                                         // nœud où l'outil touche la pièce
             {
-                struct K { int di, dj; float dz; };
-                QVector<K> noyau;
-                const int kr = int(r / res) + 1;
-                for (int dj = -kr; dj <= kr; ++dj) for (int di = -kr; di <= kr; ++di) {
-                    const double dd = std::hypot(di * res, dj * res);
-                    if (dd > r) continue;
-                    noyau << K{di, dj, float(oFin.boule ? (std::sqrt(r * r - dd * dd) - r) : 0.0)};
-                }
-                for (int jj = 0; jj < ny; ++jj) for (int ii = 0; ii < nx; ++ii) {
-                    const float h = H[jj * nx + ii];
-                    if (h <= VIDE) continue;
-                    for (const K &k : noyau) {                         // « tampon » de l'outil
-                        const int a = ii + k.di, b = jj + k.dj;
-                        if (a < 1 || b < 1 || a >= nx - 1 || b >= ny - 1) continue;
-                        float &tv = T[b * nx + a];
-                        if (h + k.dz > tv) { tv = h + k.dz; src[b * nx + a] = jj * nx + ii; }
+                QSet<int> exclues;
+                for (const QJsonValue &v : m_d["facesExclues"].toArray()) exclues.insert(v.toInt());
+                dropCutter(doc, exclues, r, oFin.boule, gx0, gy0, res, nx, ny, T, src);
+                // cavités exclues : l'outil passe sur la peau tendue (carte remplie)
+                if (!exclues.isEmpty()) {
+                    struct K { int di, dj; float dz; };
+                    QVector<K> noyau;
+                    const int kr = int(r / res) + 1;
+                    for (int dj = -kr; dj <= kr; ++dj) for (int di = -kr; di <= kr; ++di) {
+                        const double dd = std::hypot(di * res, dj * res);
+                        if (dd > r) continue;
+                        noyau << K{di, dj, float(oFin.boule ? (std::sqrt(r * r - dd * dd) - r) : 0.0)};
+                    }
+                    for (int k0 = 0; k0 < nx * ny; ++k0) {
+                        if (!masqueEx[k0] || H[k0] <= VIDE) continue;
+                        const int ii = k0 % nx, jj = k0 / nx;
+                        for (const K &k : noyau) {
+                            const int a = ii + k.di, b = jj + k.dj;
+                            if (a < 1 || b < 1 || a >= nx - 1 || b >= ny - 1) continue;
+                            float &tv = T[b * nx + a];
+                            if (H[k0] + k.dz > tv) { tv = H[k0] + k.dz; src[b * nx + a] = k0; }
+                        }
                     }
                 }
-                // Contact entre deux nœuds : la boule ne touche pas forcément PILE
-                // un nœud de la grille. Parabole sur les voisins du nœud porteur
-                // -> vrai sommet. Sans ça : petits paliers (1-2 µm) en plaques
-                // sur les dessus peu pentus, visibles en simulation.
-                if (oFin.boule) {
-                    auto g = [&](int ta, int tb, int q) -> double {   // hauteur pointe si contact sur le nœud q
-                        const float h = H[q];
-                        if (h <= VIDE) return -1e30;
-                        const double dd = std::hypot((q % nx - ta) * res, (q / nx - tb) * res);
-                        if (dd > r) return -1e30;
-                        return h + std::sqrt(r * r - dd * dd) - r;
-                    };
-                    QVector<float> T2 = T;
-                    for (int tb = 1; tb + 1 < ny; ++tb) for (int ta = 1; ta + 1 < nx; ++ta) {
-                        const int k = tb * nx + ta, q = src[k];
-                        if (q < 0) continue;
-                        const int qa = q % nx, qb = q / nx;
-                        if (qa < 1 || qb < 1 || qa + 1 >= nx || qb + 1 >= ny) continue;
-                        const double g0 = g(ta, tb, q);
-                        double gain = 0;
-                        const double gxm = g(ta, tb, q - 1), gxp = g(ta, tb, q + 1);
-                        const double gym = g(ta, tb, q - nx), gyp = g(ta, tb, q + nx);
-                        const double cx = gxm - 2 * g0 + gxp, cy = gym - 2 * g0 + gyp;
-                        if (gxm > -1e29 && gxp > -1e29 && cx < -1e-9) gain += qMin(0.01, (gxp - gxm) * (gxp - gxm) / (-8 * cx));
-                        if (gym > -1e29 && gyp > -1e29 && cy < -1e-9) gain += qMin(0.01, (gyp - gym) * (gyp - gym) / (-8 * cy));
-                        if (gain > 0) T2[k] = float(T[k] + gain);
+                // contact juste au bord de la pièce : nœud le plus proche DANS la pièce
+                for (int k = 0; k < nx * ny; ++k) {
+                    const int q = src[k];
+                    if (q < 0 || H[q] > VIDE) continue;
+                    const int qa = q % nx, qb = q / nx;
+                    int meil = -1;
+                    for (int db = -2; db <= 2 && meil < 0; ++db) for (int da = -2; da <= 2; ++da) {
+                        const int a = qa + da, b = qb + db;
+                        if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+                        if (H[b * nx + a] > VIDE && (meil < 0 || std::abs(da) + std::abs(db) < 2)) meil = b * nx + a;
                     }
-                    T = T2;
+                    if (meil >= 0) src[k] = meil;
                 }
             }
             // ── Bord de zone au POINT DE CONTACT (comme Fusion) ──
@@ -1807,14 +1990,23 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             if (aZone) {
                 surFaces = QVector<char>(nx * ny, 0);
                 const PathsD zp = versClip(Decoupe3D::decaler(pl.zone, 0.6 * res));
-                for (const PathD &p : zp) {
+                for (const PathD &p : zp) {                       // remplissage par lignes (rapide en grille fine)
+                    if (p.size() < 3) continue;                      // chaque contour rempli (comme avant)
                     const Rect<double> bb = GetBounds(p);
-                    const int i0 = qMax(0, int((bb.left - gx0) / res)), i1 = qMin(nx - 1, int((bb.right - gx0) / res) + 1);
                     const int j0 = qMax(0, int((bb.top - gy0) / res)), j1 = qMin(ny - 1, int((bb.bottom - gy0) / res) + 1);
-                    for (int j = j0; j <= j1; ++j) for (int i = i0; i <= i1; ++i) {
-                        const int k = j * nx + i;
-                        if (surFaces[k]) continue;
-                        if (PointInPolygon(PointD(gx0 + i * res, gy0 + j * res), p) != PointInPolygonResult::IsOutside) surFaces[k] = 1;
+                    std::vector<double> xs;
+                    for (int j = j0; j <= j1; ++j) {
+                        const double y = gy0 + j * res;
+                        xs.clear();
+                        for (size_t e = 0; e < p.size(); ++e) {
+                            const PointD &a = p[e], &b = p[(e + 1) % p.size()];
+                            if ((a.y <= y) != (b.y <= y)) xs.push_back(a.x + (y - a.y) * (b.x - a.x) / (b.y - a.y));
+                        }
+                        std::sort(xs.begin(), xs.end());
+                        for (size_t q = 0; q + 1 < xs.size(); q += 2) {
+                            const int i0 = qMax(0, int(std::ceil((xs[q] - gx0) / res))), i1 = qMin(nx - 1, int(std::floor((xs[q + 1] - gx0) / res)));
+                            for (int i = i0; i <= i1; ++i) surFaces[j * nx + i] = 1;
+                        }
                     }
                 }
             }
@@ -2648,7 +2840,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     QVector<float> S(N, 0.f);
                     for (int k = 0; k < N; ++k) S[k] = okc[k] ? 1.f : 0.f;
                     {
-                        const int rb = 3;                        // boîte 7 cases, 3 passes ≈ gaussienne σ ≈ 3,5 cases
+                        const int rb = qMax(1, int(std::lround(0.75 / res)));   // boîte ~1,5 mm (7 cases à 0,25), 3 passes ≈ gaussienne σ ≈ 3,5 cases
                         QVector<float> tmp(N);
                         for (int pass = 0; pass < 3; ++pass) {
                             for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
