@@ -34,6 +34,7 @@
 #include <limits>
 #include <queue>
 #include <climits>
+#include <map>
 
 namespace {
 
@@ -400,6 +401,96 @@ void remplirExclus(CarteH &g, const PathsD &emp, QVector<char> &masque)
     }
     for (int k : cel) if (masque[k]) g.h[k] = qMax(g.h[k], f[k]);
 }
+
+// ── Ombre exacte de la pièce au-dessus d'un Z quelconque (dessin, sans grille) ──
+//  Même principe que l'ébauche (Decoupe3D) : projection en XY de toute la
+//  matière à Z ou plus haut = « calque » de la pièce à ce niveau. Calculée à
+//  la demande et gardée en mémoire : l'ombre à z = ombre au niveau déjà connu
+//  juste au-dessus ∪ morceaux des triangles entre les deux.
+struct OmbreZ {
+    struct P3 { double x, y, z; };
+    const QVector<float> &mesh;
+    std::function<PathsD(double)> bouchon;               // cavités exclues (peau tendue)
+    double zb0 = 0, hb = 0.1; int nbin = 0;
+    QVector<QVector<int>> bins;                          // triangles par tranche de Z
+    QVector<int> vu; int marque = 0;
+    std::map<double, PathsD> cache;
+
+    OmbreZ(const QVector<float> &m, std::function<PathsD(double)> b) : mesh(m), bouchon(std::move(b))
+    {
+        const int nt = mesh.size() / 18;
+        double zmin = 1e30, zmax = -1e30;
+        for (int i = 2; i < mesh.size(); i += 6) { zmin = qMin(zmin, double(mesh[i])); zmax = qMax(zmax, double(mesh[i])); }
+        if (nt == 0) return;
+        zb0 = zmin - 1e-3;
+        nbin = qMax(1, int((zmax - zb0) / hb) + 2);
+        bins.resize(nbin);
+        for (int t = 0; t < nt; ++t) {
+            const float *p = mesh.constData() + t * 18;
+            const double a = qMin(p[2], qMin(p[8], p[14])), c = qMax(p[2], qMax(p[8], p[14]));
+            for (int k = bin(a); k <= bin(c); ++k) bins[k] << t;
+        }
+        vu = QVector<int>(nt, 0);
+    }
+    int bin(double z) const { return qBound(0, int((z - zb0) / hb), nbin - 1); }
+    static QVector<P3> couper(const QVector<P3> &poly, double zc, int sens)
+    {
+        QVector<P3> out;
+        const int n = poly.size();
+        for (int i = 0; i < n; ++i) {
+            const P3 &a = poly[i], &b = poly[(i + 1) % n];
+            const double da = sens * (a.z - zc), db = sens * (b.z - zc);
+            if (da >= 0) out << a;
+            if ((da >= 0) != (db >= 0)) { const double t = da / (da - db); out << P3{a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, zc}; }
+        }
+        return out;
+    }
+    PathsD at(double z)
+    {
+        z = std::round(z * 1e5) / 1e5;
+        auto it = cache.find(z);
+        if (it != cache.end()) return it->second;
+        if (nbin == 0) return {};
+        // pas plus de 1 mm de triangles d'un coup (union rapide) : niveaux intermédiaires
+        const double zTop = zb0 + nbin * hb;
+        if (z < zTop) {
+            auto u0 = cache.upper_bound(z);
+            const double zh0 = u0 != cache.end() ? u0->first : zTop;
+            if (zh0 - z > 1.0) at(z + 1.0);
+        }
+        auto up = cache.upper_bound(z);                  // niveau connu juste au-dessus
+        const bool aHaut = up != cache.end();
+        const double zh = aHaut ? up->first : 1e30;
+        PathsD morceaux;
+        ++marque;
+        const double zLo = z - 1e-6;
+        for (int k = bin(zLo); k <= (aHaut ? bin(zh) : nbin - 1); ++k) {
+            for (int t : bins[k]) {
+                if (vu[t] == marque) continue;
+                vu[t] = marque;
+                const float *p = mesh.constData() + t * 18;
+                QVector<P3> tr{{p[0], p[1], p[2]}, {p[6], p[7], p[8]}, {p[12], p[13], p[14]}};
+                const double a = qMin(tr[0].z, qMin(tr[1].z, tr[2].z)), c = qMax(tr[0].z, qMax(tr[1].z, tr[2].z));
+                if (c < zLo || a > zh) continue;
+                tr = couper(tr, zLo, +1);
+                if (aHaut) tr = couper(tr, zh, -1);
+                if (tr.size() < 3) continue;
+                PathD pp;
+                for (const P3 &q : tr) pp.push_back(PointD(q.x, q.y));
+                const double ar = Area(pp);
+                if (std::fabs(ar) < 1e-8) continue;          // paroi verticale
+                if (ar < 0) std::reverse(pp.begin(), pp.end());
+                morceaux.push_back(pp);
+            }
+        }
+        if (aHaut) morceaux.insert(morceaux.end(), up->second.begin(), up->second.end());
+        if (bouchon) { const PathsD b = bouchon(z); morceaux.insert(morceaux.end(), b.begin(), b.end()); }
+        PathsD o = morceaux.empty() ? PathsD() : Union(morceaux, FillRule::NonZero, 4);
+        o = SimplifyPaths(o, 0.001);
+        cache.emplace(z, o);
+        return o;
+    }
+};
 
 // Partie du bouchon plus haute que z (pour l'ombre d'une couche d'ébauche) :
 // courbe de niveau exacte (carrés marchants, interpolée) de la surface
@@ -950,7 +1041,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-69";   // 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-70";   // 70 : Z constant en dessin (ombre exacte du STEP décalée, calques au-dessus pour la boule) ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1740,10 +1831,8 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             //  à une hauteur zt est la courbe de niveau T = zt. Calcul fait UNE fois.
             const double res = 0.25;
             CarteH carte = carteHauteurs(doc, res, r + 2 * res);
-            {   // cavités exclues : surface prolongée (la finition passe dessus)
-                QVector<char> masque;
-                remplirExclus(carte, empreinteExclue(doc, m_d["facesExclues"].toArray()), masque);
-            }
+            QVector<char> masqueEx;                                   // cavités exclues : surface prolongée (la finition passe dessus)
+            remplirExclus(carte, empreinteExclue(doc, m_d["facesExclues"].toArray()), masqueEx);
             const double gx0 = carte.x0, gy0 = carte.y0;
             const int nx = carte.nx, ny = carte.ny;
             const float VIDE = VIDE_H;
@@ -1878,9 +1967,6 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 if (i < 0 || j < 0 || i >= nx || j >= ny) return false;
                 return m[j * nx + i] != 0;
             };
-            // Courbe de niveau T = zt (carrés marchants) -> contours fermés,
-            // zone interdite à gauche (extérieurs dans le sens trigo)
-            QMap<qint64, PathsD> cache;
             auto Tval = [&](double x, double y) -> double {
                 const double fx = (x - gx0) / res, fy = (y - gy0) / res;
                 const int a = int(std::floor(fx)), b = int(std::floor(fy));
@@ -1909,93 +1995,41 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 }
                 return cr(col[0], col[1], col[2], col[3], v);
             };
+            // ── Chemin du centre à la hauteur zt : DESSIN, calque par calque ──
+            //  Comme une esquisse décalée dans Fusion : l'ombre exacte de la pièce
+            //  au niveau (coupe du STEP, sans grille) décalée du rayon de l'outil.
+            //  Boule : elle touche plus haut que sa pointe -> calques au-dessus,
+            //  chacun décalé du rayon de la boule à cette hauteur :
+            //     zone interdite = ∪ ombre(zt + h) ⊕ ρ(h),  h = r(1 − cos θ), ρ = r sin θ
+            //  (θ tous les 3,75° : écart < 2 µm). Le bord de la zone = la passe.
+            const bool avecBouchon = std::find(masqueEx.cbegin(), masqueEx.cend(), char(1)) != masqueEx.cend();
+            OmbreZ ombreZ(doc.mesh, avecBouchon ? std::function<PathsD(double)>([&](double z) { return bouchonAuDessus(carte, masqueEx, z); })
+                                                : std::function<PathsD(double)>());
+            QMap<qint64, PathsD> cache;
             auto chemin = [&](double zt) -> PathsD {
                 const qint64 cle = qRound64(zt * 1e4);
                 auto itc = cache.constFind(cle);
                 if (itc != cache.constEnd()) return itc.value();
-                const float L = float(zt);
-                auto dedans = [&](int a, int b) { return T[b * nx + a] > L; };
-                auto pt = [&](qint64 e) -> PointD {                  // point sur une arête
-                    const bool vert = e & 1; const qint64 n = e >> 1;
-                    const int a = int(n % nx), b = int(n / nx);
-                    const int a2 = vert ? a : a + 1, b2 = vert ? b + 1 : b;
-                    const float v1 = T[b * nx + a], v2 = T[b2 * nx + a2];
-                    double t = (std::fabs(v2 - v1) > 1e-9f) ? (L - v1) / double(v2 - v1) : 0.5;
-                    t = qBound(0.0, t, 1.0);
-                    return PointD(gx0 + (a + (a2 - a) * t) * res, gy0 + (b + (b2 - b) * t) * res);
-                };
-                QHash<qint64, qint64> suivant;
-                for (int b = 0; b + 1 < ny; ++b) for (int a = 0; a + 1 < nx; ++a) {
-                    const int cas = (dedans(a, b) ? 1 : 0) | (dedans(a + 1, b) ? 2 : 0)
-                                  | (dedans(a + 1, b + 1) ? 4 : 0) | (dedans(a, b + 1) ? 8 : 0);
-                    if (cas == 0 || cas == 15) continue;
-                    const qint64 B = 2 * (qint64(b) * nx + a), Tt = 2 * (qint64(b + 1) * nx + a);
-                    const qint64 Lf = 2 * (qint64(b) * nx + a) + 1, R = 2 * (qint64(b) * nx + a + 1) + 1;
-                    auto seg = [&](qint64 de, qint64 vers) { suivant.insert(de, vers); };
-                    switch (cas) {
-                    case 1: seg(B, Lf); break;   case 2: seg(R, B); break;
-                    case 3: seg(R, Lf); break;   case 4: seg(Tt, R); break;
-                    case 5: seg(B, R); seg(Tt, Lf); break;          // col : régions reliées (prudent)
-                    case 6: seg(Tt, B); break;   case 7: seg(Tt, Lf); break;
-                    case 8: seg(Lf, Tt); break;  case 9: seg(B, Tt); break;
-                    case 10: seg(Lf, B); seg(R, Tt); break;
-                    case 11: seg(R, Tt); break;  case 12: seg(Lf, R); break;
-                    case 13: seg(B, R); break;   case 14: seg(Lf, B); break;
+                PathsD interdit;
+                if (oFin.boule) {
+                    const int NT = 24;
+                    for (int j = 0; j <= NT; ++j) {
+                        const double th = (M_PI / 2) * j / NT;
+                        const double h = r * (1 - std::cos(th)), rh = r * std::sin(th);
+                        const PathsD o = ombreZ.at(zt + h);
+                        if (o.empty()) continue;
+                        const PathsD d = rh > 1e-6 ? InflatePaths(o, rh, JoinType::Round, EndType::Polygon, 2.0, 4, 0.0005) : o;
+                        interdit.insert(interdit.end(), d.begin(), d.end());
                     }
+                } else {
+                    const PathsD o = ombreZ.at(zt);
+                    if (!o.empty()) interdit = InflatePaths(o, r, JoinType::Round, EndType::Polygon, 2.0, 4, 0.0005);
                 }
                 PathsD ext;
-                while (!suivant.isEmpty()) {
-                    const qint64 depart = suivant.begin().key();
-                    PathD boucle;
-                    qint64 e = depart;
-                    for (int garde = 0; garde < 10000000; ++garde) {
-                        auto it = suivant.find(e);
-                        if (it == suivant.end()) break;
-                        boucle.push_back(pt(e));
-                        const qint64 n = it.value();
-                        suivant.erase(it);
-                        e = n;
-                        if (e == depart) break;
-                    }
-                    if (boucle.size() >= 3 && Area(boucle) > 0) {     // extérieurs ; trous : matière laissée
-                        // Lissage : la grille de 0,25 mm donne des zigzags, surtout
-                        // sur les pentes douces (chemin « tordu »). Moyenne glissante
-                        // légère (déplacement de quelques centièmes au plus).
-                        const int nb = int(boucle.size());
-                        if (nb >= 8) {
-                            for (int it = 0; it < 4; ++it) {
-                                PathD l2(boucle.size());
-                                for (int i = 0; i < nb; ++i) {
-                                    const PointD &a0 = boucle[(i + nb - 1) % nb], &a1 = boucle[i], &a2 = boucle[(i + 1) % nb];
-                                    l2[i] = PointD(0.25 * a0.x + 0.5 * a1.x + 0.25 * a2.x, 0.25 * a0.y + 0.5 * a1.y + 0.25 * a2.y);
-                                }
-                                boucle = l2;
-                            }
-                        }
-                        // Recalage : chaque point remis EXACTEMENT sur T = zt (surface
-                        // bicubique, pas de Newton le long de la pente). Sans ça, le
-                        // lissage et l'interpolation linéaire font descendre l'outil
-                        // de quelques centièmes sous la surface -> traces sur la pièce.
-                        for (PointD &q : boucle) {
-                            for (int it = 0; it < 4; ++it) {
-                                const double v = Tval(q.x, q.y);
-                                if (v <= VIDE + 1) break;
-                                const double e = 0.02;
-                                const double gxp = Tval(q.x + e, q.y), gxm = Tval(q.x - e, q.y);
-                                const double gyp = Tval(q.x, q.y + e), gym = Tval(q.x, q.y - e);
-                                if (gxp <= VIDE + 1 || gxm <= VIDE + 1 || gyp <= VIDE + 1 || gym <= VIDE + 1) break;
-                                const double gx = (gxp - gxm) / (2 * e), gy = (gyp - gym) / (2 * e);
-                                const double g2 = gx * gx + gy * gy;
-                                if (g2 < 1e-6) break;
-                                double dx = -(v - zt) * gx / g2, dy = -(v - zt) * gy / g2;
-                                const double d = std::hypot(dx, dy);
-                                if (d > 0.1) { dx *= 0.1 / d; dy *= 0.1 / d; }
-                                q.x += dx; q.y += dy;
-                                if (d < 1e-5) break;
-                            }
-                        }
-                        ext.push_back(SimplifyPath(boucle, 0.001, true));
-                    }
+                if (!interdit.empty()) {
+                    const PathsD u = Union(interdit, FillRule::NonZero, 4);
+                    for (const PathD &p : u)                         // extérieurs ; trous : matière laissée
+                        if (p.size() >= 3 && Area(p) > 0) ext.push_back(SimplifyPath(p, 0.001, true));
                 }
                 cache.insert(cle, ext);
                 return ext;
