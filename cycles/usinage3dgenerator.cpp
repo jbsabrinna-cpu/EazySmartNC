@@ -950,7 +950,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-69";   // 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-70";   // 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -2447,45 +2447,66 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
 
                 // ════════ ESCARGOT : tours concentriques qui suivent la surface ════════
                 if (motifBal == 1) {
+                    // ── Contour de départ : DESSIN exact (pas de grille) ──
+                    //  Sans zone : ombre de la pièce (coupe du STEP au plus bas, comme
+                    //  l'ébauche). Avec zone : la zone choisie. Avant, le bord venait
+                    //  de cases de 0,25 mm : son escalier était recopié dans tous les
+                    //  tours (passes ondulées).
                     PathsD base;
-                    if (aZone) base = versClip(limFin);
-                    else base = chemin(zMin + 0.01);          // ombre de la pièce
-                    // « Droit au but » : les tours partent du bord de la zone où la boule
-                    // travaille vraiment (points valides : contact sur les faces à finir),
-                    // pas du bord de la pièce. Avant, une quarantaine de tours longeaient
-                    // l'arête où la boule touche la paroi : tours coupés en petits bouts,
-                    // une remontée + un piquage par bout.
-                    {
-                        const RectD bb = GetBounds(base);
-                        const double g = 0.25;
-                        PathsD cases;
-                        if (bb.right > bb.left && bb.top < bb.bottom) {
-                            for (double y = bb.top + g * 0.5; y < bb.bottom; y += g) {
-                                double xd = 0; bool dedans = false;
-                                for (double x = bb.left + g * 0.5; x < bb.right + g; x += g) {
-                                    const bool v = x < bb.right && pointValide(x, y);
-                                    if (v && !dedans) { xd = x; dedans = true; }
-                                    if (!v && dedans) {
-                                        dedans = false;
-                                        const double x0 = xd - g * 0.5, x1 = x - g * 0.5;
-                                        cases.push_back(PathD{PointD(x0, y - g * 0.5), PointD(x1, y - g * 0.5),
-                                                              PointD(x1, y + g * 0.5), PointD(x0, y + g * 0.5)});
-                                    }
-                                }
-                            }
-                        }
-                        PathsD zv = Union(cases, FillRule::NonZero, 3);
-                        // lissage de l'escalier des cases, petits morceaux retirés
-                        zv = InflatePaths(InflatePaths(zv, -0.3, JoinType::Round, EndType::Polygon, 2.0, 3),
-                                          0.3, JoinType::Round, EndType::Polygon, 2.0, 3);
-                        PathsD zvp;
-                        for (const PathD &pp : zv) if (std::fabs(Area(pp)) >= 2.0) zvp.push_back(pp);
-                        if (!zvp.empty()) base = Intersect(zvp, base, FillRule::NonZero, 3);
-                    }
+                    if (aZone) base = Intersect(versClip(pl.zone), versClip(pl.limite), FillRule::NonZero, 4);
+                    else if (!pl.couches.isEmpty()) base = versClip(pl.couches.last().ombre);
+                    if (base.empty()) base = chemin(zMin + 0.01);
+                    // ── Tours à pas constant ──
+                    //  1er tour : le contour lui-même (pointes vives). Ensuite, dans les
+                    //  angles, RAYONS CONCENTRIQUES (rayon − pas à chaque tour, depuis
+                    //  R0) : l'écart reste exactement le pas. Plus loin que R0 : décalage
+                    //  simple. Ce que les rayons ne couvrent pas (bout des pointes, ligne
+                    //  où les tours se rejoignent) : passes de remplissage plus bas.
+                    const double R0 = qMax(3.0, 6.0 * pasB);
                     std::vector<PathsD> tours;
-                    PathsD an = InflatePaths(base, -0.05, JoinType::Round, EndType::Polygon, 2.0, 3);
-                    int garde2 = 0;
-                    while (!an.empty() && garde2++ < 5000) { tours.push_back(an); an = InflatePaths(an, -pasB, JoinType::Round, EndType::Polygon, 2.0, 3); }
+                    {
+                        const PathsD noyau = InflatePaths(base, -R0, JoinType::Round, EndType::Polygon, 2.0, 4, 0.001);
+                        for (int k = 0; k < 5000; ++k) {
+                            const double d = 0.05 + k * pasB;
+                            PathsD t;
+                            if (k == 0) t = InflatePaths(base, -d, JoinType::Miter, EndType::Polygon, 50.0, 4);
+                            else if (d < R0) t = noyau.empty() ? PathsD() : InflatePaths(noyau, R0 - d, JoinType::Round, EndType::Polygon, 2.0, 4, 0.001);
+                            else t = InflatePaths(base, -d, JoinType::Round, EndType::Polygon, 2.0, 4, 0.001);
+                            if (t.empty()) { if (d >= R0 || noyau.empty()) break; continue; }
+                            tours.push_back(t);
+                        }
+                    }
+                    // ── Remplissage : là où un point est à plus d'un demi-pas d'un tour ──
+                    PathsD rempl;
+                    {
+                        const PathsD dedans = InflatePaths(base, -0.05, JoinType::Miter, EndType::Polygon, 50.0, 4);
+                        PathsD lignes;
+                        for (const PathsD &t : tours) lignes.insert(lignes.end(), t.begin(), t.end());
+                        for (int it = 0; it < 3 && !dedans.empty(); ++it) {
+                            PathsD couv = InflatePaths(lignes, 0.55 * pasB, JoinType::Round, EndType::Joined, 2.0, 4);
+                            if (!rempl.empty()) {
+                                const PathsD co = InflatePaths(rempl, 0.55 * pasB, JoinType::Round, EndType::Round, 2.0, 4);
+                                couv.insert(couv.end(), co.begin(), co.end());
+                            }
+                            PathsD trou = Difference(dedans, Union(couv, FillRule::NonZero, 4), FillRule::NonZero, 4);
+                            PathsD trouOk;
+                            for (const PathD &q : trou) if (std::fabs(Area(q)) > 0.05 * pasB * pasB) trouOk.push_back(q);
+                            if (trouOk.empty()) break;
+                            const PathsD zoneR = InflatePaths(trouOk, 0.5 * pasB, JoinType::Round, EndType::Polygon, 2.0, 4);
+                            // passes vives (décalage simple) à mi-pas, coupées dans les trous
+                            PathsD vives;
+                            for (int k = 0; k < 5000; ++k) {
+                                const double d = 0.05 + (k + (it % 2 ? 0.0 : 0.5)) * pasB;
+                                const PathsD t = InflatePaths(base, -d, JoinType::Miter, EndType::Polygon, 50.0, 4);
+                                if (t.empty()) break;
+                                vives.insert(vives.end(), t.begin(), t.end());
+                            }
+                            int ajout = 0;
+                            for (const PathD &q : bordsDans(vives, zoneR))
+                                if (longueur(q) >= 0.3) { rempl.push_back(q); ++ajout; }
+                            if (!ajout) break;
+                        }
+                    }
                     if (depCentre) std::reverse(tours.begin(), tours.end());
                     // avalant en M3 : matière non finie à droite. De l'extérieur : elle est
                     // au centre -> sens horaire. Du centre : elle est dehors -> sens trigo.
@@ -2556,16 +2577,43 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         posOk = true; px = m[i].x(); py = m[i].y(); pz = m[i].z(); fAMettre = true;
                         return qMin(i + 1, int(m.size()) - 1);
                     };
+                    // remplissage : après les tours, morceaux dans l'ordre du plus proche
+                    const int nTours = int(tours.size());
+                    {
+                        std::vector<bool> pris(rempl.size(), false);
+                        PointD cur = tours.empty() || tours.back().empty() ? PointD(0, 0) : tours.back().front().front();
+                        for (size_t n = 0; n < rempl.size(); ++n) {
+                            size_t kb = 0; double db = 1e30; bool inv = false;
+                            for (size_t i = 0; i < rempl.size(); ++i) {
+                                if (pris[i]) continue;
+                                const double d0 = std::hypot(rempl[i].front().x - cur.x, rempl[i].front().y - cur.y);
+                                const double d1 = std::hypot(rempl[i].back().x - cur.x, rempl[i].back().y - cur.y);
+                                if (d0 < db) { db = d0; kb = i; inv = false; }
+                                if (d1 < db) { db = d1; kb = i; inv = true; }
+                            }
+                            pris[kb] = true;
+                            PathD q = rempl[kb];
+                            if (inv) std::reverse(q.begin(), q.end());
+                            cur = q.back();
+                            tours.push_back(PathsD{q});
+                        }
+                    }
+                    if (!rempl.empty())
+                        out << comment(QString("--- %1 tours a pas constant (rayons concentriques R%2 dans les angles) + %3 passes de remplissage ---")
+                                       .arg(nTours).arg(fc(R0)).arg(int(rempl.size())), blkId);
                     int nt = 0;
                     for (const PathsD &tour : tours) {
                         Progression::phase = 3; Progression::nbEtapes = int(tours.size()); Progression::etape = ++nt;
                         if (Progression::annuler) break;
+                        const bool ferme = nt <= nTours;
                         for (PathD pth : tour) {
-                            if (pth.size() < 3) continue;
-                            const bool trigo = Area(pth) > 0;
-                            if (trigo == horaire) std::reverse(pth.begin(), pth.end());
+                            if (pth.size() < (ferme ? 3u : 2u)) continue;
+                            if (ferme) {
+                                const bool trigo = Area(pth) > 0;
+                                if (trigo == horaire) std::reverse(pth.begin(), pth.end());
+                            }
                             // départ au plus près de l'outil
-                            if (posOk) {
+                            if (posOk && ferme) {
                                 size_t kb = 0; double db = 1e30;
                                 for (size_t i = 0; i < pth.size(); ++i) {
                                     const double dd = std::hypot(pth[i].x - px, pth[i].y - py);
@@ -2575,14 +2623,15 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             }
                             // points tous les 0,1 mm, Z sur la surface, morceaux valides
                             QVector<QVector<QVector3D>> morc; QVector<QVector3D> cur;
-                            for (size_t i = 0; i <= pth.size(); ++i) {
+                            const size_t nseg = ferme ? pth.size() : pth.size() - 1;   // ouvert : pas de retour au début
+                            for (size_t i = 0; i <= nseg; ++i) {
                                 const PointD &a = pth[i % pth.size()], &bq = pth[(i + 1) % pth.size()];
-                                const int nd = (i == pth.size()) ? 1 : qMax(1, int(std::hypot(bq.x - a.x, bq.y - a.y) / pech));
+                                const int nd = (i == nseg) ? 1 : qMax(1, int(std::hypot(bq.x - a.x, bq.y - a.y) / pech));
                                 for (int k = 0; k < nd; ++k) {
                                     const double x = a.x + (bq.x - a.x) * k / nd, y = a.y + (bq.y - a.y) * k / nd;
                                     if (pointValide(x, y)) cur << QVector3D(float(x), float(y), float(qMax(Tval(x, y), zMin)));
                                     else { if (cur.size() >= 2) morc << cur; cur.clear(); }
-                                    if (i == pth.size()) break;
+                                    if (i == nseg) break;
                                 }
                             }
                             if (cur.size() >= 2) morc << cur;
@@ -2599,7 +2648,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                 return l;
                             };
                             for (const auto &m : morc) {
-                                if (longueur(m) < 1.0) continue;
+                                if (longueur(m) < (ferme ? 1.0 : 0.3)) continue;
                                 int i0 = 1;
                                 if (depCentre && premiereEntree) i0 = entreeRampe(m);   // départ du centre : en rampe
                                 else if (!entreeLaterale(m, 2.5 * pasB + 0.2)) allerA(m[0].x(), m[0].y(), m[0].z(), 2.5 * pasB + 0.2);
