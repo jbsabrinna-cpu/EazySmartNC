@@ -215,12 +215,12 @@ void HelpAnimWidget::paintEvent(QPaintEvent *)
     else if (m_key.startsWith("surf_strat_")) {
         static const char *titres[5] = {
             "Aller-retour, changement de ligne dehors", "Aller-retour, changement de ligne en bord",
-            "Un sens, retour dehors en rapide", "Un sens, retour en bord en rapide", "Escargot (de l'extérieur vers le centre)" };
+            "Un sens, retour dehors en rapide", "Un sens, fin de ligne au bord", "Escargot (de l'extérieur vers le centre)" };
         static const char *leg[5] = {
             "Le décalage entre lignes se fait hors de la pièce",
             "Le décalage se fait centre outil sur le bord de la pièce",
             "Toutes les lignes dans le même sens, retour dégagé",
-            "Même sens, l'outil revient au bord de la pièce",
+            "Fin au bord, remontée, redescente hors matière",
             "Boucles fermées qui se resserrent, finit au centre" };
         const int s = qBound(0, m_key.mid(11).toInt(), 4);
         sceneSurfVueDessus(p, t, s, 0, QString::fromUtf8(titres[s]), QString::fromUtf8(leg[s]));
@@ -1091,13 +1091,14 @@ QVector<SegS> parcoursSurf(const QRectF &b, double r, double app, int strat, int
         const bool versD = unSens ? entreeG : ((i % 2 == 0) == entreeG);
         const double xOutDep = versD ? xOutG : xOutD, xOutFin = versD ? xOutD : xOutG;
         const double xBdDep  = versD ? xBordG : xBordD, xBdFin = versD ? xBordD : xBordG;
-        const double x0 = (i == 0 || dehors) ? xOutDep : xBdDep;
+        // un sens : la descente se fait toujours hors matière (jamais en plongée au bord)
+        const double x0 = (i == 0 || dehors || unSens) ? xOutDep : xBdDep;
         const double x1 = (i == nl - 1 || dehors) ? xOutFin : xBdFin;
         F(QPointF(x0, y), QPointF(x1, y));
         if (i == nl - 1) break;
         const double yN = y - pas;
         if (unSens) {
-            const double xs = dehors ? (entreeG ? xOutG : xOutD) : (entreeG ? xBordG : xBordD);
+            const double xs = entreeG ? xOutG : xOutD;
             R(QPointF(x1, y), QPointF(xs, yN));
         } else {
             F(QPointF(x1, y), QPointF(x1, yN));

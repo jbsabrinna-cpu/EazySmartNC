@@ -4383,8 +4383,8 @@ QIcon iconeStrategie(int s)
         for (int i = 2; i >= 0; --i) fleche(QPointF(4, y[i]), QPointF(60, y[i]));
         p.setPen(pd); p.drawLine(QPointF(60, y[2]), QPointF(4, y[1])); p.drawLine(QPointF(60, y[1]), QPointF(4, y[0])); break;
     case 3:   // un sens, retour en bord
-        for (int i = 2; i >= 0; --i) fleche(QPointF(i == 2 ? 4 : 12, y[i]), QPointF(52, y[i]));
-        p.setPen(pd); p.drawLine(QPointF(52, y[2]), QPointF(12, y[1])); p.drawLine(QPointF(52, y[1]), QPointF(12, y[0])); break;
+        for (int i = 2; i >= 0; --i) fleche(QPointF(4, y[i]), QPointF(52, y[i]));   // descente hors matière, fin au bord
+        p.setPen(pd); p.drawLine(QPointF(52, y[2]), QPointF(4, y[1])); p.drawLine(QPointF(52, y[1]), QPointF(4, y[0])); break;
     default:  // escargot
         p.setPen(pr);
         p.drawLine(QPointF(4, 38), QPointF(16, 38)); p.drawLine(QPointF(16, 38), QPointF(16, 10));
@@ -4436,7 +4436,7 @@ void UnitEditor::construireSurfacage()
     static const char *bulles[] = {"Aller-retour, changement de ligne à l'extérieur",
                                    "Aller-retour, changement de ligne en bord de surface",
                                    "Un seul sens, retour en rapide à l'extérieur",
-                                   "Un seul sens, retour en rapide en bord de surface",
+                                   "Un seul sens, fin de ligne en bord, redescente toujours hors matière",
                                    "Escargot de l'extérieur vers le centre"};
     for (int i = 0; i < 5; ++i) {
         auto *b = new QToolButton;

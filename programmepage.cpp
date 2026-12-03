@@ -2825,7 +2825,7 @@ void ProgrammePage::showHelp(const QString &svgKey)
         {"surf_strat_0",      "Aller-retour, decalage de ligne hors de la piece"},
         {"surf_strat_1",      "Aller-retour, decalage de ligne au bord de la piece"},
         {"surf_strat_2",      "Un seul sens, retour hors piece en rapide"},
-        {"surf_strat_3",      "Un seul sens, retour au bord en rapide"},
+        {"surf_strat_3",      "Un seul sens, fin de ligne au bord, redescente toujours hors matiere"},
         {"surf_strat_4",      "Escargot : boucles de l'exterieur vers le centre"},
     };
     if (m_helpAnim && HelpAnimWidget::hasScene(animKey)

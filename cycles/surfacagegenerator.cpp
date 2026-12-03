@@ -49,7 +49,7 @@ QVector<GCodeLine> SurfacageGenerator::generate(int blkId)
     const double pas = qMax(0.05, 2.0 * R * qBound(1, d.recouvrement, 200) / 100.0);
     const bool avalant = d.modeFraisage == 0;
     static const char *nomsStrat[] = {"aller-retour, changement de ligne dehors", "aller-retour, changement de ligne en bord",
-                                      "un sens, retour dehors", "un sens, retour en bord", "escargot"};
+                                      "un sens, retour dehors", "un sens, fin de ligne en bord (descente hors matiere)", "escargot"};
 
     out << emitToolBlock(d.toolRef, d.toolByName, d.spindleVal, d.spindleByVc, 0.0, d.brocheCW, d.fonctionM1, d.fonctionM2, blkId);
     out << blank();
