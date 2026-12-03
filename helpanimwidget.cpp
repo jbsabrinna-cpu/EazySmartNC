@@ -102,7 +102,10 @@ bool HelpAnimWidget::hasScene(const QString &key)
         "mode_plongee", "plongee_0", "plongee_1", "plongee_2",
         "prof_passe", "profondeur", "approche", "recouvrement",
         "surep_lat", "surep_fond", "fraisage_0", "fraisage_1",
-        "rayon_angle", "longueur_largeur", "diametre", "surep_lat_circ"
+        "rayon_angle", "longueur_largeur", "diametre", "surep_lat_circ",
+        "surf_cotes", "surf_profondeur", "surf_passe", "surf_surep_fond", "surf_surep_lat",
+        "surf_rayon", "surf_recouvrement", "surf_app_lat", "surf_limites",
+        "surf_strat_0", "surf_strat_1", "surf_strat_2", "surf_strat_3", "surf_strat_4"
     };
     return keys.contains(key);
 }
@@ -198,6 +201,30 @@ void HelpAnimWidget::paintEvent(QPaintEvent *)
     else if (m_key == "longueur_largeur") sceneLongueur(p, t);
     else if (m_key == "diametre")         sceneDiametre(p, t);
     else if (m_key == "surep_lat_circ")   sceneSurepLatCirc(p, t);
+    else if (m_key == "surf_cotes")        sceneSurfCotes(p, t);
+    else if (m_key == "surf_profondeur")   sceneSurfPasses(p, t, false);
+    else if (m_key == "surf_passe")        sceneSurfPasses(p, t, true);
+    else if (m_key == "surf_surep_fond")   sceneSurfSurepFond(p, t);
+    else if (m_key == "surf_surep_lat")    sceneSurfSurepLat(p, t);
+    else if (m_key == "surf_rayon")        sceneSurfRayon(p, t);
+    else if (m_key == "surf_recouvrement") sceneSurfRecouvrement(p, t);
+    else if (m_key == "surf_app_lat")      sceneSurfApproche(p, t);
+    else if (m_key == "surf_limites")
+        sceneSurfVueDessus(p, t, 0, 2 | 8, QString::fromUtf8("Parois (limites)"),
+                           QString::fromUtf8("Contre une paroi l'outil s'arrête, il sort par les côtés libres"));
+    else if (m_key.startsWith("surf_strat_")) {
+        static const char *titres[5] = {
+            "Aller-retour, changement de ligne dehors", "Aller-retour, changement de ligne en bord",
+            "Un sens, retour dehors en rapide", "Un sens, retour en bord en rapide", "Escargot (de l'extérieur vers le centre)" };
+        static const char *leg[5] = {
+            "Le décalage entre lignes se fait hors de la pièce",
+            "Le décalage se fait centre outil sur le bord de la pièce",
+            "Toutes les lignes dans le même sens, retour dégagé",
+            "Même sens, l'outil revient au bord de la pièce",
+            "Boucles fermées qui se resserrent, finit au centre" };
+        const int s = qBound(0, m_key.mid(11).toInt(), 4);
+        sceneSurfVueDessus(p, t, s, 0, QString::fromUtf8(titres[s]), QString::fromUtf8(leg[s]));
+    }
     else if (m_key.startsWith("posref_") || m_key.startsWith("posang_"))
         scenePosition(p, t, m_key.mid(7).toInt(), m_key.startsWith("posang_"));
 }
@@ -1001,5 +1028,405 @@ void HelpAnimWidget::scenePosition(QPainter &p, double t, int point, bool angle)
                                   : QString::fromUtf8("La poche tourne autour du coin %1, placé sur le X / Y").arg(point))
                     : QString::fromUtf8("%1 de la poche se place sur le X / Y").arg(
                           nom.left(1).toUpper() + nom.mid(1)),
+              kCote, false, Qt::AlignHCenter);
+}
+
+// ═════════════════════════════════════════════════════════════
+//  SURFAÇAGE (cycle type TNC 233)
+// ═════════════════════════════════════════════════════════════
+namespace {
+const QColor kFace(0xD9, 0xE3, 0xEC);       // surface déjà surfacée (vue de dessus)
+
+struct SegS { QPointF a, b; bool rapide; };
+
+// Parcours de surfaçage vue de dessus (lignes selon X, Y écran vers le haut)
+QVector<SegS> parcoursSurf(const QRectF &b, double r, double app, int strat, int lim)
+{
+    QVector<SegS> v;
+    auto F = [&](QPointF a, QPointF c) { if (a != c) v.append({a, c, false}); };
+    auto R = [&](QPointF a, QPointF c) { if (a != c) v.append({a, c, true}); };
+    const bool wXm = lim & 1, wXp = lim & 2, wYm = lim & 4, wYp = lim & 8;
+    // centre outil : contre paroi = bord ∓ R ; libre = un peu dans la matière
+    const double yBas  = wYm ? b.bottom() - r : b.bottom() - r * 0.45;
+    const double yHaut = wYp ? b.top() + r    : b.top() + r * 0.45;
+    const double xOutG = wXm ? b.left() + r  : b.left() - r - app;
+    const double xOutD = wXp ? b.right() - r : b.right() + r + app;
+    const double xBordG = wXm ? b.left() + r  : b.left();
+    const double xBordD = wXp ? b.right() - r : b.right();
+
+    if (strat == 4) {                                   // escargot
+        const double pas = r * 1.4;
+        QRectF c(QPointF(b.left() + r * 0.45, b.top() + r * 0.45),
+                 QPointF(b.right() - r * 0.45, b.bottom() - r * 0.45));
+        QPointF cur(xOutG, c.bottom());
+        F(cur, c.bottomLeft()); cur = c.bottomLeft();
+        while (c.width() > 1 && c.height() > 1) {
+            F(cur, c.topLeft());    F(c.topLeft(), c.topRight());
+            F(c.topRight(), c.bottomRight());
+            const QRectF n = c.adjusted(pas, pas, -pas, -pas);
+            if (n.width() <= 1 || n.height() <= 1) {
+                // ligne centrale finale
+                const double yc = c.center().y();
+                F(c.bottomRight(), QPointF(c.left() + pas * 0.5, c.bottom()));
+                F(QPointF(c.left() + pas * 0.5, c.bottom()), QPointF(c.left() + pas * 0.5, yc));
+                F(QPointF(c.left() + pas * 0.5, yc), QPointF(c.right() - pas * 0.5, yc));
+                break;
+            }
+            F(c.bottomRight(), QPointF(n.left(), c.bottom()));
+            F(QPointF(n.left(), c.bottom()), n.bottomLeft());
+            cur = n.bottomLeft();
+            c = n;
+        }
+        return v;
+    }
+
+    const int nl = std::max(2, int(std::ceil((yBas - yHaut) / (r * 1.4))) + 1);
+    const double pas = (yBas - yHaut) / (nl - 1);
+    const bool dehors = (strat == 0 || strat == 2);
+    const bool unSens = (strat == 2 || strat == 3);
+    // on entre toujours par un côté libre (gauche si X− libre)
+    const bool entreeG = !wXm || wXp;
+    for (int i = 0; i < nl; ++i) {
+        const double y = yBas - pas * i;
+        const bool versD = unSens ? entreeG : ((i % 2 == 0) == entreeG);
+        const double xOutDep = versD ? xOutG : xOutD, xOutFin = versD ? xOutD : xOutG;
+        const double xBdDep  = versD ? xBordG : xBordD, xBdFin = versD ? xBordD : xBordG;
+        const double x0 = (i == 0 || dehors) ? xOutDep : xBdDep;
+        const double x1 = (i == nl - 1 || dehors) ? xOutFin : xBdFin;
+        F(QPointF(x0, y), QPointF(x1, y));
+        if (i == nl - 1) break;
+        const double yN = y - pas;
+        if (unSens) {
+            const double xs = dehors ? (entreeG ? xOutG : xOutD) : (entreeG ? xBordG : xBordD);
+            R(QPointF(x1, y), QPointF(xs, yN));
+        } else {
+            F(QPointF(x1, y), QPointF(x1, yN));
+        }
+    }
+    // passe de finition le long des parois
+    if (lim) {
+        QPointF last = v.isEmpty() ? QPointF() : v.last().b;
+        if (wYp && wXp) {
+            const QPointF a(xOutG, b.top() + r), c(b.right() - r, b.top() + r), d(b.right() - r, b.bottom() + r + app);
+            R(last, a); F(a, c); F(c, d);
+        } else if (wYp) {
+            const QPointF a(xOutG, b.top() + r), c(xOutD, b.top() + r);
+            R(last, a); F(a, c);
+        } else if (wXp) {
+            const QPointF a(b.right() - r, b.top() - r - app), c(b.right() - r, b.bottom() + r + app);
+            R(last, a); F(a, c);
+        }
+    }
+    return v;
+}
+
+// Dessine le parcours jusqu'à la fraction u (en longueur). Renvoie la position outil.
+QPointF dessinerParcoursSurf(QPainter &p, const QVector<SegS> &v, double u, double r,
+                             const QRectF &clip, bool trace, bool bord = true)
+{
+    double tot = 0;
+    for (const auto &s : v) tot += QLineF(s.a, s.b).length();
+    double reste = tot * u;
+    QPointF pos = v.isEmpty() ? QPointF() : v.first().a;
+    QPainterPath face;
+    struct Morceau { QPointF a, b; bool rapide; };
+    QVector<Morceau> faits;
+    for (const auto &s : v) {
+        const double L = QLineF(s.a, s.b).length();
+        if (reste <= 0) break;
+        const double f = std::min(1.0, reste / std::max(1e-6, L));
+        const QPointF e = s.a + (s.b - s.a) * f;
+        faits.append({s.a, e, s.rapide});
+        if (!s.rapide) { face.moveTo(s.a); face.lineTo(e); }
+        pos = e;
+        reste -= L;
+    }
+    // surface surfacée (largeur = Ø outil), limitée au brut
+    p.save();
+    p.setClipRect(clip);
+    p.setBrush(Qt::NoBrush);
+    p.setPen(QPen(kFace, 2 * r, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(face);
+    p.restore();
+    if (bord) { p.setPen(QPen(kBord, 1.2)); p.setBrush(Qt::NoBrush); p.drawRect(clip); }
+    if (trace) {
+        for (const auto &m : faits) {
+            p.setPen(m.rapide ? QPen(kRapide, 1.2, Qt::DashLine) : QPen(kAvance, 1.5));
+            p.drawLine(m.a, m.b);
+        }
+    }
+    return pos;
+}
+
+void dessinerParoi(QPainter &p, const QRectF &b, int cote, double ep)
+{
+    QRectF z;
+    switch (cote) {
+    case 0: z = QRectF(b.left() - ep, b.top() - ep, ep, b.height() + 2 * ep); break;
+    case 1: z = QRectF(b.right(), b.top() - ep, ep, b.height() + 2 * ep); break;
+    case 2: z = QRectF(b.left() - ep, b.bottom(), b.width() + 2 * ep, ep); break;
+    default: z = QRectF(b.left() - ep, b.top() - ep, b.width() + 2 * ep, ep); break;
+    }
+    p.save();
+    p.setPen(QPen(QColor(0x30, 0x30, 0x30), 1.0));
+    p.setBrush(kBride);
+    p.drawRect(z);
+    p.restore();
+}
+} // namespace
+
+// ── Vue de dessus générique : stratégies / limites ────────────
+void HelpAnimWidget::sceneSurfVueDessus(QPainter &p, double t, int strat, int lim,
+                                        const QString &titre, const QString &legende)
+{
+    drawTitre(p, titre);
+    const QRectF b(86, 62, 228, 158);
+    const double r = 18, app = 10;
+    drawMatiere(p, b);
+    for (int i = 0; i < 4; ++i) if (lim & (1 << i)) dessinerParoi(p, b, i, 16);
+
+    const QVector<SegS> v = parcoursSurf(b, r, app, strat, lim);
+    const double u = seg(t, 0.04, 0.90);
+    const QPointF pos = dessinerParcoursSurf(p, v, u, r, b, true);
+    drawOutilDessus(p, pos, r, t * 360 * 10);
+
+    if (lim) {
+        if (lim & 2) texteFond(p, QPointF(b.right() + 20, b.center().y()), "Paroi X+", kRapide, true, Qt::AlignLeft);
+        if (lim & 8) texteFond(p, QPointF(b.center().x(), b.top() - 26), "Paroi Y+", kRapide, true, Qt::AlignHCenter);
+        if (!(lim & 1)) texteFond(p, QPointF(b.left() - 34, b.center().y()), QString::fromUtf8("libre"), kAvance, false, Qt::AlignRight);
+        if (!(lim & 4)) texteFond(p, QPointF(b.left() + 50, b.bottom() + 30), QString::fromUtf8("libre"), kAvance, false, Qt::AlignHCenter);
+    }
+    texteFond(p, QPointF(200, 268), legende, kCote, false, Qt::AlignHCenter);
+}
+
+// ── 1er / 2e côté signés depuis le point de départ ────────────
+void HelpAnimWidget::sceneSurfCotes(QPainter &p, double t)
+{
+    drawTitre(p, QString::fromUtf8("1er côté (± X) et 2e côté (± Y)"));
+    const bool neg = t >= 0.5;                       // 2e moitié : 1er côté négatif
+    const double tt = neg ? (t - 0.5) * 2 : t * 2;
+    const QPointF c0(200, 214);                      // point de départ (X / Y)
+    const double L = 150, Wd = 124, r = 16;
+    const QRectF b = neg ? QRectF(c0.x() - L, c0.y() - Wd, L, Wd) : QRectF(c0.x(), c0.y() - Wd, L, Wd);
+    drawMatiere(p, b);
+    const QVector<SegS> v = parcoursSurf(b, r, 8, 0, 0);
+    const QPointF pos = dessinerParcoursSurf(p, v, seg(tt, 0.30, 0.95), r, b, false);
+    p.setPen(QPen(kBord, 1.2)); p.setBrush(Qt::NoBrush); p.drawRect(b);
+    if (tt > 0.30) drawOutilDessus(p, pos, r, t * 360 * 10);
+
+    // point de départ
+    p.setPen(QPen(kRapide, 2));
+    p.drawLine(c0 + QPointF(-7, -7), c0 + QPointF(7, 7));
+    p.drawLine(c0 + QPointF(-7, 7), c0 + QPointF(7, -7));
+    texteFond(p, c0 + QPointF(neg ? 12 : -12, 14), QString::fromUtf8("point de départ X / Y"), kRapide, true,
+              neg ? Qt::AlignLeft : Qt::AlignRight);
+
+    // cotes signées
+    const double sx = neg ? -1 : 1;
+    const double yC = b.bottom() + 42;
+    drawFleche(p, QPointF(c0.x(), yC), QPointF(c0.x() + sx * L, yC), kActif);
+    texteFond(p, QPointF(c0.x() + sx * L / 2, yC - 11), neg ? QString::fromUtf8("1er côté −") : "1er côté +",
+              kActif, true, Qt::AlignHCenter);
+    const double xC = neg ? c0.x() + 22 : c0.x() - 22;
+    drawFleche(p, QPointF(xC, c0.y()), QPointF(xC, c0.y() - Wd), kActif);
+    texteFond(p, QPointF(neg ? xC + 6 : xC - 6, c0.y() - Wd / 2), QString::fromUtf8("2e côté +"), kActif, true,
+              neg ? Qt::AlignLeft : Qt::AlignRight);
+    texteFond(p, QPointF(200, 40 + 4), neg ? QString::fromUtf8("Signe − : la surface part vers X−")
+                                          : QString::fromUtf8("Signe + : la surface part vers X+"),
+              kCote, false, Qt::AlignHCenter);
+}
+
+// ── Profondeur / passe : l'outil traverse toute la pièce ──────
+void HelpAnimWidget::sceneSurfPasses(QPainter &p, double t, bool highlightPasse)
+{
+    drawTitre(p, highlightPasse ? QString::fromUtf8("Profondeur de passe")
+                                : QString::fromUtf8("Profondeur à surfacer"));
+    const double yTop = 116, yBot = 250, bl = 96, br = 300, d = 36, passe = 22;
+    const int n = 3;
+    const double u = seg(t, 0.05, 0.90);
+    const double s = u * n;
+    const int k = std::min(n - 1, int(s));
+    const double f = (u >= 1.0) ? 1.0 : s - k;
+    const double xg = bl - d / 2 - 10, xd = br + d / 2 + 10;
+    const bool versD = (k % 2 == 0);
+    const double x = versD ? xg + (xd - xg) * f : xd - (xd - xg) * f;
+    const double yk = yTop + passe * (k + 1);
+
+    // matière restante : en-dessous du niveau atteint
+    QPainterPath m;
+    m.addRect(QRectF(bl, yTop + passe * k, br - bl, yBot - yTop - passe * k));
+    // partie de la passe en cours déjà enlevée
+    const double a = versD ? bl - 1 : std::max(bl, x - d / 2);
+    const double c = versD ? std::min(br, x + d / 2) : br + 1;
+    if (c > a) { QPainterPath e; e.addRect(QRectF(a, yTop + passe * k - 1, c - a, passe + 1)); m = m.subtracted(e); }
+    drawMatierePath(p, m);
+    // brut d'origine en pointillés
+    p.setPen(QPen(kCote, 0.8, Qt::DotLine)); p.setBrush(Qt::NoBrush);
+    p.drawRect(QRectF(bl, yTop, br - bl, yBot - yTop));
+    for (int i = 1; i <= n; ++i)
+        p.drawLine(QPointF(bl, yTop + passe * i), QPointF(br, yTop + passe * i));
+
+    drawOutilProfil(p, x, yk, d);
+    drawNiveau(p, yTop, 40, 330, "Z surface", kCote);
+
+    drawCote(p, QPointF(28, yTop), QPointF(28, yTop + passe * n), "", !highlightPasse);
+    texteFond(p, QPointF(12, yTop + passe * n + 14), "Profondeur", !highlightPasse ? kActif : kCote,
+              !highlightPasse, Qt::AlignLeft);
+    drawCote(p, QPointF(372, yTop), QPointF(372, yTop + passe), "", highlightPasse);
+    texteFond(p, QPointF(390, yTop + passe + 14), "Passe", highlightPasse ? kActif : kCote,
+              highlightPasse, Qt::AlignRight);
+    texteFond(p, QPointF(200, 268), QString::fromUtf8("L'outil sort complètement de la pièce à chaque passe"),
+              kCote, false, Qt::AlignHCenter);
+}
+
+// ── Surépaisseur de fond ──────────────────────────────────────
+void HelpAnimWidget::sceneSurfSurepFond(QPainter &p, double t)
+{
+    drawTitre(p, QString::fromUtf8("Surépaisseur de fond"));
+    const double yF = 150, se = 14, yBot = 250, bl = 96, br = 300, d = 36;
+    const double u = seg(t, 0.25, 0.90);
+    const double xg = bl - d / 2 - 10, xd = br + d / 2 + 10;
+    const double x = xg + (xd - xg) * u;
+
+    drawMatiere(p, QRectF(bl, yF, br - bl, yBot - yF));
+    // couche laissée par l'ébauche
+    const double a = (u > 0) ? std::min(br, std::max(bl, x + d / 2)) : bl;
+    p.setPen(QPen(kBord, 1.0)); p.setBrush(kSurep);
+    if (br > a) p.drawRect(QRectF(a, yF - se, br - a, se));
+    p.setPen(QPen(kCote, 0.8, Qt::DotLine)); p.setBrush(Qt::NoBrush);
+    p.drawRect(QRectF(bl, 96, br - bl, yF - se - 96));
+
+    drawOutilProfil(p, u > 0 ? x : xg, yF, d);
+    drawNiveau(p, yF, 40, 330, "Z fond", kCote);
+    drawCote(p, QPointF(372, yF - se), QPointF(372, yF), "", true);
+    texteFond(p, QPointF(390, yF + 16), QString::fromUtf8("surép."), kActif, true, Qt::AlignRight);
+    texteFond(p, QPointF(200, 268),
+              u <= 0 ? QString::fromUtf8("Après ébauche : matière laissée au fond")
+                     : QString::fromUtf8("Finition : une passe au Z final"),
+              kCote, false, Qt::AlignHCenter);
+}
+
+// ── Surépaisseur latérale (contre une paroi / épaulement) ─────
+void HelpAnimWidget::sceneSurfSurepLat(QPainter &p, double t)
+{
+    drawTitre(p, QString::fromUtf8("Surépaisseur latérale (paroi)"));
+    const double yTop = 96, yF = 176, yBot = 250, bl = 40, xw = 262, br = 340, se = 14, d = 36;
+    // pièce : fond surfacé + épaulement à droite
+    QPainterPath m;
+    m.addRect(QRectF(bl, yF, br - bl, yBot - yF));
+    m.addRect(QRectF(xw, yTop, br - xw, yF - yTop + 1));
+    drawMatierePath(p, m.simplified());
+    // surépaisseur sur la paroi, enlevée de haut en bas
+    const double u = seg(t, 0.25, 0.90);
+    const double yEnl = yTop + (yF - yTop) * u;
+    p.setPen(QPen(kBord, 1.0)); p.setBrush(kSurep);
+    if (yF > yEnl) p.drawRect(QRectF(xw - se, yEnl, se, yF - yEnl));
+    const double x = xw - d / 2;
+    drawOutilProfil(p, u > 0 ? x : x - se, u > 0 ? std::max(yTop + 20, yEnl) : yTop + 20, d);
+    drawNiveau(p, yF, 20, 240, "", kCote);
+    drawCote(p, QPointF(xw - se, yF + 34), QPointF(xw, yF + 34), "", true);
+    texteFond(p, QPointF(xw - se - 6, yF + 34), QString::fromUtf8("surép."), kActif, true, Qt::AlignRight);
+    texteFond(p, QPointF(xw + 38, yTop - 10), "paroi", kRapide, true, Qt::AlignHCenter);
+    texteFond(p, QPointF(200, 268),
+              u <= 0 ? QString::fromUtf8("Après ébauche : matière laissée contre la paroi")
+                     : QString::fromUtf8("Finition : l'outil longe la paroi"),
+              kCote, false, Qt::AlignHCenter);
+}
+
+// ── Rayon d'angle entre deux parois ───────────────────────────
+void HelpAnimWidget::sceneSurfRayon(QPainter &p, double t)
+{
+    drawTitre(p, QString::fromUtf8("Rayon d'angle entre parois"));
+    const double xw = 300, yw = 74, Ra = 40, r = 18;
+    // parois X+ et Y+ (épaulements), côtés gauche et bas libres
+    QPainterPath plancher;
+    plancher.moveTo(10, 270); plancher.lineTo(10, yw); plancher.lineTo(xw - Ra, yw);
+    plancher.arcTo(QRectF(xw - 2 * Ra, yw, 2 * Ra, 2 * Ra), 90, -90);
+    plancher.lineTo(xw, 270); plancher.closeSubpath();
+    QPainterPath tout; tout.addRect(QRectF(10, 34, 380, 236));
+    p.fillPath(plancher, kFace);
+    drawMatierePath(p, tout.subtracted(plancher));
+
+    const QPointF C(xw - Ra, yw + Ra);
+    const double rho = Ra - r;
+    QPainterPath traj;
+    traj.moveTo(30, yw + r);
+    traj.lineTo(C.x(), yw + r);
+    traj.arcTo(QRectF(C.x() - rho, C.y() - rho, 2 * rho, 2 * rho), 90, -90);
+    traj.lineTo(xw - r, 255);
+    const double u = seg(t, 0.05, 0.90);
+    p.setPen(QPen(kAvance, 1.5)); p.setBrush(Qt::NoBrush);
+    p.drawPath(cheminPartiel(traj, u));
+    drawOutilDessus(p, traj.pointAtPercent(u), r, t * 360 * 10);
+
+    const QPointF bordArc = C + QPointF(Ra * std::cos(M_PI / 4), -Ra * std::sin(M_PI / 4));
+    drawCote(p, C, bordArc, "", true);
+    texteFond(p, C + QPointF(-6, 10), "R", kActif, true, Qt::AlignRight);
+    texteFond(p, QPointF(345, 160), "Paroi X+", kRapide, true, Qt::AlignHCenter);
+    texteFond(p, QPointF(150, 52), "Paroi Y+", kRapide, true, Qt::AlignHCenter);
+    texteFond(p, QPointF(160, 262), QString::fromUtf8("Rayon ≥ rayon outil, sinon angle vif (R outil)"),
+              kCote, false, Qt::AlignHCenter);
+}
+
+// ── Recouvrement (pas latéral) ────────────────────────────────
+void HelpAnimWidget::sceneSurfRecouvrement(QPainter &p, double t)
+{
+    drawTitre(p, QString::fromUtf8("Recouvrement entre passes"));
+    const QRectF b(70, 70, 260, 170);
+    const double r = 30, pas = 2 * r * 0.70;
+    const double y1 = b.bottom() - r * 0.45, y2 = y1 - pas;
+    drawMatiere(p, b);
+    QVector<SegS> v;
+    v.append({QPointF(b.left() - r - 8, y1), QPointF(b.right() + r + 8, y1), false});
+    v.append({QPointF(b.right() + r + 8, y1), QPointF(b.right() + r + 8, y2), false});
+    v.append({QPointF(b.right() + r + 8, y2), QPointF(b.left() - r - 8, y2), false});
+    const double u = seg(t, 0.05, 0.85);
+    const QPointF pos = dessinerParcoursSurf(p, v, u, r, b, true);
+    // bande reprise par la 2e passe
+    if (u > 0.6) {
+        QColor c = kActif; c.setAlpha(50);
+        p.fillRect(QRectF(b.left(), y2 + r - (2 * r - pas), b.width(), 2 * r - pas), c);
+    }
+    drawOutilDessus(p, pos, r, t * 360 * 10);
+    // cotes : Ø et pas
+    const double xc = b.left() + 30;
+    drawCote(p, QPointF(xc, y1 - r), QPointF(xc, y1 + r), "", false);
+    texteFond(p, QPointF(xc - 6, y1 + r - 6), QString::fromUtf8("Ø"), kCote, false, Qt::AlignRight);
+    drawCote(p, QPointF(b.right() - 30, y2), QPointF(b.right() - 30, y1), "pas", true, false);
+    texteFond(p, QPointF(200, 268), QString::fromUtf8("pas = recouvrement % × Ø outil"),
+              kCote, false, Qt::AlignHCenter);
+}
+
+// ── Approche latérale : l'outil descend hors de la pièce ──────
+void HelpAnimWidget::sceneSurfApproche(QPainter &p, double t)
+{
+    drawTitre(p, QString::fromUtf8("Approche latérale (côté libre)"));
+    const QRectF b(170, 60, 210, 190);
+    const double r = 34, app = 34;
+    const double xDep = b.left() - r - app, y = 160;
+    drawMatiere(p, b);
+    const double u = seg(t, 0.35, 0.95);
+    const double x = xDep + (b.right() + 40 - xDep) * u;
+    if (u > 0) {
+        p.save(); p.setClipRect(b);
+        p.setPen(QPen(kFace, 2 * r, Qt::SolidLine, Qt::RoundCap));
+        p.drawLine(QPointF(xDep, y), QPointF(x, y));
+        p.restore();
+        p.setPen(QPen(kAvance, 1.5));
+        p.drawLine(QPointF(xDep, y), QPointF(x, y));
+    }
+    p.setPen(QPen(kBord, 1.2)); p.setBrush(Qt::NoBrush); p.drawRect(b);
+    drawOutilDessus(p, QPointF(x, y), r, t * 360 * 10);
+    // cote de l'approche (bord pièce ↔ outil au départ)
+    p.setPen(QPen(kCote, 0.6, Qt::DashLine));
+    p.drawEllipse(QPointF(xDep, y), r, r);
+    drawCote(p, QPointF(xDep + r, y + r + 22), QPointF(b.left(), y + r + 22), "", true);
+    p.setPen(QPen(kCote, 0.8));
+    p.drawLine(QPointF(b.left(), b.bottom() - 4), QPointF(b.left(), y + r + 30));
+    p.drawLine(QPointF(xDep + r, y + 4), QPointF(xDep + r, y + r + 30));
+    texteFond(p, QPointF(xDep + r + app / 2, y + r + 40), "approche", kActif, true, Qt::AlignHCenter);
+    texteFond(p, QPointF(xDep, y - r - 14), t < 0.35 ? QString::fromUtf8("descente en Z ici") : QString(),
+              kRapide, true, Qt::AlignHCenter);
+    texteFond(p, QPointF(200, 268), QString::fromUtf8("L'outil descend hors matière puis attaque par le côté"),
               kCote, false, Qt::AlignHCenter);
 }

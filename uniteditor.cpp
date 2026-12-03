@@ -4451,7 +4451,25 @@ void UnitEditor::construireSurfacage()
     v->addWidget(sch);
 
     auto chg = [this]{ if (m_surfSchema) m_surfSchema->update(); if (!m_syncing) emit dataChanged(); };
-    connect(m_surfStrat, &QButtonGroup::idClicked, this, [chg](int){ chg(); });
+    connect(m_surfStrat, &QButtonGroup::idClicked, this, [this, chg](int id){
+        emit helpRequested(QString("surf_strat_%1").arg(id)); chg(); });
+    // aide animée au survol
+    {
+        struct Survol : QObject {
+            UnitEditor *ed; QString k;
+            Survol(UnitEditor *e, const QString &key, QObject *p) : QObject(p), ed(e), k(key) {}
+            bool eventFilter(QObject*, QEvent *ev) override {
+                if (ev->type() == QEvent::Enter || ev->type() == QEvent::FocusIn) emit ed->helpRequested(k);
+                return false;
+            }
+        };
+        for (int i = 0; i < 5; ++i)
+            if (auto *b = m_surfStrat->button(i))
+                b->installEventFilter(new Survol(this, QString("surf_strat_%1").arg(i), b));
+        for (int i = 0; i < 4; ++i)
+            m_surfLim[i]->installEventFilter(new Survol(this, "surf_limites", m_surfLim[i]));
+        m_surfAppLat->installEventFilter(new Survol(this, "surf_app_lat", m_surfAppLat));
+    }
     for (int i = 0; i < 4; ++i)
         connect(m_surfLim[i], &QToolButton::toggled, this, [this, i, chg](bool on){
             if (on) {                                     // 4 parois : refusé (on entre par un côté libre)

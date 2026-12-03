@@ -58,6 +58,15 @@ private:
     void sceneDiametre(QPainter &p, double t);
     void sceneSurepLatCirc(QPainter &p, double t);
     void scenePosition(QPainter &p, double t, int point, bool angle);
+    // Surfaçage (cycle 233)
+    void sceneSurfVueDessus(QPainter &p, double t, int strat, int lim, const QString &titre, const QString &legende);
+    void sceneSurfCotes(QPainter &p, double t);
+    void sceneSurfPasses(QPainter &p, double t, bool highlightPasse);
+    void sceneSurfSurepFond(QPainter &p, double t);
+    void sceneSurfSurepLat(QPainter &p, double t);
+    void sceneSurfRayon(QPainter &p, double t);
+    void sceneSurfRecouvrement(QPainter &p, double t);
+    void sceneSurfApproche(QPainter &p, double t);
 
     // Outils de dessin
     static void drawMatiere(QPainter &p, const QRectF &r);

@@ -2801,13 +2801,40 @@ void ProgrammePage::showHelp(const QString &svgKey)
             {"cnt_surep_lat", "surep_lat"},   {"cnt_passe_fin", "surep_lat"} };
         animKey = versPoche.value(animKey, animKey);
     }
+    // Surfaçage : dessins propres au cycle (pas ceux de la poche)
+    const bool estSurf = (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()
+                          && m_blocks[m_currentIndex].type == BlockType::Surfacage);
+    if (estSurf) {
+        static const QHash<QString,QString> versSurf = {
+            {"longueur_largeur", "surf_cotes"},   {"profondeur", "surf_profondeur"},
+            {"prof_passe", "surf_passe"},          {"surep_fond", "surf_surep_fond"},
+            {"surep_lat", "surf_surep_lat"},       {"rayon_angle", "surf_rayon"},
+            {"recouvrement", "surf_recouvrement"}, {"passe_fin", "surf_surep_lat"} };
+        animKey = versSurf.value(animKey, animKey);
+    }
+    static const QHash<QString,QString> tipsSurf = {
+        {"surf_cotes",        "1er cote (X) et 2e cote (Y) depuis le point de depart : le signe donne le sens (+ ou -)"},
+        {"surf_profondeur",   "Profondeur a enlever depuis le dessus du brut (mm)"},
+        {"surf_passe",        "Profondeur de chaque passe (mm)"},
+        {"surf_surep_fond",   "Matiere laissee au fond par l'ebauche, enlevee en finition (mm)"},
+        {"surf_surep_lat",    "Matiere laissee contre les parois par l'ebauche, enlevee en finition (mm)"},
+        {"surf_rayon",        "Rayon dans l'angle entre deux parois (mm)"},
+        {"surf_recouvrement", "Pas lateral entre lignes en % du diametre outil"},
+        {"surf_app_lat",      "Distance entre l'outil et la piece au depart, cote libre (mm)"},
+        {"surf_limites",      "Cotes avec paroi : l'outil s'arrete contre, et finit la paroi"},
+        {"surf_strat_0",      "Aller-retour, decalage de ligne hors de la piece"},
+        {"surf_strat_1",      "Aller-retour, decalage de ligne au bord de la piece"},
+        {"surf_strat_2",      "Un seul sens, retour hors piece en rapide"},
+        {"surf_strat_3",      "Un seul sens, retour au bord en rapide"},
+        {"surf_strat_4",      "Escargot : boucles de l'exterieur vers le centre"},
+    };
     if (m_helpAnim && HelpAnimWidget::hasScene(animKey)
         && !(m_brutPreview && m_brutPreview->isVisible())) {
         m_helpLabel->setVisible(false);
         m_helpAnim->setVisible(true);
         m_helpAnim->setScene(animKey);
         if (m_helpTextLabel) {
-            const QString txt = tips.value(svgKey);
+            const QString txt = tipsSurf.contains(animKey) ? tipsSurf.value(animKey) : tips.value(svgKey);
             m_helpTextLabel->setVisible(!txt.isEmpty());
             m_helpTextLabel->setText(txt);
         }
