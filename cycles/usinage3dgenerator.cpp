@@ -2456,6 +2456,10 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     if (aZone) base = Intersect(versClip(pl.zone), versClip(pl.limite), FillRule::NonZero, 4);
                     else if (!pl.couches.isEmpty()) base = versClip(pl.couches.last().ombre);
                     if (base.empty()) base = chemin(zMin + 0.01);
+                    // contour du maillage : des milliers de points serrés -> allégé à 2 µm
+                    base = SimplifyPaths(base, 0.002);
+                    qDebug() << "[U3D] escargot : base" << base.size() << "contours,"
+                             << [&]{ size_t n = 0; for (const PathD &q : base) n += q.size(); return n; }() << "points";
                     // ── Tours à pas constant ──
                     //  1er tour : le contour lui-même (pointes vives). Ensuite, dans les
                     //  angles, RAYONS CONCENTRIQUES (rayon − pas à chaque tour, depuis
@@ -2466,24 +2470,24 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     std::vector<PathsD> tours;
                     {
                         const PathsD noyau = InflatePaths(base, -R0, JoinType::Round, EndType::Polygon, 2.0, 4, 0.001);
-                        for (int k = 0; k < 5000; ++k) {
+                        for (int k = 0; k < 5000 && !Progression::annuler; ++k) {
                             const double d = 0.05 + k * pasB;
                             PathsD t;
                             if (k == 0) t = InflatePaths(base, -d, JoinType::Miter, EndType::Polygon, 50.0, 4);
                             else if (d < R0) t = noyau.empty() ? PathsD() : InflatePaths(noyau, R0 - d, JoinType::Round, EndType::Polygon, 2.0, 4, 0.001);
                             else t = InflatePaths(base, -d, JoinType::Round, EndType::Polygon, 2.0, 4, 0.001);
                             if (t.empty()) { if (d >= R0 || noyau.empty()) break; continue; }
-                            tours.push_back(t);
+                            tours.push_back(SimplifyPaths(t, 0.002));
                         }
                     }
                     // ── Remplissage : là où un point est à plus d'un demi-pas d'un tour ──
                     PathsD rempl;
                     {
                         const PathsD dedans = InflatePaths(base, -0.05, JoinType::Miter, EndType::Polygon, 50.0, 4);
-                        PathsD lignes;
-                        for (const PathsD &t : tours) lignes.insert(lignes.end(), t.begin(), t.end());
-                        for (int it = 0; it < 3 && !dedans.empty(); ++it) {
-                            PathsD couv = InflatePaths(lignes, 0.55 * pasB, JoinType::Round, EndType::Joined, 2.0, 4);
+                        PathsD lignes;                                   // contrôle de couverture : précision 0,01 suffit
+                        for (const PathsD &t : tours) { const PathsD ts = SimplifyPaths(t, 0.01); lignes.insert(lignes.end(), ts.begin(), ts.end()); }
+                        for (int it = 0; it < 3 && !dedans.empty() && !Progression::annuler; ++it) {
+                            PathsD couv = InflatePaths(lignes, 0.55 * pasB, JoinType::Round, EndType::Joined, 2.0, 3);
                             if (!rempl.empty()) {
                                 const PathsD co = InflatePaths(rempl, 0.55 * pasB, JoinType::Round, EndType::Round, 2.0, 4);
                                 couv.insert(couv.end(), co.begin(), co.end());
@@ -2495,10 +2499,12 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             const PathsD zoneR = InflatePaths(trouOk, 0.5 * pasB, JoinType::Round, EndType::Polygon, 2.0, 4);
                             // passes vives (décalage simple) à mi-pas, coupées dans les trous
                             PathsD vives;
-                            for (int k = 0; k < 5000; ++k) {
+                            for (int k = 0; k < 5000 && !Progression::annuler; ++k) {
                                 const double d = 0.05 + (k + (it % 2 ? 0.0 : 0.5)) * pasB;
                                 const PathsD t = InflatePaths(base, -d, JoinType::Miter, EndType::Polygon, 50.0, 4);
                                 if (t.empty()) break;
+                                // seulement les décalages qui passent près d'un trou
+                                if (Intersect(t, zoneR, FillRule::NonZero, 3).empty()) continue;
                                 vives.insert(vives.end(), t.begin(), t.end());
                             }
                             int ajout = 0;
@@ -2577,6 +2583,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         posOk = true; px = m[i].x(); py = m[i].y(); pz = m[i].z(); fAMettre = true;
                         return qMin(i + 1, int(m.size()) - 1);
                     };
+                    qDebug() << "[U3D] escargot :" << tours.size() << "tours," << rempl.size() << "remplissages";
                     // remplissage : après les tours, morceaux dans l'ordre du plus proche
                     const int nTours = int(tours.size());
                     {
