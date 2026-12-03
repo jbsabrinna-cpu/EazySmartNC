@@ -4316,17 +4316,28 @@ protected:
         if (std::fabs(L) < 1e-6) L = 60; if (std::fabs(W) < 1e-6) W = 20;
         QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
         p.fillRect(rect(), QColor(250, 250, 250));
-        const double sx = (width() - 60) / std::fabs(L), sy = (height() - 50) / std::fabs(W);
+        const double sx = (width() - 60) / std::fabs(L), sy = (height() - 64) / std::fabs(W);
         const double k = qMin(sx, sy);
         const double w = std::fabs(L) * k, h = std::fabs(W) * k;
-        const QRectF r((width() - w) / 2, (height() - h) / 2, w, h);
+        const QRectF r((width() - w) / 2, (height() - 16 - h) / 2, w, h);
         p.setPen(QPen(QColor(90, 90, 90), 1)); p.setBrush(QColor(225, 232, 240)); p.drawRect(r);
-        // parois (épaisses, rouge)
-        p.setPen(QPen(QColor(200, 40, 40), 5, Qt::SolidLine, Qt::FlatCap));
-        if (lim & 1) p.drawLine(r.topLeft(), r.bottomLeft());
-        if (lim & 2) p.drawLine(r.topRight(), r.bottomRight());
-        if (lim & 4) p.drawLine(r.bottomLeft(), r.bottomRight());
-        if (lim & 8) p.drawLine(r.topLeft(), r.topRight());
+        // parois : murs hachurés contre le côté choisi
+        for (int i = 0; i < 4; ++i) {
+            if (!(lim & (1 << i))) continue;
+            const double e = 10;
+            QRectF z;
+            switch (i) {
+            case 0:  z = QRectF(r.left() - e, r.top() - e, e, r.height() + 2 * e); break;
+            case 1:  z = QRectF(r.right(), r.top() - e, e, r.height() + 2 * e); break;
+            case 2:  z = QRectF(r.left() - e, r.bottom(), r.width() + 2 * e, e); break;
+            default: z = QRectF(r.left() - e, r.top() - e, r.width() + 2 * e, e); break;
+            }
+            p.setPen(QPen(QColor(40, 40, 40), 1)); p.setBrush(QColor(0x4A, 0x4F, 0x55)); p.drawRect(z);
+            p.save(); p.setClipRect(z); p.setPen(QPen(QColor(150, 150, 150), 1));
+            for (double x = z.left() - z.height(); x < z.right(); x += 5)
+                p.drawLine(QPointF(x, z.bottom()), QPointF(x + z.height(), z.top()));
+            p.restore();
+        }
         // coin de départ (point programmé) et sens des côtés
         const QPointF c(L > 0 ? r.left() : r.right(), W > 0 ? r.bottom() : r.top());
         p.setPen(QPen(QColor(20, 120, 220), 2)); p.setBrush(Qt::NoBrush);
@@ -4339,7 +4350,7 @@ protected:
         p.drawText(ey + QPointF(-14, W > 0 ? -3 : 12), W > 0 ? "2e +" : QString::fromUtf8("2e −"));
         p.setPen(QColor(80, 80, 80));
         p.drawText(QRectF(0, height() - 16, width(), 16), Qt::AlignCenter,
-                   QString::fromUtf8("rouge = paroi   ●  = point programmé"));
+                   QString::fromUtf8("hachuré = paroi   ●  = point programmé"));
     }
 };
 
@@ -4385,6 +4396,29 @@ QIcon iconeStrategie(int s)
 }
 } // namespace
 
+// Icône d'une paroi (limite) : vue de dessus, mur hachuré sur le côté choisi
+QIcon iconeParoi(int cote)
+{
+    QPixmap pm(64, 44); pm.fill(Qt::transparent);
+    QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing);
+    const QRectF r(16, 10, 32, 24);
+    p.setPen(QPen(QColor(110, 110, 110), 1)); p.setBrush(QColor(225, 232, 240)); p.drawRect(r);
+    const double e = 8;
+    QRectF z;
+    switch (cote) {
+    case 0:  z = QRectF(r.left() - e, r.top() - 4, e, r.height() + 8); break;   // X−
+    case 1:  z = QRectF(r.right(), r.top() - 4, e, r.height() + 8); break;      // X+
+    case 2:  z = QRectF(r.left() - 4, r.bottom(), r.width() + 8, e); break;     // Y−
+    default: z = QRectF(r.left() - 4, r.top() - e, r.width() + 8, e); break;    // Y+
+    }
+    p.setPen(QPen(QColor(40, 40, 40), 1)); p.setBrush(QColor(0x4A, 0x4F, 0x55)); p.drawRect(z);
+    p.save(); p.setClipRect(z); p.setPen(QPen(QColor(150, 150, 150), 1));
+    for (double x = z.left() - z.height(); x < z.right(); x += 4)
+        p.drawLine(QPointF(x, z.bottom()), QPointF(x + z.height(), z.top()));
+    p.restore();
+    return QIcon(pm);
+}
+
 void UnitEditor::construireSurfacage()
 {
     if (m_surfBox || !ui->layoutPMpoche) return;
@@ -4426,7 +4460,10 @@ void UnitEditor::construireSurfacage()
         m_surfLim[i] = new QToolButton;
         m_surfLim[i]->setCheckable(true);
         m_surfLim[i]->setText(QString::fromUtf8(noms[i]));
-        m_surfLim[i]->setMinimumSize(56, 30);
+        m_surfLim[i]->setIcon(iconeParoi(i));
+        m_surfLim[i]->setIconSize(QSize(64, 44));
+        m_surfLim[i]->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        m_surfLim[i]->setMinimumSize(72, 66);
         m_surfLim[i]->setStyleSheet("QToolButton{border:1px solid #b0b0b0;border-radius:3px;background:white;font-weight:bold;}"
                                     "QToolButton:checked{border:2px solid #c82828;background:#ffd9d9;color:#a00000;}");
         hl->addWidget(m_surfLim[i]);
@@ -4434,10 +4471,6 @@ void UnitEditor::construireSurfacage()
     hl->addStretch();
     v->addLayout(hl);
 
-    auto *f = new QFormLayout;
-    m_surfAppLat = new QLineEdit("2");
-    f->addRow(QString::fromUtf8("Approche latérale (côté libre)"), m_surfAppLat);
-    v->addLayout(f);
 
     auto *sch = new SchemaSurfacage;
     sch->lire = [this](double &L, double &W, int &lim, int &st) {
@@ -4449,6 +4482,11 @@ void UnitEditor::construireSurfacage()
     };
     m_surfSchema = sch;
     v->addWidget(sch);
+
+    auto *f = new QFormLayout;
+    m_surfAppLat = new QLineEdit("2");
+    f->addRow(QString::fromUtf8("Approche latérale (côté libre)"), m_surfAppLat);
+    v->addLayout(f);
 
     auto chg = [this]{ if (m_surfSchema) m_surfSchema->update(); if (!m_syncing) emit dataChanged(); };
     connect(m_surfStrat, &QButtonGroup::idClicked, this, [this, chg](int id){
