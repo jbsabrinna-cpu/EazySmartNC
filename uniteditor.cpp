@@ -2630,7 +2630,7 @@ void UnitEditor::load(const PocheData &d)
     if (m_bgOrigine)       m_bgOrigine->setHeritance(!d.origineLocal);
     ui->spinGlobRecouvrement->setValue(d.recouvrement);
     if (m_surfBox) {                                    // surfaçage
-        if (auto *b = m_surfStrat->button(qBound(0, d.surfStrategie, 4))) b->setChecked(true);
+        if (auto *b = m_surfStrat->button(d.surfStrategie == 3 ? 2 : qBound(0, d.surfStrategie, 4))) b->setChecked(true);
         for (int i = 0; i < 4; ++i) {
             const bool w = m_surfLim[i]->blockSignals(true);
             m_surfLim[i]->setChecked(d.surfLimites & (1 << i));
@@ -4439,6 +4439,7 @@ void UnitEditor::construireSurfacage()
                                    "Un seul sens, fin de ligne en bord, redescente toujours hors matière",
                                    "Escargot de l'extérieur vers le centre"};
     for (int i = 0; i < 5; ++i) {
+        if (i == 3) continue;     // mode 3 (un sens, fin en bord) supprimé : identique au mode 2
         auto *b = new QToolButton;
         b->setCheckable(true);
         b->setIcon(iconeStrategie(i)); b->setIconSize(QSize(64, 44));

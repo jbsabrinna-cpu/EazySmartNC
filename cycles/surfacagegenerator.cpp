@@ -44,7 +44,8 @@ QVector<GCodeLine> SurfacageGenerator::generate(int blkId)
     const int lim = d.surfLimites & 15;
     const bool wXm = lim & LIM_XM, wXp = lim & LIM_XP, wYm = lim & LIM_YM, wYp = lim & LIM_YP;
     if (wXm + wXp + wYm + wYp > 3) { out << comment("ERREUR : 4 parois = une poche (il faut au moins un cote libre)", blkId); return out; }
-    const int strat = qBound(0, d.surfStrategie, 4);
+    int strat = qBound(0, d.surfStrategie, 4);
+    if (strat == 3) strat = 2;     // ancien mode 3 (supprimé) -> un sens, retour dehors
     const double app = qMax(0.0, d.surfApprocheLat);
     const double pas = qMax(0.05, 2.0 * R * qBound(1, d.recouvrement, 200) / 100.0);
     const bool avalant = d.modeFraisage == 0;
