@@ -32,6 +32,7 @@ SOURCES += \
     cycles/pochecontourgenerator.cpp \
     cycles/pochecircgenerator.cpp \
     cycles/pocherectgenerator.cpp \
+    cycles/surfacagegenerator.cpp \
     cycles/percagegenerator.cpp \
     cycles/fraisagetrougenerator.cpp \
     cycles/usinage3dgenerator.cpp \
@@ -78,6 +79,7 @@ HEADERS += \
     cycles/pochecontourgenerator.h \
     cycles/pochecircgenerator.h \
     cycles/pocherectgenerator.h \
+    cycles/surfacagegenerator.h \
     cycles/percagegenerator.h \
     cycles/fraisagetrougenerator.h \
     cycles/usinage3dgenerator.h \

@@ -12,6 +12,8 @@
 #include <functional>
 #include <QStringList>
 #include <QJsonObject>
+class QToolButton;
+class QLineEdit;
 #include <QLineEdit>
 #include <QRadioButton>
 #include <QSpinBox>
@@ -103,6 +105,13 @@ struct PocheData {
     bool    spindleByVc  = false;
     bool    brocheCW     = true;
     bool    positionnementG0 = true;
+    // ── Surfaçage (cycle 233) ──
+    //  stratégie : 0 aller-retour dehors, 1 aller-retour en bord,
+    //  2 un sens retour dehors, 3 un sens retour en bord, 4 escargot
+    //  limites (parois) : 1 = X−, 2 = X+, 4 = Y−, 8 = Y+
+    int     surfStrategie   = 0;
+    int     surfLimites     = 0;
+    double  surfApprocheLat = 2.0;
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -440,6 +449,8 @@ public slots:
     void setContourFile(const QString &path, const QString &name);
     // Bascule la page PM Contour en mode « Poche de contour »
     void setPocheContourMode(bool on);
+    // Bascule la page PM poche en mode « Surfaçage » (cycle 233)
+    void setSurfacageMode(bool on);
     void majLignePendul();
     void applyToolData(const ToolData &tool);
 
@@ -612,6 +623,14 @@ private:
     QString       m_cntFilePath;
     QString       m_cntName;
     QJsonObject   m_cntStep;               // Contournage 3D (vide = contour 2D)
+    // ── Surfaçage ──
+    bool          m_surfMode = false;
+    QWidget      *m_surfBox  = nullptr;
+    QButtonGroup *m_surfStrat = nullptr;
+    QToolButton  *m_surfLim[4] = {nullptr, nullptr, nullptr, nullptr};   // X− X+ Y− Y+
+    QLineEdit    *m_surfAppLat = nullptr;
+    QWidget      *m_surfSchema = nullptr;
+    void construireSurfacage();
     QWidget      *m_cntBtnRow  = nullptr;  // Ouvrir .cnt / Dessiner / DXF
     QWidget      *m_cntStepRow = nullptr;  // Choisir sur le STEP
     void majModeStep();

@@ -18,6 +18,11 @@
 #include <QFocusEvent>
 #include <QTimer>
 #include <QPainter>
+#include <QToolButton>
+#include <QFormLayout>
+#include <QPaintEvent>
+#include <functional>
+#include <cmath>
 #include <QPixmap>
 #include <QPolygon>
 #include <QScrollArea>
@@ -2624,6 +2629,16 @@ void UnitEditor::load(const PocheData &d)
     if (m_bgAvanceLiaison) m_bgAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgOrigine)       m_bgOrigine->setHeritance(!d.origineLocal);
     ui->spinGlobRecouvrement->setValue(d.recouvrement);
+    if (m_surfBox) {                                    // surfaçage
+        if (auto *b = m_surfStrat->button(qBound(0, d.surfStrategie, 4))) b->setChecked(true);
+        for (int i = 0; i < 4; ++i) {
+            const bool w = m_surfLim[i]->blockSignals(true);
+            m_surfLim[i]->setChecked(d.surfLimites & (1 << i));
+            m_surfLim[i]->blockSignals(w);
+        }
+        m_surfAppLat->setText(QString::number(d.surfApprocheLat));
+        if (m_surfSchema) m_surfSchema->update();
+    }
 
     m_posG0 = d.positionnementG0;
     if (d.positionnementG0) {
@@ -2678,6 +2693,12 @@ PocheData UnitEditor::save() const
     d.rayonEntreeSortie = ui->editPMRayonES->text().toDouble();   // 0 = rayon coin
     d.avanceFinMode  = m_modeAvanceFin;            d.posAngulaire   = ui->editPMAngulaire->text().toDouble();
     d.positionPoche  = m_posGroup->checkedId();    d.fichierPoints  = ui->editSomModelePts->text();
+    if (m_surfBox) {                                    // surfaçage
+        d.surfStrategie = qMax(0, m_surfStrat->checkedId());
+        d.surfLimites = 0;
+        for (int i = 0; i < 4; ++i) if (m_surfLim[i]->isChecked()) d.surfLimites |= (1 << i);
+        d.surfApprocheLat = m_surfAppLat->text().replace(',', '.').toDouble();
+    }
 
     d.modeUsin = m_modeUsin ? m_modeUsin->mode() : 0;
 
@@ -4275,4 +4296,194 @@ void UnitEditor::setStepContour(const QJsonObject &step, double zDepart, double 
     if (m_cntProfondeur) m_cntProfondeur->setText(QString::number(profondeur));
     majModeStep();
     emit dataChanged();
+}
+
+
+// ═══════════════════════ SURFAÇAGE (cycle 233) ═══════════════════════
+//  Même page que la poche rectangulaire : coin de départ (position) +
+//  1er et 2e côté SIGNÉS, profondeur, passes, surépaisseurs. En plus :
+//  stratégie (5 icônes), limites côté par côté, approche latérale.
+namespace {
+// Petit dessin du rectangle : coin de départ, sens des côtés, parois
+class SchemaSurfacage : public QWidget {
+public:
+    std::function<void(double &, double &, int &, int &)> lire;
+    explicit SchemaSurfacage(QWidget *p = nullptr) : QWidget(p) { setMinimumSize(220, 150); }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        double L = 60, W = 20; int lim = 0, strat = 0;
+        if (lire) lire(L, W, lim, strat);
+        if (std::fabs(L) < 1e-6) L = 60; if (std::fabs(W) < 1e-6) W = 20;
+        QPainter p(this); p.setRenderHint(QPainter::Antialiasing);
+        p.fillRect(rect(), QColor(250, 250, 250));
+        const double sx = (width() - 60) / std::fabs(L), sy = (height() - 50) / std::fabs(W);
+        const double k = qMin(sx, sy);
+        const double w = std::fabs(L) * k, h = std::fabs(W) * k;
+        const QRectF r((width() - w) / 2, (height() - h) / 2, w, h);
+        p.setPen(QPen(QColor(90, 90, 90), 1)); p.setBrush(QColor(225, 232, 240)); p.drawRect(r);
+        // parois (épaisses, rouge)
+        p.setPen(QPen(QColor(200, 40, 40), 5, Qt::SolidLine, Qt::FlatCap));
+        if (lim & 1) p.drawLine(r.topLeft(), r.bottomLeft());
+        if (lim & 2) p.drawLine(r.topRight(), r.bottomRight());
+        if (lim & 4) p.drawLine(r.bottomLeft(), r.bottomRight());
+        if (lim & 8) p.drawLine(r.topLeft(), r.topRight());
+        // coin de départ (point programmé) et sens des côtés
+        const QPointF c(L > 0 ? r.left() : r.right(), W > 0 ? r.bottom() : r.top());
+        p.setPen(QPen(QColor(20, 120, 220), 2)); p.setBrush(Qt::NoBrush);
+        p.drawEllipse(c, 5, 5);
+        p.setPen(QPen(QColor(20, 120, 220), 1.5));
+        const QPointF ex = c + QPointF(L > 0 ? 28 : -28, 0), ey = c + QPointF(0, W > 0 ? -28 : 28);
+        p.drawLine(c, ex); p.drawLine(c, ey);
+        QFont f = p.font(); f.setPointSize(8); p.setFont(f);
+        p.drawText(ex + QPointF(L > 0 ? 3 : -38, 4), L > 0 ? "1er +" : QString::fromUtf8("1er −"));
+        p.drawText(ey + QPointF(-14, W > 0 ? -3 : 12), W > 0 ? "2e +" : QString::fromUtf8("2e −"));
+        p.setPen(QColor(80, 80, 80));
+        p.drawText(QRectF(0, height() - 16, width(), 16), Qt::AlignCenter,
+                   QString::fromUtf8("rouge = paroi   ●  = point programmé"));
+    }
+};
+
+// Icône d'une stratégie (lignes rouges, comme les dessins du 233)
+QIcon iconeStrategie(int s)
+{
+    QPixmap pm(64, 44); pm.fill(Qt::transparent);
+    QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing);
+    const QRectF r(12, 6, 40, 32);
+    p.setPen(QPen(QColor(110, 110, 110), 1)); p.setBrush(QColor(240, 236, 228)); p.drawRect(r);
+    QPen pr(QColor(210, 30, 30), 1.6); QPen pd(QColor(210, 30, 30), 1.2, Qt::DashLine);
+    const double y[3] = {10, 22, 34};
+    auto fleche = [&](QPointF a, QPointF b) {
+        p.setPen(pr); p.drawLine(a, b);
+        const QPointF d = (b - a) / std::hypot(b.x() - a.x(), b.y() - a.y());
+        const QPointF m = (a + b) / 2, n(-d.y(), d.x());
+        QPolygonF t; t << m + d * 4 << m - d * 3 + n * 3 << m - d * 3 - n * 3;
+        p.setBrush(QColor(210, 30, 30)); p.drawPolygon(t); p.setBrush(Qt::NoBrush);
+    };
+    switch (s) {
+    case 0:   // aller-retour, retour dehors
+        fleche(QPointF(4, y[2]), QPointF(60, y[2])); p.drawLine(QPointF(60, y[2]), QPointF(60, y[1]));
+        fleche(QPointF(60, y[1]), QPointF(4, y[1]));  p.drawLine(QPointF(4, y[1]), QPointF(4, y[0]));
+        fleche(QPointF(4, y[0]), QPointF(60, y[0])); break;
+    case 1:   // aller-retour, en bord
+        fleche(QPointF(4, y[2]), QPointF(52, y[2])); p.drawLine(QPointF(52, y[2]), QPointF(52, y[1]));
+        fleche(QPointF(52, y[1]), QPointF(12, y[1])); p.drawLine(QPointF(12, y[1]), QPointF(12, y[0]));
+        fleche(QPointF(12, y[0]), QPointF(60, y[0])); break;
+    case 2:   // un sens, retour dehors
+        for (int i = 2; i >= 0; --i) fleche(QPointF(4, y[i]), QPointF(60, y[i]));
+        p.setPen(pd); p.drawLine(QPointF(60, y[2]), QPointF(4, y[1])); p.drawLine(QPointF(60, y[1]), QPointF(4, y[0])); break;
+    case 3:   // un sens, retour en bord
+        for (int i = 2; i >= 0; --i) fleche(QPointF(i == 2 ? 4 : 12, y[i]), QPointF(52, y[i]));
+        p.setPen(pd); p.drawLine(QPointF(52, y[2]), QPointF(12, y[1])); p.drawLine(QPointF(52, y[1]), QPointF(12, y[0])); break;
+    default:  // escargot
+        p.setPen(pr);
+        p.drawLine(QPointF(4, 38), QPointF(16, 38)); p.drawLine(QPointF(16, 38), QPointF(16, 10));
+        p.drawLine(QPointF(16, 10), QPointF(48, 10)); p.drawLine(QPointF(48, 10), QPointF(48, 32));
+        p.drawLine(QPointF(48, 32), QPointF(24, 32)); p.drawLine(QPointF(24, 32), QPointF(24, 18));
+        fleche(QPointF(24, 18), QPointF(40, 18)); break;
+    }
+    return QIcon(pm);
+}
+} // namespace
+
+void UnitEditor::construireSurfacage()
+{
+    if (m_surfBox || !ui->layoutPMpoche) return;
+    m_surfBox = new QWidget;
+    auto *v = new QVBoxLayout(m_surfBox);
+    v->setContentsMargins(0, 6, 0, 0);
+    auto *titre = new QLabel(QString::fromUtf8("SURFAÇAGE"));
+    titre->setStyleSheet("font-weight:bold;color:#404040;letter-spacing:2px;");
+    v->addWidget(titre);
+
+    // stratégie
+    v->addWidget(new QLabel(QString::fromUtf8("Stratégie")));
+    auto *hs = new QHBoxLayout; hs->setSpacing(4);
+    m_surfStrat = new QButtonGroup(this);
+    static const char *bulles[] = {"Aller-retour, changement de ligne à l'extérieur",
+                                   "Aller-retour, changement de ligne en bord de surface",
+                                   "Un seul sens, retour en rapide à l'extérieur",
+                                   "Un seul sens, retour en rapide en bord de surface",
+                                   "Escargot de l'extérieur vers le centre"};
+    for (int i = 0; i < 5; ++i) {
+        auto *b = new QToolButton;
+        b->setCheckable(true);
+        b->setIcon(iconeStrategie(i)); b->setIconSize(QSize(64, 44));
+        b->setToolTip(QString::fromUtf8(bulles[i]));
+        b->setStyleSheet("QToolButton{border:1px solid #b0b0b0;border-radius:3px;background:white;}"
+                         "QToolButton:checked{border:2px solid #2a7ad5;background:#dceaff;}");
+        m_surfStrat->addButton(b, i);
+        hs->addWidget(b);
+    }
+    hs->addStretch();
+    v->addLayout(hs);
+    m_surfStrat->button(0)->setChecked(true);
+
+    // limites
+    v->addWidget(new QLabel(QString::fromUtf8("Parois (limites) — un côté au moins reste libre")));
+    auto *hl = new QHBoxLayout; hl->setSpacing(4);
+    static const char *noms[] = {"X−", "X+", "Y−", "Y+"};
+    for (int i = 0; i < 4; ++i) {
+        m_surfLim[i] = new QToolButton;
+        m_surfLim[i]->setCheckable(true);
+        m_surfLim[i]->setText(QString::fromUtf8(noms[i]));
+        m_surfLim[i]->setMinimumSize(56, 30);
+        m_surfLim[i]->setStyleSheet("QToolButton{border:1px solid #b0b0b0;border-radius:3px;background:white;font-weight:bold;}"
+                                    "QToolButton:checked{border:2px solid #c82828;background:#ffd9d9;color:#a00000;}");
+        hl->addWidget(m_surfLim[i]);
+    }
+    hl->addStretch();
+    v->addLayout(hl);
+
+    auto *f = new QFormLayout;
+    m_surfAppLat = new QLineEdit("2");
+    f->addRow(QString::fromUtf8("Approche latérale (côté libre)"), m_surfAppLat);
+    v->addLayout(f);
+
+    auto *sch = new SchemaSurfacage;
+    sch->lire = [this](double &L, double &W, int &lim, int &st) {
+        L = ui->editPMLongueur->text().replace(',', '.').toDouble();
+        W = ui->editPMLargeur->text().replace(',', '.').toDouble();
+        lim = 0;
+        for (int i = 0; i < 4; ++i) if (m_surfLim[i] && m_surfLim[i]->isChecked()) lim |= (1 << i);
+        st = m_surfStrat ? qMax(0, m_surfStrat->checkedId()) : 0;
+    };
+    m_surfSchema = sch;
+    v->addWidget(sch);
+
+    auto chg = [this]{ if (m_surfSchema) m_surfSchema->update(); if (!m_syncing) emit dataChanged(); };
+    connect(m_surfStrat, &QButtonGroup::idClicked, this, [chg](int){ chg(); });
+    for (int i = 0; i < 4; ++i)
+        connect(m_surfLim[i], &QToolButton::toggled, this, [this, i, chg](bool on){
+            if (on) {                                     // 4 parois : refusé (on entre par un côté libre)
+                int n = 0; for (int k = 0; k < 4; ++k) if (m_surfLim[k]->isChecked()) ++n;
+                if (n > 3) { const bool w = m_surfLim[i]->blockSignals(true); m_surfLim[i]->setChecked(false); m_surfLim[i]->blockSignals(w); return; }
+            }
+            chg();
+        });
+    connect(m_surfAppLat, &QLineEdit::textChanged, this, [chg](const QString &){ chg(); });
+    connect(ui->editPMLongueur, &QLineEdit::textChanged, this, [this](const QString &){ if (m_surfSchema) m_surfSchema->update(); });
+    connect(ui->editPMLargeur,  &QLineEdit::textChanged, this, [this](const QString &){ if (m_surfSchema) m_surfSchema->update(); });
+
+    ui->layoutPMpoche->insertWidget(1, m_surfBox);
+    m_surfBox->setVisible(false);
+}
+
+void UnitEditor::setSurfacageMode(bool on)
+{
+    if (on) construireSurfacage();
+    m_surfMode = on;
+    if (m_surfBox) m_surfBox->setVisible(on);
+    // la page poche rect sert de base : libellés du 233, champs inutiles cachés
+    if (ui->lblPMLongueur) ui->lblPMLongueur->setText(on ? QString::fromUtf8("1er côté (± X)") : QString::fromUtf8("Longueur de poche"));
+    if (ui->lblPMLargeur)  ui->lblPMLargeur->setText(on ? QString::fromUtf8("2e côté (± Y)") : QString::fromUtf8("Largeur de poche"));
+    if (ui->lblPMRayon)    ui->lblPMRayon->setText(on ? QString::fromUtf8("Rayon d'angle (parois)") : QString::fromUtf8("Rayon angle"));
+    if (ui->lblSomLongueur) ui->lblSomLongueur->setText(on ? QString::fromUtf8("1er côté ±") : QString::fromUtf8("Longueur"));
+    if (ui->lblSomLargeur)  ui->lblSomLargeur->setText(on ? QString::fromUtf8("2e côté ±") : QString::fromUtf8("Largeur"));
+    for (QWidget *w : {static_cast<QWidget*>(ui->lblPMAngulaire), static_cast<QWidget*>(ui->editPMAngulaire),
+                       static_cast<QWidget*>(ui->lblPMRayonES), static_cast<QWidget*>(ui->editPMRayonES),
+                       static_cast<QWidget*>(ui->lblPMPositionPoche), static_cast<QWidget*>(ui->widgetPositionPoche)})
+        if (w) w->setVisible(!on);
+    for (int i = 0; i < ui->tabWidget->count(); ++i)
+        if (ui->tabWidget->widget(i) == ui->tabPMpoche)
+            ui->tabWidget->setTabText(i, on ? QString::fromUtf8("PM surfaçage") : QString::fromUtf8("PM poche"));
 }

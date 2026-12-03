@@ -2669,8 +2669,13 @@ void MainWindow::setupProgSoftkeys()
                                       {":/unit/fraisage de poche rectangulaire.png", "Poche rect."},
                                       {":/unit/fraisage de poche circulaire.png",    "Poche circ."},
                                       {":/unit/fraisage de trou.png",                "Fraisage trou"},
+                                      {":/unit/surfacage.png",                       QString::fromUtf8("Surfaçage")},
                                       }, btns, m_programmePage);
     m_skIdx_poches = stack->indexOf(pgPoch);
+    connect(btns[3], &QToolButton::clicked, this, [this]{
+        m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertSurfacage();
+    });
     addBack(pgPoch, true);
 
     connect(btns[0], &QToolButton::clicked, this, [this]{

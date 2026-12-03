@@ -29,6 +29,9 @@ public:
     // usinage de la poche + retrait.
     QVector<GCodeLine> generate(int blkId) override;
 
+    // Positions de répétition (point / ligne / grille / cercle / tableau / .pnt)
+    static QVector<QPointF> positions(const PocheData &d);
+
 private:
     // Corps de l'usinage poche rectangulaire (ancien pocheRect).
     QVector<GCodeLine> pocheRectBody(int blkId) const;

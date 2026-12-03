@@ -19,6 +19,7 @@
 #include "contour3d.h"
 #include "contoureditor.h"
 #include "pocherectgenerator.h"   // architecture Strategy : cycle poche rect
+#include "surfacagegenerator.h"   // cycle surfaçage (233)
 #include "pochecircgenerator.h"   // architecture Strategy : cycle poche circ
 #include "contourgenerator.h"
 #include "pochecontourgenerator.h"     // architecture Strategy : cycle contournage
@@ -160,6 +161,9 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
     o["recouvrement"]   = d.recouvrement;
+    o["surfStrategie"]  = d.surfStrategie;
+    o["surfLimites"]    = d.surfLimites;
+    o["surfApprocheLat"]= d.surfApprocheLat;
     o["posG0"]          = d.positionnementG0;
     o["positionnementF"]= d.positionnementF;
     o["modeFraisage"]   = d.modeFraisage;
@@ -248,6 +252,9 @@ static PocheData pocheFromJson(const QJsonObject &o)
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
     d.recouvrement     = o["recouvrement"].toInt(75);
+    d.surfStrategie    = o["surfStrategie"].toInt(0);
+    d.surfLimites      = o["surfLimites"].toInt(0);
+    d.surfApprocheLat  = o["surfApprocheLat"].toDouble(2.0);
     d.positionnementG0 = o["posG0"].toBool(true);
     d.positionnementF  = o["positionnementF"].toDouble();
     d.modeFraisage     = o["modeFraisage"].toInt();
@@ -843,6 +850,29 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                    || b.type == BlockType::TenonCirc
                    || b.type == BlockType::Surfacage) {
             if (b.data.isEmpty()) { skipNote(b, "aucune donnee"); continue; }
+            if (b.type == BlockType::Surfacage) {           // cycle 233 : rectangle, limites, stratégies
+                PocheData d = pocheFromJson(b.data);
+                if (d.profondeur <= 0 || d.profPasse <= 0) { skipNote(b, "profondeur ou passe nulle"); continue; }
+                if (!d.approcheLocal)      d.approche      = gZApproche;
+                if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; }
+                {
+                    double zDep = 0.0;
+                    switch (d.positionMode) {
+                    case 0: zDep = d.posZ; break;
+                    case 1: zDep = d.ligneP2X; break;
+                    case 2: zDep = d.grilleOZ; break;
+                    case 3: zDep = d.cercleZ; break;
+                    case 4: { bool p = true; for (const auto &tp : d.tableauPts) { zDep = p ? tp.z : qMax(zDep, tp.z); p = false; } break; }
+                    default: break;
+                    }
+                    d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, zDep);
+                }
+                if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
+                if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
+                SurfacageGenerator gen(d);
+                lines << gen.generate(b.id);
+                continue;
+            }
             PocheData d = pocheFromJson(b.data);
             // Forcer le type selon le bloc
             if (b.type == BlockType::PocheCirc
@@ -2900,8 +2930,7 @@ void ProgrammePage::saveCurrentBlock()
             b.data = fraisageTrouToJson(ftd);
         }
     } else if (b.type == BlockType::Contour
-               || b.type == BlockType::PocheContour
-               || b.type == BlockType::Surfacage) {
+               || b.type == BlockType::PocheContour) {
         if (m_editor && m_rightStack && m_rightStack->currentIndex() == 1) {
             ContourData cd = m_editor->saveContour();
             b.data = contourToJson(cd);
@@ -3493,6 +3522,10 @@ void ProgrammePage::showBlockInEditor(int index)
             const UnitEditor::BlockMode bm =
                 (b.type==BlockType::PocheCirc) ? UnitEditor::PocheCirc : UnitEditor::PocheRect;
             m_editor->setBlockMode(bm);
+            m_editor->setSurfacageMode(b.type == BlockType::Surfacage);
+            if (b.type == BlockType::Surfacage && b.data.isEmpty()) {   // nouveau : valeurs de départ
+                d.surfApprocheLat = 2.0; d.recouvrement = 70; d.surfStrategie = 0;
+            }
             m_editor->load(d);
             CrashHandler::log("Poche: load OK");
         }
@@ -3636,11 +3669,17 @@ QString ProgrammePage::labelForBlock(const BlockData &b, int pos) const
     }
     case BlockType::Surfacage: {
         QString dim;
-        if (!b.data.isEmpty())
-            dim = QString("  %1×%2")
+        if (!b.data.isEmpty()) {
+            dim = QString("  %1×%2  Z%3")
                       .arg(b.data["longueur"].toDouble(),0,'f',1)
-                      .arg(b.data["largeur"].toDouble(),0,'f',1);
-        return QString("%1  Surfacage%2").arg(num, dim);
+                      .arg(b.data["largeur"].toDouble(),0,'f',1)
+                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+            const int l = b.data["surfLimites"].toInt(0);
+            QString lim;
+            if (l & 1) lim += " X-"; if (l & 2) lim += " X+"; if (l & 4) lim += " Y-"; if (l & 8) lim += " Y+";
+            if (!lim.isEmpty()) dim += QString::fromUtf8("  parois") + lim;
+        }
+        return QString::fromUtf8("%1  Surfaçage%2").arg(num, dim);
     }
     case BlockType::Rainure: {
         QString dim;

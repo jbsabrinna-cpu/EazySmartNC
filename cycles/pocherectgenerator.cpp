@@ -148,7 +148,11 @@ QVector<GCodeLine> PocheRectGenerator::generate(int blkId)
 
 QVector<QPointF> PocheRectGenerator::computePositionsPoche() const
 {
-    const PocheData &d = m_d;
+    return positions(m_d);
+}
+
+QVector<QPointF> PocheRectGenerator::positions(const PocheData &d)
+{
     QVector<QPointF> pts;
     switch (d.positionMode) {
 
