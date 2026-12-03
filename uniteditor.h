@@ -11,6 +11,7 @@
 #include <QKeyEvent>
 #include <functional>
 #include <QStringList>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QRadioButton>
 #include <QSpinBox>
@@ -207,6 +208,10 @@ struct ContourData {
     QString fonctionM2;
     QString contourName;
     QString contourFile;
+    // Contournage 3D : contour pris sur le STEP (vide = contour 2D .cnt / DXF)
+    //  {"pts":[[x,y,z]…] repère du STEP, "ferme":bool, "fichier":…}
+    QJsonObject step;
+    bool estStep() const { return step.contains("pts"); }
     int     descenteMode = 0;
     int     pendulMode   = 0;   // mode avance pendulaire
     int     avanceMode   = 0;
@@ -386,6 +391,8 @@ public:
     TrouData  saveTrou() const;
     void         load(const ContourData &data);
     ContourData  saveContour() const;
+    // Contournage 3D : contour choisi sur le STEP + Z proposés
+    void         setStepContour(const QJsonObject &step, double zDepart, double profondeur);
     void                 loadFraisageTrou(const FraisageTrouData &data);
     FraisageTrouData     saveFraisageTrou() const;
 
@@ -420,6 +427,7 @@ signals:
     void openPointFile();
     void editPointFile(const QString &path);
     void openDxfImport();
+    void openStepContour();          // Contournage 3D : choisir le contour sur le STEP
     void openContourEditor(const QString &filePath, const QString &name);
     void dataChanged();
     void saveRequested();
@@ -603,6 +611,10 @@ private:
     QLabel       *m_cntNomFichier   = nullptr;
     QString       m_cntFilePath;
     QString       m_cntName;
+    QJsonObject   m_cntStep;               // Contournage 3D (vide = contour 2D)
+    QWidget      *m_cntBtnRow  = nullptr;  // Ouvrir .cnt / Dessiner / DXF
+    QWidget      *m_cntStepRow = nullptr;  // Choisir sur le STEP
+    void majModeStep();
 
     // Radios Sommaire FraisageTrou (créés dynamiquement, insérés dans frameDescente/frameAvance)
     QRadioButton *m_somFtRbG0        = nullptr;  // positionnement G0

@@ -1257,7 +1257,8 @@ QWidget *Usinage3DEditor::barreFamilles()
                                              {QString::fromUtf8("Finition Z constant puis balayage"), "zbal"},
                                              {QString::fromUtf8("Reprise crayon (plus tard)"), "crayon"}}, true);
     famille(QString::fromUtf8("◯ Perçage"), {}, false);
-    famille(QString::fromUtf8("▭ 2D sur 3D"), {{QString::fromUtf8("Contournage + finition de contour"), "contour"}}, true);
+    // « 2D sur 3D → Contournage » : remplacé par le bloc Contournage 3D (softkey 3D).
+    // Le calcul reste pour les anciens programmes.
     h->addStretch();
     return m_barreFam;
 }

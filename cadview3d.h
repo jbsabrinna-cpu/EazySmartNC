@@ -77,6 +77,22 @@ public:
     void setVoirAxes(bool v);        // faces translucides + flèches des axes          // point le plus bas de la sélection (1e30 si vide)
     bool   selectionVide() const { return m_choisies.isEmpty() && m_segChoisis.isEmpty(); }
 
+    // ── Chaîne d'arêtes (bloc Contournage 3D) ──────────────────
+    //  fermé : un clic prend toute la boucle ; ouvert : chaque clic ajoute
+    //  une arête du STEP (d'un sommet à l'autre) au bout de la chaîne,
+    //  dans l'ordre des clics (= sens d'usinage). Re-clic sur la dernière : retirée.
+    void setModeChaine(bool actif, bool ferme);
+    QVector<QVector3D> chaine() const;            // points ordonnés (repère du STEP)
+    bool chaineFermee() const;
+    int  nbAretesChaine() const { return m_chaine.size(); }
+    double longueurArete(int i) const;
+    void chaineRetirerDerniere();
+    void chaineVider();
+    void chaineInverser();
+    void chaineGarder(int n);                     // garde les n premières arêtes
+    void setChaine(const QVector<QVector3D> &pts, bool ferme);   // une seule « arête » (rechargement)
+    void setChainePoints(const QVector<QVector3D> &pts, bool ferme) { setChaine(pts, ferme); }
+
 signals:
     void facesChanged();
     void pointChoisi(const QVector3D &p);
@@ -84,6 +100,7 @@ signals:
     void faceBoiteChoisie(int boite, int axe, bool plus);
     // point de la boîte du brut : indices 0 min, 1 milieu, 2 max par axe du STEP
     void pointBoiteChoisi(int ix, int iy, int iz);
+    void chaineChanged(const QString &message);
 
 protected:
     void initializeGL() override;
@@ -105,6 +122,7 @@ private:
     int  facePointee(const QPoint &pos, QVector3D *impact = nullptr) const;   // n° de triangle, -1 sinon
     int  sommetPointe(const QPoint &pos) const;    // n° de sommet d'arête visible à < 10 px, -1 sinon
     int  aretePointee(const QPoint &pos) const;    // n° de segment d'arête à < 7 px, -1 sinon
+    QVector<int> aretesPointees(const QPoint &pos) const;   // toutes celles à < 7 px, la plus proche d'abord
     QVector<int> boucle(int seg) const;            // segments de la boucle de ce segment
     void construireGraphe();
     void majSelection();
@@ -191,4 +209,12 @@ private:
     QVector<float> m_croix;
     QPoint m_appui;
     QString m_msgSel;
+    // chaîne d'arêtes
+    bool m_modeChaine = false, m_chaineFerme = true;
+    QVector<QVector<QVector3D>> m_chaine;          // arêtes, points ordonnés
+    QVector<int> areteBrep(int seg) const;         // points (indices m_pts) de l'arête B-rep, ordonnés
+    QVector<int> ordonnerSegs(const QVector<int> &segs) const;
+    QVector<QVector3D> raccord(const QVector3D &de, const QVector3D &a, const QVector3D &b) const;
+    void majChaine(const QString &msg);
+    void dessinerSensChaine(QPainter &p);
 };

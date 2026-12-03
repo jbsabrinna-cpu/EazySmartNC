@@ -7,6 +7,7 @@
 #include <QWheelEvent>
 #include <QKeyEvent>
 #include <QPainter>
+#include <QDebug>
 #include <QSurfaceFormat>
 #include <cmath>
 #include <QHash>
@@ -170,7 +171,7 @@ void CadView3D::majSelection()
     m_nExcl = m_sel.size() / 6 - m_nSel;
     // faces possibles (planes horizontales, non choisies) puis face survolée
     m_cand.clear();
-    if (m_selActive) {
+    if (m_selActive && !m_modeChaine) {
         for (int t = 0; t < m_triFace.size() && (t + 1) * 18 <= m_tri.size(); ++t) {
             const int f = m_triFace[t];
             if (m_zFace.contains(f) && !m_choisies.contains(f))
@@ -191,7 +192,11 @@ void CadView3D::majSelection()
             m_ligSel << p.x() << p.y() << p.z() << 0.f << 0.f << 1.f;
         }
     };
-    for (int s : m_segChoisis) ajSeg(s);
+    if (m_modeChaine) {                            // chaîne : tracée telle quelle (même hors arêtes du STEP)
+        const QVector<QVector3D> c = chaine();
+        for (int i = 0; i + 1 < c.size(); ++i)
+            for (const QVector3D &q : {c[i], c[i + 1]}) m_ligSel << q.x() << q.y() << q.z() << 0.f << 0.f << 1.f;
+    } else for (int s : m_segChoisis) ajSeg(s);
     m_nLigChoisi = m_ligSel.size() / 6;
     for (int s : m_segSurvol) ajSeg(s);
     m_nLigSurvol = m_ligSel.size() / 6 - m_nLigChoisi;
@@ -621,6 +626,7 @@ void CadView3D::paintGL()
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     dessinerTriedre(p);
+    if (m_modeChaine) dessinerSensChaine(p);
     if (!m_msgSel.isEmpty()) {
         QFont fs = p.font(); fs.setPointSize(12); fs.setBold(true); p.setFont(fs);
         p.setPen(QColor(120, 230, 140));
@@ -777,6 +783,69 @@ void CadView3D::mouseReleaseEvent(QMouseEvent *e)
         update();
         return;
     }
+    if (m_modeChaine) {                                  // chaîne d'arêtes (contournage 3D)
+        const QVector<int> cands = aretesPointees(e->pos());
+        if (cands.isEmpty()) return;
+        int sg = cands.first();
+        if (!m_chaineFerme && !m_chaine.isEmpty()) {     // plusieurs arêtes l'une sur l'autre : celle qui raccorde
+            const QVector3D deb = m_chaine.first().first(), fin = m_chaine.last().last();
+            for (int c : cands) {
+                const QVector<int> a = areteBrep(c);
+                if (a.size() < 2) continue;
+                const QVector3D p0 = m_pts[a.first()], p1 = m_pts[a.last()];
+                auto pr = [](const QVector3D &u, const QVector3D &v) { return (u - v).lengthSquared() < 2.5e-3f; };
+                if (pr(p0, fin) || pr(p1, fin) || (m_chaine.size() == 1 && (pr(p0, deb) || pr(p1, deb)))) { sg = c; break; }
+            }
+        }
+        QVector<int> ptsIdx = m_chaineFerme ? ordonnerSegs(boucle(sg)) : areteBrep(sg);
+        if (ptsIdx.size() < 2) return;
+        QVector<QVector3D> ar;
+        for (int k : ptsIdx) ar << m_pts[k];
+        auto proche = [](const QVector3D &a, const QVector3D &b) { return (a - b).lengthSquared() < 2.5e-3f; };   // 0,05 mm
+        QString msg;
+        if (m_chaineFerme) {
+            m_chaine.clear();
+            m_chaine << ar;
+            msg = QString::fromUtf8("Contour fermé : %1 points").arg(ar.size());
+        } else if (m_chaine.isEmpty()) {
+            m_chaine << ar;
+            msg = QString::fromUtf8("1 arête — cliquez la suivante (elle doit toucher un bout de la chaîne)");
+        } else {
+            const QVector<QVector3D> &der = m_chaine.last();
+            const bool memeQueDer = der.size() == ar.size()
+                && ((proche(der.first(), ar.first()) && proche(der.last(), ar.last()))
+                    || (proche(der.first(), ar.last()) && proche(der.last(), ar.first())));
+            if (memeQueDer) {
+                m_chaine.removeLast();
+                msg = QString::fromUtf8("Dernière arête retirée");
+            } else {
+                const QVector3D fin = m_chaine.last().last();
+                if (m_chaine.size() == 1 && !proche(fin, ar.first()) && !proche(fin, ar.last())) {
+                    // la 1re arête est peut-être à l'envers : on la retourne si ça raccorde
+                    const QVector3D deb = m_chaine.first().first();
+                    if (proche(deb, ar.first()) || proche(deb, ar.last())) std::reverse(m_chaine[0].begin(), m_chaine[0].end());
+                }
+                const QVector3D f2 = m_chaine.last().last();
+                if (proche(f2, ar.last())) std::reverse(ar.begin(), ar.end());
+                if (proche(f2, ar.first())) {
+                    m_chaine << ar;
+                    msg = QString::fromUtf8("%1 arêtes").arg(m_chaine.size());
+                } else if (const QVector<QVector3D> pont = raccord(f2, ar.first(), ar.last()); !pont.isEmpty()) {
+                    // petites arêtes entre les deux (bande étroite, < 3 mm) : ajoutées toutes seules
+                    if (proche(pont.last(), ar.last())) std::reverse(ar.begin(), ar.end());
+                    m_chaine << pont << ar;
+                    msg = QString::fromUtf8("%1 arêtes (raccord de %2 mm ajouté)").arg(m_chaine.size())
+                              .arg([&]{ double l = 0; for (int i = 1; i < pont.size(); ++i) l += (pont[i] - pont[i - 1]).length(); return l; }(), 0, 'f', 2);
+                } else {
+                    const float ec = qMin((f2 - ar.first()).length(), (f2 - ar.last()).length());
+                    qDebug() << "[Chaine] refus : bout" << f2 << "arete" << ar.first() << ar.last() << "ecart" << ec;
+                    msg = QString::fromUtf8("REFUSÉ : cette arête ne touche pas le bout de la chaîne (écart %1 mm)").arg(ec, 0, 'f', 3);
+                }
+            }
+        }
+        majChaine(msg);
+        return;
+    }
     const int s = aretePointee(e->pos());
     if (s >= 0) {
         const QVector<int> b = boucle(s);
@@ -803,9 +872,18 @@ void CadView3D::mouseMoveEvent(QMouseEvent *e)
     if (m_selActive && e->buttons() == Qt::NoButton) {
         // survol : la face plane sous la souris s'allume en jaune
         const int s = aretePointee(e->pos());
-        QVector<int> b = s >= 0 ? boucle(s) : QVector<int>();
+        QVector<int> b;
+        if (s >= 0) {
+            if (m_modeChaine && !m_chaineFerme) {      // arête B-rep seule
+                const QVector<int> pi = areteBrep(s);
+                for (int i = 0; i + 1 < pi.size(); ++i)
+                    for (int n : m_segsDuPt[pi[i]])
+                        if ((m_segs[n].first == pi[i] && m_segs[n].second == pi[i + 1]) ||
+                            (m_segs[n].second == pi[i] && m_segs[n].first == pi[i + 1])) { b << n; break; }
+            } else b = boucle(s);
+        }
         int f = -1;
-        if (b.isEmpty()) {
+        if (b.isEmpty() && !m_modeChaine) {
             const int t = facePointee(e->pos());
             f = (t >= 0 && t < m_triFace.size()) ? m_triFace[t] : -1;
         }
@@ -868,6 +946,11 @@ void CadView3D::construireGraphe()
         const QVector3D b(m_aretes[i + 6], m_aretes[i + 7], m_aretes[i + 8]);
         const int ia = pt(a), ib = pt(b);
         if (ia == ib) continue;
+        // arête commune à deux faces : le STEP la donne deux fois -> une seule
+        bool double_ = false;
+        for (int n : m_segsDuPt[ia])
+            if ((m_segs[n].first == ia && m_segs[n].second == ib) || (m_segs[n].first == ib && m_segs[n].second == ia)) { double_ = true; break; }
+        if (double_) continue;
         m_segs << qMakePair(ia, ib);
         m_segsDuPt[ia] << m_segs.size() - 1;
         m_segsDuPt[ib] << m_segs.size() - 1;
@@ -885,7 +968,12 @@ int CadView3D::aretePointee(const QPoint &pos) const
     };
     const QPointF m(pos);
     int best = -1; double dBest = 7.0;
+    const QMatrix4x4 vv = vue();
     for (int s = 0; s < m_segs.size(); ++s) {
+        // arête vue en bout (dans l'axe de la vue) : un point à l'écran, on l'ignore
+        // (vue de dessus : les arêtes verticales des flancs passaient devant)
+        const QVector3D dv = vv.mapVector(m_pts[m_segs[s].second] - m_pts[m_segs[s].first]);
+        if (dv.length() > 1e-9f && std::fabs(dv.normalized().z()) > 0.97f) continue;
         const QPointF a = ecran(m_pts[m_segs[s].first]), b = ecran(m_pts[m_segs[s].second]);
         const QPointF ab = b - a;
         const double L2 = ab.x() * ab.x() + ab.y() * ab.y();
@@ -1193,4 +1281,249 @@ void CadView3D::setFacesExclues(const QSet<int> &f)
     m_exclues = f;
     majSelection();
     update();
+}
+
+
+// ═══════════════════ Chaîne d'arêtes (Contournage 3D) ═══════════════════
+void CadView3D::setModeChaine(bool actif, bool ferme)
+{
+    m_modeChaine = actif;
+    m_chaineFerme = ferme;
+    m_selActive = actif;
+    setMouseTracking(actif);
+    m_choisies.clear();
+    majChaine(actif ? (ferme ? QString::fromUtf8("Contour FERMÉ : cliquez une arête, toute la boucle est prise")
+                             : QString::fromUtf8("Contour OUVERT : cliquez les arêtes une à une, dans le sens d'usinage"))
+                    : QString());
+}
+
+// Arête du STEP : on suit les segments tant que le point n'a que 2 voisins
+QVector<int> CadView3D::areteBrep(int seg) const
+{
+    QVector<int> res;
+    if (seg < 0 || seg >= m_segs.size()) return res;
+    auto suivre = [this](int depuis, int seg0) {
+        QVector<int> pts;
+        int pt = depuis, s = seg0;
+        QSet<int> vu{seg0};
+        while (true) {
+            const int autre = (m_segs[s].first == pt) ? m_segs[s].second : m_segs[s].first;
+            pts << autre;
+            if (m_segsDuPt[autre].size() != 2) break;          // sommet du STEP : fin de l'arête
+            int n = -1;
+            for (int c : m_segsDuPt[autre]) if (c != s) n = c;
+            if (n < 0 || vu.contains(n)) break;                 // boucle refermée (cercle)
+            vu.insert(n); pt = autre; s = n;
+        }
+        return pts;
+    };
+    const QVector<int> av = suivre(m_segs[seg].first, seg);     // vers « second »
+    if (!av.isEmpty() && av.last() == m_segs[seg].first) {      // cercle : arête fermée sur elle-même
+        res << m_segs[seg].first << av;
+        return res;
+    }
+    const QVector<int> ar = suivre(m_segs[seg].second, seg);    // vers « first »
+    for (int i = ar.size() - 1; i >= 0; --i) res << ar[i];
+    // ar se termine par first ; av commence par second
+    if (!res.isEmpty() && res.last() == av.value(0, -2)) res.removeLast();
+    res << av;
+    return res;
+}
+
+QVector<int> CadView3D::ordonnerSegs(const QVector<int> &segs) const
+{
+    QSet<int> reste(segs.begin(), segs.end());
+    QVector<int> pts;
+    if (reste.isEmpty()) return pts;
+    const int s0 = *reste.begin(); reste.remove(s0);
+    pts << m_segs[s0].first << m_segs[s0].second;
+    int bout = m_segs[s0].second;
+    bool avance = true;
+    while (avance) {
+        avance = false;
+        for (int n : m_segsDuPt[bout]) {
+            if (!reste.contains(n)) continue;
+            reste.remove(n);
+            bout = (m_segs[n].first == bout) ? m_segs[n].second : m_segs[n].first;
+            pts << bout;
+            avance = true;
+            break;
+        }
+    }
+    return pts;
+}
+
+QVector<QVector3D> CadView3D::chaine() const
+{
+    QVector<QVector3D> out;
+    for (const auto &ar : m_chaine)
+        for (int i = 0; i < ar.size(); ++i)
+            if (out.isEmpty() || (out.last() - ar[i]).lengthSquared() > 1e-8f) out << ar[i];
+    return out;
+}
+
+bool CadView3D::chaineFermee() const
+{
+    const QVector<QVector3D> c = chaine();
+    return c.size() > 2 && (c.first() - c.last()).lengthSquared() < 1e-4f;
+}
+
+double CadView3D::longueurArete(int i) const
+{
+    double l = 0;
+    if (i < 0 || i >= m_chaine.size()) return 0;
+    for (int k = 1; k < m_chaine[i].size(); ++k) l += (m_chaine[i][k] - m_chaine[i][k - 1]).length();
+    return l;
+}
+
+void CadView3D::chaineRetirerDerniere()
+{
+    if (!m_chaine.isEmpty()) m_chaine.removeLast();
+    majChaine(QString::fromUtf8("Dernière arête retirée"));
+}
+
+void CadView3D::chaineVider() { m_chaine.clear(); majChaine(QString::fromUtf8("Chaîne vidée")); }
+
+void CadView3D::chaineInverser()
+{
+    std::reverse(m_chaine.begin(), m_chaine.end());
+    for (auto &ar : m_chaine) std::reverse(ar.begin(), ar.end());
+    majChaine(QString::fromUtf8("Sens inversé"));
+}
+
+void CadView3D::chaineGarder(int n)
+{
+    while (m_chaine.size() > qMax(0, n)) m_chaine.removeLast();
+    majChaine(QString());
+}
+
+void CadView3D::setChaine(const QVector<QVector3D> &pts, bool ferme)
+{
+    m_chaine.clear();
+    m_chaineFerme = ferme;
+    if (pts.size() >= 2) m_chaine << pts;
+    majChaine(QString());
+}
+
+// Affichage : la chaîne passe en vert (majSelection la trace)
+void CadView3D::majChaine(const QString &msg)
+{
+    if (!msg.isEmpty()) m_msgSel = msg;
+    majSelection();
+    emit chaineChanged(msg);
+    update();
+}
+
+// Sens d'usinage : « D » au départ et flèches le long de la chaîne
+void CadView3D::dessinerSensChaine(QPainter &p)
+{
+    const QVector<QVector3D> c = chaine();
+    if (c.size() < 2) return;
+    const QMatrix4x4 mvp = projection() * vue();
+    auto ecran = [&](const QVector3D &q) {
+        const QVector3D n = mvp.map(q);
+        return QPointF((n.x() + 1.0) * 0.5 * width(), (1.0 - n.y()) * 0.5 * height());
+    };
+    double L = 0;
+    for (int i = 1; i < c.size(); ++i) L += (c[i] - c[i - 1]).length();
+    const QColor col(255, 200, 40);
+    // flèches tous les ~1/6 de la longueur
+    const int nF = 6;
+    double acc = 0; int f = 0;
+    for (int i = 1; i < c.size() && f < nF; ++i) {
+        const double l = (c[i] - c[i - 1]).length();
+        while (f < nF && acc + l >= L * (f + 0.5) / nF) {
+            const double t = l > 1e-9 ? (L * (f + 0.5) / nF - acc) / l : 0.0;
+            const QVector3D q = c[i - 1] + (c[i] - c[i - 1]) * float(t);
+            const QPointF a = ecran(q), b = ecran(q + (c[i] - c[i - 1]).normalized() * float(m_rayon * 0.01f));
+            QPointF d = b - a; const double lg = std::hypot(d.x(), d.y());
+            if (lg > 1e-6) {
+                d /= lg;
+                const QPointF n(-d.y(), d.x());
+                QPolygonF tri; tri << a + d * 11 << a - d * 6 + n * 7 << a - d * 6 - n * 7;
+                p.setBrush(col); p.setPen(QPen(Qt::black, 1)); p.drawPolygon(tri);
+            }
+            ++f;
+        }
+        acc += l;
+    }
+    const QPointF d0 = ecran(c.first());
+    p.setBrush(QColor(40, 180, 60)); p.setPen(QPen(Qt::white, 1.5));
+    p.drawEllipse(d0, 9, 9);
+    QFont fo = p.font(); fo.setBold(true); fo.setPointSize(9); p.setFont(fo);
+    p.drawText(QRectF(d0.x() - 9, d0.y() - 9, 18, 18), Qt::AlignCenter, "D");
+    p.setBrush(Qt::NoBrush);
+}
+
+
+QVector<int> CadView3D::aretesPointees(const QPoint &pos) const
+{
+    QVector<QPair<double, int>> c;
+    if (m_segs.isEmpty()) return {};
+    const QMatrix4x4 mvp = projection() * vue();
+    const QMatrix4x4 vv = vue();
+    const float W = float(width()), H = float(height());
+    auto ecran = [&](const QVector3D &p) {
+        const QVector3D n = mvp.map(p);
+        return QPointF((n.x() + 1.0f) * 0.5f * W, (1.0f - n.y()) * 0.5f * H);
+    };
+    const QPointF m(pos);
+    const int t = facePointee(pos);
+    float zFace = -1e30f;
+    if (t >= 0) { const float *p = m_tri.constData() + t * 18; zFace = vv.map(QVector3D(p[0], p[1], p[2])).z(); }
+    for (int s = 0; s < m_segs.size(); ++s) {
+        const QVector3D dv = vv.mapVector(m_pts[m_segs[s].second] - m_pts[m_segs[s].first]);
+        if (dv.length() > 1e-9f && std::fabs(dv.normalized().z()) > 0.97f) continue;
+        const QPointF a = ecran(m_pts[m_segs[s].first]), b = ecran(m_pts[m_segs[s].second]);
+        const QPointF ab = b - a;
+        const double L2 = ab.x() * ab.x() + ab.y() * ab.y();
+        double u = L2 > 1e-9 ? ((m.x() - a.x()) * ab.x() + (m.y() - a.y()) * ab.y()) / L2 : 0.0;
+        u = qBound(0.0, u, 1.0);
+        const QPointF q = a + ab * u - m;
+        const double d = std::sqrt(q.x() * q.x() + q.y() * q.y());
+        if (d >= 7.0) continue;
+        if (t >= 0) {                                    // cachée derrière la face sous la souris ?
+            const float zA = qMax(vv.map(m_pts[m_segs[s].first]).z(), vv.map(m_pts[m_segs[s].second]).z());
+            if (zA < zFace - 0.05f * m_rayon) continue;
+        }
+        c << qMakePair(d, s);
+    }
+    std::sort(c.begin(), c.end());
+    QVector<int> r;
+    for (const auto &x : c) r << x.second;
+    return r;
+}
+
+
+// Plus court chemin sur les arêtes (< 3 mm) du point « de » vers a ou b
+QVector<QVector3D> CadView3D::raccord(const QVector3D &de, const QVector3D &a, const QVector3D &b) const
+{
+    auto plusProche = [this](const QVector3D &q) {
+        int best = -1; float d = 1e30f;
+        for (int i = 0; i < m_pts.size(); ++i) { const float e = (m_pts[i] - q).lengthSquared(); if (e < d) { d = e; best = i; } }
+        return d < 2.5e-3f ? best : -1;
+    };
+    const int s0 = plusProche(de), ia = plusProche(a), ib = plusProche(b);
+    if (s0 < 0 || (ia < 0 && ib < 0)) return {};
+    QHash<int, double> dist; QHash<int, int> prec;
+    QVector<QPair<double, int>> file{{0.0, s0}};
+    dist.insert(s0, 0.0);
+    int fin = -1;
+    while (!file.isEmpty()) {
+        std::sort(file.begin(), file.end(), [](const auto &x, const auto &y) { return x.first > y.first; });
+        const auto [d, u] = file.takeLast();
+        if (d > dist.value(u, 1e30)) continue;
+        if (u == ia || u == ib) { fin = u; break; }
+        for (int sg : m_segsDuPt[u]) {
+            const int v = m_segs[sg].first == u ? m_segs[sg].second : m_segs[sg].first;
+            const double nd = d + (m_pts[v] - m_pts[u]).length();
+            if (nd > 3.0 || nd >= dist.value(v, 1e30)) continue;
+            dist.insert(v, nd); prec.insert(v, u); file << qMakePair(nd, v);
+        }
+    }
+    if (fin < 0 || fin == s0) return {};
+    QVector<QVector3D> ch;
+    for (int x = fin; x != s0; x = prec.value(x, s0)) ch.prepend(m_pts[x]);
+    ch.prepend(m_pts[s0]);
+    return ch;
 }

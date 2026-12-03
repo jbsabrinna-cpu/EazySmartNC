@@ -12,6 +12,7 @@ SOURCES += \
     zoneimd.cpp \
     configpage.cpp \
     cadview3d.cpp \
+    contour3d.cpp \
     decoupe3d.cpp \
     usinage3deditor.cpp \
     calculdialog.cpp \
@@ -63,6 +64,7 @@ HEADERS += \
     zoneimd.h \
     configpage.h \
     cadview3d.h \
+    contour3d.h \
     decoupe3d.h \
     usinage3deditor.h \
     calculdialog.h \

@@ -13,6 +13,7 @@
 #include "modeusin_widget.h"   // ← ajout pour le widget Mode Usinage
 
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QApplication>
 #include <QFocusEvent>
 #include <QTimer>
@@ -1315,7 +1316,7 @@ void UnitEditor::setupContourTab()
     };
 
     auto *btnDessiner = makeBtn("✏  Dessiner", "");
-    auto *btnImporter = makeBtn("📂  DXF / STEP / IGES", "");
+    auto *btnImporter = makeBtn("📂  DXF", "");
     btnDessiner->setObjectName("cnt_btnDessiner");
     btnImporter->setObjectName("cnt_btnImporter");
     auto *btnOuvrir = makeBtn("📁  Ouvrir un .cnt", "");
@@ -1325,6 +1326,20 @@ void UnitEditor::setupContourTab()
     btnLay->addWidget(btnImporter);
     connect(btnOuvrir, &QPushButton::clicked, this, &UnitEditor::openPointFile);
     form->addRow("", btnRow);
+    m_cntBtnRow = btnRow;
+    // Contournage 3D : à la place des boutons, le choix sur le STEP
+    {
+        m_cntStepRow = new QWidget;
+        auto *hl = new QHBoxLayout(m_cntStepRow);
+        hl->setContentsMargins(0, 0, 0, 0);
+        auto *b = makeBtn(QString::fromUtf8("🧊  Choisir le contour sur le STEP"), "");
+        b->setObjectName("cnt_btnStep");
+        hl->addWidget(b);
+        hl->addStretch();
+        connect(b, &QPushButton::clicked, this, &UnitEditor::openStepContour);
+        form->addRow("", m_cntStepRow);
+        m_cntStepRow->setVisible(false);
+    }
 
     connect(btnDessiner, &QPushButton::clicked, this, [this]{
         emit openContourEditor(m_cntFilePath, m_cntName);
@@ -2004,8 +2019,12 @@ void UnitEditor::onGlobPositFocused()
 }
 void UnitEditor::onContourFileFocused()
 {
+    if (!m_cntStep.isEmpty()) {               // Contournage 3D : seulement le choix sur le STEP
+        setSkContext(SK_CONTOUR_FILE, {QString::fromUtf8("Choisir STEP")}, -1, "");
+        return;
+    }
     setSkContext(SK_CONTOUR_FILE,
-                 {"Nouveau .cnt","Fichier .cnt","Éditer .cnt","DXF/STEP/IGES"},
+                 {"Nouveau .cnt","Fichier .cnt","Éditer .cnt","DXF"},
                  -1, "");
 }
 
@@ -2286,6 +2305,7 @@ void UnitEditor::onSoftkeyPressed(int index)
         goToPositionMode(index);
         break;
     case SK_CONTOUR_FILE:
+        if (!m_cntStep.isEmpty()) { if (index == 0) emit openStepContour(); break; }
         switch(index){
         case 0:
             m_cntFilePath.clear();
@@ -3036,7 +3056,11 @@ void UnitEditor::load(const ContourData &d)
 
     m_cntFilePath = d.contourFile;
     m_cntName     = d.contourName;
-    if (m_cntNomFichier) {
+    m_cntStep     = d.step;
+    majModeStep();
+    if (m_cntNomFichier && !m_cntStep.isEmpty()) {
+        // affiché par majModeStep
+    } else if (m_cntNomFichier) {
         QString display;
         if (!d.contourFile.isEmpty())
             display = QFileInfo(d.contourFile).baseName();
@@ -3047,6 +3071,7 @@ void UnitEditor::load(const ContourData &d)
     if (ui->editSomModelePts)
         ui->editSomModelePts->setText(d.contourFile.isEmpty() ? d.contourName
                                                               : QFileInfo(d.contourFile).fileName());
+    if (!m_cntStep.isEmpty()) majModeStep();          // Contournage 3D : « STEP : n points »
 
     // Unités du Sommaire selon les modes chargés (avant : « tr/min » et
     // « mm/min » restaient affichés même en Vc et en avance par dent)
@@ -3128,6 +3153,7 @@ ContourData UnitEditor::saveContour() const
 
     d.contourFile = m_cntFilePath;
     d.contourName = m_cntName;
+    d.step        = m_cntStep;
 
     // ── Poche de contour ──────────────────────────────────
     d.typeCycle = m_pocMode ? 1 : 0;
@@ -4217,4 +4243,36 @@ FraisageTrouData UnitEditor::saveFraisageTrou() const
     d.avanceLiaisonLocal = m_bgFtAvanceLiaison ? !m_bgFtAvanceLiaison->heritance() : false;
     d.origineLocal       = m_bgFtOrigine       ? !m_bgFtOrigine->heritance()       : false;
     return d;
+}
+
+
+// ── Contournage 3D : contour pris sur le STEP ─────────────────────────
+void UnitEditor::majModeStep()
+{
+    const bool st = !m_cntStep.isEmpty();
+    if (m_cntBtnRow)  m_cntBtnRow->setVisible(!st);
+    if (m_cntStepRow) m_cntStepRow->setVisible(st);
+    if (!st || !m_cntNomFichier) return;
+    const int n = m_cntStep["pts"].toArray().size();
+    m_cntNomFichier->setText(n < 2 ? QString::fromUtf8("— contour à choisir sur le STEP —")
+        : QString::fromUtf8("STEP %1 — contour %2, %3 points")
+              .arg(QFileInfo(m_cntStep["fichier"].toString()).fileName(),
+                   m_cntStep["ferme"].toBool(true) ? QString::fromUtf8("fermé") : QString::fromUtf8("ouvert"))
+              .arg(n));
+    if (ui->editSomModelePts) {
+        const bool was = ui->editSomModelePts->blockSignals(true);
+        ui->editSomModelePts->setText(n < 2 ? QString::fromUtf8("STEP : à choisir") : QString::fromUtf8("STEP : %1 points").arg(n));
+        ui->editSomModelePts->blockSignals(was);
+    }
+}
+
+void UnitEditor::setStepContour(const QJsonObject &step, double zDepart, double profondeur)
+{
+    m_cntStep = step;
+    m_cntName = QString::fromUtf8("Contour 3D");
+    m_cntFilePath.clear();
+    if (m_cntZDepart)    m_cntZDepart->setText(QString::number(zDepart));
+    if (m_cntProfondeur) m_cntProfondeur->setText(QString::number(profondeur));
+    majModeStep();
+    emit dataChanged();
 }

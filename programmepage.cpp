@@ -16,6 +16,7 @@
 #include "pntfilebrowserdialog.h"
 #include "cadviewwidget.h"
 #include "cadimporter.h"
+#include "contour3d.h"
 #include "contoureditor.h"
 #include "pocherectgenerator.h"   // architecture Strategy : cycle poche rect
 #include "pochecircgenerator.h"   // architecture Strategy : cycle poche circ
@@ -470,6 +471,7 @@ static QJsonObject contourToJson(const ContourData &d)
     o["paramSortie"]    = d.paramSortie;
     o["contourName"]    = d.contourName;
     o["contourFile"]    = d.contourFile;
+    if (d.estStep()) o["step"] = d.step;
     o["origineX"]       = d.origineX;
     o["origineY"]       = d.origineY;
     o["origineZ"]       = d.origineZ;
@@ -552,6 +554,7 @@ static ContourData contourFromJson(const QJsonObject &o)
     d.paramSortie   = o["paramSortie"].toDouble(5.0);
     d.contourName   = o["contourName"].toString();
     d.contourFile   = o["contourFile"].toString();
+    d.step          = o["step"].toObject();
     d.origineX      = o["origineX"].toDouble();
     d.origineY      = o["origineY"].toDouble();
     d.origineZ      = o["origineZ"].toDouble();
@@ -1026,6 +1029,13 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                      << "name=" << cd.contourName
                      << "file=" << cd.contourFile
                      << "prof=" << cd.profondeur;
+            if (cd.estStep()) {                  // Contournage 3D : contour pris sur le STEP du BLK FORM
+                const Contour3D::Repere rep3 = Contour3D::repere(gModele3D);
+                if (!rep3.ok) { skipNote(b, rep3.erreur); continue; }
+                QString err;
+                cd.contourFile = Contour3D::ecrireCnt(rep3, cd.step, QString("contour3d_%1").arg(b.id), &err);
+                if (cd.contourFile.isEmpty()) { skipNote(b, err); continue; }
+            }
             if (cd.contourFile.isEmpty()) {
                 skipNote(b, "aucun contour dessine");
                 continue;
@@ -2482,10 +2492,32 @@ void ProgrammePage::setupUi()
         // Nouveau programme pas encore enregistré : on part du dossier des programmes CNC12
         QString dir2 = m_currentPath.isEmpty() ? (QDir("C:/cncm/ncfiles").exists() ? QString("C:/cncm/ncfiles") : QDir::homePath())
                                                : QFileInfo(m_currentPath).absolutePath();
-        QString path = EazyFileDialog::ouvrir(this, "Importer fichier CAO", dir2,
-                                              {"dxf", "step", "stp", "iges", "igs"}, "CAO");
+        // 2D : DXF seulement (le STEP va dans les blocs 3D, dont le Contournage 3D)
+        QString path = EazyFileDialog::ouvrir(this, "Importer un DXF", dir2,
+                                              {"dxf"}, "DXF");
         if (path.isEmpty()) return;
         importCadFile(path);
+    });
+    // Contournage 3D : choix du contour sur le STEP du BLK FORM
+    connect(m_editor, &UnitEditor::openStepContour, this, [this]{
+        QJsonObject m3;
+        for (const BlockData &bb : std::as_const(m_blocks))
+            if (bb.type == BlockType::BlkForm) { m3 = bb.data["modele3d"].toObject(); break; }
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const Contour3D::Repere rep3 = Contour3D::repere(m3);
+        QApplication::restoreOverrideCursor();
+        if (!rep3.ok) {
+            QMessageBox::warning(this, QString::fromUtf8("Contournage 3D"),
+                rep3.erreur + QString::fromUtf8("\n\nMettez d'abord le STEP en place dans le BLK FORM (onglet Modèle 3D) et figez l'origine."));
+            return;
+        }
+        ContourData cd = m_editor->saveContour();
+        QJsonObject st = cd.step;
+        if (!Contour3D::choisir(this, rep3, st)) return;
+        double zDep = 0, prof = 0;
+        Contour3D::zParDefaut(rep3, Contour3D::depuisJson(st["pts"].toArray()), zDep, prof);
+        m_editor->setStepContour(st, zDep, prof);
+        saveCurrentBlock();
     });
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
@@ -3645,6 +3677,15 @@ QString ProgrammePage::labelForBlock(const BlockData &b, int pos) const
         return QString("%1  Tenon circ.%2").arg(num, dim);
     }
     case BlockType::Contour: {
+        if (b.data.contains("step")) {                       // Contournage 3D
+            const QJsonObject st = b.data["step"].toObject();
+            const int n = st["pts"].toArray().size();
+            QString info = n < 2 ? QString::fromUtf8(" — choisir le contour sur le STEP")
+                                 : QString("  %1").arg(st["ferme"].toBool(true) ? QString::fromUtf8("fermé") : QString::fromUtf8("ouvert"));
+            const double prof = b.data["profondeur"].toDouble();
+            if (n >= 2 && prof > 0) info += QString("  Z%1mm").arg(QString::number(prof, 'f', 1));
+            return QString("%1  Contournage 3D%2").arg(num).arg(info);
+        }
         QString info;
         if (!b.data.isEmpty()) {
             QString name = b.data["contourName"].toString();
@@ -3718,6 +3759,8 @@ void ProgrammePage::refreshList()
                 ic = QIcon(":/u3d/" + f + ".png");
             }
         }
+        if (m_blocks[i].type == BlockType::Contour && m_blocks[i].data.contains("step"))
+            ic = QIcon(":/u3d/contour.png");
         auto *item = new QListWidgetItem(ic, labelForBlock(m_blocks[i], i + 1));
         item->setSizeHint(QSize(0,72));
         m_list->addItem(item);
@@ -3790,6 +3833,17 @@ void ProgrammePage::insertAlesage()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Alesage;        b.name="Alesage";         addBlock(b); }
 void ProgrammePage::insertContour()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Contour;        b.name="Contour";         addBlock(b); }
+
+// Contournage 3D : bloc Contour dont le contour est pris sur le STEP du BLK FORM
+void ProgrammePage::insertContour3D()
+{
+    BlockData b; b.id = m_nextId++; b.type = BlockType::Contour; b.name = QString::fromUtf8("Contournage 3D");
+    ContourData cd;
+    cd.step = QJsonObject{{"pts", QJsonArray()}, {"ferme", true}};
+    cd.contourName = QString::fromUtf8("Contour 3D");
+    b.data = contourToJson(cd);
+    addBlock(b);
+}
 void ProgrammePage::insertUsinage3D(const QString &type, int motif)
 {
     saveCurrentBlock();

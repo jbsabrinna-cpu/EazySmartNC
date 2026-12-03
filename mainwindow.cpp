@@ -2723,7 +2723,8 @@ void MainWindow::setupProgSoftkeys()
             const QString t = types[i].first; const int motif = types[i].second;
             connect(btns[i], &QToolButton::clicked, this, [this, t, motif]{
                 m_navHistory.clear(); showProgPage(0);
-                m_programmePage->insertUsinage3D(t, motif);
+                if (t == "contour") m_programmePage->insertContour3D();   // bloc Contour, contour pris sur le STEP
+                else m_programmePage->insertUsinage3D(t, motif);
             });
         }
     }

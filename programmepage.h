@@ -233,6 +233,7 @@ public:
     void insertTaraudage();
     void insertAlesage();
     void insertContour();
+    void insertContour3D();          // Contournage 3D (contour pris sur le STEP)
     void insertPocheContour();
     // Famille 3D : un bloc = une opération (type : ebauche, contour, zconst,
     // balayage, mixte ; motif 1 = escargot pour le balayage)
