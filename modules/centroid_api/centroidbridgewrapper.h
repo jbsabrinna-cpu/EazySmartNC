@@ -39,6 +39,17 @@ public:
     // Retour : 0 = OK, 7 = refusé (CNC12 en IMD / programme en cours), autre = code API ou -99 (écart)
     int setWorkOffset(int axis, double value);
 
+    // ── Tableau des origines (WCS 1 à 18, numérotés comme dans CNC12) ──
+    //  Les valeurs sont celles du tableau des origines de CNC12 :
+    //  position machine du zéro pièce, axe par axe.
+    int  wcsActif();                                   // 1..18, 0 si inconnu
+    bool lireOrigine(int wcs, double xyz[3]);           // false si CNC12 absent / refus
+    bool lireAngleCsr(int wcs, double &angle);          // rotation SPC (degrés)
+    int  ecrireOrigine(int wcs, int axe, double valeur); // 0 = OK (relu et vérifié)
+    int  memoriserOrigine(int wcs, int axe);            // zéro pièce = position actuelle
+    int  ecrireAngleCsr(int wcs, double angle);         // 0 = OK (relu et vérifié)
+    int  activerWcs(int wcs);                           // G54..G59 / E7..E18 en IMD
+
     // MDI — envoie une commande G-code immédiatement
     // (utilise CNC_Job_RunCommand)
     // Renvoie le code CNC12 (0 = accepté). Refus -> RIEN n'est exécuté.

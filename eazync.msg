@@ -8339,3 +8339,235 @@
 [*]
  fr: "Choisissez l'outil (double-clic ou « Utiliser cet outil »)  ·  pour modifier la table : softkey « Tableau Outil »"
  en: "Choose the tool (double-click or « Use this tool »)  ·  to edit the table: « Tool table » softkey"
+
+[*]
+ fr: "  ·  double-clic ou « Utiliser cette origine »"
+ en: "  ·  double-click or « Use this datum »"
+
+[*]
+ fr: "  ·  double-clic sur une case pour la modifier"
+ en: "  ·  double-click a cell to edit it"
+
+[*]
+ fr: "  ·  verrouillée"
+ en: "  ·  locked"
+
+[*]
+ fr: "Activer"
+ en: "Activate"
+
+[*]
+ fr: "Angle (degrés) :"
+ en: "Angle (degrees):"
+
+[*]
+ fr: "CHOIX DE L'ORIGINE PIÈCE"
+ en: "WORKPIECE DATUM SELECTION"
+
+[*]
+ fr: "CNC12 connecté · valeurs machine du zéro pièce"
+ en: "CNC12 connected · machine values of the workpiece zero"
+
+[*]
+ fr: "CNC12 ne répond pas comme prévu (valeur non écrite)"
+ en: "CNC12 did not respond as expected (value not written)"
+
+[*]
+ fr: "CNC12 non connecté · dernier relevé : %1"
+ en: "CNC12 not connected · last reading: %1"
+
+[*]
+ fr: "CNC12 refuse : programme ou IMD en cours"
+ en: "CNC12 refuses: program or MDI running"
+
+[*]
+ fr: "Choisissez une case Doc, X, Y, Z ou SPC"
+ en: "Select a Doc, X, Y, Z or SPC cell"
+
+[*]
+ fr: "Code"
+ en: "Code"
+
+[*]
+ fr: "Copier l'origine"
+ en: "Copy datum"
+
+[*]
+ fr: "Copier l'origine %1 (%2) vers l'origine n° :"
+ en: "Copy datum %1 (%2) to datum no.:"
+
+[*]
+ fr: "Copier\nvers…"
+ en: "Copy\nto…"
+
+[*]
+ fr: "Correction (mm)"
+ en: "Correction (mm)"
+
+[*]
+ fr: "Corriger le point d'origine"
+ en: "Correct the datum"
+
+[*]
+ fr: "Corriger\npt d'origine"
+ en: "Correct\ndatum"
+
+[*]
+ fr: "Doc"
+ en: "Doc"
+
+[*]
+ fr: "Doc (16 caractères max) :"
+ en: "Doc (16 characters max):"
+
+[*]
+ fr: "Fin"
+ en: "End"
+
+[*]
+ fr: "GESTION DES POINTS D'ORIGINE"
+ en: "PRESET MANAGEMENT"
+
+[*]
+ fr: "Gestion des points d'origine — EazyNC"
+ en: "Preset management — EazyNC"
+
+[*]
+ fr: "L'origine %1 (%2) n'est pas vide.\nL'écraser avec l'origine %3 ?"
+ en: "Datum %1 (%2) is not empty.\nOverwrite it with datum %3?"
+
+[*]
+ fr: "Locked"
+ en: "Locked"
+
+[*]
+ fr: "Mettre la position actuelle de l'outil comme zéro pièce\nde l'origine %1 (%2), axes : %3 ?\n\nPosition machine : %4"
+ en: "Set the current tool position as workpiece zero\nof datum %1 (%2), axes: %3?\n\nMachine position: %4"
+
+[*]
+ fr: "Mémoriser le point d'origine"
+ en: "Save datum"
+
+[*]
+ fr: "Mémoriser\npt d'orig."
+ en: "Save\ndatum"
+
+[*]
+ fr: "NO"
+ en: "NO"
+
+[*]
+ fr: "Nom de l'origine"
+ en: "Datum name"
+
+[*]
+ fr: "Origine %1 déverrouillée"
+ en: "Datum %1 unlocked"
+
+[*]
+ fr: "Origine %1 — axe %2"
+ en: "Datum %1 — axis %2"
+
+[*]
+ fr: "Position machine du zéro pièce (mm) :"
+ en: "Machine position of the workpiece zero (mm):"
+
+[*]
+ fr: "Relire\nCNC12"
+ en: "Reload\nCNC12"
+
+[*]
+ fr: "Rotation de base (SPC)"
+ en: "Basic rotation (SPC)"
+
+[*]
+ fr: "Sélectionnez l'origine à copier"
+ en: "Select the datum to copy"
+
+[*]
+ fr: "Sélectionnez une origine"
+ en: "Select a datum"
+
+[*]
+ fr: "Utiliser\ncette origine"
+ en: "Use\nthis datum"
+
+[*]
+ fr: "Verrouiller /\nDéverrouiller"
+ en: "Lock /\nUnlock"
+
+[*]
+ fr: "X Y Z (tous les axes)"
+ en: "X Y Z (all axes)"
+
+[*]
+ fr: "aucun"
+ en: "none"
+
+[*]
+ fr: "refus de CNC12 (code %1)"
+ en: "refused by CNC12 (code %1)"
+
+[*]
+ fr: "valeur relue différente de la valeur écrite"
+ en: "value read back differs from the value written"
+
+[*]
+ fr: "Éditer\nchamp actuel"
+ en: "Edit\ncurrent field"
+
+[*]
+ fr: "⚠  Activation refusée : %1"
+ en: "⚠  Activation refused: %1"
+
+[*]
+ fr: "⚠  CNC12 n'est pas connecté : impossible de modifier les origines"
+ en: "⚠  CNC12 is not connected: datums cannot be changed"
+
+[*]
+ fr: "⚠  CNC12 n'est pas connecté : valeurs du dernier relevé"
+ en: "⚠  CNC12 is not connected: values from the last reading"
+
+[*]
+ fr: "⚠  Origine %1 verrouillée : déverrouillez-la d'abord"
+ en: "⚠  Datum %1 is locked: unlock it first"
+
+[*]
+ fr: "✓  Nom de l'origine %1 enregistré"
+ en: "✓  Name of datum %1 saved"
+
+[*]
+ fr: "✓  Origine %1 %2 : %3 → %4"
+ en: "✓  Datum %1 %2: %3 → %4"
+
+[*]
+ fr: "✓  Origine %1 : position actuelle mémorisée (%2)"
+ en: "✓  Datum %1: current position saved (%2)"
+
+[*]
+ fr: "✓  Origine %1 copiée vers l'origine %2"
+ en: "✓  Datum %1 copied to datum %2"
+
+[*]
+ fr: "✓  Origine %1 modifiée"
+ en: "✓  Datum %1 changed"
+
+[*]
+ fr: "✓  Origine active : %1"
+ en: "✓  Active datum: %1"
+
+[*]
+ fr: "✓  Origines relues dans CNC12"
+ en: "✓  Datums reloaded from CNC12"
+
+[*]
+ fr: "🔒  Origine %1 verrouillée"
+ en: "🔒  Datum %1 locked"
+
+[*]
+ fr: "Gestion\npt origine"
+ en: "Preset\nmanagement"
+
+[*]
+ fr: "Origine pièce active (Gestion pt origine)"
+ en: "Active workpiece datum (Preset management)"

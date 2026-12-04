@@ -32,6 +32,7 @@
 #include <QInputDialog>
 #include <QLineEdit>
 #include "crashhandler.h"
+#include "originesdialog.h"
 #include <QMessageBox>
 #include <QCryptographicHash>
 #include <QtConcurrent>
@@ -586,6 +587,13 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_droTimer, &QTimer::timeout, this, &MainWindow::refreshDroRapide);
     m_droTimer->start(25);
 
+    // Origine active (nom du tableau des origines) : 1 fois par seconde
+    {
+        auto *tOrig = new QTimer(this);
+        connect(tOrig, &QTimer::timeout, this, &MainWindow::majOrigineActive);
+        tOrig->start(1000);
+    }
+
     // Infos en haut à droite : largeur fixe, sinon quand l'avance passe de
     // « 0 » à « 3200 » le texte s'élargit et pousse les onglets
     {
@@ -743,6 +751,8 @@ void MainWindow::construirePageManuel()
         auto *v = new QVBoxLayout; v->setSpacing(6);
         auto *entete = new QHBoxLayout;
         auto *g54 = new QLabel("G54", p); g54->setStyleSheet(styleVert);
+        m_lblOrigineActive = g54;
+        g54->setToolTip(QString::fromUtf8("Origine pièce active (Gestion pt origine)"));
         auto *tp = new QLabel(QString::fromUtf8("Position pièce (mm) · clic sur l'axe pour l'origine"), p); tp->setStyleSheet(styleTitre);
         entete->addWidget(g54); entete->addStretch(1); entete->addWidget(tp);
         v->addLayout(entete);
@@ -1355,6 +1365,15 @@ void MainWindow::setupSoftkeys()
     // Palpage manuel (tangence avec rayon outil, centrage cavité / îlot)
     ui->sk_orig_0->setText(QString::fromUtf8("Palpage\nmanuel"));
     connect(ui->sk_orig_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->palpage(); });
+    // Gestion des points d'origine (tableau Preset façon TNC)
+    ui->sk_e1_0->setText(QString::fromUtf8("Gestion\npt origine"));
+    ui->sk_e1_0->setEnabled(true);
+    connect(ui->sk_e1_0, &QToolButton::clicked, this, &MainWindow::ouvrirOrigines);
+    // Ordre TNC : … Palpage | Gestion pt origine | … | Tableau outil
+    if (auto *lay = qobject_cast<QBoxLayout*>(ui->sk_tbl_0->parentWidget()->layout())) {
+        lay->removeWidget(ui->sk_tbl_0);
+        lay->insertWidget(lay->indexOf(ui->sk_quit_0), ui->sk_tbl_0);
+    }
     connect(ui->sk_tbl_0, &QToolButton::clicked, this, [this](){
         // Tableau outil depuis Mode Manuel — pas de callback UnitEditor
         // On ouvre juste pour consulter/modifier les offsets
@@ -2947,4 +2966,23 @@ void MainWindow::majCadrePom(bool pomFaites)
     m_cadrePom->move((hote->width() - w) / 2, qMax(20, (hote->height() - m_cadrePom->height()) / 3));
     m_cadrePom->show();
     m_cadrePom->raise();
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Points d'origine
+// ─────────────────────────────────────────────────────────────
+void MainWindow::majOrigineActive()
+{
+    if (!m_lblOrigineActive) return;
+    const int no = (bridge && bridge->connecte()) ? bridge->wcsActif() : 0;
+    const QString t = no >= 1 ? QString::fromUtf8("⊕ %1  %2").arg(no).arg(OriginesStore::instance().libelle(no))
+                              : QString("G54");
+    if (m_lblOrigineActive->text() != t) m_lblOrigineActive->setText(t);
+}
+
+void MainWindow::ouvrirOrigines()
+{
+    OriginesDialog dlg(bridge, false, this);
+    dlg.exec();
+    majOrigineActive();
 }

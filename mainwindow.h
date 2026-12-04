@@ -185,6 +185,9 @@ private:
     void updateTabStyles(int activeIndex);
 
     QLabel *m_saveOverlay = nullptr;
+    QLabel *m_lblOrigineActive = nullptr;   // « G55 · Bride plaque » au-dessus du DRO
+    void majOrigineActive();
+    void ouvrirOrigines();
 
     // Rafraichissements
     void refreshIncCont();

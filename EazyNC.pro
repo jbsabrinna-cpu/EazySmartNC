@@ -56,6 +56,7 @@ SOURCES += \
     sim3dwidget.cpp \
     tooldatabase.cpp \
     tooltabledialog.cpp \
+    originesdialog.cpp \
     translator.cpp \
     uniteditor.cpp
 
@@ -122,7 +123,8 @@ HEADERS += \
     programmeblock.h \
     programmepage.h \
     tooldatabase.h \
-    tooltabledialog.h
+    tooltabledialog.h \
+    originesdialog.h
 
 #────────────────────────────────────────────
 # UI FORMS
