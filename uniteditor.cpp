@@ -2931,6 +2931,17 @@ void UnitEditor::setToolFromTable(const QString &ref, bool byName)
                                   // désynchronisé (jamais mis à jour ici)
 }
 
+void UnitEditor::rafraichirOutil()
+{
+    bool ok = false;
+    const int t = ui->editSomT->text().trimmed().toInt(&ok);
+    QString name;
+    if (ok && t > 0)
+        if (const ToolData *td = ToolDatabase::instance().toolByT(t)) name = td->description;
+    if (m_lblSomToolName) m_lblSomToolName->setText(name);
+    if (m_lblToolName)    m_lblToolName->setText(name);
+}
+
 void UnitEditor::applyToolData(const ToolData &tool)
 {
     // Le champ T reste TOUJOURS numérique — c'est ce que le générateur

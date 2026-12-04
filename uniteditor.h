@@ -464,6 +464,7 @@ public slots:
     void setRainureMode(bool on);
     void majLignePendul();
     void applyToolData(const ToolData &tool);
+    void rafraichirOutil();   // nom de l'outil relu dans la base (après édition du tableau)
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;

@@ -364,7 +364,7 @@ void ToolTableDialog::setLectureSeule(bool ro)
     }
     if (ro && m_lblInfo)
         m_lblInfo->setText(QString::fromUtf8("Choisissez l'outil (double-clic ou « Utiliser cet outil »)  ·  "
-                                             "la table se modifie en mode Manuel"));
+                                             "pour modifier la table : softkey « Tableau Outil »"));
 }
 
 void ToolTableDialog::setupUi()

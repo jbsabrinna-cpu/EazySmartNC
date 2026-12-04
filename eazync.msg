@@ -8337,5 +8337,5 @@
  en: "CNC12:"
 
 [*]
- fr: "Choisissez l'outil (double-clic ou « Utiliser cet outil »)  ·  la table se modifie en mode Manuel"
- en: "Choose the tool (double-click or « Use this tool »)  ·  the table is edited in Manual mode"
+ fr: "Choisissez l'outil (double-clic ou « Utiliser cet outil »)  ·  pour modifier la table : softkey « Tableau Outil »"
+ en: "Choose the tool (double-click or « Use this tool »)  ·  to edit the table: « Tool table » softkey"

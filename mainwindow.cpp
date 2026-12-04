@@ -1422,6 +1422,26 @@ void MainWindow::setupSoftkeys()
         style(m_programmePage->gcodeAJour());
     }
 
+    // ── « Tableau outil » en Programmation : édition complète de la table
+    //  (le tableau ouvert depuis un bloc ne sert qu'à choisir l'outil)
+    {
+        auto *skTab = new QToolButton(ui->sk_enregistrer_1->parentWidget());
+        skTab->setObjectName("sk_tableau_1");
+        skTab->setSizePolicy(ui->sk_enregistrer_1->sizePolicy());
+        skTab->setMinimumWidth(ui->sk_enregistrer_1->minimumWidth());
+        skTab->setMaximumWidth(ui->sk_enregistrer_1->maximumWidth());
+        skTab->setText(QString::fromUtf8("Tableau\nOutil"));
+        skTab->setToolButtonStyle(Qt::ToolButtonTextOnly);
+        skTab->setAutoRaise(true);
+        if (auto *lay = qobject_cast<QBoxLayout*>(ui->sk_enregistrer_1->parentWidget()->layout()))
+            lay->insertWidget(lay->indexOf(m_skGenerer) + 1, skTab);
+        connect(skTab, &QToolButton::clicked, this, [this](){
+            openToolTableDialog(false, nullptr);
+            // L'outil a pu changer (nom, rayon) : le bloc affiché se remet à jour
+            m_programmePage->unitEditor()->rafraichirOutil();
+        });
+    }
+
     // ── Page 1A : BlkForm | Tous usinages | Sélect. ─────────
     connect(ui->sk_blkform_1, &QToolButton::clicked, this, [this](){ m_programmePage->insertBlkForm(); });
     connect(ui->sk_poche_1,   &QToolButton::clicked, this, [this](){ showCycleNav(m_skIdx_familles); });
