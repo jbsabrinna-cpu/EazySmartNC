@@ -8203,3 +8203,59 @@
 [*]
  fr: "pas %1"
  en: "stepover %1"
+
+[*]
+ fr: "Degagement Z en haut apres M6"
+ en: "Z retract to the top after M6"
+
+[*]
+ fr: "=== RAINURE %1 x %2"
+ en: "=== SLOT %1 x %2"
+
+[*]
+ fr: "prof.%1"
+ en: "depth %1"
+
+[*]
+ fr: "fermee"
+ en: "closed"
+
+[*]
+ fr: "ouverte d'un cote (gauche)"
+ en: "open on one side (left)"
+
+[*]
+ fr: "ouverte d'un cote (droite)"
+ en: "open on one side (right)"
+
+[*]
+ fr: "=== SURFACAGE %1 x %2"
+ en: "=== FACE MILLING %1 x %2"
+
+[*]
+ fr: "parois X-"
+ en: "walls X-"
+
+[*]
+ fr: "MAGASIN OUTILS"
+ en: "TOOL MAGAZINE"
+
+[*]
+ fr: "Selectionner un parametre"
+ en: "Select a parameter"
+
+[*]
+ fr: "Un peu de patience…\nEazySmartNC calcule le G-code."
+ en: "Please wait…\nEazySmartNC is computing the G-code."
+
+[*]
+ fr: "définir contour"
+ en: "define contour"
+
+[*]
+ fr: "choisir le contour sur le STEP"
+ en: "choose the contour on the STEP"
+
+[*]
+ fr: "choisir le fichier 3D"
+ en: "choose the 3D file"

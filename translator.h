@@ -42,6 +42,8 @@ public:
     // Traduction d'un texte français (clé = le texte lui-même)
     QString trf(const QString &fr) const;
     bool estFrancais() const { return m_lang == QLatin1String("fr"); }
+    // traduction du texte entier seulement (sans découpage en morceaux)
+    bool trfSimple(const QString &fr, QString &res) const;
 
     QString filePath() const { return m_filePath; }
 
@@ -57,7 +59,7 @@ private:
     QHash<QString, QHash<QString, QString>> m_parFr;   // texte fr -> langue -> texte
     QSet<QString> m_langsSeen;
     QSet<QString> m_cibles;                          // textes déjà traduits (toutes langues)
-    bool trfSimple(const QString &fr, QString &res) const;
+
     int m_auto = 0;
     mutable QSet<QString> m_manquants;
     void noterManquant(const QString &fr) const;

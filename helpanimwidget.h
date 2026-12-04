@@ -26,6 +26,7 @@ public:
     // Retourne true si la clé a une animation (et la lance)
     bool setScene(const QString &key);
     static bool hasScene(const QString &key);
+    static bool sceneDessinee(const QString &key);
     void stop();
 
     QSize sizeHint() const override { return {400, 280}; }

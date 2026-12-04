@@ -12,6 +12,7 @@
 #include <QRegularExpression>
 #include <QDebug>
 #include <functional>
+#include <QMutex>
 
 // ── Utilitaire : basename d'un chemin de fichier ────────────────
 //  __FILE__ contient le chemin complet du source (ex sous MSVC :
@@ -91,7 +92,7 @@ bool Translator::trfSimple(const QString &fr, QString &res) const
         if (!coeur.isEmpty() && cherche(coeur, r)) { res = mb.captured(1) + r + mb.captured(3); return true; }
     }
     // gabarit numérique
-    static const QRegularExpression reNb(R"((?<![A-Za-z%])[-+]?\d+(?:[.,]\d+)?)");
+    static const QRegularExpression reNb(R"((?<![%\d])[-+]?\d+(?:[.,]\d+)?)");
     QStringList nbs;
     QString gab;
     int pos = 0;
@@ -212,11 +213,13 @@ QString Translator::trf(const QString &fr) const
 void Translator::noterManquant(const QString &fr0) const
 {
     // une seule ligne par gabarit (les nombres deviennent %1, %2…)
-    static const QRegularExpression reNbM(R"((?<![A-Za-z%])[-+]?\d+(?:[.,]\d+)?)");
+    static const QRegularExpression reNbM(R"((?<![%\d])[-+]?\d+(?:[.,]\d+)?)");
     QString fr; int pos = 0, n = 0;
     auto it = reNbM.globalMatch(fr0);
     while (it.hasNext()) { const auto m = it.next(); fr += fr0.mid(pos, m.capturedStart() - pos) + QString("%%1").arg(++n); pos = m.capturedEnd(); }
     fr += fr0.mid(pos);
+    static QMutex verrou;                       // appelé aussi depuis le calcul du G-code (autre fil)
+    QMutexLocker garde(&verrou);
     if (fr.trimmed().isEmpty() || m_manquants.contains(fr) || m_manquants.size() > 5000) return;
     static const QRegularExpression reLettre(R"([A-Za-zÀ-ÿ]{2,})");
     if (!reLettre.match(fr).hasMatch()) return;
@@ -483,6 +486,11 @@ void traduireWidget(QWidget *w)
     } else if (auto *tr = qobject_cast<QTreeWidget*>(w)) {
         if (auto *h = tr->headerItem())
             for (int c = 0; c < h->columnCount(); ++c) majTexte(h->text(c), [h, c](const QString &t){ h->setText(c, t); });
+        for (int i = 0; i < tr->topLevelItemCount(); ++i)           // dossiers spéciaux (BUREAU…) : texte exact
+            if (auto *it = tr->topLevelItem(i)) {
+                QString t;
+                if (::Translator::instance().trfSimple(it->text(0), t) && t != it->text(0)) it->setText(0, t);
+            }
     } else if (auto *m = qobject_cast<QMenu*>(w)) {
         majTexte(m->title(), [m](const QString &t){ m->setTitle(t); });
         for (QAction *a : m->actions()) majTexte(a->text(), [a](const QString &t){ a->setText(t); });

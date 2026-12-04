@@ -3,6 +3,7 @@
 #include "pointfile.h"
 #include "contourelement.h"
 #include "tooldatabase.h"
+#include "translator.h"
 
 #include <QDebug>
 #include <QPointF>
@@ -761,7 +762,7 @@ static QVector<GCodeLine> securiserApresM6(const QVector<GCodeLine> &in)
             const auto mz = reZseul.match(l.code);
             if (mz.hasMatch() && !reXY.match(c).hasMatch()) { zRetenu = mz.captured(1); continue; }
             if (reXY.match(c).hasMatch() && c.contains(QRegularExpression("^\\s*G0?[0-3]\\b", QRegularExpression::CaseInsensitiveOption))) {
-                GCodeLine h = l; h.type = GCodeLine::Rapid; h.code = "G53 Z0  ( Degagement Z en haut apres M6 )";
+                GCodeLine h = l; h.type = GCodeLine::Rapid; h.code = "G53 Z0  ( " + trf("Degagement Z en haut apres M6") + " )";
                 out << h;
                 GCodeLine xy = l; xy.type = GCodeLine::Rapid;
                 if (!c.trimmed().startsWith("G0", Qt::CaseInsensitive)) {

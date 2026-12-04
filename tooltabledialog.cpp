@@ -1,5 +1,6 @@
 #pragma execution_character_set("utf-8")
 #include "tooltabledialog.h"
+#include "translator.h"
 
 #include <utility>
 #include <QTableView>
@@ -163,7 +164,7 @@ QVariant ToolTableModel::headerData(int section, Qt::Orientation ori, int role) 
         "R bec mm", "R ép. mm", "Angle °", "R pointe mm",
         "Dents", "DL mm", "DR mm"
     };
-    return (section < hdrs.size()) ? hdrs[section] : QVariant{};
+    return (section < hdrs.size()) ? QVariant(trf(hdrs[section])) : QVariant{};
 }
 
 QVariant ToolTableModel::data(const QModelIndex &idx, int role) const
@@ -213,7 +214,7 @@ QVariant ToolTableModel::data(const QModelIndex &idx, int role) const
     case ColType:
         return (role == Qt::EditRole)
                    ? QVariant(ToolData::toolTypeToIndex(d.toolType))
-                   : QVariant(ToolData::toolTypeName(d.toolType));
+                   : QVariant(trf(ToolData::toolTypeName(d.toolType)));
     case ColDiametre:    return fmt(d.Routil * 2.0); // lecture seule
     case ColRoutil:      return fmt(d.Routil);
     case ColLong:        return fmt(d.Long, 2);      // lecture seule — valeur H Centroid
@@ -581,7 +582,7 @@ void ToolTableDialog::onSelectionChanged()
     QString info = QString("T%1  ·  %2  ·  %3  ·  Ø=%4 mm  ·  R=%5 mm")
                        .arg(d.T)
                        .arg(d.description.isEmpty() ? "—" : d.description)
-                       .arg(ToolData::toolTypeName(d.toolType))
+                       .arg(trf(ToolData::toolTypeName(d.toolType)))
                        .arg(d.Routil*2.0, 0,'f',2)
                        .arg(d.Routil,     0,'f',3);
     if (d.Long > 0)    info += QString("  ·  Long=%1 mm").arg(d.Long,0,'f',2);

@@ -3807,7 +3807,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             const int l = b.data["surfLimites"].toInt(0);
             QString lim;
             if (l & 1) lim += " X-"; if (l & 2) lim += " X+"; if (l & 4) lim += " Y-"; if (l & 8) lim += " Y+";
-            if (!lim.isEmpty()) dim += QString::fromUtf8("  parois") + lim;
+            if (!lim.isEmpty()) dim += QString::fromUtf8("  parois :") + lim;
         }
         return QString::fromUtf8("%1  Surfaçage%2").arg(num, dim);
     }

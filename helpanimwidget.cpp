@@ -99,6 +99,12 @@ QString HelpAnimWidget::cheminGif(const QString &key)
 bool HelpAnimWidget::hasScene(const QString &key)
 {
     if (!key.isEmpty() && QFile::exists(cheminGif(key))) return true;
+    return sceneDessinee(key);
+}
+
+// Scène dessinée par le programme (QPainter), indépendante des GIF
+bool HelpAnimWidget::sceneDessinee(const QString &key)
+{
     if (key.startsWith("posref_") || key.startsWith("posang_")) return true;
     static const QSet<QString> keys = {
         "mode_plongee", "plongee_0", "plongee_1", "plongee_2",
@@ -120,9 +126,18 @@ bool HelpAnimWidget::setScene(const QString &key)
         stop();
         m_key = key;
         m_clock.restart();
-        // Animation 3D pré-calculée (GIF) prioritaire sur le dessin
-        if (QFile::exists(cheminGif(key))) {
-            m_movie = new QMovie(cheminGif(key), QByteArray(), this);
+        // Animation 3D pré-calculée (GIF) prioritaire sur le dessin.
+        // Hors français : GIF de la langue (help_anim/<langue>/) s'il existe,
+        // sinon le dessin (ses textes sont traduits) quand il y en a un.
+        QString gif = cheminGif(key);
+        if (!Translator::instance().estFrancais()) {
+            const QString gifLangue = QStringLiteral(":/help_anim/help_anim/%1/%2.gif")
+                                          .arg(Translator::instance().language(), key);
+            if (QFile::exists(gifLangue)) gif = gifLangue;
+            else if (sceneDessinee(key)) gif.clear();
+        }
+        if (!gif.isEmpty() && QFile::exists(gif)) {
+            m_movie = new QMovie(gif, QByteArray(), this);
             m_movie->setCacheMode(QMovie::CacheAll);
             connect(m_movie, &QMovie::frameChanged, this, QOverload<>::of(&QWidget::update));
             m_movie->start();
