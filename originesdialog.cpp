@@ -24,6 +24,7 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QTimer>
+#include <QEvent>
 #include <QSettings>
 
 namespace {
@@ -227,14 +228,15 @@ void OriginesDialog::construire()
     m_table->setSelectionMode(QAbstractItemView::SingleSelection);
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     m_table->setAlternatingRowColors(true);
-    auto *hh = m_table->horizontalHeader();
-    hh->setSectionResizeMode(QHeaderView::Fixed);
-    for (int c : { C_X, C_Y, C_Z }) hh->setSectionResizeMode(c, QHeaderView::Stretch);
-    m_table->setColumnWidth(C_NO, 60);
-    m_table->setColumnWidth(C_CODE, 80);
-    m_table->setColumnWidth(C_DOC, 300);
-    m_table->setColumnWidth(C_SPC, 120);
-    m_table->setColumnWidth(C_LOCK, 90);
+    // Largeurs calculées ici (pas de « Stretch » Qt : mal réparti en Release) :
+    // NO, Code, Doc, SPC, Locked fixes, X / Y / Z se partagent le reste.
+    m_table->horizontalHeader()->setMinimumSectionSize(40);   // le style Windows 11 (Release) impose sinon un minimum énorme
+    m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::Fixed);
+    m_table->horizontalHeader()->setStretchLastSection(false);
+    m_table->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_table->viewport()->installEventFilter(this);
+    m_table->installEventFilter(this);
+    QTimer::singleShot(0, this, [this] { poserLargeurs(); });
     root->addWidget(m_table, 1);
 
     m_lblInfo = new QLabel;
@@ -320,6 +322,24 @@ void OriginesDialog::construire()
         else t += TRF("  ·  double-clic sur une case pour la modifier");
         info(t);
     });
+}
+
+void OriginesDialog::poserLargeurs()
+{
+    if (!m_table) return;
+    const int fixes[] = { 60, 80, 300, 0, 0, 0, 120, 90 };
+    int reste = m_table->viewport()->width();
+    for (int w : fixes) reste -= w;
+    const int xyz = qMax(110, reste / 3);
+    for (int col = 0; col < C_NB; ++col)
+        m_table->setColumnWidth(col, (col >= C_X && col <= C_Z) ? xyz : fixes[col]);
+}
+
+bool OriginesDialog::eventFilter(QObject *o, QEvent *e)
+{
+    if (e->type() == QEvent::Resize || e->type() == QEvent::Show)
+        QTimer::singleShot(0, this, [this] { poserLargeurs(); });
+    return QDialog::eventFilter(o, e);
 }
 
 void OriginesDialog::remplir()

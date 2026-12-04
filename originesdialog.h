@@ -73,6 +73,10 @@ private:
     void copierVers();
     void basculerLock();
     QString texteErreur(int rc) const;
+    void poserLargeurs();
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override;
+private:
 
     CentroidBridgeWrapper *m_bridge = nullptr;
     bool          m_choixSeul = false;
