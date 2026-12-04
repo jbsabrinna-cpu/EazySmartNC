@@ -8763,3 +8763,7 @@
 [*]
  fr: "fin de course : déplacement raccourci"
  en: "travel limit: move shortened"
+
+[*]
+ fr: "La manivelle reste dans les axes de la machine (CNC12 la gère seul).\nMode Manuel actif : le jog X/Y d'EazyNC (INCR et continu) suit l'angle, fins de course contrôlées."
+ en: "The handwheel stays in the machine axes (CNC12 handles it alone).\nManual operation active: EazyNC X/Y jog (INCR and continuous) follows the angle, travel limits checked."

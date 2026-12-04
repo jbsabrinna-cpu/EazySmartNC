@@ -191,6 +191,13 @@ private:
     bool jogTourne(int axe, int signe);         // true = pris en charge (pas de jog CNC12)
     void jogAxe(int axe, int signe, bool presse);
     bool m_jogParVcp[3][2] = {};               // décision prise à l'appui, gardée pour le relâché
+    bool m_jogContinu = false;                 // jog tourné continu en cours (arrêt au relâché)
+    void arreterJogContinu();
+    QElapsedTimer m_jogEnvoi;                  // envoi du dernier jog continu
+    bool m_jogDemarre = false;                 // CNC12 a commencé à exécuter (événement)
+    bool m_jogRelacheAvantEnvoi = false;       // relâché pendant la préparation du jog
+    int    m_cacheWcs = 0;                     // origine active (relue chaque seconde)
+    double m_cacheAngle = 0.0;                 // son angle CSR
     void ouvrirOrigines();
 
     // Rafraichissements

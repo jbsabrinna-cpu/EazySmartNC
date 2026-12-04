@@ -891,6 +891,7 @@ void MainWindow::construirePageManuel()
     m_zoneImd->posPiece = [this](int axe) { return bridge ? bridge->getWorkDro(axe) : 0.0; };
     // Palpage rotation (ROT) : points en coordonnées machine, angle écrit dans CNC12
     m_zoneImd->posMachine = [this](int axe) { return bridge ? bridge->getMachineDro(axe) : 0.0; };
+    if (bridge) connect(bridge, &CentroidBridgeWrapper::ligneJob, this, [this]{ m_jogDemarre = true; });
     m_zoneImd->wcsActif = [this]() { return (bridge && bridge->connecte()) ? bridge->wcsActif() : 0; };
     m_zoneImd->ecrireRotation = [this](int no, double angle) {
         if (!bridge || !bridge->connecte()) return -1;
@@ -3050,7 +3051,10 @@ void MainWindow::majOrigineActive()
     // Témoin de rotation de base (3D ROT), comme l'icône d'angle de CNC12
     double angle = 0.0;
     const bool manuel = Rot3DDialog::manuelActif();
-    if (no >= 1 && bridge->lireAngleCsr(no, angle) && qAbs(angle) > 1e-6)
+    const bool angleLu = no >= 1 && bridge->lireAngleCsr(no, angle);
+    m_cacheWcs = no;
+    m_cacheAngle = angleLu ? angle : 0.0;
+    if (angleLu && qAbs(angle) > 1e-6)
         t += QString::fromUtf8("   ∠ ROT %1°").arg(QString::number(angle, 'f', 4).replace('.', ','))
              + (manuel ? TRF(" · jog tourné") : QString());
     else if (no >= 1 && OriginesStore::instance().at(no).rotInactive)
@@ -3078,8 +3082,30 @@ void MainWindow::ouvrirOrigines()
 void MainWindow::jogAxe(int axe, int signe, bool presse)
 {
     const int s = signe > 0 ? 0 : 1;
-    if (presse) m_jogParVcp[axe][s] = !(axe < 2 && jogTourne(axe, signe));
-    if (!m_jogParVcp[axe][s]) return;                     // jog tourné : rien au relâché
+    if (presse) {
+        // Décision sans interroger CNC12 (valeurs relues chaque seconde) : le bouton
+        // s'allume tout de suite, le déplacement est préparé juste après.
+        bool tourne = false;
+        if (axe < 2 && !modeMPG && Rot3DDialog::manuelActif() && m_cacheWcs >= 1) {
+            const OrigineEazy &o = OriginesStore::instance().at(m_cacheWcs);
+            tourne = std::fabs(o.rotInactive ? o.spcSuspendu : m_cacheAngle) > 1e-6;
+        }
+        m_jogParVcp[axe][s] = !tourne;
+        if (tourne) {
+            m_jogRelacheAvantEnvoi = false;
+            QTimer::singleShot(15, this, [this, axe, signe] { jogTourne(axe, signe); });   // après le dessin du bouton
+            return;
+        }
+    }
+    if (!m_jogParVcp[axe][s]) {                           // jog tourné
+        if (!presse) {
+            if (m_jogContinu) {                           // continu : arrêt au relâché
+                m_jogContinu = false;
+                arreterJogContinu();
+            } else m_jogRelacheAvantEnvoi = true;         // relâché avant l'envoi différé
+        }
+        return;
+    }
     switch (axe * 2 + s) {
     case 0: vcp->jogXPlus(presse);  break;
     case 1: vcp->jogXMinus(presse); break;
@@ -3095,9 +3121,7 @@ bool MainWindow::jogTourne(int axe, int signe)
     auto trace = [&](const QString &t) {
         CrashHandler::journal(QString("Jog tourne %1%2 : %3").arg(QChar("XY"[axe])).arg(signe > 0 ? "+" : "-").arg(t));
     };
-    if (!Rot3DDialog::manuelActif() || !bridge || !bridge->connecte()) {
-        return false;
-    }
+    if (!Rot3DDialog::manuelActif() || !bridge || !bridge->connecte()) return false;
     const int no = bridge->wcsActif();
     if (no < 1) return false;
     double angleCnc = 0.0;
@@ -3107,51 +3131,94 @@ bool MainWindow::jogTourne(int axe, int signe)
     if (std::fabs(angleMan) < 1e-6) return false;                       // pièce droite : jog normal
     auto refus = [&](const QString &t) { trace(t); ajouterMessageCnc(QString::fromUtf8("EazyNC : ") + t); return true; };
     if (modeMPG) { trace("MPG actif -> jog CNC12"); return false; }   // manivelle : axes machine
-    if (!modeInc)
-        return refus(TRF("jog tourné : passe en INCR (×1 / ×10 / ×100), le jog continu tourné viendra ensuite"));
     if (bridge->programmeEnCours()) { trace("CNC12 occupe (deplacement precedent)"); return true; }
     const MachineGeo &g = MachineGeo::i();
     if (!g.prisOrigine || !g.coursesOk)
         return refus(TRF("jog tourné refusé : courses machine inconnues (faire la POM)"));
 
-    // Pas CNC12 : ×1 = 0,001 mm, ×10 = 0,01 mm, ×100 = 0,1 mm
-    const double pas = jogStep * 0.001;
+    // Direction voulue, repère machine : axe de la pièce tourné de l'angle
     const double a = qDegreesToRadians(angleMan);
-    // Déplacement voulu, repère machine : axe de la pièce tourné de l'angle
-    const double dx = axe == 0 ? signe * pas * std::cos(a) : -signe * pas * std::sin(a);
-    const double dy = axe == 0 ? signe * pas * std::sin(a) :  signe * pas * std::cos(a);
-    // Fins de course dynamiques
+    const double ux = axe == 0 ? signe * std::cos(a) : -signe * std::sin(a);
+    const double uy = axe == 0 ? signe * std::sin(a) :  signe * std::cos(a);
+    // Fins de course dynamiques : longueur possible jusqu'à la marge
     const double marge = 0.5;
     const double m[2] = { bridge->getMachineDro(0), bridge->getMachineDro(1) };
-    const double d[2] = { dx, dy };
-    double t = 1.0;
+    const double u[2] = { ux, uy };
+    double lMax = 1000.0;
     for (int k = 0; k < 2; ++k) {
-        if (std::fabs(d[k]) < 1e-12) continue;
+        if (std::fabs(u[k]) < 1e-12) continue;
         const double lo = g.cMin[k] + marge, hi = g.cMax[k] - marge;
-        const double cible = m[k] + d[k];
-        if (cible > hi) t = qMin(t, (hi - m[k]) / d[k]);
-        if (cible < lo) t = qMin(t, (lo - m[k]) / d[k]);
+        lMax = qMin(lMax, ((u[k] > 0 ? hi : lo) - m[k]) / u[k]);
     }
-    if (t * pas < 0.0005) {
+    // INCR : un pas (×1 = 0,001 mm, ×10 = 0,01 mm, ×100 = 0,1 mm) ; CONT : jusqu'à la limite
+    const double voulu = modeInc ? jogStep * 0.001 : lMax;
+    const double l = qMin(voulu, lMax);
+    if (l < 0.0005) {
         const QString sens = QString("%1%2").arg(QChar("XY"[axe])).arg(signe > 0 ? "+" : QString::fromUtf8("−"));
         return refus(TRF("fin de course : jog tourné %1 arrêté à %2 mm de la limite").arg(sens).arg(QString::number(marge, 'f', 1).replace('.', ',')));
     }
-    const double mx = dx * t, my = dy * t;
+    const double mx = ux * l, my = uy * l;
     // CNC12 tourne lui-même les déplacements programmés de son angle actif :
-    // on lui donne le déplacement voulu exprimé dans son repère tourné.
+    // on lui donne le point d'arrivée dans son repère pièce (tourné), en
+    // ABSOLU (G90) : si le mouvement est interrompu, aucun G91 ne traîne.
     const double c = qDegreesToRadians(angleCnc);
     const double cx =  mx * std::cos(c) + my * std::sin(c);
     const double cy = -mx * std::sin(c) + my * std::cos(c);
+    const double wx = bridge->getWorkDro(0) + cx, wy = bridge->getWorkDro(1) + cy;
+    const int f = modeInc ? 300 : (modeRapid ? 2000 : 500);
+    // Petite macro G65 (et non une ligne IMD directe : CNC12 n'interrompt pas
+    // une ligne IMD directe sur Cycle Cancel, essai du 04/12/2026)
     const QString chemin = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/eazync_jog.cnc");
-    QFile f(chemin);
-    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) return true;
-    f.write(QString("IF #50001\nG91 G1 X%1 Y%2 F300\nG90\n").arg(cx, 0, 'f', 5).arg(cy, 0, 'f', 5).toLatin1());
-    f.close();
-    trace(QString("angle %1 (CNC12 %2), pas %3, machine %4 %5 -> dX %6 dY %7 (t %8)")
-              .arg(angleMan, 0, 'f', 4).arg(angleCnc, 0, 'f', 4).arg(pas, 0, 'f', 3)
-              .arg(m[0], 0, 'f', 4).arg(m[1], 0, 'f', 4).arg(mx, 0, 'f', 5).arg(my, 0, 'f', 5).arg(t, 0, 'f', 3));
-    const int rc = bridge->sendMdiCommand(QString("G65 \"%1\"").arg(chemin));
-    if (rc != 0) refus(TRF("jog tourné refusé par CNC12 (code %1) : CNC12 doit être sur son écran principal").arg(rc));
-    else if (t < 1.0) refus(TRF("fin de course : déplacement raccourci"));
+    QFile fic(chemin);
+    if (!fic.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) return true;
+    fic.write(QString("IF #50001\nG90 G1 X%1 Y%2 F%3\n").arg(wx, 0, 'f', 5).arg(wy, 0, 'f', 5).arg(f).toLatin1());
+    fic.close();
+    const QString ligne = QString("G65 \"%1\"").arg(chemin);
+    trace(QString("%1 angle %2 (CNC12 %3), machine %4 %5 -> dX %6 dY %7 (longueur %8, max %9) F%10")
+              .arg(modeInc ? "pas" : "continu").arg(angleMan, 0, 'f', 4).arg(angleCnc, 0, 'f', 4)
+              .arg(m[0], 0, 'f', 4).arg(m[1], 0, 'f', 4).arg(mx, 0, 'f', 5).arg(my, 0, 'f', 5)
+              .arg(l, 0, 'f', 3).arg(lMax, 0, 'f', 3).arg(f));
+    m_jogDemarre = false;
+    const int rc = bridge->sendMdiCommand(ligne);
+    if (rc != 0) return refus(TRF("jog tourné refusé par CNC12 (code %1) : CNC12 doit être sur son écran principal").arg(rc));
+    if (!modeInc) {                                    // arrêt au relâché
+        m_jogEnvoi.start();
+        if (m_jogRelacheAvantEnvoi) arreterJogContinu();   // déjà relâché pendant la préparation
+        else m_jogContinu = true;
+    }
+    else if (l < voulu) refus(TRF("fin de course : déplacement raccourci"));
     return true;
+}
+
+// Arrêt du jog tourné continu au relâché. CNC12 met ~1 s entre la
+// commande IMD et le début du mouvement : un Cycle Cancel envoyé avant le
+// départ est ignoré et le mouvement partirait jusqu'à la limite. On attend
+// donc que le mouvement ait vraiment commencé (contrôle toutes les 50 ms,
+// 3 s au plus) pour envoyer l'arrêt.
+void MainWindow::arreterJogContinu()
+{
+    if (m_jogDemarre || (bridge && bridge->programmeEnCours())) {   // déjà parti : arrêt tout de suite
+        vcp->cycleStop();
+        CrashHandler::journal(QString("Jog tourne continu : arret immediat (%1 ms apres l'envoi)").arg(m_jogEnvoi.elapsed()));
+        return;
+    }
+    auto *t = new QTimer(this);
+    auto *depuis = new QElapsedTimer;
+    depuis->start();
+    connect(t, &QTimer::timeout, this, [this, t, depuis] {
+        const bool enCours = m_jogDemarre || (bridge && bridge->programmeEnCours());
+        // Pas en cours et envoyé il y a plus de 2,5 s : déjà parti et fini (limite atteinte)
+        if (!enCours && m_jogEnvoi.isValid() && m_jogEnvoi.elapsed() > 2500) {
+            CrashHandler::journal("Jog tourne continu : deja termine, pas d'arret");
+            t->stop(); t->deleteLater(); delete depuis;
+            return;
+        }
+        if (enCours || depuis->elapsed() > 3000) {
+            vcp->cycleStop();                             // Cycle Cancel : freine et annule le reste
+            CrashHandler::journal(QString("Jog tourne continu : arret (relache, %1 ms apres, %2)")
+                                      .arg(depuis->elapsed()).arg(enCours ? "mouvement en cours" : "delai depasse"));
+            t->stop(); t->deleteLater(); delete depuis;
+        }
+    });
+    t->start(50);
 }
