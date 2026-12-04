@@ -17,6 +17,7 @@
 #include "cadviewwidget.h"
 #include "cadimporter.h"
 #include "contour3d.h"
+#include "translator.h"
 #include "contoureditor.h"
 #include "pocherectgenerator.h"   // architecture Strategy : cycle poche rect
 #include "surfacagegenerator.h"   // cycle surfaçage (233)
@@ -722,6 +723,46 @@ static void clearDirectPositionFields(FraisageTrouData &d)
     d.cercleNbPts = 4;
 }
 
+// ── Commentaires du G-code dans la langue de l'utilisateur ──────
+//  Tous les textes entre parenthèses et les commentaires des lignes
+//  passent par le dictionnaire (rien à faire en français).
+static void traduireGCode(QVector<GCodeLine> &lines)
+{
+    if (Translator::instance().estFrancais()) return;
+    static const QRegularExpression reParen(R"(\(([^()]*)\))");
+    static const QRegularExpression reBloc(R"(^(\s*)==\s*BLOC\s+(\d+)\s*:\s*([^:]*?)\s*:\s*(.*?)\s*==(\s*)$)");
+    auto trad = [](const QString &s) -> QString {
+        static const QRegularExpression reOp(R"(^(\s*)---\s*Operation\s+(\d+)/(\d+)\s*:\s*(.*?)\s*---(\s*)$)");
+        const auto mo = reOp.match(s);
+        if (mo.hasMatch())                              // opération 3D (lue par la page Exécution)
+            return QString("%1--- Operation %2/%3 : %4 ---%5").arg(mo.captured(1), mo.captured(2), mo.captured(3),
+                                                                  trf(mo.captured(4)), mo.captured(5));
+        const auto mb = reBloc.match(s);
+        if (mb.hasMatch())                              // en-tête de bloc (lu par la page Exécution)
+            return QString("%1== %2 %3 : %4 : %5 ==%6").arg(mb.captured(1), trf("BLOC"), mb.captured(2),
+                                                         trf(mb.captured(3)), trf(mb.captured(4)), mb.captured(5));
+        const QString t = s.trimmed();
+        if (t.isEmpty()) return s;
+        const QString tt = trf(t);
+        if (tt == t) return s;
+        const int i = s.indexOf(t);
+        return s.left(i) + tt + s.mid(i + t.size());
+    };
+    for (GCodeLine &l : lines) {
+        if (!l.comment.isEmpty()) l.comment = trad(l.comment);
+        if (l.code.contains('(')) {
+            QString out; int pos = 0;
+            auto it = reParen.globalMatch(l.code);
+            while (it.hasNext()) {
+                const auto m = it.next();
+                out += l.code.mid(pos, m.capturedStart(1) - pos) + trad(m.captured(1));
+                pos = m.capturedEnd(1);
+            }
+            l.code = out + l.code.mid(pos);
+        }
+    }
+}
+
 static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                                      const QString &baseName)
 {
@@ -1174,6 +1215,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             }
         }
     }
+    traduireGCode(lines);
     return lines;
 }
 
@@ -3658,6 +3700,11 @@ void ProgrammePage::emitGCodeReady()
 //  Helpers liste
 // ─────────────────────────────────────────────────────────────
 QString ProgrammePage::labelForBlock(const BlockData &b, int pos) const
+{
+    return trf(labelForBlockFr(b, pos));      // libellé dans la langue de l'utilisateur
+}
+
+QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
 {
     // pos = numéro d'ordre dans la liste (1-based), toujours à jour
     const QString num = (pos >= 0) ? QString("[%1]").arg(pos) : QString("[?]");

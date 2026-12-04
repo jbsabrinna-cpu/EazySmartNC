@@ -38,6 +38,7 @@
 #endif // WITH_OCC
 
 #include "sim3dwidget.h"
+#include "translator.h"
 #include "machinegeo.h"
 #include "machinemodel.h"
 #include <QFutureWatcher>
@@ -2094,8 +2095,9 @@ void Sim3DWidget::drawEtiquettesOrigines()
     QFont f = p.font(); f.setPointSizeF(10); f.setBold(true); p.setFont(f);
     auto texte = [&](const QVector3D &pt, const QString &t, const QColor &c, int dx = 4, int dy = -4) {
         QPointF s; if (!ecran(pt, s)) return;
-        p.setPen(QColor(0, 0, 0, 170)); p.drawText(s + QPointF(dx + 1, dy + 1), t);
-        p.setPen(c); p.drawText(s + QPointF(dx, dy), t);
+        const QString tt = trf(t);
+        p.setPen(QColor(0, 0, 0, 170)); p.drawText(s + QPointF(dx + 1, dy + 1), tt);
+        p.setPen(c); p.drawText(s + QPointF(dx, dy), tt);
     };
     texte(QVector3D(L * 1.08f, 0, 0), "X", QColor(255, 90, 80));
     texte(QVector3D(0, L * 1.08f, 0), "Y", QColor(110, 230, 110));

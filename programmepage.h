@@ -296,6 +296,7 @@ private:
     void    updateSelectionHighlight();
     void    emitGCodeReady();
     QString labelForBlock(const BlockData &b, int pos = -1) const;
+    QString labelForBlockFr(const BlockData &b, int pos = -1) const;
     // Empreinte des blocs 0..index (types + données) : chemin 3D encore valable ?
     QByteArray signatureJusqua(int index) const;
     QHash<int, QByteArray>          m_sigValide;   // id bloc 3D -> empreinte au moment du calcul

@@ -193,7 +193,8 @@ contains(DEFINES, WITH_CENTROID_API) {
 RESOURCES += \
     icons.qrc \
     help_anim.qrc \
-    aide3d.qrc
+    aide3d.qrc \
+    lang.qrc
 
 # Ressources volumineuses (animations GIF) : compilées à part par rcc
 CONFIG += resources_big

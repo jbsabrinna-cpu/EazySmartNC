@@ -3,6 +3,7 @@
 //  Repère virtuel 400 x 280, mis à l'échelle dans le cadre AIDE.
 // ─────────────────────────────────────────────────────────────
 #include "helpanimwidget.h"
+#include "translator.h"
 
 #include <QPainter>
 #include <QPainterPath>
@@ -48,10 +49,11 @@ void setPx(QPainter &p, int px, bool bold = false)
     p.setFont(f);
 }
 
-void texteFond(QPainter &p, const QPointF &pos, const QString &txt,
+void texteFond(QPainter &p, const QPointF &pos, const QString &txt0,
                const QColor &c, bool bold, Qt::Alignment al = Qt::AlignLeft)
 {
-    if (txt.isEmpty()) return;
+    if (txt0.isEmpty()) return;
+    const QString txt = trf(txt0);
     setPx(p, 12, bold);
     const QFontMetricsF fm(p.font());
     const double w = fm.horizontalAdvance(txt), h = fm.height();
@@ -373,7 +375,7 @@ void HelpAnimWidget::drawTitre(QPainter &p, const QString &txt)
     p.save();
     setPx(p, 14, true);
     p.setPen(QColor(0x30, 0x30, 0x30));
-    p.drawText(QPointF(10, 20), txt);
+    p.drawText(QPointF(10, 20), trf(txt));
     p.restore();
 }
 

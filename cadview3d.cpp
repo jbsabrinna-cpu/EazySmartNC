@@ -1,5 +1,6 @@
 #pragma execution_character_set("utf-8")
 #include "cadview3d.h"
+#include "translator.h"
 #include "cadimporter.h"
 #include "decoupe3d.h"
 
@@ -630,12 +631,12 @@ void CadView3D::paintGL()
     if (!m_msgSel.isEmpty()) {
         QFont fs = p.font(); fs.setPointSize(12); fs.setBold(true); p.setFont(fs);
         p.setPen(QColor(120, 230, 140));
-        p.drawText(QRect(12, 10, width() - 24, 26), Qt::AlignLeft | Qt::AlignVCenter, m_msgSel);
+        p.drawText(QRect(12, 10, width() - 24, 26), Qt::AlignLeft | Qt::AlignVCenter, trf(m_msgSel));
     }
     p.setPen(QColor(200, 205, 215));
     QFont f = p.font(); f.setPointSize(9); p.setFont(f);
     p.drawText(QRect(10, height() - 26, width() - 20, 20), Qt::AlignRight | Qt::AlignVCenter,
-               m_info + m_infoCouches + QString::fromUtf8("   |   gauche : tourner   droit : déplacer   molette : zoom   "
+               trf(m_info) + trf(m_infoCouches) + TRF("   |   gauche : tourner   droit : déplacer   molette : zoom   "
                                           "double-clic : cadrer   1 dessus  2 face  3 droite  0 iso"));
 }
 

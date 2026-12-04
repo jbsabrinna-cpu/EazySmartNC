@@ -461,9 +461,9 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
     m_tempsAvant = 0;
     m_simCharge = false;
 
-    static const QRegularExpression reBloc(R"(^==\s*BLOC\s+\d+\s*:\s*([^:]*?)\s*:\s*(.*?)\s*==$)");
+    static const QRegularExpression reBloc(R"(^==\s*BLOC(?:K)?\s+\d+\s*:\s*([^:]*?)\s*:\s*(.*?)\s*==$)");
     static const QRegularExpression reOp(R"(^---\s*Operation\s+(\d+)/(\d+)\s*:\s*(.*?)\s*---$)", QRegularExpression::CaseInsensitiveOption);
-    static const QRegularExpression reOutil(R"(Appel outil\s+T(\d+))", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reOutil(R"((?:Appel outil|Tool call)\s+T(\d+))", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression reT(R"(\bT(\d+)\b)");
 
     bool reperes = false;
@@ -474,26 +474,28 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
     // Icône : celle du bloc dans la page Programme, celle du cycle pour une opération 3D
     auto icone = [](const QString &t) -> QIcon {
         const QString u = t.toUpper();
-        if (u.contains("BLK"))                  return blockIcon(BlockType::BlkForm);
-        if (u.contains("USINAGE 3D"))           return blockIcon(BlockType::Usinage3D);
-        if (u.contains("EBAUCHE") || u.contains(QString::fromUtf8("ÉBAUCHE"))) return QIcon(":/aide3d/ebauche.png");
-        if (u.contains("Z CONSTANT") && u.contains("BALAYAGE")) return QIcon(":/aide3d/zbal.png");
-        if (u.contains("Z CONSTANT"))           return QIcon(":/aide3d/zconst.png");
-        if (u.contains("BALAYAGE"))             return QIcon(":/aide3d/balayage.png");
-        if (u.contains("MIXTE"))                return QIcon(":/aide3d/mixte.png");
-        if (u.contains("POCHE CONTOUR"))        return blockIcon(BlockType::PocheContour);
-        if (u.contains("POCHE CIRC"))           return blockIcon(BlockType::PocheCirc);
-        if (u.contains("POCHE"))                return blockIcon(BlockType::PocheRect);
-        if (u.contains("FRAISAGE TROU"))        return blockIcon(BlockType::FraisageTrou);
-        if (u.contains("PERCAGE"))              return blockIcon(BlockType::Percage);
-        if (u.contains("POINTAGE"))             return blockIcon(BlockType::Pointage);
-        if (u.contains("TARAUDAGE"))            return blockIcon(BlockType::Taraudage);
-        if (u.contains("ALESAGE"))              return blockIcon(BlockType::Alesage);
-        if (u.contains("SURFACAGE"))            return blockIcon(BlockType::Surfacage);
-        if (u.contains("RAINURE CIRC"))         return blockIcon(BlockType::RainureCirc);
-        if (u.contains("RAINURE"))              return blockIcon(BlockType::Rainure);
-        if (u.contains("TENON CIRC"))           return blockIcon(BlockType::TenonCirc);
-        if (u.contains("TENON"))                return blockIcon(BlockType::TenonRect);
+        // (mots français et anglais : les commentaires du G-code suivent la langue)
+        auto a = [&u](const char *fr, const char *en) { return u.contains(QString::fromUtf8(fr)) || u.contains(QLatin1String(en)); };
+        if (u.contains("BLK"))                       return blockIcon(BlockType::BlkForm);
+        if (a("USINAGE 3D", "3D MACHINING"))         return blockIcon(BlockType::Usinage3D);
+        if (a("EBAUCHE", "ROUGHING") || u.contains(QString::fromUtf8("ÉBAUCHE"))) return QIcon(":/aide3d/ebauche.png");
+        if (a("Z CONSTANT", "Z-LEVEL") && a("BALAYAGE", "RASTER")) return QIcon(":/aide3d/zbal.png");
+        if (a("Z CONSTANT", "Z-LEVEL"))              return QIcon(":/aide3d/zconst.png");
+        if (a("BALAYAGE", "RASTER"))                 return QIcon(":/aide3d/balayage.png");
+        if (a("MIXTE", "MIXED"))                     return QIcon(":/aide3d/mixte.png");
+        if (a("POCHE CONTOUR", "CONTOUR POCKET"))    return blockIcon(BlockType::PocheContour);
+        if (a("POCHE CIRC", "CIRCULAR POCKET"))      return blockIcon(BlockType::PocheCirc);
+        if (a("POCHE", "POCKET"))                    return blockIcon(BlockType::PocheRect);
+        if (a("FRAISAGE TROU", "HOLE MILLING"))      return blockIcon(BlockType::FraisageTrou);
+        if (a("PERCAGE", "DRILLING") && !u.contains("SPOT")) return blockIcon(BlockType::Percage);
+        if (a("POINTAGE", "SPOT DRILLING"))          return blockIcon(BlockType::Pointage);
+        if (a("TARAUDAGE", "TAPPING"))               return blockIcon(BlockType::Taraudage);
+        if (a("ALESAGE", "BORING"))                  return blockIcon(BlockType::Alesage);
+        if (a("SURFACAGE", "FACE MILLING"))          return blockIcon(BlockType::Surfacage);
+        if (a("RAINURE CIRC", "CIRCULAR SLOT"))      return blockIcon(BlockType::RainureCirc);
+        if (a("RAINURE", "SLOT"))                    return blockIcon(BlockType::Rainure);
+        if (a("TENON CIRC", "CIRCULAR STUD"))        return blockIcon(BlockType::TenonCirc);
+        if (a("TENON", "STUD"))                      return blockIcon(BlockType::TenonRect);
         if (u.contains("CONTOUR"))              return blockIcon(BlockType::Contour);
         return QIcon();
     };

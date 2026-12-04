@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QRegularExpression>
 #include <QDebug>
+#include <functional>
 
 // ── Utilitaire : basename d'un chemin de fichier ────────────────
 //  __FILE__ contient le chemin complet du source (ex sous MSVC :
@@ -39,33 +40,201 @@ bool Translator::init(const QString &lang)
 {
     m_lang = lang;
     m_dict.clear();
+    m_parFr.clear();
+    m_cibles.clear();
     m_availableLangs.clear();
+    m_langsSeen.clear();
+    m_auto = 0;
 
-    // Cherche le fichier dans plusieurs emplacements
+    // 1) fichier embarqué dans l'exécutable (toujours à jour)
+    // 2) fichier à côté de l'exe / du projet : complète ou corrige
     QStringList candidates;
-    candidates << QCoreApplication::applicationDirPath() + "/lang/eazync.msg"
-               << QDir::currentPath() + "/lang/eazync.msg"
-               << ":/lang/eazync.msg"; // ressource Qt si embarque
-
+    candidates << ":/lang/eazync.msg"
+               << QCoreApplication::applicationDirPath() + "/lang/eazync.msg"
+               << QDir::currentPath() + "/lang/eazync.msg";
+    bool ok = false;
     for (const QString &path : std::as_const(candidates)) {
-        if (QFile::exists(path)) {
-            if (loadFile(path)) {
-                m_filePath = path;
-                qDebug() << "[Translator] charge :" << path
-                         << " langues:" << m_availableLangs
-                         << " entrees:" << m_dict.size();
-                return true;
-            }
+        if (QFile::exists(path) && loadFile(path)) {
+            ok = true;
+            if (!path.startsWith(':') || m_filePath.isEmpty()) m_filePath = path;
+            qDebug() << "[Translator] charge :" << path << " entrees:" << m_dict.size();
         }
     }
-    qWarning() << "[Translator] fichier eazync.msg introuvable !";
+    m_availableLangs = QStringList(m_langsSeen.begin(), m_langsSeen.end());
+    if (!m_availableLangs.contains("fr")) m_availableLangs << "fr";
+    m_availableLangs.sort();
+    if (!ok) qWarning() << "[Translator] fichier eazync.msg introuvable !";
+    return ok;
+}
+
+// ── Traduction à partir du texte français ───────────────────────
+//  1) texte exact   2) texte sans espaces / ':' autour   3) gabarit
+//  où les nombres sont remplacés par %1, %2… (« Passe 3 Z=-5.8 »
+//  trouve « Passe %1 Z=%2 »). Sans traduction : le français.
+bool Translator::trfSimple(const QString &fr, QString &res) const
+{
+    auto cherche = [&](const QString &k, QString &out) -> bool {
+        auto it = m_parFr.constFind(k);
+        if (it == m_parFr.constEnd()) return false;
+        auto lit = it->constFind(m_lang);
+        if (lit == it->constEnd() || lit->isEmpty()) return false;
+        out = *lit; return true;
+    };
+    QString r;
+    if (cherche(fr, r)) { res = r; return true; }
+    // espaces / deux-points autour
+    static const QRegularExpression reBords(R"(^(\s*)(.*?)(\s*:?\s*)$)",
+                                            QRegularExpression::DotMatchesEverythingOption);
+    const auto mb = reBords.match(fr);
+    if (mb.hasMatch() && (mb.capturedLength(1) || mb.capturedLength(3))) {
+        const QString coeur = mb.captured(2);
+        if (!coeur.isEmpty() && cherche(coeur, r)) { res = mb.captured(1) + r + mb.captured(3); return true; }
+    }
+    // gabarit numérique
+    static const QRegularExpression reNb(R"((?<![A-Za-z%])[-+]?\d+(?:[.,]\d+)?)");
+    QStringList nbs;
+    QString gab;
+    int pos = 0;
+    auto it = reNb.globalMatch(fr);
+    while (it.hasNext()) {
+        const auto m = it.next();
+        gab += fr.mid(pos, m.capturedStart() - pos);
+        nbs << m.captured();
+        gab += QString("%%1").arg(nbs.size());
+        pos = m.capturedEnd();
+    }
+    if (!nbs.isEmpty()) {
+        gab += fr.mid(pos);
+        QString t;
+        bool trouve = cherche(gab, t);
+        QString pre, post;
+        if (!trouve) {
+            const auto mg = reBords.match(gab);
+            if (mg.hasMatch() && cherche(mg.captured(2), t)) { trouve = true; pre = mg.captured(1); post = mg.captured(3); }
+        }
+        if (trouve) {
+            for (int i = nbs.size(); i >= 1; --i) t.replace(QString("%%1").arg(i), nbs[i - 1]);
+            res = pre + t + post; return true;
+        }
+    }
+    // morceaux de texte entre les nombres (« Passe Z » + nombre…)
+    if (!nbs.isEmpty()) {
+        static const QRegularExpression reLettre(R"([A-Za-zÀ-ÿ]{2,})");
+        QString acc; int p = 0; bool ok = true, change = false;
+        auto itn = reNb.globalMatch(fr);
+        auto morceau = [&](const QString &m) {
+            if (!reLettre.match(m).hasMatch()) { acc += m; return; }
+            QString t;
+            const auto mb2 = reBords.match(m);
+            if (cherche(m, t)) { acc += t; change = true; }
+            else if (mb2.hasMatch() && cherche(mb2.captured(2), t)) { acc += mb2.captured(1) + t + mb2.captured(3); change = true; }
+            else ok = false;
+        };
+        while (itn.hasNext() && ok) {
+            const auto m = itn.next();
+            morceau(fr.mid(p, m.capturedStart() - p));
+            acc += m.captured();
+            p = m.capturedEnd();
+        }
+        if (ok) morceau(fr.mid(p));
+        if (ok && change) { res = acc; return true; }
+    }
     return false;
+}
+
+// Traduction : texte entier, sinon morceau par morceau (balises HTML,
+// lignes, puis morceaux séparés par « — », « · », « | » ou plusieurs espaces)
+QString Translator::trf(const QString &fr) const
+{
+    if (m_lang == QLatin1String("fr") || fr.isEmpty()) return fr;
+    if (m_cibles.contains(fr)) return fr;                       // déjà traduit
+    QString r;
+    if (trfSimple(fr, r)) return r;
+    bool change = false;
+    auto parMorceaux = [&](const QString &s, const QRegularExpression &sep) -> QString {
+        QString out; int p = 0;
+        auto it = sep.globalMatch(s);
+        auto morceau = [&](const QString &m) {
+            QString t;
+            if (!m.trimmed().isEmpty() && trfSimple(m, t)) { out += t; change = true; }
+            else out += m;
+        };
+        while (it.hasNext()) {
+            const auto mm = it.next();
+            morceau(s.mid(p, mm.capturedStart() - p));
+            out += mm.captured();
+            p = mm.capturedEnd();
+        }
+        morceau(s.mid(p));
+        return out;
+    };
+    static const QRegularExpression reBalise(R"(<[^>]*>|&nbsp;|&#\d+;)");
+    static const QRegularExpression reLigne(R"(\n)");
+    static const QRegularExpression reSep(R"(\s+[—·|→]\s+|\s{2,}|\s*:\s+)");
+    QString s = fr;
+    if (s.contains('<') && s.contains('>')) {
+        // texte entre les balises : chaque nœud, puis ses morceaux
+        QString out; int p = 0;
+        auto it = reBalise.globalMatch(s);
+        auto noeud = [&](const QString &n) {
+            QString t;
+            if (n.trimmed().isEmpty()) { out += n; return; }
+            if (trfSimple(n, t)) { out += t; change = true; return; }
+            out += parMorceaux(n, reSep);
+        };
+        while (it.hasNext()) {
+            const auto mm = it.next();
+            noeud(s.mid(p, mm.capturedStart() - p));
+            out += mm.captured();
+            p = mm.capturedEnd();
+        }
+        noeud(s.mid(p));
+        s = out;
+    } else if (s.contains('\n')) {
+        QStringList lignes = s.split('\n');
+        for (QString &l : lignes) {
+            QString t;
+            if (l.trimmed().isEmpty()) continue;
+            if (trfSimple(l, t)) { l = t; change = true; }
+            else l = parMorceaux(l, reSep);
+        }
+        s = lignes.join('\n');
+    } else {
+        s = parMorceaux(s, reSep);
+    }
+    if (!change) noterManquant(fr);
+    return s;
+}
+
+
+// Textes sans traduction : notés dans lang/manquants_<langue>.txt
+// (aide à compléter eazync.msg)
+void Translator::noterManquant(const QString &fr0) const
+{
+    // une seule ligne par gabarit (les nombres deviennent %1, %2…)
+    static const QRegularExpression reNbM(R"((?<![A-Za-z%])[-+]?\d+(?:[.,]\d+)?)");
+    QString fr; int pos = 0, n = 0;
+    auto it = reNbM.globalMatch(fr0);
+    while (it.hasNext()) { const auto m = it.next(); fr += fr0.mid(pos, m.capturedStart() - pos) + QString("%%1").arg(++n); pos = m.capturedEnd(); }
+    fr += fr0.mid(pos);
+    if (fr.trimmed().isEmpty() || m_manquants.contains(fr) || m_manquants.size() > 5000) return;
+    static const QRegularExpression reLettre(R"([A-Za-zÀ-ÿ]{2,})");
+    if (!reLettre.match(fr).hasMatch()) return;
+    m_manquants.insert(fr);
+    const QString dir = QCoreApplication::applicationDirPath() + "/lang";
+    QDir().mkpath(dir);
+    QFile f(dir + "/manquants_" + m_lang + ".txt");
+    if (f.open(QIODevice::Append | QIODevice::Text)) {
+        QTextStream ts(&f);
+        ts.setEncoding(QStringConverter::Utf8);
+        QString e = fr; e.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n");
+        ts << "[*]\n fr: \"" << e << "\"\n " << m_lang << ": \"\"\n\n";
+    }
 }
 
 bool Translator::reload()
 {
-    if (m_filePath.isEmpty()) return init(m_lang);
-    return loadFile(m_filePath);
+    return init(m_lang);
 }
 
 void Translator::setLanguage(const QString &lang)
@@ -140,8 +309,7 @@ bool Translator::loadFile(const QString &path)
 //  Le BOM UTF-8 et les CRLF sont geres par QTextStream.
 void Translator::parseContent(const QString &content)
 {
-    m_dict.clear();
-    QSet<QString> langsSeen;
+    QSet<QString> &langsSeen = m_langsSeen;
 
     QString currentKey;
     QString currentLang;
@@ -153,6 +321,20 @@ void Translator::parseContent(const QString &content)
         if (!currentKey.isEmpty() && !currentLang.isEmpty()) {
             m_dict[currentKey][currentLang] = currentText;
             langsSeen.insert(currentLang);
+            // index par le texte français (TRF / traduction automatique)
+            const auto &e = m_dict[currentKey];
+            const QString fr = e.value(QStringLiteral("fr"));
+            if (!fr.isEmpty())
+                for (auto it = e.constBegin(); it != e.constEnd(); ++it)
+                    if (it.key() != QLatin1String("fr") && !it.value().isEmpty()) {
+                        m_parFr[fr][it.key()] = it.value();
+                        m_cibles.insert(it.value());
+                        const QString frT = fr.trimmed();         // aussi sans les espaces autour
+                        if (frT != fr && !frT.isEmpty() && !m_parFr[frT].contains(it.key())) {
+                            m_parFr[frT][it.key()] = it.value().trimmed();
+                            m_cibles.insert(it.value().trimmed());
+                        }
+                    }
         }
         currentText.clear();
         // Vider currentLang : evite qu'un flush final en fin de
@@ -208,6 +390,8 @@ void Translator::parseContent(const QString &content)
             // Flush l'ancien si en cours
             if (!currentKey.isEmpty()) flushCurrent();
             currentKey = mSec.captured(1).trimmed();
+            if (currentKey == QLatin1String("*"))            // section anonyme (clé = texte français)
+                currentKey = QString("*%1").arg(++m_auto);
             currentLang.clear();
             continue;
         }
@@ -230,9 +414,109 @@ void Translator::parseContent(const QString &content)
     if (!currentKey.isEmpty() && !currentLang.isEmpty())
         flushCurrent();
 
-    // Liste des langues
-    m_availableLangs.clear();
-    for (const QString &l : std::as_const(langsSeen))
-        m_availableLangs << l;
-    m_availableLangs.sort();
+
+}
+// ═════════════════════════════════════════════════════════════════
+//  Traduction automatique des widgets
+//  Un filtre d'événements sur toute l'application traduit chaque
+//  widget quand il s'affiche et avant chaque dessin : les textes
+//  posés plus tard par setText() sont donc traduits aussi.
+//  Le texte saisi par l'utilisateur (QLineEdit, éditeurs) n'est
+//  jamais touché, seulement les libellés, bulles et placeholders.
+// ═════════════════════════════════════════════════════════════════
+#include <QApplication>
+#include <QWidget>
+#include <QLabel>
+#include <QAbstractButton>
+#include <QLineEdit>
+#include <QGroupBox>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QComboBox>
+#include <QTableWidget>
+#include <QTreeWidget>
+#include <QListWidget>
+#include <QHeaderView>
+#include <QMenu>
+#include <QAction>
+#include <QDockWidget>
+#include <QEvent>
+
+static inline void majTexte(const QString &avant, const std::function<void(const QString &)> &poser)
+{
+    if (avant.isEmpty()) return;
+    const QString t = ::Translator::instance().trf(avant);
+    if (t != avant) poser(t);
+}
+
+void traduireWidget(QWidget *w)
+{
+    if (!w || ::Translator::instance().estFrancais()) return;
+    if (w->property("pasDeTraduction").toBool()) return;
+    if (auto *l = qobject_cast<QLabel*>(w)) {
+        if (l->textFormat() != Qt::RichText || !l->text().contains('<'))
+            majTexte(l->text(), [l](const QString &t){ l->setText(t); });
+        else {                                              // texte riche : traduire tel quel
+            const QString t = ::Translator::instance().trf(l->text());
+            if (t != l->text()) l->setText(t);
+        }
+    } else if (auto *b = qobject_cast<QAbstractButton*>(w)) {
+        majTexte(b->text(), [b](const QString &t){ b->setText(t); });
+    } else if (auto *e = qobject_cast<QLineEdit*>(w)) {
+        majTexte(e->placeholderText(), [e](const QString &t){ e->setPlaceholderText(t); });
+    } else if (auto *g = qobject_cast<QGroupBox*>(w)) {
+        majTexte(g->title(), [g](const QString &t){ g->setTitle(t); });
+    } else if (auto *tb = qobject_cast<QTabBar*>(w)) {
+        for (int i = 0; i < tb->count(); ++i) {
+            majTexte(tb->tabText(i), [tb, i](const QString &t){ tb->setTabText(i, t); });
+            majTexte(tb->tabToolTip(i), [tb, i](const QString &t){ tb->setTabToolTip(i, t); });
+        }
+    } else if (auto *cb = qobject_cast<QComboBox*>(w)) {
+        if (!cb->isEditable())
+            for (int i = 0; i < cb->count(); ++i)
+                majTexte(cb->itemText(i), [cb, i](const QString &t){ cb->setItemText(i, t); });
+    } else if (auto *tw = qobject_cast<QTableWidget*>(w)) {
+        for (int c = 0; c < tw->columnCount(); ++c)
+            if (auto *it = tw->horizontalHeaderItem(c)) majTexte(it->text(), [it](const QString &t){ it->setText(t); });
+        for (int r = 0; r < tw->rowCount(); ++r)
+            if (auto *it = tw->verticalHeaderItem(r)) majTexte(it->text(), [it](const QString &t){ it->setText(t); });
+    } else if (auto *tr = qobject_cast<QTreeWidget*>(w)) {
+        if (auto *h = tr->headerItem())
+            for (int c = 0; c < h->columnCount(); ++c) majTexte(h->text(c), [h, c](const QString &t){ h->setText(c, t); });
+    } else if (auto *m = qobject_cast<QMenu*>(w)) {
+        majTexte(m->title(), [m](const QString &t){ m->setTitle(t); });
+        for (QAction *a : m->actions()) majTexte(a->text(), [a](const QString &t){ a->setText(t); });
+    }
+    majTexte(w->toolTip(), [w](const QString &t){ w->setToolTip(t); });
+    if (w->isWindow()) majTexte(w->windowTitle(), [w](const QString &t){ w->setWindowTitle(t); });
+}
+
+namespace {
+class FiltreTraduction : public QObject {
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *ev) override {
+        const auto t = ev->type();
+        if (t == QEvent::Show || t == QEvent::Paint || t == QEvent::Polish
+            || t == QEvent::ToolTip || t == QEvent::WindowTitleChange) {
+            if (o->isWidgetType() && !m_enCours) {
+                m_enCours = true;
+                traduireWidget(static_cast<QWidget*>(o));
+                m_enCours = false;
+            }
+        }
+        return false;
+    }
+private:
+    bool m_enCours = false;
+};
+}
+
+void installerTraductionAuto()
+{
+    if (::Translator::instance().estFrancais() || !qApp) return;
+    static FiltreTraduction *f = nullptr;
+    if (f) return;
+    f = new FiltreTraduction(qApp);
+    qApp->installEventFilter(f);
 }

@@ -38,6 +38,7 @@ int main(int argc, char *argv[])
         } else {
             CrashHandler::log("Translator OK");
         }
+        installerTraductionAuto();        // écrans traduits automatiquement (hors français)
     }
 
     // Theme TNC 620 — palette officielle Heidenhain

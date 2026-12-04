@@ -1,6 +1,7 @@
 #pragma execution_character_set("utf-8")
 
 #include "uniteditor.h"
+#include "translator.h"
 #include <QSignalBlocker>
 #include <QPainterPath>
 #include "pointfile.h"
@@ -4359,11 +4360,11 @@ protected:
         const QPointF ex = c + QPointF(L > 0 ? 28 : -28, 0), ey = c + QPointF(0, W > 0 ? -28 : 28);
         p.drawLine(c, ex); p.drawLine(c, ey);
         QFont f = p.font(); f.setPointSize(8); p.setFont(f);
-        p.drawText(ex + QPointF(L > 0 ? 3 : -38, 4), L > 0 ? "1er +" : QString::fromUtf8("1er −"));
-        p.drawText(ey + QPointF(-14, W > 0 ? -3 : 12), W > 0 ? "2e +" : QString::fromUtf8("2e −"));
+        p.drawText(ex + QPointF(L > 0 ? 3 : -38, 4), L > 0 ? TRF("1er +") : TRF("1er −"));
+        p.drawText(ey + QPointF(-14, W > 0 ? -3 : 12), W > 0 ? TRF("2e +") : TRF("2e −"));
         p.setPen(QColor(80, 80, 80));
         p.drawText(QRectF(0, height() - 16, width(), 16), Qt::AlignCenter,
-                   QString::fromUtf8("hachuré = paroi   ●  = point programmé"));
+                   TRF("hachuré = paroi   ●  = point programmé"));
     }
 };
 
@@ -4620,7 +4621,7 @@ protected:
         QFont f = p.font(); f.setPointSizeF(7.5); p.setFont(f);
         p.setPen(QColor(0x50, 0x50, 0x50));
         p.drawText(QRectF(0, height() - 14, width(), 12), Qt::AlignCenter,
-                   QString::fromUtf8("●  point de référence  —  gris = matière"));
+                   TRF("●  point de référence  —  gris = matière"));
     }
 };
 } // namespace
