@@ -8583,3 +8583,103 @@
 [*]
  fr: "CNC12 n'a pas exécuté l'écriture : revenez à l'écran principal de CNC12 (pas dans un menu) et recommencez"
  en: "CNC12 did not execute the write: go back to the CNC12 main screen (not in a menu) and try again"
+
+[*]
+ fr: "Rotation de base (ROT)"
+ en: "Basic rotation (ROT)"
+
+[*]
+ fr: "Rotation de base (ROT)\n2 points sur un même côté : l'angle de la pièce posée de travers"
+ en: "Basic rotation (ROT)\n2 points on the same side: angle of a part clamped out of square"
+
+[*]
+ fr: "2 points sur un même côté : l'angle de la pièce posée de travers"
+ en: "2 points on the same side: angle of a part clamped out of square"
+
+[*]
+ fr: "Palpage rotation"
+ en: "Probing rotation"
+
+[*]
+ fr: "Numéro dans tableau ?"
+ en: "Number in table?"
+
+[*]
+ fr: "⊕ Prendre le point"
+ en: "⊕ Take point"
+
+[*]
+ fr: "Initial. rotation de base"
+ en: "Reset basic rotation"
+
+[*]
+ fr: "Écrire dans le tableau"
+ en: "Write to table"
+
+[*]
+ fr: "un côté le long de Y"
+ en: "a side along Y"
+
+[*]
+ fr: "un côté le long de X"
+ en: "a side along X"
+
+[*]
+ fr: "Point 1 : viens tangenter %1 en %2, puis « Prendre le point »."
+ en: "Point 1: touch %1 in %2, then « Take point »."
+
+[*]
+ fr: "Point 2 : sur le même côté, le plus loin possible du point 1, toujours en %1, puis « Prendre le point »."
+ en: "Point 2: on the same side, as far as possible from point 1, still in %1, then « Take point »."
+
+[*]
+ fr: "Points trop proches (moins de 5 mm) : recommence en les écartant."
+ en: "Points too close (less than 5 mm): start again with more distance."
+
+[*]
+ fr: "Angle mesuré. Choisis l'origine et écris-le dans le tableau."
+ en: "Angle measured. Choose the datum and write it to the table."
+
+[*]
+ fr: "Angle de rotation basique : %1"
+ en: "Basic rotation angle: %1"
+
+[*]
+ fr: "Angle de rotation basique : —"
+ en: "Basic rotation angle: —"
+
+[*]
+ fr: "  (verrouillée)"
+ en: "  (locked)"
+
+[*]
+ fr: "  · active"
+ en: "  · active"
+
+[*]
+ fr: "⚠  Origine %1 verrouillée (Gestion pt origine)"
+ en: "⚠  Datum %1 locked (Preset management)"
+
+[*]
+ fr: "✓  Rotation %1 écrite dans l'origine %2"
+ en: "✓  Rotation %1 written to datum %2"
+
+[*]
+ fr: "\nOrigine active : la rotation s'applique tout de suite (programmes et DRO)."
+ en: "\nActive datum: the rotation applies immediately (programs and DRO)."
+
+[*]
+ fr: "Rotation de base origine %1 = %2"
+ en: "Basic rotation datum %1 = %2"
+
+[*]
+ fr: "⚠  CNC12 refuse : programme ou IMD en cours"
+ en: "⚠  CNC12 refuses: program or MDI running"
+
+[*]
+ fr: "⚠  CNC12 n'a pas exécuté l'écriture : revenez à l'écran principal de CNC12 (pas dans un menu) et recommencez"
+ en: "⚠  CNC12 did not execute the write: go back to the CNC12 main screen (not in a menu) and try again"
+
+[*]
+ fr: "⚠  refus de CNC12 (code %1)"
+ en: "⚠  refused by CNC12 (code %1)"

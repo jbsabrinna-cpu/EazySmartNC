@@ -886,6 +886,17 @@ void MainWindow::construirePageManuel()
     // ── Bas droite : IMD caché / origines ───────────────────
     m_zoneImd = new ZoneImd(p);
     m_zoneImd->posPiece = [this](int axe) { return bridge ? bridge->getWorkDro(axe) : 0.0; };
+    // Palpage rotation (ROT) : points en coordonnées machine, angle écrit dans CNC12
+    m_zoneImd->posMachine = [this](int axe) { return bridge ? bridge->getMachineDro(axe) : 0.0; };
+    m_zoneImd->wcsActif = [this]() { return (bridge && bridge->connecte()) ? bridge->wcsActif() : 0; };
+    m_zoneImd->ecrireRotation = [this](int no, double angle) {
+        if (!bridge || !bridge->connecte()) return -1;
+        const int rc = bridge->ecrireAngleCsr(no, angle);
+        OriginesStore::instance().relire(bridge);
+        return rc;
+    };
+    m_zoneImd->libelleOrigine = [](int no) { return OriginesStore::instance().libelle(no); };
+    m_zoneImd->origineVerrouillee = [](int no) { return OriginesStore::instance().at(no).locked; };
     m_zoneImd->diametreOutil = [this]() {
         double d = state.isLoaded() ? state.getDiameterOffsetAmount() : 0.0;
         if (d <= 0.0) {                                     // pas de D dans CNC12 : table EazyNC

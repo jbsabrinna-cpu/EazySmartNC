@@ -15,6 +15,8 @@
 #include <QPainter>
 #include <QMouseEvent>
 #include <cmath>
+#include <QSpinBox>
+#include "translator.h"
 
 namespace {
 const char *AXES = "XYZ";
@@ -630,6 +632,7 @@ void ZoneImd::construirePalpage()
         { TMilieuX,  "Milieu en X",                 "deux faces opposées en X" },
         { TMilieuY,  "Milieu en Y",                 "deux faces opposées en Y" },
         { TCentreXY, "Centre X et Y (le tour)",     "X puis Y : centre d'une poche, d'un alésage ou d'un îlot" },
+        { TRot,      "Rotation de base (ROT)",      "2 points sur un même côté : l'angle de la pièce posée de travers" },
     };
     for (const auto &t : taches) {
         auto *b = new QPushButton(QString::fromUtf8("%1\n%2").arg(QString::fromUtf8(t.titre), QString::fromUtf8(t.aide)), choix);
@@ -638,6 +641,15 @@ void ZoneImd::construirePalpage()
                          "font-size:10pt;text-align:left;padding:4px 10px;}QPushButton:hover{border:2px solid #378ADD;}");
         const int tache = t.t;
         connect(b, &QPushButton::clicked, this, [this, tache]{
+            if (tache == TRot) {
+                m_tache = TRot; m_ptsRot.clear();
+                const int act = wcsActif ? wcsActif() : 0;
+                m_spinRotNo->setValue(act >= 1 ? act : 1);
+                m_lblRotMsg->clear();
+                m_pilePalp->setCurrentIndex(2);
+                majRotation();
+                return;
+            }
             m_tache = tache; m_pris.clear(); m_dirFace.clear();
             m_editValP->setText("0");
             m_pilePalp->setCurrentIndex(1);
@@ -691,6 +703,7 @@ void ZoneImd::construirePalpage()
     vd->addLayout(hb);
     ht->addLayout(vd, 5);
     m_pilePalp->addWidget(trav);
+    m_pilePalp->addWidget(construireRotation(m_pilePalp));   // index 2 : rotation (ROT)
 
     auto *bas = new QHBoxLayout;
     bas->addStretch(1);
@@ -860,4 +873,232 @@ void ZoneImd::validerPalpage()
     }
     m_pris.clear(); m_dirFace.clear();
     accueil();
+}
+
+// ═════════════════════════════════════════════════════════════
+//  Palpage rotation (ROT) — façon TNC « Palpage ROT »
+//  Deux points touchés sur un même côté de la pièce, dans le même sens
+//  d'approche : le rayon de l'outil décale les deux points pareil, l'angle
+//  du côté est donc juste sans correction. Calcul comme la macro Centroid
+//  set_laser_csr.cnc : atan2, -90° si le côté est le long de Y, ramené
+//  entre -90° et +90°. Résultat écrit dans la rotation (SPC / CSR) d'une
+//  origine CNC12.
+// ═════════════════════════════════════════════════════════════
+namespace {
+QString deg(double a) { return QString::number(a, 'f', 4).replace('.', ',') + QString::fromUtf8("°"); }
+}
+
+void RotationWidget::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.fillRect(rect(), QColor("#EEF1F4"));
+    const double W = width(), H = height();
+    const double s = qMin(W / 380.0, H / 270.0);
+    p.translate(W / 2, H / 2);
+    p.scale(s, s);
+    // Axes machine
+    p.setPen(QPen(QColor("#8A8A8A"), 1.5));
+    p.drawLine(QPointF(-170, 110), QPointF(170, 110));
+    p.drawLine(QPointF(-170, 110), QPointF(-170, -120));
+    p.setPen(QColor("#5A5A5A"));
+    p.drawText(QPointF(160, 125), "X");
+    p.drawText(QPointF(-185, -110), "Y");
+    // Pièce de travers (angle mesuré, sinon 8° pour l'exemple)
+    const double a = m_mesure ? qBound(-25.0, m_angle, 25.0) : 8.0;
+    p.save();
+    p.rotate(-a);                                       // Y vers le haut : angle positif = sens trigo
+    const QRectF piece(-110, -70, 220, 140);
+    p.setPen(QPen(QColor("#3E6E9E"), 2));
+    p.setBrush(QColor("#D5E3F2"));
+    p.drawRect(piece);
+    // Côté palpé et points 1 / 2
+    QPointF p1, p2, fl;                                 // fl : sens d'approche
+    if (m_dir == "Y+")      { p1 = { -60, 70 };  p2 = { 60, 70 };  fl = { 0, -1 }; }
+    else if (m_dir == "Y-") { p1 = { -60, -70 }; p2 = { 60, -70 }; fl = { 0, 1 }; }
+    else if (m_dir == "X+") { p1 = { -110, 40 }; p2 = { -110, -40 }; fl = { 1, 0 }; }
+    else                    { p1 = { 110, 40 };  p2 = { 110, -40 }; fl = { -1, 0 }; }
+    p.setPen(QPen(QColor("#E24B4A"), 3));
+    p.drawLine(p1, p2);
+    auto point = [&](const QPointF &c, int n) {
+        const QPointF o = c - fl * 16;                  // centre de l'outil avant la face
+        const bool fait = m_nb >= n;
+        const bool suivant = m_nb == n - 1;
+        p.setPen(QPen(fait ? QColor("#3B6D11") : QColor("#A32D2D"), 2));
+        p.setBrush(fait ? QColor("#97C459") : (suivant ? QColor("#F7C1C1") : QColor("#FFFFFF")));
+        p.drawEllipse(o, 10, 10);
+        p.setPen(QPen(QColor("#185FA5"), 2));
+        p.drawLine(o - fl * 34, o - fl * 14);
+        p.drawLine(o - fl * 14, o - fl * 14 + QPointF(fl.y() * 5 - fl.x() * 6, -fl.x() * 5 - fl.y() * 6));
+        p.drawLine(o - fl * 14, o - fl * 14 + QPointF(-fl.y() * 5 - fl.x() * 6, fl.x() * 5 - fl.y() * 6));
+        p.setPen(QColor("#202020"));
+        p.drawText(o + QPointF(-4, 5), QString::number(n));
+    };
+    point(p1, 1);
+    point(p2, 2);
+    p.restore();
+    // Angle
+    if (m_mesure) {
+        p.setPen(QColor("#0C447C"));
+        QFont f = p.font(); f.setBold(true); f.setPointSizeF(f.pointSizeF() + 2); p.setFont(f);
+        p.drawText(QPointF(-170, -105), QString::fromUtf8("α = %1").arg(deg(m_angle)));
+    }
+}
+
+QWidget *ZoneImd::construireRotation(QWidget *parent)
+{
+    auto *w = new QWidget(parent);
+    auto *ht = new QHBoxLayout(w); ht->setContentsMargins(0, 0, 0, 0); ht->setSpacing(8);
+    m_rotDessin = new RotationWidget(w);
+    ht->addWidget(m_rotDessin, 6);
+    auto *vd = new QVBoxLayout; vd->setSpacing(5);
+
+    auto *lt = new QLabel(TRF("Palpage rotation"), w); lt->setStyleSheet(STYLE_TITRE);
+    vd->addWidget(lt);
+    // Sens d'approche = côté palpé
+    auto *hd = new QHBoxLayout; hd->setSpacing(4);
+    auto *ls = new QLabel(TRF("Sens de palpage"), w); ls->setStyleSheet(STYLE_GRIS);
+    hd->addWidget(ls);
+    auto *grp = new QButtonGroup(w);
+    for (const char *d : { "X+", "X-", "Y+", "Y-" }) {
+        QString t = d; t.replace('-', QString::fromUtf8("−"));
+        auto *b = bouton(t, w, true);
+        b->setFixedWidth(52);
+        grp->addButton(b);
+        m_btnRotDir[d] = b;
+        hd->addWidget(b);
+        const QString dir = d;
+        connect(b, &QPushButton::clicked, this, [this, dir]{
+            if (m_dirRot != dir) { m_dirRot = dir; m_ptsRot.clear(); m_lblRotMsg->clear(); }
+            majRotation();
+        });
+    }
+    hd->addStretch(1);
+    vd->addLayout(hd);
+
+    m_lblRotConsigne = new QLabel(w);
+    m_lblRotConsigne->setWordWrap(true);
+    m_lblRotConsigne->setStyleSheet("QLabel{background:#E6F1FB;color:#0C447C;border-radius:4px;padding:5px 8px;font-size:10pt;}");
+    vd->addWidget(m_lblRotConsigne);
+    m_lblRotPts = new QLabel(w); m_lblRotPts->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;color:#202020;background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;padding:3px 6px;}");
+    vd->addWidget(m_lblRotPts);
+    m_lblRotAngle = new QLabel(w);
+    m_lblRotAngle->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:13pt;font-weight:bold;"
+                                 "color:#27500A;background:#EAF3DE;border-radius:4px;padding:4px 8px;}");
+    vd->addWidget(m_lblRotAngle);
+
+    auto *ho = new QHBoxLayout;
+    auto *lo = new QLabel(TRF("Numéro dans tableau ?"), w); lo->setStyleSheet(STYLE_GRIS);
+    m_spinRotNo = new QSpinBox(w); m_spinRotNo->setRange(1, 18); m_spinRotNo->setFixedWidth(70);
+    m_lblRotOrig = new QLabel(w); m_lblRotOrig->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;color:#202020;background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;padding:3px 6px;}");
+    ho->addWidget(lo); ho->addWidget(m_spinRotNo); ho->addWidget(m_lblRotOrig, 1);
+    vd->addLayout(ho);
+    connect(m_spinRotNo, qOverload<int>(&QSpinBox::valueChanged), this, [this]{ majRotation(); });
+
+    m_lblRotMsg = new QLabel(w); m_lblRotMsg->setWordWrap(true); m_lblRotMsg->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;color:#202020;background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;padding:3px 6px;}");
+    vd->addWidget(m_lblRotMsg);
+    vd->addStretch(1);
+
+    auto *hb1 = new QHBoxLayout;
+    m_btnRotPoint = bouton(TRF("⊕ Prendre le point"), w);
+    auto *bRec = bouton(TRF("Recommencer"), w);
+    hb1->addWidget(m_btnRotPoint, 1); hb1->addWidget(bRec);
+    vd->addLayout(hb1);
+    auto *hb2 = new QHBoxLayout;
+    auto *bInit = bouton(TRF("Initial. rotation de base"), w);
+    m_btnRotEcrire = bouton(TRF("Écrire dans le tableau"), w);
+    auto *bRet = bouton(TRF("Retour"), w);
+    hb2->addWidget(bInit); hb2->addWidget(m_btnRotEcrire, 1); hb2->addWidget(bRet);
+    vd->addLayout(hb2);
+    ht->addLayout(vd, 5);
+
+    connect(m_btnRotPoint, &QPushButton::clicked, this, [this]{
+        if (!posMachine || m_ptsRot.size() >= 2) return;
+        m_ptsRot.append(QPointF(posMachine(0), posMachine(1)));
+        m_lblRotMsg->clear();
+        majRotation();
+    });
+    connect(bRec, &QPushButton::clicked, this, [this]{ m_ptsRot.clear(); m_lblRotMsg->clear(); majRotation(); });
+    connect(bRet, &QPushButton::clicked, this, [this]{ m_pilePalp->setCurrentIndex(0); });
+    connect(m_btnRotEcrire, &QPushButton::clicked, this, [this]{
+        bool ok = false;
+        const double a = angleRot(&ok);
+        if (ok) ecrireRot(a);
+    });
+    connect(bInit, &QPushButton::clicked, this, [this]{ ecrireRot(0.0); });
+    return w;
+}
+
+double ZoneImd::angleRot(bool *ok) const
+{
+    if (ok) *ok = false;
+    if (m_ptsRot.size() < 2) return 0.0;
+    const double dx = m_ptsRot[1].x() - m_ptsRot[0].x();
+    const double dy = m_ptsRot[1].y() - m_ptsRot[0].y();
+    if (std::hypot(dx, dy) < 5.0) return 0.0;           // points trop proches : angle pas fiable
+    double a = qRadiansToDegrees(std::atan2(dy, dx));
+    if (m_dirRot.startsWith('X')) a -= 90.0;           // côté le long de Y
+    while (a > 90.0)   a -= 180.0;
+    while (a <= -90.0) a += 180.0;
+    if (ok) *ok = true;
+    return a;
+}
+
+void ZoneImd::majRotation()
+{
+    if (!m_rotDessin) return;
+    for (auto it = m_btnRotDir.cbegin(); it != m_btnRotDir.cend(); ++it)
+        it.value()->setChecked(it.key() == m_dirRot);
+    bool ok = false;
+    const double a = angleRot(&ok);
+    m_rotDessin->setEtat(m_dirRot, m_ptsRot.size(), a, ok);
+
+    QString d = m_dirRot; d.replace('-', QString::fromUtf8("−"));
+    const QString cote = m_dirRot.startsWith('X') ? TRF("un côté le long de Y") : TRF("un côté le long de X");
+    if (m_ptsRot.isEmpty())
+        m_lblRotConsigne->setText(TRF("Point 1 : viens tangenter %1 en %2, puis « Prendre le point ».").arg(cote, d));
+    else if (m_ptsRot.size() == 1)
+        m_lblRotConsigne->setText(TRF("Point 2 : sur le même côté, le plus loin possible du point 1, toujours en %1, puis « Prendre le point ».").arg(d));
+    else if (!ok)
+        m_lblRotConsigne->setText(TRF("Points trop proches (moins de 5 mm) : recommence en les écartant."));
+    else
+        m_lblRotConsigne->setText(TRF("Angle mesuré. Choisis l'origine et écris-le dans le tableau."));
+
+    QStringList pts;
+    for (int i = 0; i < m_ptsRot.size(); ++i)
+        pts << QString("P%1  X %2  Y %3").arg(i + 1).arg(nombre(m_ptsRot[i].x(), 3), 10).arg(nombre(m_ptsRot[i].y(), 3), 10);
+    m_lblRotPts->setText(pts.join("\n"));
+    m_lblRotPts->setVisible(!pts.isEmpty());
+    m_lblRotAngle->setText(ok ? TRF("Angle de rotation basique : %1").arg(deg(a)) : TRF("Angle de rotation basique : —"));
+    m_btnRotPoint->setEnabled(m_ptsRot.size() < 2);
+    m_btnRotEcrire->setEnabled(ok);
+    const int no = m_spinRotNo->value();
+    QString lib = libelleOrigine ? libelleOrigine(no) : QString();
+    if (origineVerrouillee && origineVerrouillee(no)) lib += TRF("  (verrouillée)");
+    if (wcsActif && wcsActif() == no) lib += TRF("  · active");
+    m_lblRotOrig->setText(lib);
+    m_lblRotMsg->setVisible(!m_lblRotMsg->text().isEmpty());
+}
+
+void ZoneImd::ecrireRot(double angle)
+{
+    const int no = m_spinRotNo->value();
+    if (origineVerrouillee && origineVerrouillee(no)) {
+        m_lblRotMsg->setText(TRF("⚠  Origine %1 verrouillée (Gestion pt origine)").arg(no));
+        return;
+    }
+    if (!ecrireRotation) return;
+    const int rc = ecrireRotation(no, angle);
+    QString msg;
+    if (rc == 0) {
+        msg = TRF("✓  Rotation %1 écrite dans l'origine %2").arg(deg(angle)).arg(libelleOrigine ? libelleOrigine(no) : QString::number(no));
+        if (wcsActif && wcsActif() == no && qAbs(angle) > 1e-9)
+            msg += TRF("\nOrigine active : la rotation s'applique tout de suite (programmes et DRO).");
+        ajouterHistorique(TRF("Rotation de base origine %1 = %2").arg(no).arg(deg(angle)));
+    } else if (rc == 7) msg = TRF("⚠  CNC12 refuse : programme ou IMD en cours");
+    else if (rc == -1)  msg = TRF("⚠  CNC12 n'est pas connecté");
+    else if (rc == -99) msg = TRF("⚠  CNC12 n'a pas exécuté l'écriture : revenez à l'écran principal de CNC12 (pas dans un menu) et recommencez");
+    else msg = TRF("⚠  refus de CNC12 (code %1)").arg(rc);
+    m_lblRotMsg->setText(msg);
+    majRotation();
 }

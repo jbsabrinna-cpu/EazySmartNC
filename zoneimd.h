@@ -14,6 +14,7 @@
 #include <QHash>
 #include <QMap>
 #include <QTransform>
+#include <QPointF>
 
 class QLabel;
 class QLineEdit;
@@ -21,6 +22,7 @@ class QPushButton;
 class QStackedWidget;
 class QTextEdit;
 class QButtonGroup;
+class QSpinBox;
 
 // Dessin du prisme (extérieur) ou de la poche (intérieur) avec un bouton
 // au bout de chaque flèche de palpage : X+, X−, Y+, Y−, Z−
@@ -46,6 +48,25 @@ private:
     QTransform transfo() const;
 };
 
+// Palpage rotation : pièce vue de dessus, de travers, avec les 2 points
+// sur le côté palpé (façon TNC « Palpage ROT »)
+class RotationWidget : public QWidget
+{
+    Q_OBJECT
+public:
+    explicit RotationWidget(QWidget *parent = nullptr) : QWidget(parent) { setMinimumSize(300, 220); }
+    void setEtat(const QString &dir, int nbPris, double angleDeg, bool angleMesure)
+    { m_dir = dir; m_nb = nbPris; m_angle = angleDeg; m_mesure = angleMesure; update(); }
+    QSize sizeHint() const override { return QSize(380, 270); }
+protected:
+    void paintEvent(QPaintEvent *) override;
+private:
+    QString m_dir = "Y+";
+    int     m_nb = 0;
+    double  m_angle = 0.0;
+    bool    m_mesure = false;
+};
+
 class ZoneImd : public QFrame
 {
     Q_OBJECT
@@ -56,6 +77,12 @@ public:
     std::function<double(int)> posPiece;       // position pièce actuelle de l'axe (0 = X)
     std::function<double()>    diametreOutil;  // diamètre de l'outil en broche (0 si inconnu)
     std::function<QString()>   nomOutil;       // « T1 · fraise D16 »
+    // Palpage rotation (ROT) : position machine, origines CNC12
+    std::function<double(int)>      posMachine;          // position machine de l'axe
+    std::function<int()>            wcsActif;            // origine CNC12 active 1..18, 0 si inconnue
+    std::function<int(int, double)> ecrireRotation;      // n° d'origine, angle -> 0 = OK
+    std::function<QString(int)>     libelleOrigine;      // « G55 · Bride plaque »
+    std::function<bool(int)>        origineVerrouillee;
 
     void saisir(QChar lettre);                 // M, S ou F
     void origine(int axe);                     // clic sur X / Y / Z du DRO : valeur directe
@@ -94,7 +121,7 @@ private:
     bool m_palpage = false;
 
     // ── Palpage manuel guidé ────────────────────────────────
-    enum Tache { TFace, TMilieuX, TMilieuY, TCentreXY };
+    enum Tache { TFace, TMilieuX, TMilieuY, TCentreXY, TRot };
     int  m_tache = TFace;
     bool m_interieur = false;
     QString m_dirFace;                         // flèche choisie en mode Face
@@ -110,6 +137,19 @@ private:
     void clicFleche(const QString &dir);
     QStringList flechesAttendues() const;
     void validerPalpage();
+    // ── Palpage rotation ──
+    QString m_dirRot = "Y+";
+    QList<QPointF> m_ptsRot;                   // positions machine X/Y des 2 points
+    RotationWidget *m_rotDessin = nullptr;
+    QLabel *m_lblRotConsigne = nullptr, *m_lblRotPts = nullptr, *m_lblRotAngle = nullptr, *m_lblRotOrig = nullptr,
+           *m_lblRotMsg = nullptr;
+    QSpinBox *m_spinRotNo = nullptr;
+    QPushButton *m_btnRotPoint = nullptr, *m_btnRotEcrire = nullptr;
+    QHash<QString, QPushButton*> m_btnRotDir;
+    QWidget *construireRotation(QWidget *parent);
+    void majRotation();
+    double angleRot(bool *ok) const;
+    void ecrireRot(double angle);
     QPushButton *m_btnPoint = nullptr, *m_btnValider = nullptr;
     QPushButton *m_btnCoteMoins = nullptr, *m_btnCotePlus = nullptr;
     QPushButton *m_btnInc = nullptr;   // Origine : décaler en incrémental (I)
