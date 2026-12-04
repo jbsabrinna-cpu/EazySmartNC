@@ -629,7 +629,7 @@ Rot3DDialog::Rot3DDialog(CentroidBridgeWrapper *bridge, QWidget *parent)
     fm->addRow(TRF("Superpos. manivelle"), new QLabel(TRF("Système Machine (M-CS)")));
     v->addLayout(fm);
     auto *note = new QLabel(TRF("La manivelle reste dans les axes de la machine (CNC12 la gère seul).\n"
-                                "Mode Manuel actif : le jog d'EazyNC suit l'angle (étape suivante)."));
+                                "Mode Manuel actif : en INCR, le jog X/Y d'EazyNC suit l'angle (fins de course contrôlées)."));
     note->setWordWrap(true);
     note->setStyleSheet("QLabel{color:#5a6068;font-size:12px;}");
     v->addWidget(note);
@@ -653,14 +653,14 @@ Rot3DDialog::Rot3DDialog(CentroidBridgeWrapper *bridge, QWidget *parent)
         OrigineEazy &o = s.at(no);
         const bool actif = cbExec->currentIndex() == 0;
         const double angle = sp->value();
-        if (o.locked && (actif != !o.rotInactive || qAbs(angle - (o.rotInactive ? o.spcSuspendu : o.spc)) > 1e-9)) {
+        if (o.locked && (actif != !o.rotInactive || qAbs(angle - (o.rotInactive ? o.spcSuspendu : o.spc)) > 5e-5)) {
             msg->setText(TRF("⚠  Origine %1 verrouillée (Gestion pt origine)").arg(no));
             msg->show();
             return;
         }
         const double versCnc = actif ? angle : 0.0;
         int rc = 0;
-        if (qAbs(versCnc - o.spc) > 1e-9) rc = m_bridge->ecrireAngleCsr(no, versCnc);
+        if (qAbs(versCnc - o.spc) > 5e-5) rc = m_bridge->ecrireAngleCsr(no, versCnc);   // pas de réécriture arrondie
         if (rc != 0) {
             msg->setText(QString::fromUtf8("⚠  ") + (rc == -99
                 ? TRF("CNC12 n'a pas exécuté l'écriture : revenez à l'écran principal de CNC12 (pas dans un menu) et recommencez")

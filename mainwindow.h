@@ -187,6 +187,10 @@ private:
     QLabel *m_saveOverlay = nullptr;
     QLabel *m_lblOrigineActive = nullptr;   // « G55 · Bride plaque » au-dessus du DRO
     void majOrigineActive();
+    // Jog X/Y qui suit la rotation de base (3D ROT, Mode Manuel actif)
+    bool jogTourne(int axe, int signe);         // true = pris en charge (pas de jog CNC12)
+    void jogAxe(int axe, int signe, bool presse);
+    bool m_jogParVcp[3][2] = {};               // décision prise à l'appui, gardée pour le relâché
     void ouvrirOrigines();
 
     // Rafraichissements

@@ -21,6 +21,8 @@
 #include <functional>
 #include <QFileInfo>
 #include <QDir>
+#include <QtMath>
+#include <cmath>
 #include <QDebug>
 #include <QFileDialog>
 #include <QMenu>
@@ -1252,32 +1254,32 @@ void MainWindow::setupVcp()
     });
 
     // ── JOG AXES Manuel ──────────────────────────────────────
-    connect(ui->btnJogXPlus,  &QPushButton::pressed,  this, [this](){ vcp->jogXPlus(true); });
-    connect(ui->btnJogXPlus,  &QPushButton::released, this, [this](){ vcp->jogXPlus(false); });
-    connect(ui->btnJogXMinus, &QPushButton::pressed,  this, [this](){ vcp->jogXMinus(true); });
-    connect(ui->btnJogXMinus, &QPushButton::released, this, [this](){ vcp->jogXMinus(false); });
-    connect(ui->btnJogYPlus,  &QPushButton::pressed,  this, [this](){ vcp->jogYPlus(true); });
-    connect(ui->btnJogYPlus,  &QPushButton::released, this, [this](){ vcp->jogYPlus(false); });
-    connect(ui->btnJogYMinus, &QPushButton::pressed,  this, [this](){ vcp->jogYMinus(true); });
-    connect(ui->btnJogYMinus, &QPushButton::released, this, [this](){ vcp->jogYMinus(false); });
-    connect(ui->btnJogZPlus,  &QPushButton::pressed,  this, [this](){ vcp->jogZPlus(true); });
-    connect(ui->btnJogZPlus,  &QPushButton::released, this, [this](){ vcp->jogZPlus(false); });
-    connect(ui->btnJogZMinus, &QPushButton::pressed,  this, [this](){ vcp->jogZMinus(true); });
-    connect(ui->btnJogZMinus, &QPushButton::released, this, [this](){ vcp->jogZMinus(false); });
+    connect(ui->btnJogXPlus, &QPushButton::pressed,  this, [this](){ jogAxe(0, +1, true); });
+    connect(ui->btnJogXPlus, &QPushButton::released, this, [this](){ jogAxe(0, +1, false); });
+    connect(ui->btnJogXMinus, &QPushButton::pressed,  this, [this](){ jogAxe(0, -1, true); });
+    connect(ui->btnJogXMinus, &QPushButton::released, this, [this](){ jogAxe(0, -1, false); });
+    connect(ui->btnJogYPlus, &QPushButton::pressed,  this, [this](){ jogAxe(1, +1, true); });
+    connect(ui->btnJogYPlus, &QPushButton::released, this, [this](){ jogAxe(1, +1, false); });
+    connect(ui->btnJogYMinus, &QPushButton::pressed,  this, [this](){ jogAxe(1, -1, true); });
+    connect(ui->btnJogYMinus, &QPushButton::released, this, [this](){ jogAxe(1, -1, false); });
+    connect(ui->btnJogZPlus, &QPushButton::pressed,  this, [this](){ jogAxe(2, +1, true); });
+    connect(ui->btnJogZPlus, &QPushButton::released, this, [this](){ jogAxe(2, +1, false); });
+    connect(ui->btnJogZMinus, &QPushButton::pressed,  this, [this](){ jogAxe(2, -1, true); });
+    connect(ui->btnJogZMinus, &QPushButton::released, this, [this](){ jogAxe(2, -1, false); });
 
     // ── JOG AXES MDI (memes axes) ────────────────────────────
-    connect(ui->btnMdiJogXPlus,  &QPushButton::pressed,  this, [this](){ vcp->jogXPlus(true); });
-    connect(ui->btnMdiJogXPlus,  &QPushButton::released, this, [this](){ vcp->jogXPlus(false); });
-    connect(ui->btnMdiJogXMinus, &QPushButton::pressed,  this, [this](){ vcp->jogXMinus(true); });
-    connect(ui->btnMdiJogXMinus, &QPushButton::released, this, [this](){ vcp->jogXMinus(false); });
-    connect(ui->btnMdiJogYPlus,  &QPushButton::pressed,  this, [this](){ vcp->jogYPlus(true); });
-    connect(ui->btnMdiJogYPlus,  &QPushButton::released, this, [this](){ vcp->jogYPlus(false); });
-    connect(ui->btnMdiJogYMinus, &QPushButton::pressed,  this, [this](){ vcp->jogYMinus(true); });
-    connect(ui->btnMdiJogYMinus, &QPushButton::released, this, [this](){ vcp->jogYMinus(false); });
-    connect(ui->btnMdiJogZPlus,  &QPushButton::pressed,  this, [this](){ vcp->jogZPlus(true); });
-    connect(ui->btnMdiJogZPlus,  &QPushButton::released, this, [this](){ vcp->jogZPlus(false); });
-    connect(ui->btnMdiJogZMinus, &QPushButton::pressed,  this, [this](){ vcp->jogZMinus(true); });
-    connect(ui->btnMdiJogZMinus, &QPushButton::released, this, [this](){ vcp->jogZMinus(false); });
+    connect(ui->btnMdiJogXPlus, &QPushButton::pressed,  this, [this](){ jogAxe(0, +1, true); });
+    connect(ui->btnMdiJogXPlus, &QPushButton::released, this, [this](){ jogAxe(0, +1, false); });
+    connect(ui->btnMdiJogXMinus, &QPushButton::pressed,  this, [this](){ jogAxe(0, -1, true); });
+    connect(ui->btnMdiJogXMinus, &QPushButton::released, this, [this](){ jogAxe(0, -1, false); });
+    connect(ui->btnMdiJogYPlus, &QPushButton::pressed,  this, [this](){ jogAxe(1, +1, true); });
+    connect(ui->btnMdiJogYPlus, &QPushButton::released, this, [this](){ jogAxe(1, +1, false); });
+    connect(ui->btnMdiJogYMinus, &QPushButton::pressed,  this, [this](){ jogAxe(1, -1, true); });
+    connect(ui->btnMdiJogYMinus, &QPushButton::released, this, [this](){ jogAxe(1, -1, false); });
+    connect(ui->btnMdiJogZPlus, &QPushButton::pressed,  this, [this](){ jogAxe(2, +1, true); });
+    connect(ui->btnMdiJogZPlus, &QPushButton::released, this, [this](){ jogAxe(2, +1, false); });
+    connect(ui->btnMdiJogZMinus, &QPushButton::pressed,  this, [this](){ jogAxe(2, -1, true); });
+    connect(ui->btnMdiJogZMinus, &QPushButton::released, this, [this](){ jogAxe(2, -1, false); });
 
     // ── JOG PAS Manuel ───────────────────────────────────────
     connect(ui->btnJogX1,   &QPushButton::clicked, this, [this](){ vcp->setX1();   jogStep=1;   refreshJogSteps(); });
@@ -2528,6 +2530,41 @@ void MainWindow::updateDisplay()
             if (pom != g.prisOrigine) { g.prisOrigine = pom; ++g.version; }
             majCadrePom(pom);
         }
+        // Rotation de base (CSR) sur l'origine active : « pièce − machine » n'est plus un simple
+        // décalage, le calcul des courses ci-dessous serait faux -> on garde les dernières
+        // courses calculées sans rotation (mémorisées).
+        double angleActif = 0.0;
+        {
+            const int act = bridge->wcsActif();
+            if (act >= 1) bridge->lireAngleCsr(act, angleActif);
+        }
+        if (std::fabs(angleActif) > 1e-6) {
+            if (!g.coursesOk) {
+                QSettings s("EazyNC", "EazyNC");
+                bool ok = false;
+                if (s.contains("machine/coursesMin")) {
+                    const QStringList mn = s.value("machine/coursesMin").toString().split(';');
+                    const QStringList mx = s.value("machine/coursesMax").toString().split(';');
+                    if (mn.size() == 3 && mx.size() == 3) {
+                        for (int a = 0; a < 3; ++a) { g.cMin[a] = mn[a].toDouble(); g.cMax[a] = mx[a].toDouble(); }
+                        ok = true;
+                    }
+                }
+                if (!ok) {                      // courses + / − des paramètres CNC12 (repère machine)
+                    ok = true;
+                    for (int a = 0; a < 3; ++a) {
+                        const double p = bridge->variableSysteme(23601 + a, 0.0), mo = bridge->variableSysteme(23501 + a, 0.0);
+                        g.cMax[a] = qMax(p, mo); g.cMin[a] = qMin(p, mo);
+                        if (g.cMax[a] - g.cMin[a] < 1.0) ok = false;
+                    }
+                }
+                if (ok) {
+                    g.coursesOk = true; ++g.version;
+                    CrashHandler::journal(QString("Courses (rotation active) X %1/%2 Y %3/%4 Z %5/%6")
+                        .arg(g.cMin[0]).arg(g.cMax[0]).arg(g.cMin[1]).arg(g.cMax[1]).arg(g.cMin[2]).arg(g.cMax[2]));
+                }
+            }
+        } else
         if (!(g.coursesOk && g.prisOrigine) ? (m_ticsAffichage % 20) == 1 : (m_ticsAffichage % 300) == 1) {
             // courses : positions des limites logicielles (repère machine)
             bool ok = true;
@@ -2549,6 +2586,15 @@ void MainWindow::updateDisplay()
                 if (std::fabs(mn[a] - g.cMin[a]) > 0.01 || std::fabs(mx[a] - g.cMax[a]) > 0.01) chg = true;
             if (ok) for (int a = 0; a < 3; ++a) { g.cMin[a] = mn[a]; g.cMax[a] = mx[a]; }
             g.coursesOk = ok;
+            if (ok && chg) CrashHandler::journal(QString("Courses X %1/%2 Y %3/%4 Z %5/%6  (CNC12 travel X %7/%8 Y %9/%10)")
+                .arg(mn[0]).arg(mx[0]).arg(mn[1]).arg(mx[1]).arg(mn[2]).arg(mx[2])
+                .arg(bridge->variableSysteme(23501, 0.0)).arg(bridge->variableSysteme(23601, 0.0))
+                .arg(bridge->variableSysteme(23502, 0.0)).arg(bridge->variableSysteme(23602, 0.0)));
+            if (ok && chg && g.prisOrigine) {              // mémorisées pour les moments où une rotation est active
+                QSettings s("EazyNC", "EazyNC");
+                s.setValue("machine/coursesMin", QString("%1;%2;%3").arg(mn[0], 0, 'f', 4).arg(mn[1], 0, 'f', 4).arg(mn[2], 0, 'f', 4));
+                s.setValue("machine/coursesMax", QString("%1;%2;%3").arg(mx[0], 0, 'f', 4).arg(mx[1], 0, 'f', 4).arg(mx[2], 0, 'f', 4));
+            }
             // palpeur d'outil : point de référence 3 (G30 P3 de la macro M6)
             const double px = bridge->variableSysteme(26403, 0.0), py = bridge->variableSysteme(26503, 0.0);
             const bool pok = std::fabs(px) > 1e-6 || std::fabs(py) > 1e-6;
@@ -3003,10 +3049,14 @@ void MainWindow::majOrigineActive()
                         : QString("G54");
     // Témoin de rotation de base (3D ROT), comme l'icône d'angle de CNC12
     double angle = 0.0;
+    const bool manuel = Rot3DDialog::manuelActif();
     if (no >= 1 && bridge->lireAngleCsr(no, angle) && qAbs(angle) > 1e-6)
-        t += QString::fromUtf8("   ∠ ROT %1°").arg(QString::number(angle, 'f', 4).replace('.', ','));
+        t += QString::fromUtf8("   ∠ ROT %1°").arg(QString::number(angle, 'f', 4).replace('.', ','))
+             + (manuel ? TRF(" · jog tourné") : QString());
     else if (no >= 1 && OriginesStore::instance().at(no).rotInactive)
-        t += TRF("   ROT inactif");
+        t += TRF("   ROT inactif")
+             + (manuel ? TRF(" · jog tourné %1°").arg(QString::number(OriginesStore::instance().at(no).spcSuspendu, 'f', 4).replace('.', ','))
+                       : QString());
     if (m_lblOrigineActive->text() != t) m_lblOrigineActive->setText(t);
 }
 
@@ -3015,4 +3065,93 @@ void MainWindow::ouvrirOrigines()
     OriginesDialog dlg(bridge, false, this);
     dlg.exec();
     majOrigineActive();
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Jog qui suit la rotation de base (3D ROT, « Mode Manuel : Actif »)
+//  CNC12 fait le jog et la manivelle dans les axes machine : ici, en INCR,
+//  un appui sur X/Y envoie un petit déplacement IMD le long de l'axe de la
+//  pièce. Fins de course dynamiques : le point d'arrivée (repère machine)
+//  est contrôlé contre les courses de CNC12 (marge 0,5 mm) ; un déplacement
+//  qui sortirait est raccourci pour s'arrêter à la marge, puis refusé.
+// ─────────────────────────────────────────────────────────────
+void MainWindow::jogAxe(int axe, int signe, bool presse)
+{
+    const int s = signe > 0 ? 0 : 1;
+    if (presse) m_jogParVcp[axe][s] = !(axe < 2 && jogTourne(axe, signe));
+    if (!m_jogParVcp[axe][s]) return;                     // jog tourné : rien au relâché
+    switch (axe * 2 + s) {
+    case 0: vcp->jogXPlus(presse);  break;
+    case 1: vcp->jogXMinus(presse); break;
+    case 2: vcp->jogYPlus(presse);  break;
+    case 3: vcp->jogYMinus(presse); break;
+    case 4: vcp->jogZPlus(presse);  break;
+    case 5: vcp->jogZMinus(presse); break;
+    }
+}
+
+bool MainWindow::jogTourne(int axe, int signe)
+{
+    auto trace = [&](const QString &t) {
+        CrashHandler::journal(QString("Jog tourne %1%2 : %3").arg(QChar("XY"[axe])).arg(signe > 0 ? "+" : "-").arg(t));
+    };
+    if (!Rot3DDialog::manuelActif() || !bridge || !bridge->connecte()) {
+        return false;
+    }
+    const int no = bridge->wcsActif();
+    if (no < 1) return false;
+    double angleCnc = 0.0;
+    bridge->lireAngleCsr(no, angleCnc);
+    const OrigineEazy &o = OriginesStore::instance().at(no);
+    const double angleMan = o.rotInactive ? o.spcSuspendu : angleCnc;   // angle que le jog doit suivre
+    if (std::fabs(angleMan) < 1e-6) return false;                       // pièce droite : jog normal
+    auto refus = [&](const QString &t) { trace(t); ajouterMessageCnc(QString::fromUtf8("EazyNC : ") + t); return true; };
+    if (modeMPG) { trace("MPG actif -> jog CNC12"); return false; }   // manivelle : axes machine
+    if (!modeInc)
+        return refus(TRF("jog tourné : passe en INCR (×1 / ×10 / ×100), le jog continu tourné viendra ensuite"));
+    if (bridge->programmeEnCours()) { trace("CNC12 occupe (deplacement precedent)"); return true; }
+    const MachineGeo &g = MachineGeo::i();
+    if (!g.prisOrigine || !g.coursesOk)
+        return refus(TRF("jog tourné refusé : courses machine inconnues (faire la POM)"));
+
+    // Pas CNC12 : ×1 = 0,001 mm, ×10 = 0,01 mm, ×100 = 0,1 mm
+    const double pas = jogStep * 0.001;
+    const double a = qDegreesToRadians(angleMan);
+    // Déplacement voulu, repère machine : axe de la pièce tourné de l'angle
+    const double dx = axe == 0 ? signe * pas * std::cos(a) : -signe * pas * std::sin(a);
+    const double dy = axe == 0 ? signe * pas * std::sin(a) :  signe * pas * std::cos(a);
+    // Fins de course dynamiques
+    const double marge = 0.5;
+    const double m[2] = { bridge->getMachineDro(0), bridge->getMachineDro(1) };
+    const double d[2] = { dx, dy };
+    double t = 1.0;
+    for (int k = 0; k < 2; ++k) {
+        if (std::fabs(d[k]) < 1e-12) continue;
+        const double lo = g.cMin[k] + marge, hi = g.cMax[k] - marge;
+        const double cible = m[k] + d[k];
+        if (cible > hi) t = qMin(t, (hi - m[k]) / d[k]);
+        if (cible < lo) t = qMin(t, (lo - m[k]) / d[k]);
+    }
+    if (t * pas < 0.0005) {
+        const QString sens = QString("%1%2").arg(QChar("XY"[axe])).arg(signe > 0 ? "+" : QString::fromUtf8("−"));
+        return refus(TRF("fin de course : jog tourné %1 arrêté à %2 mm de la limite").arg(sens).arg(QString::number(marge, 'f', 1).replace('.', ',')));
+    }
+    const double mx = dx * t, my = dy * t;
+    // CNC12 tourne lui-même les déplacements programmés de son angle actif :
+    // on lui donne le déplacement voulu exprimé dans son repère tourné.
+    const double c = qDegreesToRadians(angleCnc);
+    const double cx =  mx * std::cos(c) + my * std::sin(c);
+    const double cy = -mx * std::sin(c) + my * std::cos(c);
+    const QString chemin = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/eazync_jog.cnc");
+    QFile f(chemin);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) return true;
+    f.write(QString("IF #50001\nG91 G1 X%1 Y%2 F300\nG90\n").arg(cx, 0, 'f', 5).arg(cy, 0, 'f', 5).toLatin1());
+    f.close();
+    trace(QString("angle %1 (CNC12 %2), pas %3, machine %4 %5 -> dX %6 dY %7 (t %8)")
+              .arg(angleMan, 0, 'f', 4).arg(angleCnc, 0, 'f', 4).arg(pas, 0, 'f', 3)
+              .arg(m[0], 0, 'f', 4).arg(m[1], 0, 'f', 4).arg(mx, 0, 'f', 5).arg(my, 0, 'f', 5).arg(t, 0, 'f', 3));
+    const int rc = bridge->sendMdiCommand(QString("G65 \"%1\"").arg(chemin));
+    if (rc != 0) refus(TRF("jog tourné refusé par CNC12 (code %1) : CNC12 doit être sur son écran principal").arg(rc));
+    else if (t < 1.0) refus(TRF("fin de course : déplacement raccourci"));
+    return true;
 }

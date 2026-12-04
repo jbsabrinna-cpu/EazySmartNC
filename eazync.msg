@@ -8725,8 +8725,8 @@
  en: "Machine system (M-CS)"
 
 [*]
- fr: "La manivelle reste dans les axes de la machine (CNC12 la gère seul).\nMode Manuel actif : le jog d'EazyNC suit l'angle (étape suivante)."
- en: "The handwheel stays in the machine axes (CNC12 handles it alone).\nManual operation active: EazyNC jog follows the angle (next step)."
+ fr: "La manivelle reste dans les axes de la machine (CNC12 la gère seul).\nMode Manuel actif : en INCR, le jog X/Y d'EazyNC suit l'angle (fins de course contrôlées)."
+ en: "The handwheel stays in the machine axes (CNC12 handles it alone).\nManual operation active: in INCR, EazyNC X/Y jog follows the angle (travel limits checked)."
 
 [*]
  fr: "✓  Origine %1 : angle mis de côté (3D ROT inactif)"
@@ -8735,3 +8735,31 @@
 [*]
  fr: "   ROT inactif"
  en: "   ROT inactive"
+
+[*]
+ fr: " · jog tourné"
+ en: " · rotated jog"
+
+[*]
+ fr: " · jog tourné %1°"
+ en: " · rotated jog %1°"
+
+[*]
+ fr: "jog tourné : passe en INCR (×1 / ×10 / ×100), le jog continu tourné viendra ensuite"
+ en: "rotated jog: switch to INCR (×1 / ×10 / ×100), rotated continuous jog comes later"
+
+[*]
+ fr: "jog tourné refusé : courses machine inconnues (faire la POM)"
+ en: "rotated jog refused: machine travel unknown (home the machine)"
+
+[*]
+ fr: "fin de course : jog tourné %1 arrêté à %2 mm de la limite"
+ en: "travel limit: rotated jog %1 stopped %2 mm from the limit"
+
+[*]
+ fr: "jog tourné refusé par CNC12 (code %1) : CNC12 doit être sur son écran principal"
+ en: "rotated jog refused by CNC12 (code %1): CNC12 must be on its main screen"
+
+[*]
+ fr: "fin de course : déplacement raccourci"
+ en: "travel limit: move shortened"
