@@ -8571,3 +8571,15 @@
 [*]
  fr: "Origine pièce active (Gestion pt origine)"
  en: "Active workpiece datum (Preset management)"
+
+[*]
+ fr: "⚠  Position de l'axe %1 illisible"
+ en: "⚠  Axis %1 position unreadable"
+
+[*]
+ fr: "fichier temporaire impossible à écrire"
+ en: "temporary file cannot be written"
+
+[*]
+ fr: "CNC12 n'a pas exécuté l'écriture : revenez à l'écran principal de CNC12 (pas dans un menu) et recommencez"
+ en: "CNC12 did not execute the write: go back to the CNC12 main screen (not in a menu) and try again"

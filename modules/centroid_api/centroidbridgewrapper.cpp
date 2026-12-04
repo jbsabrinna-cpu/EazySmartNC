@@ -3,6 +3,8 @@
 #include <QDebug>
 #include <QThread>
 #include <QFileInfo>
+#include <QFile>
+#include <QCoreApplication>
 #include <QDir>
 #include <QDateTime>
 
@@ -273,6 +275,11 @@ int CentroidBridgeWrapper::setWorkOffset(int axis, double value)
 // ═══════════════════════════════════════════════════════════════════
 //  Tableau des origines (WCS 1-18) et angles CSR
 // ═══════════════════════════════════════════════════════════════════
+static int varOrigine(int wcs, int axe)
+{
+    return (axe == 3 ? 2400 : 2500 + 100 * axe) + wcs;     // #25nn X, #26nn Y, #27nn Z, #24nn CSR
+}
+
 int CentroidBridgeWrapper::wcsActif()
 {
     if (!loaded) return 0;
@@ -287,7 +294,7 @@ bool CentroidBridgeWrapper::lireOrigine(int wcs, double xyz[3])
     if (!loaded || wcs < 1 || wcs > 18) return false;
     for (int a = 0; a < 3; ++a) {
         double v = 0.0;
-        if (CNC_Wcs_GetWorkpieceOriginByWcs(wcs, a + 1, &v) != CNC_SUCCESS) return false;
+        if (CNC_Job_GetSystemVariable(varOrigine(wcs, a), &v) != CNC_SUCCESS) return false;
         xyz[a] = v;
     }
     return true;
@@ -297,70 +304,67 @@ bool CentroidBridgeWrapper::lireAngleCsr(int wcs, double &angle)
 {
     if (!loaded || wcs < 1 || wcs > 18) return false;
     double v = 0.0;
-    if (CNC_CSR_GetAngleWcs(wcs, &v) != CNC_SUCCESS) return false;
+    if (CNC_Job_GetSystemVariable(varOrigine(wcs, 3), &v) != CNC_SUCCESS) return false;
     angle = v;
     return true;
 }
 
-int CentroidBridgeWrapper::ecrireOrigine(int wcs, int axe, double valeur)
+int CentroidBridgeWrapper::ecrireOrigines(const QVector<EcritureOrigine> &liste)
 {
     if (!loaded) return -1;
-    if (wcs < 1 || wcs > 18 || axe < 0 || axe > 2) return -3;
-    // SetWorkpieceLocation(wcs, axe, L) : on ne suppose pas le sens de L
-    // (valeur directe, opposée, ou décalée) : on écrit, on relit l'origine
-    // dans le tableau de CNC12 et on corrige — comme setWorkOffset.
-    auto relire = [&](double &o) {
-        QThread::msleep(60);
-        return CNC_Wcs_GetWorkpieceOriginByWcs(wcs, axe + 1, &o) == CNC_SUCCESS;
-    };
-    double L1 = valeur, o1 = 0.0;
-    int rc = CNC_Wcs_SetWorkpieceLocationByWcs(wcs, axe + 1, L1);
-    if (rc != CNC_SUCCESS) { qDebug() << "[ORIGINES] SetLocation rc=" << rc; return rc; }
-    if (!relire(o1)) return -4;
-    if (qAbs(o1 - valeur) <= 1e-4) {
-        CrashHandler::journal(QString("Origine %1 axe %2 = %3 (directe)").arg(wcs).arg("XYZ"[axe]).arg(valeur, 0, 'f', 4));
-        return 0;
+    if (liste.isEmpty()) return 0;
+    for (const EcritureOrigine &e : liste)
+        if (e.wcs < 1 || e.wcs > 18 || e.axe < 0 || e.axe > 3) return -3;
+    if (programmeEnCours()) return 7;
+    // Petite macro comme celles de Centroid (set_laser_csr.cnc écrit #2400) :
+    // « IF #50001 » empêche CNC12 de lire en avance.
+    // À côté de l'exe (comme l'essai réussi) : chemin sans espace ni dossier système
+    const QString chemin = QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/eazync_origines.cnc");
+    {
+        QFile f(chemin);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) return -5;
+        QByteArray txt = "IF #50001\n";
+        for (const EcritureOrigine &e : liste)
+            txt += QString("#%1 = %2\n").arg(varOrigine(e.wcs, e.axe)).arg(e.valeur, 0, 'f', 6).toLatin1();
+        f.write(txt);
     }
-    // Deuxième point pour connaître la relation o = s·L + b
-    const double L2 = L1 + 10.0; double o2 = 0.0;
-    rc = CNC_Wcs_SetWorkpieceLocationByWcs(wcs, axe + 1, L2);
-    if (rc != CNC_SUCCESS || !relire(o2)) return rc != CNC_SUCCESS ? rc : -4;
-    const double s = (o2 - o1) / 10.0;
-    if (qAbs(qAbs(s) - 1.0) > 1e-3) {                  // ni +1 ni -1 : on n'insiste pas
-        qDebug() << "[ORIGINES] relation inattendue s=" << s << "o1=" << o1 << "o2=" << o2;
-        return -98;
+    const int rc = sendMdiCommand(QString("G65 \"%1\"").arg(chemin));
+    if (rc != 0) return rc;
+    // Relecture : la macro met un instant à passer
+    QString detail;
+    for (int essai = 0; essai < 60; ++essai) {
+        QThread::msleep(100);
+        bool tout = true;
+        detail.clear();
+        for (const EcritureOrigine &e : liste) {
+            double v = 0.0;
+            if (CNC_Job_GetSystemVariable(varOrigine(e.wcs, e.axe), &v) != CNC_SUCCESS || qAbs(v - e.valeur) > 1e-5)
+                tout = false;
+            detail += QString(" #%1=%2").arg(varOrigine(e.wcs, e.axe)).arg(v, 0, 'f', 4);
+        }
+        if (tout) {
+            CrashHandler::journal("Origines ecrites :" + detail);
+            return 0;
+        }
     }
-    const double L = L1 + (valeur - o1) / s;
-    rc = CNC_Wcs_SetWorkpieceLocationByWcs(wcs, axe + 1, L);
-    double o = 0.0;
-    if (rc != CNC_SUCCESS || !relire(o)) return rc != CNC_SUCCESS ? rc : -4;
-    CrashHandler::journal(QString("Origine %1 axe %2 = %3 (L=%4, s=%5, relu %6)")
-                              .arg(wcs).arg("XYZ"[axe]).arg(valeur, 0, 'f', 4)
-                              .arg(L, 0, 'f', 4).arg(s, 0, 'f', 0).arg(o, 0, 'f', 4));
-    return qAbs(o - valeur) <= 1e-4 ? 0 : -99;
+    CrashHandler::journal("Origines : relu different apres ecriture :" + detail);
+    return -99;
 }
 
-int CentroidBridgeWrapper::memoriserOrigine(int wcs, int axe)
+bool CentroidBridgeWrapper::positionPourOrigine(int axe, double &valeur)
 {
-    if (!loaded) return -1;
-    if (wcs < 1 || wcs > 18 || axe < 0 || axe > 2) return -3;
-    const int rc = CNC_Wcs_SetWorkpieceOriginByWcsAxis(wcs, axe + 1);
-    CrashHandler::journal(QString("Origine %1 axe %2 = position actuelle -> %3")
-                              .arg(wcs).arg("XYZ"[axe]).arg(rc == CNC_SUCCESS ? QString("OK") : QString("code %1").arg(rc)));
-    return rc == CNC_SUCCESS ? 0 : rc;
-}
-
-int CentroidBridgeWrapper::ecrireAngleCsr(int wcs, double angle)
-{
-    if (!loaded) return -1;
-    if (wcs < 1 || wcs > 18) return -3;
-    const int rc = CNC_CSR_SetAngleWcs(wcs, angle);
-    if (rc != CNC_SUCCESS) { qDebug() << "[ORIGINES] CSR SetAngle rc=" << rc; return rc; }
-    double relu = 0.0;
-    QThread::msleep(60);
-    if (CNC_CSR_GetAngleWcs(wcs, &relu) != CNC_SUCCESS) return -4;
-    CrashHandler::journal(QString("Rotation SPC origine %1 = %2 (relu %3)").arg(wcs).arg(angle, 0, 'f', 4).arg(relu, 0, 'f', 4));
-    return qAbs(relu - angle) <= 1e-4 ? 0 : -99;
+    if (!loaded || axe < 0 || axe > 2) return false;
+    const double m = getMachineDro(axe);
+    if (axe < 2) { valeur = m; return true; }
+    // Z : zéro pièce = position actuelle, longueur de l'outil actif comprise.
+    // Pièce Z = machine Z - origine active Z - longueur outil  =>  longueur
+    // déduite des valeurs actives, et le zéro à écrire = machine Z - longueur.
+    const int act = wcsActif();
+    double oz = 0.0;
+    if (act < 1 || CNC_Job_GetSystemVariable(2700 + act, &oz) != CNC_SUCCESS) return false;
+    const double longueur = m - oz - getWorkDro(2);
+    valeur = m - longueur;
+    return true;
 }
 
 int CentroidBridgeWrapper::activerWcs(int wcs)
@@ -515,9 +519,8 @@ bool CentroidBridgeWrapper::droPousse(double *) { return false; }
 int  CentroidBridgeWrapper::wcsActif() { return 0; }
 bool CentroidBridgeWrapper::lireOrigine(int, double *) { return false; }
 bool CentroidBridgeWrapper::lireAngleCsr(int, double &) { return false; }
-int  CentroidBridgeWrapper::ecrireOrigine(int, int, double) { return -1; }
-int  CentroidBridgeWrapper::memoriserOrigine(int, int) { return -1; }
-int  CentroidBridgeWrapper::ecrireAngleCsr(int, double) { return -1; }
+int  CentroidBridgeWrapper::ecrireOrigines(const QVector<EcritureOrigine> &) { return -1; }
+bool CentroidBridgeWrapper::positionPourOrigine(int, double &) { return false; }
 int  CentroidBridgeWrapper::activerWcs(int) { return -1; }
 
 #endif // WITH_CENTROID_API

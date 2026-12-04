@@ -56,6 +56,17 @@ QString nombre(double v, int dec = 4)
     if (qAbs(v) < 1e-9) return QString();          // case vide : axe pas défini (comme le TNC)
     return QString("%1%2").arg(v >= 0 ? "+" : "").arg(v, 0, 'f', dec);
 }
+
+// Question Oui / Non dans la langue d'EazyNC (les boutons standard de Qt restent en anglais)
+bool demander(QWidget *parent, const QString &titre, const QString &texte)
+{
+    QMessageBox mb(QMessageBox::Question, titre, texte, QMessageBox::NoButton, parent);
+    QPushButton *oui = mb.addButton(TRF("Oui"), QMessageBox::YesRole);
+    mb.addButton(TRF("Non"), QMessageBox::NoRole);
+    mb.setDefaultButton(oui);
+    mb.exec();
+    return mb.clickedButton() == oui;
+}
 } // namespace
 
 // ═══════════════════════════════════════════════════════════════
@@ -365,7 +376,8 @@ QString OriginesDialog::texteErreur(int rc) const
     if (rc == 7)   return TRF("CNC12 refuse : programme ou IMD en cours");
     if (rc == -1)  return TRF("CNC12 n'est pas connecté");
     if (rc == -98) return TRF("CNC12 ne répond pas comme prévu (valeur non écrite)");
-    if (rc == -99) return TRF("valeur relue différente de la valeur écrite");
+    if (rc == -99) return TRF("CNC12 n'a pas exécuté l'écriture : revenez à l'écran principal de CNC12 (pas dans un menu) et recommencez");
+    if (rc == -5)  return TRF("fichier temporaire impossible à écrire");
     return TRF("refus de CNC12 (code %1)").arg(rc);
 }
 
@@ -393,16 +405,23 @@ void OriginesDialog::memoriser(int axes)
                             .arg(m_bridge->getMachineDro(0), 0, 'f', 3)
                             .arg(m_bridge->getMachineDro(1), 0, 'f', 3)
                             .arg(m_bridge->getMachineDro(2), 0, 'f', 3);
-    if (QMessageBox::question(this, TRF("Mémoriser le point d'origine"),
+    if (!demander(this, TRF("Mémoriser le point d'origine"),
             TRF("Mettre la position actuelle de l'outil comme zéro pièce\n"
                 "de l'origine %1 (%2), axes : %3 ?\n\nPosition machine : %4")
-                .arg(no).arg(OriginesStore::code(no)).arg(lst).arg(pos)) != QMessageBox::Yes) return;
-    QStringList erreurs;
+                .arg(no).arg(OriginesStore::code(no)).arg(lst).arg(pos))) return;
+    QVector<CentroidBridgeWrapper::EcritureOrigine> liste;
     for (int a = 0; a < 3; ++a) {
         if (!(axes & (1 << a))) continue;
-        const int rc = m_bridge->memoriserOrigine(no, a);
-        if (rc != 0) erreurs << QString("%1 : %2").arg("XYZ"[a]).arg(texteErreur(rc));
+        double v = 0.0;
+        if (!m_bridge->positionPourOrigine(a, v)) {
+            info(TRF("⚠  Position de l'axe %1 illisible").arg("XYZ"[a]), true);
+            return;
+        }
+        liste.append({ no, a, v });
     }
+    const int rc = m_bridge->ecrireOrigines(liste);
+    QStringList erreurs;
+    if (rc != 0) erreurs << texteErreur(rc);
     OriginesStore::instance().relire(m_bridge);
     remplir();
     if (erreurs.isEmpty()) info(TRF("✓  Origine %1 : position actuelle mémorisée (%2)").arg(no).arg(lst));
@@ -493,17 +512,15 @@ void OriginesDialog::copierVers()
     st.relire(m_bridge);
     const OrigineEazy s = st.at(src);
     const OrigineEazy &d = st.at(dst);
-    const bool vide = qAbs(d.v[0]) < 1e-9 && qAbs(d.v[1]) < 1e-9 && qAbs(d.v[2]) < 1e-9 && d.doc.isEmpty();
-    if (!vide && QMessageBox::question(this, TRF("Copier l'origine"),
+    const bool vide = qAbs(d.v[0]) < 1e-9 && qAbs(d.v[1]) < 1e-9 && qAbs(d.v[2]) < 1e-9
+                     && qAbs(d.spc) < 1e-9 && d.doc.isEmpty();
+    if (!vide && !demander(this, TRF("Copier l'origine"),
             TRF("L'origine %1 (%2) n'est pas vide.\nL'écraser avec l'origine %3 ?")
-                .arg(dst).arg(OriginesStore::code(dst)).arg(src)) != QMessageBox::Yes) return;
+                .arg(dst).arg(OriginesStore::code(dst)).arg(src))) return;
     QStringList erreurs;
-    for (int a = 0; a < 3; ++a) {
-        const int rc = m_bridge->ecrireOrigine(dst, a, s.v[a]);
-        if (rc != 0) erreurs << QString("%1 : %2").arg("XYZ"[a]).arg(texteErreur(rc));
-    }
-    const int rcA = m_bridge->ecrireAngleCsr(dst, s.spc);
-    if (rcA != 0) erreurs << QString("SPC : %1").arg(texteErreur(rcA));
+    const int rc = m_bridge->ecrireOrigines({ { dst, 0, s.v[0] }, { dst, 1, s.v[1] },
+                                              { dst, 2, s.v[2] }, { dst, 3, s.spc } });
+    if (rc != 0) erreurs << texteErreur(rc);
     st.at(dst).doc = s.doc;
     st.relire(m_bridge);
     remplir();

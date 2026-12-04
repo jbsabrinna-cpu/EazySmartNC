@@ -2,6 +2,7 @@
 #include <QObject>
 #include <QString>
 #include <QWidget>
+#include <QVector>
 
 // Valeurs passées à CNCPipe::Dro::DroCoordinates (conseil d'Andrew :
 // des noms plutôt que des chiffres, pour ne jamais envoyer n'importe quoi)
@@ -40,14 +41,23 @@ public:
     int setWorkOffset(int axis, double value);
 
     // ── Tableau des origines (WCS 1 à 18, numérotés comme dans CNC12) ──
-    //  Les valeurs sont celles du tableau des origines de CNC12 :
-    //  position machine du zéro pièce, axe par axe.
+    //  Valeurs du tableau des origines de CNC12 : position machine du zéro
+    //  pièce, axe par axe. Lecture et ÉCRITURE par les variables système
+    //  (#2500+n X, #2600+n Y, #2700+n Z, #2400+n rotation CSR) : CNC12 les
+    //  enregistre lui-même (essai du 04/12/2026 : gardé après redémarrage).
+    //  Les fonctions Wcs/Csr « Set » de l'API ne changeaient que la mémoire.
     int  wcsActif();                                   // 1..18, 0 si inconnu
     bool lireOrigine(int wcs, double xyz[3]);           // false si CNC12 absent / refus
     bool lireAngleCsr(int wcs, double &angle);          // rotation SPC (degrés)
-    int  ecrireOrigine(int wcs, int axe, double valeur); // 0 = OK (relu et vérifié)
-    int  memoriserOrigine(int wcs, int axe);            // zéro pièce = position actuelle
-    int  ecrireAngleCsr(int wcs, double angle);         // 0 = OK (relu et vérifié)
+    struct EcritureOrigine { int wcs; int axe; double valeur; };   // axe 0..2 = X Y Z, 3 = rotation
+    // Écrit tout d'un coup (une petite macro lancée par G65), puis relit.
+    // 0 = OK (tout relu et vérifié), 7 = CNC12 occupé, -99 = relu différent.
+    int  ecrireOrigines(const QVector<EcritureOrigine> &liste);
+    int  ecrireOrigine(int wcs, int axe, double valeur) { return ecrireOrigines({ { wcs, axe, valeur } }); }
+    int  ecrireAngleCsr(int wcs, double angle)         { return ecrireOrigines({ { wcs, 3, angle } }); }
+    // Valeur à écrire pour que le zéro pièce de l'axe soit à la position
+    // actuelle de l'outil (Z : avec la longueur de l'outil actif, comme CNC12)
+    bool positionPourOrigine(int axe, double &valeur);
     int  activerWcs(int wcs);                           // G54..G59 / E7..E18 en IMD
 
     // MDI — envoie une commande G-code immédiatement
