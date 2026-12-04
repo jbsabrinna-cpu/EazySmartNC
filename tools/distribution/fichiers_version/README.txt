@@ -26,8 +26,23 @@ Language
 --------
 English by default when Windows is not in French.
 Settings -> Language to change it (restart EazyNC afterwards).
+For one session only: set EAZYNC_LANG=en (or fr) before starting EazyNC.
 All the texts are in lang\eazync.msg: one entry per text, one line per
 language (fr:, en:). Another language only needs its own lines.
+
+Manual mode: datums and basic rotation (like the TNC preset table)
+-----------------------------------------------------------------
+- "Preset management" softkey: the 18 CNC12 work offsets (G54-G59, E7-E18)
+  with name, lock, activate, save current position, correct, copy to.
+  Values are written to CNC12 through system variables (#2500+n X,
+  #2600+n Y, #2700+n Z, #2400+n CSR) with a small G65 macro, the same way
+  Centroid's own macros do; CNC12 must be on its main screen.
+- Manual probing -> "Basic rotation (ROT)": two points on one side of the
+  part, the angle goes to the CSR of the chosen work offset.
+- "3D ROT" softkey: program run / manual operation active or inactive.
+  With manual operation active, EazyNC's X/Y jog buttons move along the
+  rotated part axes (MDI moves, checked against the travel limits).
+  The handwheel stays in machine axes.
 
 Files
 -----

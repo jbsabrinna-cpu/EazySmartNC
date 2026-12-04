@@ -35,6 +35,10 @@ int main(int argc, char *argv[])
         const QString sys = QLocale::system().name().left(2).toLower();
         QString lang = settings.value("language",
                                       sys == QLatin1String("fr") ? QStringLiteral("fr") : QStringLiteral("en")).toString();
+        // Variable d'environnement EAZYNC_LANG (ex. « en ») : langue forcée pour
+        // cette session, sans toucher au réglage enregistré (essais, démonstration)
+        const QByteArray envLang = qgetenv("EAZYNC_LANG");
+        if (!envLang.isEmpty()) lang = QString::fromLatin1(envLang).trimmed().toLower();
         if (!Translator::instance().init(lang)) {
             CrashHandler::log("Translator: eazync.msg introuvable - "
                               "interface en francais sans traduction.");
