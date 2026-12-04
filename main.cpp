@@ -5,6 +5,7 @@
 #include <QApplication>
 #include <QSurfaceFormat>
 #include <QSettings>
+#include <QLocale>
 
 int main(int argc, char *argv[])
 {
@@ -27,11 +28,13 @@ int main(int argc, char *argv[])
     QApplication::setApplicationName("EazyNC");
 
     // ── Systeme de traduction (.msg style Centroid CNC12) ───
-    // Charge la langue sauvegardee, ou francais par defaut.
+    // Charge la langue sauvegardee ; au premier lancement : la langue de
+    // Windows (français si Windows est en français, sinon anglais).
     {
         QSettings settings;
+        const QString sys = QLocale::system().name().left(2).toLower();
         QString lang = settings.value("language",
-                                      QStringLiteral("fr")).toString();
+                                      sys == QLatin1String("fr") ? QStringLiteral("fr") : QStringLiteral("en")).toString();
         if (!Translator::instance().init(lang)) {
             CrashHandler::log("Translator: eazync.msg introuvable - "
                               "interface en francais sans traduction.");

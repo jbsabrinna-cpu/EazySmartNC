@@ -179,9 +179,13 @@ msvc {
 
 # CentroidWrapper uniquement en version integree
 # (lib produite par Visual Studio : CentroidWrapper/CentroidWrapper.sln, Debug x64)
+# Kit Release (version à distribuer) : la DLL pont en Release (sans les
+# DLL de débogage de Visual Studio, absentes chez les autres)
+WRAP_CFG = Debug
+CONFIG(release, debug|release): exists($$PWD/CentroidWrapper/x64/Release/CentroidWrapper.lib): WRAP_CFG = Release
 contains(DEFINES, WITH_CENTROID_API) {
-    exists($$PWD/CentroidWrapper/x64/Debug/CentroidWrapper.lib) {
-        LIBS += -L$$PWD/CentroidWrapper/x64/Debug -lCentroidWrapper
+    exists($$PWD/CentroidWrapper/x64/$$WRAP_CFG/CentroidWrapper.lib) {
+        LIBS += -L$$PWD/CentroidWrapper/x64/$$WRAP_CFG -lCentroidWrapper
     } else {
         LIBS += -L$$PWD/ -lCentroidWrapper
     }
@@ -265,8 +269,8 @@ contains(CONFIG, WITH_OCC) {
         QMAKE_POST_LINK += copy /Y \"C:\\cncm\\CentroidAPI.dll\" \"$$EXE_DIR\\CentroidAPI.dll\" $$escape_expand(\\n\\t)
     }
     # DLL pont EazyNC <-> API (compilée dans Visual Studio)
-    contains(DEFINES, WITH_CENTROID_API): exists($$PWD/CentroidWrapper/x64/Debug/CentroidWrapper.dll) {
-        WRAP_DLL = $$shell_path($$PWD/CentroidWrapper/x64/Debug/CentroidWrapper.dll)
+    contains(DEFINES, WITH_CENTROID_API): exists($$PWD/CentroidWrapper/x64/$$WRAP_CFG/CentroidWrapper.dll) {
+        WRAP_DLL = $$shell_path($$PWD/CentroidWrapper/x64/$$WRAP_CFG/CentroidWrapper.dll)
         QMAKE_POST_LINK += copy /Y \"$$WRAP_DLL\" \"$$EXE_DIR\\CentroidWrapper.dll\" $$escape_expand(\\n\\t)
     }
 }

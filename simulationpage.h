@@ -28,6 +28,7 @@
 #include <QTextStream>
 #include <QFileInfo>
 #include <QDir>
+#include "translator.h"
 #include <QVector>
 #include <QTimer>
 #include <QShowEvent>
@@ -885,7 +886,7 @@ private:
             "QListWidget::item:hover{background:#f0f8f0;}"
             "QListWidget::item:selected{background:#eafaea;color:#111122;"
             "border:2px solid #1f9e1f;}");   // cadre vert rectangulaire
-        m_gcodeList->addItem("(aucun programme chargé)");
+        m_gcodeList->addItem(TRF("(aucun programme chargé)"));
         lv->addWidget(m_gcodeList, 1);
 
         // ── Checkboxes cachées (pilotées via softkeys du bas) ──
