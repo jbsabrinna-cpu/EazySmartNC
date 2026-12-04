@@ -3318,7 +3318,7 @@ bool ProgrammePage::saveEncFile(const QString &filePath)
             "}");
     }
     const int nb = m_blocks.size();
-    const QString msg = QString("  ✓  %1 enregistre  ·  %2 bloc%3")
+    const QString msg = trf(QString::fromUtf8("  ✓  %1 enregistre  ·  %2 bloc%3"))
                             .arg(QFileInfo(m_currentPath).fileName())
                             .arg(nb).arg(nb > 1 ? QLatin1String("s") : QLatin1String(""));
     m_saveOverlay->setText(msg);

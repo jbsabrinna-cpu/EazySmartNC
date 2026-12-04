@@ -2,6 +2,7 @@
 import math, numpy as np
 from PIL import Image, ImageDraw, ImageFont
 import rendu
+from textes import T, LANGUE
 from rendu import Piece, Camera, rendre, tracer_chemin
 
 W, H = 480, 336
@@ -75,6 +76,7 @@ def fleche(dr, a, b, c, w=2, tete=8):
 
 
 def etiquette(dr, pos, txt, c, gras=True, ancre="lm", taille=13):
+    txt = T(txt)
     f = police(taille, gras)
     bb = dr.textbbox(pos, txt, font=f, anchor=ancre)
     dr.rounded_rectangle((bb[0] - 3, bb[1] - 2, bb[2] + 3, bb[3] + 2), 3, fill=(235, 235, 235, 225))
@@ -107,7 +109,7 @@ def niveau(im, cam, z, x0, x1, y, txt, c):
 
 def titre(im, txt, sous=None):
     dr = ImageDraw.Draw(im)
-    dr.text((10, 8), txt, fill=(48, 48, 48), font=police(17, True))
+    dr.text((10, 8), T(txt), fill=(48, 48, 48), font=police(17, True))
     if sous:
         dr2 = ImageDraw.Draw(im, "RGBA")
         etiquette(dr2, (W // 2, H - 13), sous, (60, 60, 60), False, "mm", 12)

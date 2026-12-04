@@ -91,20 +91,25 @@ bool Translator::trfSimple(const QString &fr, QString &res) const
         const QString coeur = mb.captured(2);
         if (!coeur.isEmpty() && cherche(coeur, r)) { res = mb.captured(1) + r + mb.captured(3); return true; }
     }
-    // gabarit numérique
-    static const QRegularExpression reNb(R"((?<![%\d])[-+]?\d+(?:[.,]\d+)?)");
-    QStringList nbs;
-    QString gab;
-    int pos = 0;
-    auto it = reNb.globalMatch(fr);
-    while (it.hasNext()) {
-        const auto m = it.next();
-        gab += fr.mid(pos, m.capturedStart() - pos);
-        nbs << m.captured();
-        gab += QString("%%1").arg(nbs.size());
-        pos = m.capturedEnd();
-    }
-    if (!nbs.isEmpty()) {
+    // gabarit numérique : d'abord les nombres isolés (« CNC12 », « T1 » restent
+    // du texte), puis tous les nombres (« Z-2.0 » -> « Z%1 »). Une heure
+    // « 0:50:41 » compte pour un seul nombre.
+    static const QRegularExpression reNbStrict(R"(\d+(?::\d\d)+|(?<![A-Za-z%\d.])[-+]?\d+(?:[.,]\d+)?)");
+    static const QRegularExpression reNbLarge(R"(\d+(?::\d\d)+|(?<![%\d])[-+]?\d+(?:[.,]\d+)?)");
+    static const QRegularExpression reLettre(R"([A-Za-zÀ-ÿ]{2,})");
+    auto essai = [&](const QRegularExpression &reNb) -> bool {
+        QStringList nbs;
+        QString gab;
+        int pos = 0;
+        auto it = reNb.globalMatch(fr);
+        while (it.hasNext()) {
+            const auto m = it.next();
+            gab += fr.mid(pos, m.capturedStart() - pos);
+            nbs << m.captured();
+            gab += QString("%%1").arg(nbs.size());
+            pos = m.capturedEnd();
+        }
+        if (nbs.isEmpty()) return false;
         gab += fr.mid(pos);
         QString t;
         bool trouve = cherche(gab, t);
@@ -117,18 +122,15 @@ bool Translator::trfSimple(const QString &fr, QString &res) const
             for (int i = nbs.size(); i >= 1; --i) t.replace(QString("%%1").arg(i), nbs[i - 1]);
             res = pre + t + post; return true;
         }
-    }
-    // morceaux de texte entre les nombres (« Passe Z » + nombre…)
-    if (!nbs.isEmpty()) {
-        static const QRegularExpression reLettre(R"([A-Za-zÀ-ÿ]{2,})");
+        // morceaux de texte entre les nombres (« Passe Z » + nombre…)
         QString acc; int p = 0; bool ok = true, change = false;
         auto itn = reNb.globalMatch(fr);
         auto morceau = [&](const QString &m) {
             if (!reLettre.match(m).hasMatch()) { acc += m; return; }
-            QString t;
+            QString tt;
             const auto mb2 = reBords.match(m);
-            if (cherche(m, t)) { acc += t; change = true; }
-            else if (mb2.hasMatch() && cherche(mb2.captured(2), t)) { acc += mb2.captured(1) + t + mb2.captured(3); change = true; }
+            if (cherche(m, tt)) { acc += tt; change = true; }
+            else if (mb2.hasMatch() && cherche(mb2.captured(2), tt)) { acc += mb2.captured(1) + tt + mb2.captured(3); change = true; }
             else ok = false;
         };
         while (itn.hasNext() && ok) {
@@ -139,7 +141,9 @@ bool Translator::trfSimple(const QString &fr, QString &res) const
         }
         if (ok) morceau(fr.mid(p));
         if (ok && change) { res = acc; return true; }
-    }
+        return false;
+    };
+    if (essai(reNbStrict) || essai(reNbLarge)) return true;
     return false;
 }
 
@@ -171,7 +175,7 @@ QString Translator::trf(const QString &fr) const
     };
     static const QRegularExpression reBalise(R"(<[^>]*>|&nbsp;|&#\d+;)");
     static const QRegularExpression reLigne(R"(\n)");
-    static const QRegularExpression reSep(R"(\s+[—·|→]\s+|\s{2,}|\s*:\s+)");
+    static const QRegularExpression reSep(R"(\s+[—·|→]\s+|\s{2,}|\s*:\s+|,\s+)");
     QString s = fr;
     if (s.contains('<') && s.contains('>')) {
         // texte entre les balises : chaque nœud, puis ses morceaux
@@ -201,7 +205,17 @@ QString Translator::trf(const QString &fr) const
         }
         s = lignes.join('\n');
     } else {
-        s = parMorceaux(s, reSep);
+        // « préfixe : message connu » (ex. « CNC12 : <message> »)
+        static const QRegularExpression rePrefixe(R"(^(.{1,40}?)(\s*:\s+)(.+)$)",
+                                                  QRegularExpression::DotMatchesEverythingOption);
+        const auto mp = rePrefixe.match(s);
+        QString droite, gauche;
+        if (mp.hasMatch() && trfSimple(mp.captured(3), droite)) {
+            if (!trfSimple(mp.captured(1), gauche)) gauche = mp.captured(1);
+            s = gauche + mp.captured(2) + droite; change = true;
+        } else {
+            s = parMorceaux(s, reSep);
+        }
     }
     if (!change) noterManquant(fr);
     return s;

@@ -8259,3 +8259,79 @@
 [*]
  fr: "choisir le fichier 3D"
  en: "choose the 3D file"
+
+[*]
+ fr: "── DROITE L ──"
+ en: "── LINE L ──"
+
+[*]
+ fr: "── CHANFREIN CHF ──"
+ en: "── CHAMFER CHF ──"
+
+[*]
+ fr: "── ARRONDI RND ──"
+ en: "── ROUNDING RND ──"
+
+[*]
+ fr: "longueur"
+ en: "length"
+
+[*]
+ fr: "rayon"
+ en: "radius"
+
+[*]
+ fr: "Convertisseur CAO"
+ en: "CAD converter"
+
+[*]
+ fr: " NC   ID   Élément"
+ en: " NC   ID   Element"
+
+[*]
+ fr: "Tolérance de chaînage"
+ en: "Chaining tolerance"
+
+[*]
+ fr: "restant"
+ en: "left"
+
+[*]
+ fr: "Axes :"
+ en: "Axes:"
+
+[*]
+ fr: "Brut :"
+ en: "Blank:"
+
+[*]
+ fr: "Origine :"
+ en: "Datum:"
+
+[*]
+ fr: "Matière usinée :"
+ en: "Machined material:"
+
+[*]
+ fr: "Fraise :"
+ en: "Cutter:"
+
+[*]
+ fr: "Connexion :"
+ en: "Connection:"
+
+[*]
+ fr: "Version CNC12 :"
+ en: "CNC12 version:"
+
+[*]
+ fr: "Version API :"
+ en: "API version:"
+
+[*]
+ fr: "Prises d'origine machine (POM) :"
+ en: "Machine homing:"
+
+[*]
+ fr: "CNC12 :"
+ en: "CNC12:"

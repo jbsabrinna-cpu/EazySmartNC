@@ -2,6 +2,7 @@
 //  contoureditor.cpp — Éditeur de contour EazyNC
 // ═══════════════════════════════════════════════════════════════
 #include "contoureditor.h"
+#include "translator.h"
 #include <QWheelEvent>
 #include <QMouseEvent>
 #include <QScrollBar>
@@ -754,10 +755,10 @@ void ContourEditor::startElement(ContourElement::Type t)
     static const char* names[] = {"DROITE L","CHANFREIN CHF","ARRONDI RND",
                                   "CENTRE CC","ARC C","ARC CR","ARC CT"};
     if (m_insertRow >= 0)
-        m_lblElement->setText(QString::fromUtf8("── %1 — insérer après [%2] ──")
+        m_lblElement->setText(TRF("── %1 — insérer après [%2] ──")
                                   .arg(names[(int)t]).arg(m_insertRow));
     else
-        m_lblElement->setText(QString("── %1 ──").arg(names[(int)t]));
+        m_lblElement->setText(QString("── %1 ──").arg(trf(names[(int)t])));
 
     buildForm(t);
     drawCurrentPreview();
@@ -1056,7 +1057,7 @@ void ContourEditor::onListDoubleClicked(int row)
     // Titre
     static const char* names[] = {"DROITE L","CHANFREIN CHF","ARRONDI RND",
                                   "CENTRE CC","ARC C","ARC CR","ARC CT"};
-    m_lblElement->setText(QString("── Modifier [%1] %2 ──").arg(row+1).arg(names[(int)el.type]));
+    m_lblElement->setText(TRF("── Modifier [%1] %2 ──").arg(row+1).arg(trf(names[(int)el.type])));
 
     // Construire le formulaire ET le remplir avec les valeurs existantes
     buildForm(el.type);
