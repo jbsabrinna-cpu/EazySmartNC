@@ -713,8 +713,8 @@ SCENES.update({"passe_fin": lambda: passe_fin_poche(False), "passe_fin_circ": la
 if __name__ == "__main__":
     import os, time
     os.makedirs(OUT, exist_ok=True)
-    if "--tout" in sys.argv:
-        sys.argv += list(SCENES)
+    if "--tout" in sys.argv or "tout" in sys.argv:
+        sys.argv = [a for a in sys.argv if a != "tout"] + list(SCENES)
     apercu = "--apercu" in sys.argv
     for nom in [a for a in sys.argv[1:] if not a.startswith("--")]:
         t0 = time.time()

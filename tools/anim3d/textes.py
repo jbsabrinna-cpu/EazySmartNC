@@ -74,6 +74,7 @@ EN = {
     "Rayon d'entrée / sortie": "Approach / departure radius",
     "L'outil arrive et repart en arc tangent à la paroi": "The tool arrives and leaves on an arc tangent to the wall",
     "angle": "angle",
+    "avance": "feed",
     "Position angulaire": "Angular position",
     "La poche est tournée autour de son centre (axe X = 0°)": "The pocket is rotated around its centre (X axis = 0°)",
     "Correction de finition": "Finishing correction",

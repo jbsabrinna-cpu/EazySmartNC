@@ -40,5 +40,45 @@
         <file>help_anim/cnt_passe_fin.gif</file>
         <file>help_anim/passe_fin.gif</file>
         <file>help_anim/passe_fin_circ.gif</file>
+        <!-- versions anglaises : tools/anim3d, LANGUE=en python3 scenes.py tout -->
+        <file>help_anim/en/plongee_0.gif</file>
+        <file>help_anim/en/plongee_1.gif</file>
+        <file>help_anim/en/plongee_2.gif</file>
+        <file>help_anim/en/prof_passe.gif</file>
+        <file>help_anim/en/profondeur.gif</file>
+        <file>help_anim/en/approche.gif</file>
+        <file>help_anim/en/recouvrement.gif</file>
+        <file>help_anim/en/surep_lat.gif</file>
+        <file>help_anim/en/surep_lat_circ.gif</file>
+        <file>help_anim/en/surep_fond.gif</file>
+        <file>help_anim/en/fraisage_0.gif</file>
+        <file>help_anim/en/fraisage_1.gif</file>
+        <file>help_anim/en/rayon_angle.gif</file>
+        <file>help_anim/en/longueur_largeur.gif</file>
+        <file>help_anim/en/diametre.gif</file>
+        <file>help_anim/en/prof_passe_circ.gif</file>
+        <file>help_anim/en/profondeur_circ.gif</file>
+        <file>help_anim/en/recouvrement_circ.gif</file>
+        <file>help_anim/en/surep_fond_circ.gif</file>
+        <file>help_anim/en/ft_diam_fini.gif</file>
+        <file>help_anim/en/ft_diam_avant.gif</file>
+        <file>help_anim/en/ft_profondeur.gif</file>
+        <file>help_anim/en/ft_pas_helico.gif</file>
+        <file>help_anim/en/ft_surep_lat.gif</file>
+        <file>help_anim/en/ft_passe_fin.gif</file>
+        <file>help_anim/en/ft_desc_helico.gif</file>
+        <file>help_anim/en/ft_desc_directe.gif</file>
+        <file>help_anim/en/avance.gif</file>
+        <file>help_anim/en/avance_plongee.gif</file>
+        <file>help_anim/en/avance_rampe.gif</file>
+        <file>help_anim/en/rayon_es.gif</file>
+        <file>help_anim/en/angulaire.gif</file>
+        <file>help_anim/en/surep_fin.gif</file>
+        <file>help_anim/en/cnt_passe.gif</file>
+        <file>help_anim/en/cnt_profondeur.gif</file>
+        <file>help_anim/en/cnt_surep_lat.gif</file>
+        <file>help_anim/en/cnt_passe_fin.gif</file>
+        <file>help_anim/en/passe_fin.gif</file>
+        <file>help_anim/en/passe_fin_circ.gif</file>
     </qresource>
 </RCC>
