@@ -345,6 +345,28 @@ void ToolTableDialog::setByName(bool byName)
                                      : "Rechercher par numéro T ou description...");
 }
 
+void ToolTableDialog::setLectureSeule(bool ro)
+{
+    m_lectureSeule = ro;
+    if (ro && m_btnEdit && m_btnEdit->isChecked()) m_btnEdit->setChecked(false);
+    // Tout ce qui modifie la table disparaît : on ne garde que le choix
+    for (QPushButton *b : { m_btnReload, m_btnEnvoyer, m_btnEdit, m_btnAdd,
+                            m_btnRemove, m_btnSave, m_fAnnuler, m_fValider })
+        if (b) b->setVisible(!ro);
+    m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    if (m_formPanel) {
+        for (QLineEdit *le : m_formPanel->findChildren<QLineEdit*>())
+            le->setReadOnly(ro || le == m_fT
+                            || (le == m_fLong && ToolDatabase::instance().cnc12Connecte()));
+        for (QComboBox *cb : m_formPanel->findChildren<QComboBox*>()) cb->setEnabled(!ro);
+        for (QAbstractButton *ab : m_formPanel->findChildren<QAbstractButton*>())
+            if (ab != m_fAnnuler && ab != m_fValider) ab->setEnabled(!ro);
+    }
+    if (ro && m_lblInfo)
+        m_lblInfo->setText(QString::fromUtf8("Choisissez l'outil (double-clic ou « Utiliser cet outil »)  ·  "
+                                             "la table se modifie en mode Manuel"));
+}
+
 void ToolTableDialog::setupUi()
 {
     auto *root = new QVBoxLayout(this);
@@ -480,6 +502,7 @@ void ToolTableDialog::setupUi()
 
     // EazyNC dirige : noms et diamètres de toute la table envoyés à CNC12
     auto *btnEnvoyer = new QPushButton(QString::fromUtf8("⇪  Envoyer tout à CNC12"));
+    m_btnEnvoyer = btnEnvoyer;
     btnEnvoyer->setToolTip(QString::fromUtf8("Recopie le nom et le diamètre de chaque outil d'EazyNC dans CNC12 "
                                              "(les hauteurs H mesurées par CNC12 ne sont pas touchées)"));
     connect(btnEnvoyer, &QPushButton::clicked, this, [this] {
@@ -1068,7 +1091,7 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fLong->setText(numOrEmpty(t.Long));
     {   // CNC12 connecté : la longueur vient de la hauteur H mesurée (lecture seule)
         const bool cnc = ToolDatabase::instance().cnc12Connecte();
-        m_fLong->setReadOnly(cnc);
+        m_fLong->setReadOnly(cnc || m_lectureSeule);
         m_fLong->setToolTip(cnc ? QString::fromUtf8("Hauteur H mesurée par CNC12 (macro M6) — lecture seule")
                                 : QString());
     }

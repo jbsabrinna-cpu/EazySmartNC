@@ -8335,3 +8335,7 @@
 [*]
  fr: "CNC12 :"
  en: "CNC12:"
+
+[*]
+ fr: "Choisissez l'outil (double-clic ou « Utiliser cet outil »)  ·  la table se modifie en mode Manuel"
+ en: "Choose the tool (double-click or « Use this tool »)  ·  the table is edited in Manual mode"

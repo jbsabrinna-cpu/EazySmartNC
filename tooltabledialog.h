@@ -117,6 +117,8 @@ public:
     ToolData selectedTool() const { return m_selectedTool; }
     bool     hasSelection() const { return m_hasSelection; }
     void     setByName(bool byName);
+    // Mode Programmation : on choisit un outil, on ne modifie pas la table
+    void     setLectureSeule(bool ro);
 
 signals:
     void toolSelected(const ToolData &tool);
@@ -150,6 +152,7 @@ private:
     QPushButton           *m_btnEdit   = nullptr;
     QPushButton           *m_btnReload = nullptr;
     QPushButton           *m_btnSelect = nullptr;
+    QPushButton           *m_btnEnvoyer = nullptr;
     QLabel                *m_lblInfo   = nullptr;
 
     // ── Formulaire (panneau droit, façon TNC 620/640) ──────────────
@@ -193,5 +196,6 @@ private:
     ToolData m_selectedTool;
     bool     m_hasSelection = false;
     bool     m_byName       = false;
+    bool     m_lectureSeule = false;
     int      m_currentT     = -1;   // T de l'outil chargé dans le formulaire
 };

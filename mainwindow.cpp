@@ -1763,6 +1763,8 @@ void MainWindow::openToolTableDialog(bool byName,
     auto *dlg = new ToolTableDialog(this);
     dlg->setByName(byName);
     dlg->setAttribute(Qt::WA_DeleteOnClose);
+    // Avec un callback, on vient de la Programmation : choix seulement
+    dlg->setLectureSeule(bool(callback));
 
     if (callback) {
         connect(dlg, &ToolTableDialog::toolSelected,
