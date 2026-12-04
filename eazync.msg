@@ -8683,3 +8683,55 @@
 [*]
  fr: "⚠  refus de CNC12 (code %1)"
  en: "⚠  refused by CNC12 (code %1)"
+
+[*]
+ fr: "3D ROT — rotation de base"
+ en: "3D ROT — basic rotation"
+
+[*]
+ fr: "INCLIN. PLAN D'USINAGE (3D ROT)"
+ en: "TILT WORKING PLANE (3D ROT)"
+
+[*]
+ fr: "— (CNC12 non connecté)"
+ en: "— (CNC12 not connected)"
+
+[*]
+ fr: "Origine active"
+ en: "Active datum"
+
+[*]
+ fr: "Actif"
+ en: "Active"
+
+[*]
+ fr: "Inactif"
+ en: "Inactive"
+
+[*]
+ fr: "Exécution de programme"
+ en: "Program run"
+
+[*]
+ fr: "Mode Manuel"
+ en: "Manual operation"
+
+[*]
+ fr: "Superpos. manivelle"
+ en: "Handwheel superimp."
+
+[*]
+ fr: "Système Machine (M-CS)"
+ en: "Machine system (M-CS)"
+
+[*]
+ fr: "La manivelle reste dans les axes de la machine (CNC12 la gère seul).\nMode Manuel actif : le jog d'EazyNC suit l'angle (étape suivante)."
+ en: "The handwheel stays in the machine axes (CNC12 handles it alone).\nManual operation active: EazyNC jog follows the angle (next step)."
+
+[*]
+ fr: "✓  Origine %1 : angle mis de côté (3D ROT inactif)"
+ en: "✓  Datum %1: angle put aside (3D ROT inactive)"
+
+[*]
+ fr: "   ROT inactif"
+ en: "   ROT inactive"

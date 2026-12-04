@@ -24,6 +24,7 @@
 #include <QGuiApplication>
 #include <QScreen>
 #include <QTimer>
+#include <QSettings>
 
 namespace {
 enum Col { C_NO, C_CODE, C_DOC, C_X, C_Y, C_Z, C_SPC, C_LOCK, C_NB };
@@ -120,6 +121,8 @@ void OriginesStore::load()
         e.v[1]   = o.value("y").toDouble();
         e.v[2]   = o.value("z").toDouble();
         e.spc    = o.value("spc").toDouble();
+        e.rotInactive = o.value("rotInactive").toBool();
+        e.spcSuspendu = o.value("spcSuspendu").toDouble();
         e.lu     = false;                    // dernier relevé, pas une lecture en direct
     }
 }
@@ -132,6 +135,7 @@ void OriginesStore::save() const
         o["no"] = e.no; o["code"] = code(e.no);
         o["doc"] = e.doc; o["locked"] = e.locked;
         o["x"] = e.v[0]; o["y"] = e.v[1]; o["z"] = e.v[2]; o["spc"] = e.spc;
+        if (e.rotInactive) { o["rotInactive"] = true; o["spcSuspendu"] = e.spcSuspendu; }
         arr.append(o);
     }
     QJsonObject racine;
@@ -163,6 +167,20 @@ bool OriginesStore::relire(CentroidBridgeWrapper *bridge)
     m_releve = QDateTime::currentDateTime();
     save();
     return toutLu;
+}
+
+bool OriginesStore::relireUne(CentroidBridgeWrapper *bridge, int no)
+{
+    if (!bridge || !bridge->connecte() || no < 1 || no > 18) return false;
+    OrigineEazy &e = at(no);
+    double v[3];
+    if (!bridge->lireOrigine(no, v)) return false;
+    e.v[0] = v[0]; e.v[1] = v[1]; e.v[2] = v[2];
+    e.lu = true;
+    double a = 0.0;
+    if (bridge->lireAngleCsr(no, a)) e.spc = a;
+    save();
+    return true;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -328,7 +346,8 @@ void OriginesDialog::remplir()
         item(C_CODE, OriginesStore::code(no), Qt::AlignLeft);
         item(C_DOC, e.doc, Qt::AlignRight);
         for (int a = 0; a < 3; ++a) item(C_X + a, nombre(e.v[a]), Qt::AlignRight);
-        item(C_SPC, qAbs(e.spc) < 1e-9 ? QString("+0") : nombre(e.spc, 4), Qt::AlignRight);
+        item(C_SPC, e.rotInactive ? QString("(%1)").arg(nombre(e.spcSuspendu, 4))
+                                  : (qAbs(e.spc) < 1e-9 ? QString("+0") : nombre(e.spc, 4)), Qt::AlignRight);
         item(C_LOCK, e.locked ? QString::fromUtf8("🔒") : QString(), Qt::AlignCenter);
         // Origine active : fond vert clair ; valeurs pas lues en direct : grisées
         const QColor fond = (no == act) ? QColor("#cfe8c8") : QColor();
@@ -480,13 +499,20 @@ void OriginesDialog::editerChamp(int no, int col)
     if (col == C_X || col == C_Y || col == C_Z || col == C_SPC) {
         if (!verifierModifiable(no) || !cnc12Pret()) return;
         const bool angle = (col == C_SPC);
-        const double actuel = angle ? e.spc : e.v[col - C_X];
+        const double actuel = angle ? (e.rotInactive ? e.spcSuspendu : e.spc) : e.v[col - C_X];
         bool ok = false;
         const double v = QInputDialog::getDouble(this,
             angle ? TRF("Rotation de base (SPC)") : TRF("Origine %1 — axe %2").arg(no).arg("XYZ"[col - C_X]),
             angle ? TRF("Angle (degrés) :") : TRF("Position machine du zéro pièce (mm) :"),
             actuel, angle ? -360 : -100000, angle ? 360 : 100000, 4, &ok);
         if (!ok || qAbs(v - actuel) < 1e-9) return;
+        if (angle && e.rotInactive) {               // 3D ROT inactif : on change l'angle mis de côté
+            e.spcSuspendu = v;
+            st.save();
+            remplir();
+            info(TRF("✓  Origine %1 : angle mis de côté (3D ROT inactif)").arg(no));
+            return;
+        }
         const int rc = angle ? m_bridge->ecrireAngleCsr(no, v) : m_bridge->ecrireOrigine(no, col - C_X, v);
         st.relire(m_bridge);
         remplir();
@@ -538,4 +564,113 @@ void OriginesDialog::basculerLock()
     st.save();
     remplir();
     info(st.at(no).locked ? TRF("🔒  Origine %1 verrouillée").arg(no) : TRF("Origine %1 déverrouillée").arg(no));
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Rot3DDialog
+// ═══════════════════════════════════════════════════════════════
+
+bool Rot3DDialog::manuelActif()
+{
+    return QSettings("EazyNC", "EazyNC").value("rot3d/manuel", false).toBool();
+}
+
+void Rot3DDialog::setManuelActif(bool on)
+{
+    QSettings("EazyNC", "EazyNC").setValue("rot3d/manuel", on);
+}
+
+Rot3DDialog::Rot3DDialog(CentroidBridgeWrapper *bridge, QWidget *parent)
+    : QDialog(parent), m_bridge(bridge)
+{
+    setWindowTitle(TRF("3D ROT — rotation de base"));
+    setStyleSheet(STYLE);
+    setMinimumWidth(560);
+    OriginesStore &st = OriginesStore::instance();
+    const bool cnc = m_bridge && m_bridge->connecte();
+    const int no = cnc ? m_bridge->wcsActif() : 0;
+    st.relireUne(m_bridge, no);
+
+    auto *v = new QVBoxLayout(this);
+    v->setContentsMargins(18, 14, 18, 12);
+    v->setSpacing(10);
+    auto *titre = new QLabel(TRF("INCLIN. PLAN D'USINAGE (3D ROT)"));
+    titre->setObjectName("dlgTitle");
+    v->addWidget(titre);
+
+    auto *f = new QFormLayout;
+    f->setHorizontalSpacing(18);
+    f->setVerticalSpacing(10);
+    auto *lblOrig = new QLabel(no >= 1 ? QString("%1  %2").arg(no).arg(st.libelle(no)) : TRF("— (CNC12 non connecté)"));
+    f->addRow(TRF("Origine active"), lblOrig);
+
+    auto actifInactif = [](bool actif) {
+        auto *cb = new QComboBox;
+        cb->addItems({ TRF("Actif"), TRF("Inactif") });
+        cb->setCurrentIndex(actif ? 0 : 1);
+        cb->setMinimumWidth(180);
+        return cb;
+    };
+    const OrigineEazy e = no >= 1 ? st.at(no) : OrigineEazy();
+    auto *cbExec = actifInactif(!e.rotInactive);
+    f->addRow(TRF("Exécution de programme"), cbExec);
+    auto *cbMan = actifInactif(manuelActif());
+    f->addRow(TRF("Mode Manuel"), cbMan);
+
+    auto *sp = new QDoubleSpinBox;
+    sp->setRange(-360, 360); sp->setDecimals(4); sp->setSuffix(QString::fromUtf8(" °"));
+    sp->setValue(e.rotInactive ? e.spcSuspendu : e.spc);
+    sp->setMinimumWidth(180);
+    f->addRow("SPC", sp);
+    v->addLayout(f);
+
+    auto *trait = new QFrame; trait->setFrameShape(QFrame::HLine); v->addWidget(trait);
+    auto *fm = new QFormLayout;
+    fm->addRow(TRF("Superpos. manivelle"), new QLabel(TRF("Système Machine (M-CS)")));
+    v->addLayout(fm);
+    auto *note = new QLabel(TRF("La manivelle reste dans les axes de la machine (CNC12 la gère seul).\n"
+                                "Mode Manuel actif : le jog d'EazyNC suit l'angle (étape suivante)."));
+    note->setWordWrap(true);
+    note->setStyleSheet("QLabel{color:#5a6068;font-size:12px;}");
+    v->addWidget(note);
+
+    auto *msg = new QLabel; msg->setObjectName("lblInfo"); msg->setWordWrap(true); msg->hide();
+    v->addWidget(msg);
+
+    auto *bb = new QHBoxLayout;
+    auto *bOk = new QPushButton(TRF("OK")); bOk->setObjectName("btnFin");
+    auto *bAnn = new QPushButton(TRF("Annuler"));
+    bOk->setAutoDefault(false); bAnn->setAutoDefault(false);
+    bb->addWidget(bOk, 1); bb->addStretch(2); bb->addWidget(bAnn, 1);
+    v->addLayout(bb);
+    connect(bAnn, &QPushButton::clicked, this, &QDialog::reject);
+
+    if (no < 1) { cbExec->setEnabled(false); sp->setEnabled(false); }
+    connect(bOk, &QPushButton::clicked, this, [=] {
+        setManuelActif(cbMan->currentIndex() == 0);
+        if (no < 1) { accept(); return; }
+        OriginesStore &s = OriginesStore::instance();
+        OrigineEazy &o = s.at(no);
+        const bool actif = cbExec->currentIndex() == 0;
+        const double angle = sp->value();
+        if (o.locked && (actif != !o.rotInactive || qAbs(angle - (o.rotInactive ? o.spcSuspendu : o.spc)) > 1e-9)) {
+            msg->setText(TRF("⚠  Origine %1 verrouillée (Gestion pt origine)").arg(no));
+            msg->show();
+            return;
+        }
+        const double versCnc = actif ? angle : 0.0;
+        int rc = 0;
+        if (qAbs(versCnc - o.spc) > 1e-9) rc = m_bridge->ecrireAngleCsr(no, versCnc);
+        if (rc != 0) {
+            msg->setText(QString::fromUtf8("⚠  ") + (rc == -99
+                ? TRF("CNC12 n'a pas exécuté l'écriture : revenez à l'écran principal de CNC12 (pas dans un menu) et recommencez")
+                : TRF("refus de CNC12 (code %1)").arg(rc)));
+            msg->show();
+            return;
+        }
+        o.rotInactive = !actif;
+        o.spcSuspendu = actif ? 0.0 : angle;
+        s.relireUne(m_bridge, no);          // relit et enregistre origines.json
+        accept();
+    });
 }

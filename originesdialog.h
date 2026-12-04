@@ -24,6 +24,9 @@ struct OrigineEazy {
     bool    lu = false;             // valeurs lues dans CNC12 (sinon : dernier relevé)
     QString doc;                    // nom affiché (16 caractères max, comme le TNC)
     bool    locked = false;
+    // 3D ROT « Exécution : Inactif » : angle mis de côté (CNC12 a 0)
+    bool    rotInactive = false;
+    double  spcSuspendu = 0.0;
 };
 
 class OriginesStore
@@ -35,6 +38,7 @@ public:
     void   save() const;
     // Relit les 18 origines dans CNC12. Renvoie false si CNC12 absent.
     bool   relire(CentroidBridgeWrapper *bridge);
+    bool   relireUne(CentroidBridgeWrapper *bridge, int no);   // une seule origine (rapide)
     OrigineEazy       &at(int no)       { return m_o[qBound(1, no, 18) - 1]; }
     const OrigineEazy &at(int no) const { return m_o[qBound(1, no, 18) - 1]; }
     QDateTime dernierReleve() const { return m_releve; }
@@ -77,4 +81,20 @@ private:
     QLabel       *m_lblEtat = nullptr;
     QLabel       *m_lblInfo = nullptr;
     QPushButton  *m_btnMemo = nullptr;
+};
+
+// ═══════════════════════════════════════════════════════════════
+//  3D ROT (façon TNC « Inclin. plan d'usinage », version 3 axes) :
+//  rotation de base de l'origine active, Actif / Inactif.
+// ═══════════════════════════════════════════════════════════════
+class Rot3DDialog : public QDialog
+{
+    Q_OBJECT
+public:
+    Rot3DDialog(CentroidBridgeWrapper *bridge, QWidget *parent = nullptr);
+    // Réglage « Mode Manuel : Actif » (jog qui suit l'angle), gardé par EazyNC
+    static bool manuelActif();
+    static void setManuelActif(bool on);
+private:
+    CentroidBridgeWrapper *m_bridge;
 };

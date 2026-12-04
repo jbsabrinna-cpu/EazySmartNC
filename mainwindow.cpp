@@ -33,6 +33,7 @@
 #include <QLineEdit>
 #include "crashhandler.h"
 #include "originesdialog.h"
+#include "translator.h"
 #include <QMessageBox>
 #include <QCryptographicHash>
 #include <QtConcurrent>
@@ -892,7 +893,11 @@ void MainWindow::construirePageManuel()
     m_zoneImd->ecrireRotation = [this](int no, double angle) {
         if (!bridge || !bridge->connecte()) return -1;
         const int rc = bridge->ecrireAngleCsr(no, angle);
-        OriginesStore::instance().relire(bridge);
+        if (rc == 0) {                                  // angle palpé : 3D ROT redevient actif
+            OriginesStore::instance().at(no).rotInactive = false;
+            OriginesStore::instance().at(no).spcSuspendu = 0.0;
+        }
+        OriginesStore::instance().relireUne(bridge, no);
         return rc;
     };
     m_zoneImd->libelleOrigine = [](int no) { return OriginesStore::instance().libelle(no); };
@@ -1380,6 +1385,14 @@ void MainWindow::setupSoftkeys()
     ui->sk_e1_0->setText(QString::fromUtf8("Gestion\npt origine"));
     ui->sk_e1_0->setEnabled(true);
     connect(ui->sk_e1_0, &QToolButton::clicked, this, &MainWindow::ouvrirOrigines);
+    // 3D ROT : rotation de base de l'origine active, Actif / Inactif
+    ui->sk_e2_0->setText("3D ROT");
+    ui->sk_e2_0->setEnabled(true);
+    connect(ui->sk_e2_0, &QToolButton::clicked, this, [this] {
+        Rot3DDialog dlg(bridge, this);
+        dlg.exec();
+        majOrigineActive();
+    });
     // Ordre TNC : … Palpage | Gestion pt origine | … | Tableau outil
     if (auto *lay = qobject_cast<QBoxLayout*>(ui->sk_tbl_0->parentWidget()->layout())) {
         lay->removeWidget(ui->sk_tbl_0);
@@ -2986,8 +2999,14 @@ void MainWindow::majOrigineActive()
 {
     if (!m_lblOrigineActive) return;
     const int no = (bridge && bridge->connecte()) ? bridge->wcsActif() : 0;
-    const QString t = no >= 1 ? QString::fromUtf8("⊕ %1  %2").arg(no).arg(OriginesStore::instance().libelle(no))
-                              : QString("G54");
+    QString t = no >= 1 ? QString::fromUtf8("⊕ %1  %2").arg(no).arg(OriginesStore::instance().libelle(no))
+                        : QString("G54");
+    // Témoin de rotation de base (3D ROT), comme l'icône d'angle de CNC12
+    double angle = 0.0;
+    if (no >= 1 && bridge->lireAngleCsr(no, angle) && qAbs(angle) > 1e-6)
+        t += QString::fromUtf8("   ∠ ROT %1°").arg(QString::number(angle, 'f', 4).replace('.', ','));
+    else if (no >= 1 && OriginesStore::instance().at(no).rotInactive)
+        t += TRF("   ROT inactif");
     if (m_lblOrigineActive->text() != t) m_lblOrigineActive->setText(t);
 }
 
