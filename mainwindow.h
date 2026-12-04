@@ -198,6 +198,8 @@ private:
     bool m_jogRelacheAvantEnvoi = false;       // relâché pendant la préparation du jog
     int    m_cacheWcs = 0;                     // origine active (relue chaque seconde)
     double m_cacheAngle = 0.0;                 // son angle CSR
+    int  m_skIdxPalpage = -1;       // softkeys du palpage dans softkeyStack
+    bool m_palpageVisible = false;
     void ouvrirOrigines();
 
     // Rafraichissements

@@ -903,6 +903,24 @@ void MainWindow::construirePageManuel()
         OriginesStore::instance().relireUne(bridge, no);
         return rc;
     };
+    // Palpage coin : angle + origine X/Y (coin en coordonnées machine) en une seule écriture
+    m_zoneImd->ecrireRotationCoin = [this](int no, double angle, double x, double y) {
+        if (!bridge || !bridge->connecte()) return -1;
+        const int rc = bridge->ecrireOrigines({ { no, 0, x }, { no, 1, y }, { no, 3, angle } });
+        if (rc == 0) {
+            OriginesStore::instance().at(no).rotInactive = false;
+            OriginesStore::instance().at(no).spcSuspendu = 0.0;
+        }
+        OriginesStore::instance().relireUne(bridge, no);
+        return rc;
+    };
+    // Softkeys du palpage (fonctions, ROT…) : une page de plus dans la pile des softkeys
+    ui->softkeyStack->addWidget(m_zoneImd->barreSoftkeys());
+    m_skIdxPalpage = ui->softkeyStack->indexOf(m_zoneImd->barreSoftkeys());
+    connect(m_zoneImd, &ZoneImd::barrePalpage, this, [this](bool visible) {
+        m_palpageVisible = visible;
+        if (m_currentPage == 0) ui->softkeyStack->setCurrentIndex(visible ? m_skIdxPalpage : 0);
+    });
     m_zoneImd->libelleOrigine = [](int no) { return OriginesStore::instance().libelle(no); };
     m_zoneImd->origineVerrouillee = [](int no) { return OriginesStore::instance().at(no).locked; };
     m_zoneImd->diametreOutil = [this]() {
@@ -1977,7 +1995,7 @@ void MainWindow::switchPage(int index)
     ui->stackedPages->setCurrentIndex(index);
 
     if (index == 0) {
-        ui->softkeyStack->setCurrentIndex(0);
+        ui->softkeyStack->setCurrentIndex(m_palpageVisible && m_skIdxPalpage >= 0 ? m_skIdxPalpage : 0);
         if (!m_vueManuelAJour) QTimer::singleShot(0, this, [this]{ chargerVueManuel(); });
     } else if (index == 1) {
         // Programme → sous-page courante (0=insertion 1=edit 2=sélection)

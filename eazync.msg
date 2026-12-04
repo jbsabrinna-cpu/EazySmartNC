@@ -8767,3 +8767,99 @@
 [*]
  fr: "La manivelle reste dans les axes de la machine (CNC12 la gère seul).\nMode Manuel actif : le jog X/Y d'EazyNC (INCR et continu) suit l'angle, fins de course contrôlées."
  en: "The handwheel stays in the machine axes (CNC12 handles it alone).\nManual operation active: EazyNC X/Y jog (INCR and continuous) follows the angle, travel limits checked."
+
+[*]
+ fr: "Fonctions de palpage"
+ en: "Probing functions"
+
+[*]
+ fr: "Choisis la fonction dans les softkeys en bas :\n  ROT : angle de la pièce posée de travers (2 points sur un côté)\n  Coin : ROT + origine X/Y sur le coin (3e point sur l'autre côté)\n  Face : origine sur une face (X, Y ou Z), avec le rayon de l'outil\n  Milieu X / Milieu Y : milieu entre deux faces opposées\n  Centre : X puis Y, centre d'une poche, d'un alésage ou d'un îlot"
+ en: "Choose the function in the softkeys below:\n  ROT: angle of a part clamped out of square (2 points on one side)\n  Corner: ROT + X/Y datum on the corner (3rd point on the other side)\n  Face: datum on a face (X, Y or Z), with the tool radius\n  Middle X / Middle Y: middle between two opposite faces\n  Center: X then Y, center of a pocket, a bore or a boss"
+
+[*]
+ fr: "Point 1 : choisis le sens dans les softkeys (%1), viens tangenter %2, puis « Mémoriser »."
+ en: "Point 1: choose the direction in the softkeys (%1), touch %2, then « Memorize »."
+
+[*]
+ fr: "Point 2 : sur le même côté, le plus loin possible du point 1, toujours en %1, puis « Mémoriser »."
+ en: "Point 2: on the same side, as far as possible from point 1, still in %1, then « Memorize »."
+
+[*]
+ fr: "Point 3 (coin) : choisis X+ ou X− selon le côté à palper."
+ en: "Point 3 (corner): choose X+ or X− depending on the side to probe."
+
+[*]
+ fr: "Point 3 (coin) : choisis Y+ ou Y− selon le côté à palper."
+ en: "Point 3 (corner): choose Y+ or Y− depending on the side to probe."
+
+[*]
+ fr: "Point 3 : viens tangenter l'autre côté en %1, puis « Mémoriser »."
+ en: "Point 3: touch the other side in %1, then « Memorize »."
+
+[*]
+ fr: "Angle et coin mesurés. Choisis l'origine et « Écrire » : angle + X + Y dans le tableau."
+ en: "Angle and corner measured. Choose the datum and « Write »: angle + X + Y to the table."
+
+[*]
+ fr: "Angle mesuré. Choisis l'origine et « Écrire » dans le tableau."
+ en: "Angle measured. Choose the datum and « Write » to the table."
+
+[*]
+ fr: "Écart P1–P2 : %1"
+ en: "P1–P2 distance: %1"
+
+[*]
+ fr: "Coin (machine) : X %1  Y %2"
+ en: "Corner (machine): X %1  Y %2"
+
+[*]
+ fr: "Coin (machine) : —"
+ en: "Corner (machine): —"
+
+[*]
+ fr: "R palpeur"
+ en: "Probe R"
+
+[*]
+ fr: "✓  Rotation %1 + coin X %2 Y %3 écrits dans l'origine %4"
+ en: "✓  Rotation %1 + corner X %2 Y %3 written to datum %4"
+
+[*]
+ fr: "Palpage coin origine %1 : %2, X %3, Y %4"
+ en: "Corner probing datum %1: %2, X %3, Y %4"
+
+[*]
+ fr: "ROT"
+ en: "ROT"
+
+[*]
+ fr: "Coin"
+ en: "Corner"
+
+[*]
+ fr: "Face"
+ en: "Face"
+
+[*]
+ fr: "Milieu X"
+ en: "Middle X"
+
+[*]
+ fr: "Milieu Y"
+ en: "Middle Y"
+
+[*]
+ fr: "Centre"
+ en: "Center"
+
+[*]
+ fr: "Mémoriser"
+ en: "Memorize"
+
+[*]
+ fr: "Initial. ROT"
+ en: "Reset ROT"
+
+[*]
+ fr: "Écrire"
+ en: "Write"
