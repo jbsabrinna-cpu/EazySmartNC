@@ -2639,6 +2639,13 @@ void UnitEditor::load(const PocheData &d)
         m_surfAppLat->setText(QString::number(d.surfApprocheLat));
         if (m_surfSchema) m_surfSchema->update();
     }
+    if (m_rainBox) {                                    // rainure
+        if (auto *b = m_rainMode->button(qBound(0, d.rainMode, 2))) b->setChecked(true);
+        if (auto *b = m_rainCote->button(d.rainCoteOuvert == 0 ? 0 : 1)) b->setChecked(true);
+        if (auto *b = m_rainRef->button(qBound(1, d.rainRef, 5))) b->setChecked(true);
+        m_rainAppLat->setText(QString::number(d.rainApprocheLat));
+        majRainure();
+    }
 
     m_posG0 = d.positionnementG0;
     if (d.positionnementG0) {
@@ -2698,6 +2705,12 @@ PocheData UnitEditor::save() const
         d.surfLimites = 0;
         for (int i = 0; i < 4; ++i) if (m_surfLim[i]->isChecked()) d.surfLimites |= (1 << i);
         d.surfApprocheLat = m_surfAppLat->text().replace(',', '.').toDouble();
+    }
+    if (m_rainBox) {                                    // rainure
+        d.rainMode = qMax(0, m_rainMode->checkedId());
+        d.rainCoteOuvert = qMax(0, m_rainCote->checkedId());
+        d.rainRef = qMax(1, m_rainRef->checkedId());
+        d.rainApprocheLat = m_rainAppLat->text().replace(',', '.').toDouble();
     }
 
     d.modeUsin = m_modeUsin ? m_modeUsin->mode() : 0;
@@ -4523,6 +4536,256 @@ void UnitEditor::construireSurfacage()
 
     ui->layoutPMpoche->insertWidget(1, m_surfBox);
     m_surfBox->setVisible(false);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  RAINURE
+// ═══════════════════════════════════════════════════════════════
+namespace {
+// Dessin d'une rainure vue de dessus dans r (axe horizontal).
+//  mode 0 fermée, 1 ouverte (côté cote : 0 gauche, 1 droite), 2 ouverte des deux côtés
+void dessinRainure(QPainter &p, const QRectF &r, int mode, int cote, int ref, bool cotes)
+{
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor matiere(0xB8, 0xBE, 0xC6), vide(0xF4, 0xF6, 0xF8), bord(0x40, 0x40, 0x40);
+    const double h = r.height(), b = h * 0.5 * 0.62;           // demi-largeur rainure
+    const double yc = r.center().y();
+    const double marge = qMin(h * 0.45, r.width() * 0.12);
+    // extrémités de la rainure ; un bout ouvert est au bord de la pièce
+    const double xa = r.left() + marge, xb = r.right() - marge;
+    const bool ouvG = (mode == 2) || (mode == 1 && cote == 0);
+    const bool ouvD = (mode == 2) || (mode == 1 && cote == 1);
+    QRectF piece(ouvG ? xa : r.left(), r.top(), (ouvD ? xb : r.right()) - (ouvG ? xa : r.left()), r.height());
+    p.setPen(QPen(bord, 1)); p.setBrush(matiere); p.drawRect(piece);
+    p.save(); p.setClipRect(piece); p.setPen(QPen(QColor(0x90, 0x96, 0x9E), 1));
+    for (double x = piece.left() - h; x < piece.right(); x += 6) p.drawLine(QPointF(x, piece.bottom()), QPointF(x + h, piece.top()));
+    p.restore();
+    // la rainure (prolongée hors de la pièce du côté ouvert)
+    const double ga = ouvG ? r.left() : xa, gb = ouvD ? r.right() : xb;
+    QPainterPath sl;
+    sl.moveTo(ouvG ? ga : ga + b, yc - b);
+    sl.lineTo(ouvD ? gb : gb - b, yc - b);
+    if (!ouvD) sl.arcTo(QRectF(gb - 2 * b, yc - b, 2 * b, 2 * b), 90, -180); else sl.lineTo(gb, yc + b);
+    sl.lineTo(ouvG ? ga : ga + b, yc + b);
+    if (!ouvG) sl.arcTo(QRectF(ga, yc - b, 2 * b, 2 * b), 270, -180); else sl.lineTo(ga, yc - b);
+    sl.closeSubpath();
+    p.setPen(QPen(bord, 1.2)); p.setBrush(vide); p.drawPath(sl);
+    if (ouvG || ouvD) {                                        // bords de pièce sur la rainure ouverte
+        p.setPen(QPen(bord, 1.2));
+        if (ouvG) { p.drawLine(QPointF(xa, r.top()), QPointF(xa, yc - b)); p.drawLine(QPointF(xa, yc + b), QPointF(xa, r.bottom())); }
+        if (ouvD) { p.drawLine(QPointF(xb, r.top()), QPointF(xb, yc - b)); p.drawLine(QPointF(xb, yc + b), QPointF(xb, r.bottom())); }
+    }
+    // axe
+    p.setPen(QPen(QColor(0x80, 0x80, 0x80), 0.8, Qt::DashDotLine));
+    p.drawLine(QPointF(r.left(), yc), QPointF(r.right(), yc));
+    // points de référence
+    const double xr[5] = {xa, xa + b, (xa + xb) / 2, xb - b, xb};
+    if (ref >= 1 && ref <= 5) {
+        p.setPen(QPen(QColor(0xC8, 0x28, 0x28), 1.5)); p.setBrush(QColor(0xC8, 0x28, 0x28));
+        p.drawEllipse(QPointF(xr[ref - 1], yc), 3.2, 3.2);
+    }
+    if (cotes) {
+        QFont f = p.font(); f.setPointSizeF(8); f.setBold(true); p.setFont(f);
+        for (int i = 0; i < 5; ++i) {
+            if (i + 1 != ref) {
+                p.setPen(QPen(QColor(0x2A, 0x7A, 0xD5), 1)); p.setBrush(Qt::white);
+                p.drawEllipse(QPointF(xr[i], yc), 2.6, 2.6);
+            }
+            p.setPen(QColor(0x2A, 0x7A, 0xD5));
+            p.drawText(QRectF(xr[i] - 8, yc + b + 3, 16, 13), Qt::AlignCenter, QString::number(i + 1));
+        }
+    }
+}
+
+QIcon iconeRainure(int mode, int cote, int ref)
+{
+    QPixmap pm(72, 40); pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    dessinRainure(p, QRectF(3, 6, 66, 28), mode, cote, ref, false);
+    return QIcon(pm);
+}
+
+class SchemaRainure : public QWidget {
+public:
+    std::function<void(int &, int &, int &)> lire;
+    explicit SchemaRainure(QWidget *p = nullptr) : QWidget(p) { setMinimumSize(220, 110); }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        int mode = 0, cote = 1, ref = 3;
+        if (lire) lire(mode, cote, ref);
+        QPainter p(this);
+        p.fillRect(rect(), Qt::white);
+        const QRectF r(16, 8, width() - 32, qMin(70.0, height() - 40.0));
+        dessinRainure(p, r, mode, cote, ref, true);
+        QFont f = p.font(); f.setPointSizeF(7.5); p.setFont(f);
+        p.setPen(QColor(0x50, 0x50, 0x50));
+        p.drawText(QRectF(0, height() - 14, width(), 12), Qt::AlignCenter,
+                   QString::fromUtf8("●  point de référence  —  gris = matière"));
+    }
+};
+} // namespace
+
+void UnitEditor::construireRainure()
+{
+    if (m_rainBox) return;
+    m_rainBox = new QWidget;
+    auto *v = new QVBoxLayout(m_rainBox);
+    v->setContentsMargins(0, 6, 0, 0);
+    auto *titre = new QLabel(QString::fromUtf8("RAINURE"));
+    titre->setStyleSheet("font-weight:bold;color:#404040;letter-spacing:2px;");
+    v->addWidget(titre);
+    const QString style = "QToolButton{border:1px solid #b0b0b0;border-radius:3px;background:white;}"
+                          "QToolButton:checked{border:2px solid #2a7ad5;background:#dceaff;}";
+
+    // type
+    v->addWidget(new QLabel(QString::fromUtf8("Type de rainure")));
+    auto *hm = new QHBoxLayout; hm->setSpacing(4);
+    m_rainMode = new QButtonGroup(this);
+    static const char *nomsMode[] = {"Fermée", "Ouverte 1 côté", "Ouverte 2 côtés"};
+    for (int i = 0; i < 3; ++i) {
+        auto *b = new QToolButton;
+        b->setCheckable(true);
+        b->setIcon(iconeRainure(i, 1, -1)); b->setIconSize(QSize(72, 40));
+        b->setText(QString::fromUtf8(nomsMode[i]));
+        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        b->setMinimumSize(96, 66);
+        b->setStyleSheet(style);
+        m_rainMode->addButton(b, i);
+        hm->addWidget(b);
+    }
+    hm->addStretch();
+    v->addLayout(hm);
+
+    // côté ouvert
+    m_rainCoteRow = new QWidget;
+    auto *hc = new QHBoxLayout(m_rainCoteRow); hc->setContentsMargins(0, 0, 0, 0); hc->setSpacing(4);
+    hc->addWidget(new QLabel(QString::fromUtf8("Côté ouvert")));
+    m_rainCote = new QButtonGroup(this);
+    static const char *nomsCote[] = {"Gauche", "Droite"};
+    for (int i = 0; i < 2; ++i) {
+        auto *b = new QToolButton;
+        b->setCheckable(true);
+        b->setIcon(iconeRainure(1, i, -1)); b->setIconSize(QSize(72, 40));
+        b->setText(QString::fromUtf8(nomsCote[i]));
+        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        b->setMinimumSize(96, 66);
+        b->setStyleSheet(style);
+        m_rainCote->addButton(b, i);
+        hc->addWidget(b);
+    }
+    hc->addStretch();
+    v->addWidget(m_rainCoteRow);
+
+    // point de référence
+    v->addWidget(new QLabel(QString::fromUtf8("Point de référence (sur l'axe)")));
+    auto *hr = new QHBoxLayout; hr->setSpacing(4);
+    m_rainRef = new QButtonGroup(this);
+    static const char *bullesRef[] = {"Extrémité gauche", "Centre de l'arrondi gauche", "Centre de la rainure",
+                                      "Centre de l'arrondi droit", "Extrémité droite"};
+    for (int i = 1; i <= 5; ++i) {
+        auto *b = new QToolButton;
+        b->setCheckable(true);
+        b->setIconSize(QSize(72, 40));
+        b->setText(QString::number(i));
+        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        b->setToolTip(QString::fromUtf8(bullesRef[i - 1]));
+        b->setMinimumSize(80, 70);
+        b->setStyleSheet(style);
+        m_rainRef->addButton(b, i);
+        hr->addWidget(b);
+    }
+    hr->addStretch();
+    v->addLayout(hr);
+
+    auto *sch = new SchemaRainure;
+    sch->lire = [this](int &mo, int &co, int &re) {
+        mo = m_rainMode ? qMax(0, m_rainMode->checkedId()) : 0;
+        co = m_rainCote ? qMax(0, m_rainCote->checkedId()) : 1;
+        re = m_rainRef ? qMax(1, m_rainRef->checkedId()) : 3;
+    };
+    m_rainSchema = sch;
+    v->addWidget(sch);
+
+    m_rainAppRow = new QWidget;
+    auto *f = new QFormLayout(m_rainAppRow); f->setContentsMargins(0, 0, 0, 0);
+    m_rainAppLat = new QLineEdit("2");
+    f->addRow(QString::fromUtf8("Approche latérale (côté ouvert)"), m_rainAppLat);
+    v->addWidget(m_rainAppRow);
+
+    m_rainMode->button(0)->setChecked(true);
+    m_rainCote->button(1)->setChecked(true);
+    m_rainRef->button(3)->setChecked(true);
+
+    auto chg = [this]{ majRainure(); if (!m_syncing) emit dataChanged(); };
+    connect(m_rainMode, &QButtonGroup::idClicked, this, [this, chg](int id){
+        emit helpRequested(QString("rain_mode_%1").arg(id)); chg(); });
+    connect(m_rainCote, &QButtonGroup::idClicked, this, [this, chg](int){
+        emit helpRequested("rain_mode_1"); chg(); });
+    connect(m_rainRef, &QButtonGroup::idClicked, this, [this, chg](int){
+        emit helpRequested("rain_ref"); chg(); });
+    connect(m_rainAppLat, &QLineEdit::textChanged, this, [chg](const QString &){ chg(); });
+    {
+        struct Survol : QObject {
+            UnitEditor *ed; QString k;
+            Survol(UnitEditor *e, const QString &key, QObject *p) : QObject(p), ed(e), k(key) {}
+            bool eventFilter(QObject*, QEvent *ev) override {
+                if (ev->type() == QEvent::Enter || ev->type() == QEvent::FocusIn) emit ed->helpRequested(k);
+                return false;
+            }
+        };
+        for (int i = 0; i < 3; ++i)
+            m_rainMode->button(i)->installEventFilter(new Survol(this, QString("rain_mode_%1").arg(i), m_rainMode->button(i)));
+        for (int i = 0; i < 2; ++i)
+            m_rainCote->button(i)->installEventFilter(new Survol(this, "rain_mode_1", m_rainCote->button(i)));
+        for (int i = 1; i <= 5; ++i)
+            m_rainRef->button(i)->installEventFilter(new Survol(this, "rain_ref", m_rainRef->button(i)));
+        m_rainAppLat->installEventFilter(new Survol(this, "rain_app_lat", m_rainAppLat));
+    }
+    ui->layoutPMpoche->insertWidget(1, m_rainBox);
+    m_rainBox->setVisible(false);
+    majRainure();
+}
+
+// Icônes des points de référence et visibilité selon le type
+void UnitEditor::majRainure()
+{
+    if (!m_rainBox) return;
+    const int mo = qMax(0, m_rainMode->checkedId());
+    const int co = qMax(0, m_rainCote->checkedId());
+    for (int i = 1; i <= 5; ++i)
+        if (auto *b = m_rainRef->button(i)) b->setIcon(iconeRainure(mo, co, i));
+    m_rainCoteRow->setVisible(mo == 1);
+    m_rainAppRow->setVisible(mo != 0);
+    if (m_rainSchema) m_rainSchema->update();
+}
+
+void UnitEditor::setRainureMode(bool on)
+{
+    if (on) construireRainure();
+    m_rainModeOn = on;
+    if (m_rainBox) m_rainBox->setVisible(on);
+    if (!on) {
+        // la page poche reprend ses champs (le surfaçage a déjà remis ses libellés)
+        for (QWidget *w : {static_cast<QWidget*>(ui->lblPMRayon), static_cast<QWidget*>(ui->editPMRayon),
+                           static_cast<QWidget*>(ui->lblSomRayon), static_cast<QWidget*>(ui->editSomRayon)})
+            if (w) w->setVisible(true);
+        return;
+    }
+    if (ui->lblPMLongueur)  ui->lblPMLongueur->setText(QString::fromUtf8("Longueur (bout à bout)"));
+    if (ui->lblPMLargeur)   ui->lblPMLargeur->setText(QString::fromUtf8("Largeur de rainure"));
+    if (ui->lblSomLongueur) ui->lblSomLongueur->setText(QString::fromUtf8("Longueur"));
+    if (ui->lblSomLargeur)  ui->lblSomLargeur->setText(QString::fromUtf8("Largeur"));
+    // rayon des bouts = largeur / 2 ; la position est choisie par les 5 points
+    for (QWidget *w : {static_cast<QWidget*>(ui->lblPMRayon), static_cast<QWidget*>(ui->editPMRayon),
+                       static_cast<QWidget*>(ui->lblSomRayon), static_cast<QWidget*>(ui->editSomRayon),
+                       static_cast<QWidget*>(ui->lblPMRayonES), static_cast<QWidget*>(ui->editPMRayonES),
+                       static_cast<QWidget*>(ui->lblPMPositionPoche), static_cast<QWidget*>(ui->widgetPositionPoche)})
+        if (w) w->setVisible(false);
+    for (QWidget *w : {static_cast<QWidget*>(ui->lblPMAngulaire), static_cast<QWidget*>(ui->editPMAngulaire)})
+        if (w) w->setVisible(true);
+    for (int i = 0; i < ui->tabWidget->count(); ++i)
+        if (ui->tabWidget->widget(i) == ui->tabPMpoche)
+            ui->tabWidget->setTabText(i, QString::fromUtf8("PM rainure"));
 }
 
 void UnitEditor::setSurfacageMode(bool on)

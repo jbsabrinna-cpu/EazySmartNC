@@ -20,6 +20,7 @@
 #include "contoureditor.h"
 #include "pocherectgenerator.h"   // architecture Strategy : cycle poche rect
 #include "surfacagegenerator.h"   // cycle surfaçage (233)
+#include "rainuregenerator.h"     // cycle rainure droite
 #include "pochecircgenerator.h"   // architecture Strategy : cycle poche circ
 #include "contourgenerator.h"
 #include "pochecontourgenerator.h"     // architecture Strategy : cycle contournage
@@ -164,6 +165,10 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["surfStrategie"]  = d.surfStrategie;
     o["surfLimites"]    = d.surfLimites;
     o["surfApprocheLat"]= d.surfApprocheLat;
+    o["rainMode"]       = d.rainMode;
+    o["rainCoteOuvert"] = d.rainCoteOuvert;
+    o["rainRef"]        = d.rainRef;
+    o["rainApprocheLat"]= d.rainApprocheLat;
     o["posG0"]          = d.positionnementG0;
     o["positionnementF"]= d.positionnementF;
     o["modeFraisage"]   = d.modeFraisage;
@@ -255,6 +260,10 @@ static PocheData pocheFromJson(const QJsonObject &o)
     d.surfStrategie    = o["surfStrategie"].toInt(0);
     d.surfLimites      = o["surfLimites"].toInt(0);
     d.surfApprocheLat  = o["surfApprocheLat"].toDouble(2.0);
+    d.rainMode         = o["rainMode"].toInt(0);
+    d.rainCoteOuvert   = o["rainCoteOuvert"].toInt(1);
+    d.rainRef          = o["rainRef"].toInt(3);
+    d.rainApprocheLat  = o["rainApprocheLat"].toDouble(2.0);
     d.positionnementG0 = o["posG0"].toBool(true);
     d.positionnementF  = o["positionnementF"].toDouble();
     d.modeFraisage     = o["modeFraisage"].toInt();
@@ -850,6 +859,29 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                    || b.type == BlockType::TenonCirc
                    || b.type == BlockType::Surfacage) {
             if (b.data.isEmpty()) { skipNote(b, "aucune donnee"); continue; }
+            if (b.type == BlockType::Rainure) {             // rainure droite : fermée / ouverte 1 ou 2 côtés
+                PocheData d = pocheFromJson(b.data);
+                if (d.profondeur <= 0 || d.profPasse <= 0) { skipNote(b, "profondeur ou passe nulle"); continue; }
+                if (!d.approcheLocal)      d.approche      = gZApproche;
+                if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; }
+                {
+                    double zDep = 0.0;
+                    switch (d.positionMode) {
+                    case 0: zDep = d.posZ; break;
+                    case 1: zDep = d.ligneP2X; break;
+                    case 2: zDep = d.grilleOZ; break;
+                    case 3: zDep = d.cercleZ; break;
+                    case 4: { bool p = true; for (const auto &tp : d.tableauPts) { zDep = p ? tp.z : qMax(zDep, tp.z); p = false; } break; }
+                    default: break;
+                    }
+                    d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, zDep);
+                }
+                if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
+                if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
+                RainureGenerator gen(d);
+                lines << gen.generate(b.id);
+                continue;
+            }
             if (b.type == BlockType::Surfacage) {           // cycle 233 : rectangle, limites, stratégies
                 PocheData d = pocheFromJson(b.data);
                 if (d.profondeur <= 0 || d.profPasse <= 0) { skipNote(b, "profondeur ou passe nulle"); continue; }
@@ -2812,6 +2844,20 @@ void ProgrammePage::showHelp(const QString &svgKey)
             {"recouvrement", "surf_recouvrement"}, {"passe_fin", "surf_surep_lat"} };
         animKey = versSurf.value(animKey, animKey);
     }
+    // Rainure : dessins propres (ouverte → l'outil traverse comme au surfaçage)
+    if (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()
+        && m_blocks[m_currentIndex].type == BlockType::Rainure) {
+        const int mo = m_editor ? m_editor->save().rainMode : 0;
+        if (animKey == "longueur_largeur") animKey = "rain_cotes";
+        else if (animKey.startsWith("posang_")) animKey = "rain_angle";
+        else if (animKey == "rain_app_lat") animKey = "surf_app_lat";
+        else if (mo != 0) {
+            static const QHash<QString,QString> versOuv = {
+                {"profondeur", "surf_profondeur"}, {"prof_passe", "surf_passe"},
+                {"surep_fond", "surf_surep_fond"}, {"recouvrement", "surf_recouvrement"} };
+            animKey = versOuv.value(animKey, animKey);
+        }
+    }
     static const QHash<QString,QString> tipsSurf = {
         {"surf_cotes",        "1er cote (X) et 2e cote (Y) depuis le point de depart : le signe donne le sens (+ ou -)"},
         {"surf_profondeur",   "Profondeur a enlever depuis le dessus du brut (mm)"},
@@ -2827,6 +2873,12 @@ void ProgrammePage::showHelp(const QString &svgKey)
         {"surf_strat_2",      "Un seul sens, retour hors piece en rapide"},
         {"surf_strat_3",      "Un seul sens, fin de ligne au bord, redescente toujours hors matiere"},
         {"surf_strat_4",      "Escargot : boucles de l'exterieur vers le centre"},
+        {"rain_cotes",        "Longueur de bout a bout et largeur de la rainure (bouts arrondis R = largeur/2)"},
+        {"rain_mode_0",       "Rainure fermee : descente en rampe le long de l'axe, puis tours"},
+        {"rain_mode_1",       "Ouverte d'un cote : descente hors matiere devant le bout ouvert"},
+        {"rain_mode_2",       "Ouverte des deux cotes : lignes traversantes, descente hors matiere"},
+        {"rain_ref",          "Point de reference sur l'axe : extremites, centres des arrondis ou centre"},
+        {"rain_angle",        "Rotation de la rainure autour du point de reference (degres)"},
     };
     if (m_helpAnim && HelpAnimWidget::hasScene(animKey)
         && !(m_brutPreview && m_brutPreview->isVisible())) {
@@ -3550,6 +3602,10 @@ void ProgrammePage::showBlockInEditor(int index)
                 (b.type==BlockType::PocheCirc) ? UnitEditor::PocheCirc : UnitEditor::PocheRect;
             m_editor->setBlockMode(bm);
             m_editor->setSurfacageMode(b.type == BlockType::Surfacage);
+            m_editor->setRainureMode(b.type == BlockType::Rainure);
+            if (b.type == BlockType::Rainure && b.data.isEmpty()) {     // nouveau : valeurs de départ
+                d.rainMode = 0; d.rainCoteOuvert = 1; d.rainRef = 3; d.rainApprocheLat = 2.0; d.recouvrement = 70;
+            }
             if (b.type == BlockType::Surfacage && b.data.isEmpty()) {   // nouveau : valeurs de départ
                 d.surfApprocheLat = 2.0; d.recouvrement = 70; d.surfStrategie = 0;
             }
@@ -3710,11 +3766,17 @@ QString ProgrammePage::labelForBlock(const BlockData &b, int pos) const
     }
     case BlockType::Rainure: {
         QString dim;
-        if (!b.data.isEmpty())
+        if (!b.data.isEmpty()) {
             dim = QString("  %1×%2  Z%3")
                       .arg(b.data["longueur"].toDouble(),0,'f',1)
                       .arg(b.data["largeur"].toDouble(),0,'f',1)
                       .arg(b.data["profondeur"].toDouble(),0,'f',1);
+            const int mo = b.data["rainMode"].toInt(0);
+            if (mo == 1) dim += QString::fromUtf8(b.data["rainCoteOuvert"].toInt(1) == 0 ? "  ouverte gauche" : "  ouverte droite");
+            else if (mo == 2) dim += QString::fromUtf8("  ouverte 2 côtés");
+            const double ang = b.data["posAngulaire"].toDouble();
+            if (std::abs(ang) > 1e-6) dim += QString::fromUtf8("  %1°").arg(ang, 0, 'f', 1);
+        }
         return QString("%1  Rainure%2").arg(num, dim);
     }
     case BlockType::RainureCirc: {

@@ -67,6 +67,7 @@ private:
     void sceneSurfRayon(QPainter &p, double t);
     void sceneSurfRecouvrement(QPainter &p, double t);
     void sceneSurfApproche(QPainter &p, double t);
+    void sceneRainure(QPainter &p, double t, const QString &key);
 
     // Outils de dessin
     static void drawMatiere(QPainter &p, const QRectF &r);

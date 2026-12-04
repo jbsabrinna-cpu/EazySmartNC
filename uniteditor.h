@@ -112,6 +112,15 @@ struct PocheData {
     int     surfStrategie   = 0;
     int     surfLimites     = 0;
     double  surfApprocheLat = 2.0;
+    // ── Rainure ──
+    //  mode : 0 fermée (prisonnière), 1 ouverte d'un côté, 2 ouverte des deux côtés
+    //  côté ouvert (mode 1) : 0 = gauche (début), 1 = droite (fin), dans le sens de l'angle
+    //  référence : 1 extrémité gauche, 2 centre arrondi gauche, 3 centre,
+    //              4 centre arrondi droit, 5 extrémité droite
+    int     rainMode        = 0;
+    int     rainCoteOuvert  = 1;
+    int     rainRef         = 3;
+    double  rainApprocheLat = 2.0;
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -451,6 +460,8 @@ public slots:
     void setPocheContourMode(bool on);
     // Bascule la page PM poche en mode « Surfaçage » (cycle 233)
     void setSurfacageMode(bool on);
+    // Bascule la page PM poche en mode « Rainure »
+    void setRainureMode(bool on);
     void majLignePendul();
     void applyToolData(const ToolData &tool);
 
@@ -631,6 +642,18 @@ private:
     QLineEdit    *m_surfAppLat = nullptr;
     QWidget      *m_surfSchema = nullptr;
     void construireSurfacage();
+    // ── Rainure ──
+    bool          m_rainModeOn = false;
+    QWidget      *m_rainBox    = nullptr;
+    QButtonGroup *m_rainMode   = nullptr;   // 0 fermée, 1 ouverte 1 côté, 2 ouverte 2 côtés
+    QButtonGroup *m_rainCote   = nullptr;   // 0 gauche, 1 droite
+    QButtonGroup *m_rainRef    = nullptr;   // 1..5
+    QWidget      *m_rainCoteRow = nullptr;
+    QWidget      *m_rainAppRow  = nullptr;
+    QLineEdit    *m_rainAppLat = nullptr;
+    QWidget      *m_rainSchema = nullptr;
+    void construireRainure();
+    void majRainure();
     QWidget      *m_cntBtnRow  = nullptr;  // Ouvrir .cnt / Dessiner / DXF
     QWidget      *m_cntStepRow = nullptr;  // Choisir sur le STEP
     void majModeStep();

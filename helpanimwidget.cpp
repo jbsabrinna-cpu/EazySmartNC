@@ -105,7 +105,8 @@ bool HelpAnimWidget::hasScene(const QString &key)
         "rayon_angle", "longueur_largeur", "diametre", "surep_lat_circ",
         "surf_cotes", "surf_profondeur", "surf_passe", "surf_surep_fond", "surf_surep_lat",
         "surf_rayon", "surf_recouvrement", "surf_app_lat", "surf_limites",
-        "surf_strat_0", "surf_strat_1", "surf_strat_2", "surf_strat_3", "surf_strat_4"
+        "surf_strat_0", "surf_strat_1", "surf_strat_2", "surf_strat_3", "surf_strat_4",
+        "rain_cotes", "rain_mode_0", "rain_mode_1", "rain_mode_2", "rain_ref", "rain_angle"
     };
     return keys.contains(key);
 }
@@ -201,6 +202,7 @@ void HelpAnimWidget::paintEvent(QPaintEvent *)
     else if (m_key == "longueur_largeur") sceneLongueur(p, t);
     else if (m_key == "diametre")         sceneDiametre(p, t);
     else if (m_key == "surep_lat_circ")   sceneSurepLatCirc(p, t);
+    else if (m_key.startsWith("rain_"))    sceneRainure(p, t, m_key);
     else if (m_key == "surf_cotes")        sceneSurfCotes(p, t);
     else if (m_key == "surf_profondeur")   sceneSurfPasses(p, t, false);
     else if (m_key == "surf_passe")        sceneSurfPasses(p, t, true);
@@ -1123,13 +1125,13 @@ QVector<SegS> parcoursSurf(const QRectF &b, double r, double app, int strat, int
 
 // Dessine le parcours jusqu'à la fraction u (en longueur). Renvoie la position outil.
 QPointF dessinerParcoursSurf(QPainter &p, const QVector<SegS> &v, double u, double r,
-                             const QRectF &clip, bool trace, bool bord = true)
+                             const QRectF &clip, bool trace, bool bord = true, bool face = true)
 {
     double tot = 0;
     for (const auto &s : v) tot += QLineF(s.a, s.b).length();
     double reste = tot * u;
     QPointF pos = v.isEmpty() ? QPointF() : v.first().a;
-    QPainterPath face;
+    QPainterPath trajFace;
     struct Morceau { QPointF a, b; bool rapide; };
     QVector<Morceau> faits;
     for (const auto &s : v) {
@@ -1138,18 +1140,20 @@ QPointF dessinerParcoursSurf(QPainter &p, const QVector<SegS> &v, double u, doub
         const double f = std::min(1.0, reste / std::max(1e-6, L));
         const QPointF e = s.a + (s.b - s.a) * f;
         faits.append({s.a, e, s.rapide});
-        if (!s.rapide) { face.moveTo(s.a); face.lineTo(e); }
+        if (!s.rapide) { trajFace.moveTo(s.a); trajFace.lineTo(e); }
         pos = e;
         reste -= L;
     }
     // surface surfacée (largeur = Ø outil), limitée au brut
-    p.save();
-    p.setClipRect(clip);
-    p.setBrush(Qt::NoBrush);
-    p.setPen(QPen(kFace, 2 * r, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
-    p.drawPath(face);
-    p.restore();
-    if (bord) { p.setPen(QPen(kBord, 1.2)); p.setBrush(Qt::NoBrush); p.drawRect(clip); }
+    if (face) {
+        p.save();
+        p.setClipRect(clip, Qt::IntersectClip);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(kFace, 2 * r, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.drawPath(trajFace);
+        p.restore();
+    }
+    if (bord && face) { p.setPen(QPen(kBord, 1.2)); p.setBrush(Qt::NoBrush); p.drawRect(clip); }
     if (trace) {
         for (const auto &m : faits) {
             p.setPen(m.rapide ? QPen(kRapide, 1.2, Qt::DashLine) : QPen(kAvance, 1.5));
@@ -1430,4 +1434,184 @@ void HelpAnimWidget::sceneSurfApproche(QPainter &p, double t)
               kRapide, true, Qt::AlignHCenter);
     texteFond(p, QPointF(200, 268), QString::fromUtf8("L'outil descend hors matière puis attaque par le côté"),
               kCote, false, Qt::AlignHCenter);
+}
+
+
+// ═════════════════════════════════════════════════════════════
+//  RAINURE
+// ═════════════════════════════════════════════════════════════
+namespace {
+// Contour d'une rainure (vue de dessus) : centre o, demi-longueur a, demi-largeur b,
+// arrondis à gauche / à droite, angle (rad, sens trigo vu de dessus)
+QPainterPath contourRainure(QPointF o, double a, double b, bool arrG, bool arrD, double ang = 0)
+{
+    QPainterPath s;
+    const double xa = -a, xb = a;
+    s.moveTo(arrG ? xa + b : xa, -b);
+    s.lineTo(arrD ? xb - b : xb, -b);
+    if (arrD) s.arcTo(QRectF(xb - 2 * b, -b, 2 * b, 2 * b), 90, -180); else s.lineTo(xb, b);
+    s.lineTo(arrG ? xa + b : xa, b);
+    if (arrG) s.arcTo(QRectF(xa, -b, 2 * b, 2 * b), 270, -180); else s.lineTo(xa, -b);
+    s.closeSubpath();
+    QTransform tr; tr.translate(o.x(), o.y()); tr.rotateRadians(-ang);
+    return tr.map(s);
+}
+// arc approché en segments (repère écran), de l'angle a0 à a1 (rad, trigo vu de dessus)
+void arcSeg(QVector<SegS> &v, QPointF c, double r, double a0, double a1)
+{
+    const int n = 10;
+    QPointF prev(c.x() + r * std::cos(a0), c.y() - r * std::sin(a0));
+    for (int i = 1; i <= n; ++i) {
+        const double aa = a0 + (a1 - a0) * i / n;
+        const QPointF q(c.x() + r * std::cos(aa), c.y() - r * std::sin(aa));
+        v.append({prev, q, false}); prev = q;
+    }
+}
+} // namespace
+
+void HelpAnimWidget::sceneRainure(QPainter &p, double t, const QString &k)
+{
+    const QPointF o(200, 150);
+    const double a = 120, b = 30;
+
+    // ── Cotes ──
+    if (k == "rain_cotes") {
+        drawTitre(p, QString::fromUtf8("Longueur et largeur de rainure"));
+        drawMatiere(p, QRectF(40, 80, 320, 140));
+        p.setPen(QPen(kBord, 1.2)); p.setBrush(kFace);
+        p.drawPath(contourRainure(o, a, b, true, true));
+        p.setPen(QPen(kCote, 0.8, Qt::DashDotLine));
+        p.drawLine(QPointF(o.x() - a - 10, o.y()), QPointF(o.x() + a + 10, o.y()));
+        const bool lActif = std::fmod(t, 1.0) < 0.5;
+        drawCote(p, QPointF(o.x() - a, 62), QPointF(o.x() + a, 62), "Longueur (bout à bout)", lActif);
+        p.setPen(QPen(kCote, 0.6));
+        p.drawLine(QPointF(o.x() - a, 66), QPointF(o.x() - a, o.y()));
+        p.drawLine(QPointF(o.x() + a, 66), QPointF(o.x() + a, o.y()));
+        drawCote(p, QPointF(o.x() + a + 24, o.y() - b), QPointF(o.x() + a + 24, o.y() + b), "", !lActif);
+        texteFond(p, QPointF(o.x() + a + 30, o.y() + b + 14), "Largeur", !lActif ? kActif : kCote, !lActif, Qt::AlignRight);
+        texteFond(p, QPointF(200, 254), QString::fromUtf8("Bouts arrondis : rayon = largeur / 2"), kCote, false, Qt::AlignHCenter);
+        return;
+    }
+
+    // ── Points de référence ──
+    if (k == "rain_ref") {
+        drawTitre(p, QString::fromUtf8("Point de référence (sur l'axe)"));
+        drawMatiere(p, QRectF(40, 90, 320, 120));
+        p.setPen(QPen(kBord, 1.2)); p.setBrush(kFace);
+        p.drawPath(contourRainure(o, a, b, true, true));
+        p.setPen(QPen(kCote, 0.8, Qt::DashDotLine));
+        p.drawLine(QPointF(o.x() - a - 10, o.y()), QPointF(o.x() + a + 10, o.y()));
+        const double xs[5] = {o.x() - a, o.x() - a + b, o.x(), o.x() + a - b, o.x() + a};
+        static const char *noms[5] = {"1  extrémité gauche", "2  centre arrondi gauche", "3  centre",
+                                      "4  centre arrondi droit", "5  extrémité droite"};
+        const int act = qBound(0, int(std::fmod(t, 1.0) * 5), 4);
+        for (int i = 0; i < 5; ++i) {
+            const bool on = (i == act);
+            p.setPen(QPen(on ? kRapide : kActif, 1.5));
+            p.setBrush(on ? kRapide : QColor(Qt::white));
+            p.drawEllipse(QPointF(xs[i], o.y()), on ? 6 : 4.5, on ? 6 : 4.5);
+            texteFond(p, QPointF(xs[i], o.y() + (i % 2 ? 22 : -22)), QString::number(i + 1), on ? kRapide : kActif, on, Qt::AlignHCenter);
+        }
+        texteFond(p, QPointF(200, 240), QString::fromUtf8(noms[act]), kRapide, true, Qt::AlignHCenter);
+        return;
+    }
+
+    // ── Angle ──
+    if (k == "rain_angle") {
+        drawTitre(p, QString::fromUtf8("Position angulaire"));
+        drawMatiere(p, QRectF(30, 40, 340, 210));
+        const QPointF ref(120, 190);
+        const double ang = qDegreesToRadians(30.0) * qBound(0.0, seg(t, 0.15, 0.75), 1.0);
+        const double a2 = 100, b2 = 22;
+        // rainure au repos (pointillés) et tournée autour du point 1
+        p.setPen(QPen(kCote, 0.8, Qt::DashLine)); p.setBrush(Qt::NoBrush);
+        p.drawPath(contourRainure(ref + QPointF(a2, 0), a2, b2, true, true));
+        const QPointF oc(ref.x() + a2 * std::cos(ang), ref.y() - a2 * std::sin(ang));
+        p.setPen(QPen(kBord, 1.2)); p.setBrush(kFace);
+        p.drawPath(contourRainure(oc, a2, b2, true, true, ang));
+        p.setPen(QPen(kCote, 0.8, Qt::DashDotLine));
+        p.drawLine(ref, QPointF(ref.x() + 2 * a2 + 20, ref.y()));
+        p.drawLine(ref, QPointF(ref.x() + (2 * a2 + 20) * std::cos(ang), ref.y() - (2 * a2 + 20) * std::sin(ang)));
+        if (ang > 0.01) {
+            p.setPen(QPen(kActif, 1.5)); p.setBrush(Qt::NoBrush);
+            p.drawArc(QRectF(ref.x() - 150, ref.y() - 150, 300, 300), 0, int(qRadiansToDegrees(ang) * 16));
+            texteFond(p, QPointF(ref.x() + 160, ref.y() - 40), QString::fromUtf8("angle +"), kActif, true, Qt::AlignLeft);
+        }
+        p.setPen(QPen(kRapide, 1.5)); p.setBrush(kRapide);
+        p.drawEllipse(ref, 5, 5);
+        texteFond(p, QPointF(ref.x(), ref.y() + 20), QString::fromUtf8("point de référence"), kRapide, true, Qt::AlignHCenter);
+        texteFond(p, QPointF(200, 266), QString::fromUtf8("La rainure tourne autour du point de référence"), kCote, false, Qt::AlignHCenter);
+        return;
+    }
+
+    // ── Modes d'usinage (vue de dessus, outil animé) ──
+    const int mode = k.endsWith('1') ? 1 : k.endsWith('2') ? 2 : 0;
+    const double r = 14, e = b - r, c = a - b;
+    auto P = [&](double u, double v) { return QPointF(o.x() + u, o.y() - v); };
+    QRectF piece(40, 90, 320, 120);
+    if (mode == 1) piece = QRectF(40, 90, o.x() + a - 40, 120);
+    if (mode == 2) piece = QRectF(o.x() - a, 90, 2 * a, 120);
+    const bool arrG = mode != 2, arrD = mode == 0;
+    QVector<SegS> v;
+    QString titre, leg1, leg2;
+    double uBascule = 0.5;
+    if (mode == 0) {
+        titre = QString::fromUtf8("Rainure fermée (prisonnière)");
+        leg1 = QString::fromUtf8("Descente en rampe le long de l'axe");
+        leg2 = QString::fromUtf8("Puis tours le long des flancs");
+        v.append({P(-c, 0), P(c, 0), false});
+        v.append({P(c, 0), P(-c, 0), false});
+        v.append({P(-c, 0), P(c, 0), false});
+        v.append({P(c, 0), P(c, e), false});
+        v.append({P(c, e), P(-c, e), false});
+        arcSeg(v, P(-c, 0), e, M_PI / 2, 3 * M_PI / 2);
+        v.append({P(-c, -e), P(c, -e), false});
+        arcSeg(v, P(c, 0), e, -M_PI / 2, M_PI / 2);
+        uBascule = 0.45;
+    } else if (mode == 1) {
+        titre = QString::fromUtf8("Rainure ouverte d'un côté");
+        leg1 = QString::fromUtf8("Descente hors matière, entrée par le bout ouvert");
+        leg2 = QString::fromUtf8("Passe en U le long des flancs et du fond");
+        const double uo = a + r + 10;
+        v.append({P(uo, 0), P(-c - e, 0), false});
+        v.append({P(-c - e, 0), P(uo, 0), false});
+        v.append({P(uo, 0), P(uo, e), false});
+        v.append({P(uo, e), P(-c, e), false});
+        arcSeg(v, P(-c, 0), e, M_PI / 2, 3 * M_PI / 2);
+        v.append({P(-c, -e), P(uo, -e), false});
+        uBascule = 0.40;
+    } else {
+        titre = QString::fromUtf8("Rainure ouverte des deux côtés");
+        leg1 = QString::fromUtf8("Descente hors matière, lignes traversantes");
+        leg2 = QString::fromUtf8("Changement de ligne hors de la pièce");
+        const double uo = a + r + 10;
+        const int n = 3;
+        for (int i = 0; i <= n; ++i) {
+            const double vv = -e + 2 * e * i / n;
+            const double u0 = (i % 2 == 0) ? -uo : uo;
+            if (i > 0) v.append({v.last().b, P(u0, vv), false});
+            v.append({P(u0, vv), P(-u0, vv), false});
+        }
+    }
+    drawTitre(p, titre);
+    drawMatiere(p, piece);
+    const QPainterPath fente = contourRainure(o, a + (mode == 2 ? 40 : 0) + (mode == 1 ? 20 : 0),
+                                               b, arrG, arrD);
+    const QPainterPath fenteDecal = (mode == 1) ? QTransform::fromTranslate(20, 0).map(fente) : fente;
+    // rainure à usiner (contour pointillé)
+    p.save(); p.setClipRect(piece);
+    p.setPen(QPen(kCote, 0.9, Qt::DashLine)); p.setBrush(Qt::NoBrush); p.drawPath(fenteDecal);
+    p.restore();
+    const double u = seg(t, 0.05, 0.90);
+    p.save(); p.setClipRect(piece);
+    dessinerParcoursSurf(p, v, u, r, piece.adjusted(-200, -200, 200, 200), false, false, true);
+    p.restore();
+    const QPointF pos = dessinerParcoursSurf(p, v, u, r, piece, true, false, false);
+    drawOutilDessus(p, pos, r, t * 360 * 10);
+    if (mode != 0) {
+        p.setPen(QPen(kAvance, 1)); p.setBrush(Qt::NoBrush);
+        p.drawEllipse(v.first().a, 3, 3);
+    }
+    texteFond(p, QPointF(200, 236), u < uBascule ? leg1 : leg2, kCote, false, Qt::AlignHCenter);
+    texteFond(p, QPointF(200, 258), QString::fromUtf8("Flancs en avalant (sens trigo vu de dessus)"), kCote, false, Qt::AlignHCenter);
 }
