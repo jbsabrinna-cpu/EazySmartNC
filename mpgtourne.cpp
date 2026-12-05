@@ -226,7 +226,11 @@ bool MpgTourne::prendre(double angleDeg)
         emit message(TRF("Manivelle tournée : impossible de fermer MpgClient, la manivelle reste à CNC12"));
         return false;
     }
-    const int rc = demarrerBoucle();
+    int rc = -1;
+    for (int essai = 0; essai < 2 && rc != 0; ++essai) {        // 1re commande parfois gardée en attente
+        if (essai) QThread::msleep(300);
+        rc = demarrerBoucle();
+    }
     if (rc != 0) {
         lancerMpgClient();
         m_attente.start();
@@ -276,6 +280,14 @@ void MpgTourne::rendre(const QString &raison, bool suspendre)
         while (t.elapsed() < 1500 && m_bridge->programmeEnCours()) QThread::msleep(30);
         if (m_bridge->programmeEnCours() && m_bridge->jobEnCours().contains("eazync_mpg", Qt::CaseInsensitive))
             m_bridge->annulerJob();
+        // Essai du 05/12 : des commandes gardées en attente sont parties juste
+        // après la relance de MpgClient, et la roue est restée morte dans CNC12.
+        // On attend que CNC12 soit vraiment au repos avant de lui rendre la roue.
+        t.restart();
+        while (t.elapsed() < 3000 && m_bridge->programmeEnCours()) QThread::msleep(30);
+        QThread::msleep(300);
+        jm(QString("repos CNC12 avant MpgClient : %1 (%2 ms)")
+               .arg(m_bridge->programmeEnCours() ? "NON" : "oui").arg(t.elapsed()));
     }
     const bool ok = lancerMpgClient();
     jm(QString("RENDUE : %1").arg(raison));
@@ -352,7 +364,6 @@ void MpgTourne::tic()
             jm(QString("BOUTON %1 (axe %2 pas %3)").arg(e.b1).arg(e.axe, 2, 16, QChar('0')).arg(e.pas, 2, 16, QChar('0')));
             m_bouton = e.b1;
             m_jogSens = 0;                                      // relâché (ou autre bouton) : fin du continu
-            if (m_jogLong && !arreterJogLong()) return;
             switch (e.b1) {
             case 0: break;                                      // relâché
             case 1: case 2:                                     // Stop / Feed Hold : arrêt et main à CNC12
@@ -389,29 +400,28 @@ void MpgTourne::tic()
         else continue;                                          // A / arrêt : rien
         m_aEnvoyer = true;
     }
-    // Jog + / − maintenu (au-delà de 0,3 s) : UN seul déplacement jusqu'à la fin de course
-    // (mouvement continu et régulier), arrêté au relâché par Cycle Cancel puis boucle relancée
-    if (m_jogSens != 0 && !m_jogLong && m_jogDepuis.elapsed() > 300) {
+    // Jog + / − maintenu (au-delà de 0,3 s) : la cible reste 0,3 s de mouvement devant
+    // la machine, dans le sens choisi. Pas de Cycle Cancel (CNC12 garde ensuite la
+    // commande suivante en attente, essais du 05/12) : au relâché, la machine
+    // finit son petit morceau et s'arrête.
+    if (m_jogSens != 0 && m_jogDepuis.elapsed() > 300) {
         double u[3] = { 0, 0, 0 };
         if (m_jogAxe == 0)      { u[0] = std::cos(a);  u[1] = std::sin(a); }
         else if (m_jogAxe == 1) { u[0] = -std::sin(a); u[1] = std::cos(a); }
         else                      u[2] = 1.0;
-        const MachineGeo &g = MachineGeo::i();
-        double l = 2000.0;
-        for (int k = 0; k < 3; ++k) {
-            const double uk = u[k] * m_jogSens;
-            if (std::fabs(uk) < 1e-9) continue;
-            const double lim = uk > 0 ? g.cMax[k] - MARGE : g.cMin[k] + MARGE;
-            l = qMin(l, (lim - m_cible[k]) / uk);
-        }
-        if (l > 0.001) {
-            for (int k = 0; k < 3; ++k) m_cible[k] += u[k] * m_jogSens * l;
+        const double avant = qMax(0.02, m_jogVitesse / 60.0 * 0.3);      // mm
+        double cible[3];
+        for (int k = 0; k < 3; ++k) cible[k] = m_bridge->getMachineDro(k) + u[k] * m_jogSens * avant;
+        // la cible n'avance que dans le sens du jog (jamais de retour en arrière)
+        double proj = 0.0;
+        for (int k = 0; k < 3; ++k) proj += (cible[k] - m_cible[k]) * u[k] * m_jogSens;
+        if (proj > 0.0005) {
+            for (int k = 0; k < 3; ++k) m_cible[k] = cible[k];
             m_avance = m_jogVitesse;
             m_aEnvoyer = true;
-            m_jogLong = true;
-            jm(QString("JOG LONG %1 mm a F%2").arg(l, 0, 'f', 3).arg(m_jogVitesse));
-            bornerEtEnvoyer(true);
         }
+    } else if (m_jogSens == 0 && m_avance != AVANCE) {
+        m_avance = AVANCE;                                      // vitesse normale pour la roue
     }
     bornerEtEnvoyer();
     // La boucle tourne-t-elle toujours ? (Cycle Stop de l'opérateur, arrêt d'urgence…)
