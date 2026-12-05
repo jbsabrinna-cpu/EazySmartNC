@@ -110,7 +110,8 @@
   <h1>Programmer une CNC <em>sans écrire de G&#8209;code</em></h1>
   <p class="lead">EazySmartNC est un logiciel de FAO conversationnelle, gratuit et open source, pour les commandes <strong>Centroid CNC12</strong> (Acorn, AcornSix, Oak). Vous remplissez des blocs (brut, poches, perçages, contours), le logiciel calcule les trajectoires, les simule en 3D et génère un programme <code>.nc</code> prêt à usiner. L'esprit de programmation des commandes Heidenhain, sur n'importe quelle machine qui fraise : fraiseuse ou défonceuse CNC.</p>
   <div class="btns">
-    <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC">Voir le projet sur GitHub</a>
+    <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases">Télécharger la version de test</a>
+    <a class="btn ghost" href="https://github.com/jbsabrinna-cpu/EazySmartNC">Voir le projet sur GitHub</a>
     <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=12525">Discussion sur le forum Centroid</a>
   </div>
   <div class="essai">
@@ -125,6 +126,33 @@
 </div>
 
 <section id="nouveautes">
+  <div class="wrap">
+    <h2><small>Nouveautés · décembre 2026</small>Version anglaise, origines et palpage façon TNC</h2>
+    <p class="intro">Une version de test prête à lancer, avec un guide de démarrage, et les réflexes de la TNC en mode manuel.</p>
+    <div class="grid">
+      <div class="card"><h3>Version anglaise et version de test</h3><ul>
+        <li>Interface, commentaires du G-code et les 39 animations d'aide en anglais (Configuration &gt; Langue)</li>
+        <li>Version prête à lancer : on décompresse et on lance, rien à installer</li>
+        <li>Guide de démarrage PDF en français et en anglais : outils, liaison CNC12, programmation</li>
+        <li>Pas besoin de CNC12 pour programmer et simuler</li></ul></div>
+      <div class="card"><h3>Origines et palpage façon TNC</h3><ul>
+        <li>Tableau des points d'origine (G54…) écrit directement dans CNC12</li>
+        <li>Palpage en softkeys avec icônes : sens, puis croix « Mémoriser »</li>
+        <li>Cycles ROT (rotation de pièce) et Coin (origine X/Y sur un coin), rayon du palpeur compris</li>
+        <li>3D ROT : le jog à l'écran suit les axes de la pièce, avec les fins de course</li></ul></div>
+      <div class="card"><h3>Manivelle tournée (expérimental)</h3><ul>
+        <li>En 3D ROT, la manivelle WMPG-4 peut suivre les axes de la pièce</li>
+        <li>Désactivée par défaut (option « Automatique » dans Configuration)</li>
+        <li>Le bouton Stop rend la manivelle à CNC12 ; mouvement encore un peu saccadé, en cours avec Centroid</li></ul></div>
+      <div class="card"><h3>Finition 3D escargot</h3><ul>
+        <li>Finition 3 axes en escargot calculée sur le dessin</li>
+        <li>Contour exact, passes concentriques, remplissage des pointes</li>
+        <li>Calcul annulable</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section id="nouveautes-novembre">
   <div class="wrap">
     <h2><small>Nouveautés · novembre 2026</small>La machine en direct dans EazyNC</h2>
     <p class="intro">EazyNC suit maintenant la vraie machine : positions fluides, vue 3D en direct et modèle de la machine dans la simulation.</p>
@@ -258,7 +286,7 @@
 <section id="english" class="en" lang="en">
   <div class="wrap">
     <h2><small>English</small>Conversational CAM for Centroid CNC12</h2>
-    <p>EazySmartNC (application <em>EazyNC</em>) is a free, open-source conversational CAM program for <strong>Centroid CNC12</strong> controls (Acorn, AcornSix, Oak), in the spirit of Heidenhain conversational programming. You fill in blocks (stock, pockets, drilling, profiles), the software computes the toolpaths, simulates them in 3D and generates a ready-to-run <code>.nc</code> program. It includes a DXF converter, STEP import for 3D machining, a tool table and an optional live link with CNC12. Written in C++ / Qt 6 by a CNC machinist. The user interface is currently in French.</p>
+    <p>EazySmartNC (application <em>EazyNC</em>) is a free, open-source conversational CAM program for <strong>Centroid CNC12</strong> controls (Acorn, AcornSix, Oak), in the spirit of Heidenhain conversational programming. You fill in blocks (stock, pockets, drilling, profiles), the software computes the toolpaths, simulates them in 3D and generates a ready-to-run <code>.nc</code> program. It includes a DXF converter, STEP import for 3D machining, a tool table and an optional live link with CNC12. Written in C++ / Qt 6 by a CNC machinist. The interface, the G-code comments and the animated help are available in French and English.</p>
     <div class="essai">
       <b>⚠ Testing stage</b>
       <p>EazySmartNC is still under development and testing. Always check the program in simulation before machining, and run the first pass with care (reduced feed, safe Z).</p>
@@ -266,9 +294,11 @@
       <p>Not yet tried on lower-end PCs: with integrated graphics (Intel, AMD) or little memory, 3D simulation and 3D toolpath computation may be slow. An up-to-date graphics driver (OpenGL) is required.</p>
       <p><strong>Link with CNC12 (Centroid API):</strong> EazyNC starts CNC12, reads the machine state live and loads the program into CNC12, through a new version of the API bridge (CentroidWrapper v2). A first pine stand has been machined with an EazyNC program; the link is still being tested.</p>
     </div>
+    <p><strong>What's new (December 2026):</strong> English version (interface, G-code, the 39 animated help GIFs); a ready-to-run test version with a getting-started guide (PDF, French and English); work offset table written straight into CNC12; TNC-style probing in softkeys with icons (ROT and corner, with the Memorize cross); 3D ROT with the on-screen jog moving along the part axes; an experimental rotated handwheel (off by default); and a new 3-axis spiral finishing.</p>
     <p><strong>What's new (November 2026):</strong> a redesigned Manual page with large, smooth DROs (40 readings per second) and a live 3D view; a Run page whose 3D view follows the real machine, even when jogging with the handwheel; the developer's real machine (from its Fusion 360 assembly) moving in the simulation, with the tool drawn from the tool table; a light / dark theme; and CentroidWrapper v2 with an event queue (every CNC12 message handled on arrival), answers to M0 / M1 / M2xx, the whole tool table in one call and burst mode.</p>
     <div class="btns">
-      <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC">View on GitHub</a>
+      <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases">Download the test version</a>
+      <a class="btn ghost" href="https://github.com/jbsabrinna-cpu/EazySmartNC">View on GitHub</a>
       <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=12525">Centroid forum thread</a>
     </div>
   </div>
