@@ -96,17 +96,32 @@ def run(context):
             f = ext.add(i)
             f.name = nom
 
-        def profil_avec_ilot(s):
+        def profil_le_plus_grand(s):
+            best, aire = None, -1.0
             for j in range(s.profiles.count):
-                if s.profiles.item(j).profileLoops.count == 2:
-                    return s.profiles.item(j)
-            return s.profiles.item(0)
+                a = s.profiles.item(j).areaProperties().area
+                if a > aire:
+                    best, aire = s.profiles.item(j), a
+            return best
 
-        # A : poche contour 100 x 90 R8 (coin 20,23) + îlot Ø30 en 70,68 — prof 6
+        # A : poche contour 100 x 90 R8 (coin 20,23) — fond Z-6
+        #     îlot 1 Ø30 en 70,68 (dessus Z0) et îlot 2 24 x 16 R4 en 102,98
         def dessinA(s):
             forme_arrondie(s, 70, 68, 100, 90, 8)
             s.sketchCurves.sketchCircles.addByCenterRadius(P(70, 68), cm(15))
-        usinage('A poche ilot P6', 6, dessinA, profil_avec_ilot)
+            forme_arrondie(s, 102, 98, 24, 16, 4)
+        usinage('A poche ilots P6', 6, dessinA, profil_le_plus_grand)
+        # A2 : îlot 2 arasé à Z-2
+        usinage('A2 ilot 24x16 arase P2', 2, lambda s: forme_arrondie(s, 102, 98, 24, 16, 4))
+        # A3 : poche Ø12 dans l'îlot 1 — Z-4
+        usinage('A3 poche D12 dans ilot P4', 4, lambda s: s.sketchCurves.sketchCircles.addByCenterRadius(P(70, 68), cm(6)))
+        # A4 : poche 34 x 24 R5 centre 40,40 dans le fond de A — Z-10, avec îlot 3 Ø6 (dessus Z-6)
+        def dessinA4(s):
+            forme_arrondie(s, 40, 40, 34, 24, 5)
+            s.sketchCurves.sketchCircles.addByCenterRadius(P(40, 40), cm(3))
+        usinage('A4 poche 34x24 ilot D6 P10', 10, dessinA4, profil_le_plus_grand)
+        # A5 : poche Ø16 centre 100,40 dans le fond de A — Z-9
+        usinage('A5 poche D16 P9', 9, lambda s: s.sketchCurves.sketchCircles.addByCenterRadius(P(100, 40), cm(8)))
         # B : poche rect. 50 x 30 R5 centre 160,105 — prof 5
         usinage('B poche rect P5', 5, lambda s: forme_arrondie(s, 160, 105, 50, 30, 5))
         # C : poche rect. inclinée +20° centre 160,45 — prof 5
@@ -140,6 +155,11 @@ def run(context):
         forme_arrondie(plan, 70, 68, 100, 90, 8)
         c = plan.sketchCurves.sketchCircles
         c.addByCenterRadius(P(70, 68), cm(15))
+        c.addByCenterRadius(P(70, 68), cm(6))
+        forme_arrondie(plan, 102, 98, 24, 16, 4)
+        forme_arrondie(plan, 40, 40, 34, 24, 5)
+        c.addByCenterRadius(P(40, 40), cm(3))
+        c.addByCenterRadius(P(100, 40), cm(8))
         forme_arrondie(plan, 160, 105, 50, 30, 5)
         forme_arrondie(plan, 160, 45, 50, 30, 5, 20)
         c.addByCenterRadius(P(225, 100), cm(20))
@@ -148,7 +168,7 @@ def run(context):
         forme_arrondie(plan, 300, 95, 50, 10, 5, 15)
         forme_arrondie(plan, 290, 58, 50, 10, 5, -30)
         forme_arrondie(plan, 355, 80, 40, 12, 6)
-        plan.saveAsDXF(os.path.join(DOSSIER, 'piece_demo_eazysmartnc.dxf'))
+        plan.saveAsDXF(os.path.join(DOSSIER, 'piece_demo_esquisse_fusion.dxf'))
         plan.isVisible = False
 
         app.activeViewport.fit()
