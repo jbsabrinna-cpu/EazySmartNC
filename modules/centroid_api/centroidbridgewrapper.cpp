@@ -2,6 +2,7 @@
 #include "CentroidBridgeWrapper.h"
 #include <QDebug>
 #include <QThread>
+#include <QElapsedTimer>
 #include <QFileInfo>
 #include <QFile>
 #include <QCoreApplication>
@@ -393,6 +394,7 @@ bool CentroidBridgeWrapper::voyant(int sortie)
 int CentroidBridgeWrapper::sendMdiCommand(const QString &cmd, bool attendreDepart)
 {
     if (!loaded) return -1;
+    if (avantCommande) avantCommande();
     QByteArray ba = cmd.toLatin1();
     // attendreDepart : CNC12 attend Cycle Start avant d'exécuter (comme le TNC)
     int rc = CNC_Job_RunCommand(ba.constData(), attendreDepart ? 1 : 0);
@@ -473,6 +475,54 @@ void CentroidBridgeWrapper::handleVcpButtonRaw(int code)
 //  Toutes les fonctions retournent des valeurs neutres.
 //  Activer WITH_CENTROID_API dans cmake pour la version intégrée.
 // ═══════════════════════════════════════════════════════════════════
+
+QString CentroidBridgeWrapper::jobEnCours()
+{
+    if (!loaded) return QString();
+    char buf[1024] = {0};
+    if (CNC_Job_GetCurrentlyRunningJob(buf, int(sizeof buf)) != CNC_SUCCESS) return QString();
+    const QString s = QString::fromLocal8Bit(buf).trimmed();
+    return s == "NO_JOB_RUNNING" ? QString() : s;
+}
+
+bool CentroidBridgeWrapper::ecrireVariable(int numero, double valeur)
+{
+    return loaded && CNC_Job_SetSystemVariable(numero, valeur) == CNC_SUCCESS;
+}
+
+void CentroidBridgeWrapper::annulerJob()
+{
+    if (loaded) CNC_Job_CancelExecution();
+}
+
+int CentroidBridgeWrapper::lancerVerifie(const QString &cmd, const QString &attendu, int delaiMs)
+{
+    if (!loaded) return -1;
+    if (programmeEnCours()) {
+        CrashHandler::journal(QString("Garde-fou : %1 NON envoye, CNC12 occupe (%2)").arg(cmd, jobEnCours()));
+        return 7;
+    }
+    const QByteArray ba = cmd.toLatin1();
+    const int rc = CNC_Job_RunCommand(ba.constData(), 0);
+    if (rc != CNC_SUCCESS) {
+        CrashHandler::journal(QString("Garde-fou : %1 refuse par CNC12 (code %2)").arg(cmd).arg(rc));
+        return rc == 0 ? -2 : rc;
+    }
+    QElapsedTimer t; t.start();
+    while (t.elapsed() < delaiMs) {
+        if (programmeEnCours() && jobEnCours().contains(attendu, Qt::CaseInsensitive)) {
+            CrashHandler::journal(QString("Garde-fou : %1 en cours apres %2 ms").arg(cmd).arg(t.elapsed()));
+            return 0;
+        }
+        QThread::msleep(20);
+    }
+    // Acceptée mais pas exécutée : on ne laisse RIEN en attente d'un Cycle Start
+    CNC_Job_CancelExecution();
+    CrashHandler::journal(QString("Garde-fou : %1 accepte mais PAS execute en %2 ms -> Cycle Cancel (programme charge : %3)")
+                              .arg(cmd).arg(delaiMs).arg(programmeCharge()));
+    return -98;
+}
+
 #else
 
 void CentroidBridgeWrapper::init()
@@ -522,5 +572,11 @@ bool CentroidBridgeWrapper::lireAngleCsr(int, double &) { return false; }
 int  CentroidBridgeWrapper::ecrireOrigines(const QVector<EcritureOrigine> &) { return -1; }
 bool CentroidBridgeWrapper::positionPourOrigine(int, double &) { return false; }
 int  CentroidBridgeWrapper::activerWcs(int) { return -1; }
+
+
+QString CentroidBridgeWrapper::jobEnCours() { return QString(); }
+bool CentroidBridgeWrapper::ecrireVariable(int, double) { return false; }
+void CentroidBridgeWrapper::annulerJob() {}
+int CentroidBridgeWrapper::lancerVerifie(const QString &, const QString &, int) { return -1; }
 
 #endif // WITH_CENTROID_API

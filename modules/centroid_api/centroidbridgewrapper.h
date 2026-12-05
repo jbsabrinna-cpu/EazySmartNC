@@ -3,6 +3,7 @@
 #include <QString>
 #include <QWidget>
 #include <QVector>
+#include <functional>
 
 // Valeurs passées à CNCPipe::Dro::DroCoordinates (conseil d'Andrew :
 // des noms plutôt que des chiffres, pour ne jamais envoyer n'importe quoi)
@@ -64,6 +65,21 @@ public:
     // (utilise CNC_Job_RunCommand)
     // Renvoie le code CNC12 (0 = accepté). Refus -> RIEN n'est exécuté.
     int  sendMdiCommand(const QString &cmd, bool attendreDepart = false);
+    // Appelé juste avant chaque commande IMD d'EazyNC (ex. rendre la manivelle)
+    std::function<void()> avantCommande;
+
+    // ── Garde-fou (essais du 05/12/2026) ──
+    //  CNC12 peut répondre « accepté » à une commande sans l'exécuter : elle
+    //  reste en attente d'un Cycle Start, qui lancerait alors on ne sait quoi.
+    //  lancerVerifie() envoie SANS Cycle Start puis vérifie, dans le délai, que
+    //  c'est bien SA commande qui tourne (job en cours = fichier « attendu »).
+    //  Sinon : Cycle Cancel immédiat, rien ne reste en attente.
+    //  0 = OK, 7 = CNC12 déjà occupé (rien envoyé), -98 = pas exécutée (annulée),
+    //  autre = refus de CNC12.
+    int  lancerVerifie(const QString &cmd, const QString &attendu, int delaiMs = 800);
+    QString jobEnCours();                 // fichier en cours d'exécution ("" si aucun)
+    bool ecrireVariable(int numero, double valeur);
+    void annulerJob();                    // Cycle Cancel par l'API
     // Voyant du panneau CNC12 (sortie PLC OUT1057…OUT1312, voir acorn_mill_plc.src)
     bool voyant(int sortie);
     bool memoire(int bit);          // bit mémoire PLC (MEMxxx)

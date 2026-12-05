@@ -8863,3 +8863,75 @@
 [*]
  fr: "Écrire"
  en: "Write"
+
+[*]
+ fr: "Manivelle : la main revient à CNC12 (axes machine)"
+ en: "Handwheel: control goes back to CNC12 (machine axes)"
+
+[*]
+ fr: "Manivelle tournée impossible : courses machine inconnues (faire la POM)"
+ en: "Rotated handwheel impossible: machine travel unknown (home the machine)"
+
+[*]
+ fr: "Manivelle tournée : impossible de fermer MpgClient, la manivelle reste à CNC12"
+ en: "Rotated handwheel: cannot close MpgClient, the handwheel stays with CNC12"
+
+[*]
+ fr: "Manivelle tournée : CNC12 n'a pas lancé la boucle (commande annulée, rien en attente). La manivelle reste à CNC12."
+ en: "Rotated handwheel: CNC12 did not start the loop (command cancelled, nothing pending). The handwheel stays with CNC12."
+
+[*]
+ fr: "Manivelle tournée : CNC12 refuse la boucle (code %1). La manivelle reste à CNC12."
+ en: "Rotated handwheel: CNC12 refuses the loop (code %1). The handwheel stays with CNC12."
+
+[*]
+ fr: "Manivelle tournée : EazyNC a la main, X et Y suivent la pièce (%1°). Un bouton de la manivelle rend la main à CNC12."
+ en: "Rotated handwheel: EazyNC has control, X and Y follow the part (%1°). Any handwheel button gives control back to CNC12."
+
+[*]
+ fr: "⚠ Manivelle : MpgClient n'a pas redémarré, la manivelle ne marche plus dans CNC12 (relancer CNC12)"
+ en: "⚠ Handwheel: MpgClient did not restart, the handwheel no longer works in CNC12 (restart CNC12)"
+
+[*]
+ fr: "Manivelle : bouton appuyé, la main revient à CNC12"
+ en: "Handwheel: button pressed, control goes back to CNC12"
+
+[*]
+ fr: "Manivelle : boucle arrêtée dans CNC12 (Cycle Stop ?), la main revient à CNC12"
+ en: "Handwheel: loop stopped in CNC12 (Cycle Stop?), control goes back to CNC12"
+
+[*]
+ fr: "Manivelle : fin de course, arrêt à %1 mm de la limite"
+ en: "Handwheel: travel limit, stopped %1 mm from the limit"
+
+[*]
+ fr: "Manivelle : rendue à CNC12 le temps d'une commande"
+ en: "Handwheel: given back to CNC12 for a command"
+
+[*]
+ fr: "EazyNC : MpgClient (manivelle) était arrêté, il est relancé"
+ en: "EazyNC: MpgClient (handwheel) was stopped, it has been restarted"
+
+[*]
+ fr: "EazyNC : manivelle tournée active, jog continu indisponible (manivelle ou INCR)"
+ en: "EazyNC: rotated handwheel active, continuous jog unavailable (handwheel or INCR)"
+
+[*]
+ fr: " · manivelle tournée"
+ en: " · rotated handwheel"
+
+[*]
+ fr: "Manivelle en 3D ROT"
+ en: "Handwheel in 3D ROT"
+
+[*]
+ fr: "CNC12 fait la manivelle dans les axes machine, sans la rotation de la pièce."
+ en: "CNC12 moves the handwheel in machine axes, without the part rotation."
+
+[*]
+ fr: "Automatique : quand une rotation est active en mode manuel, EazyNC prend la manivelle et X / Y suivent les axes de la pièce"
+ en: "Automatic: when a rotation is active in manual mode, EazyNC takes the handwheel and X / Y follow the part axes"
+
+[*]
+ fr: "Décoché : la manivelle reste toujours à CNC12 (axes machine). Coché : EazyNC ferme MpgClient, lit la manivelle et pilote une petite boucle dans CNC12, puis rend la main dès qu'on quitte la rotation, la page Manuel, ou qu'on appuie sur un bouton de la manivelle. Pendant ce temps : pas de jog continu (manivelle ou INCR), et un Cycle Stop rend aussi la main."
+ en: "Unchecked: the handwheel always stays with CNC12 (machine axes). Checked: EazyNC closes MpgClient, reads the handwheel and drives a small loop in CNC12, then gives control back as soon as you leave the rotation or the Manual page, or press a handwheel button. Meanwhile: no continuous jog (handwheel or INCR), and a Cycle Stop also gives control back."

@@ -4,6 +4,7 @@
 #include "sim3dwidget.h"
 #include "theme.h"
 #include "translator.h"
+#include "mpgtourne.h"
 
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -620,6 +621,20 @@ QWidget *ConfigPage::construireCnc12()
     m_lblCnc12->setWordWrap(true);
     m_lblCnc12->setTextFormat(Qt::RichText);
     v->addWidget(m_lblCnc12);
+
+    // Manivelle en 3D ROT (essais du 05/12/2026)
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("Manivelle en 3D ROT"),
+                       TRF("CNC12 fait la manivelle dans les axes machine, sans la rotation de la pièce.")));
+    auto *cbMpg = new QCheckBox(TRF("Automatique : quand une rotation est active en mode manuel, EazyNC prend la manivelle "
+                                    "et X / Y suivent les axes de la pièce"), w);
+    cbMpg->setChecked(MpgTourne::reglageAuto());
+    connect(cbMpg, &QCheckBox::toggled, this, [](bool on) { MpgTourne::setReglageAuto(on); });
+    v->addWidget(cbMpg);
+    v->addWidget(note(w, TRF("Décoché : la manivelle reste toujours à CNC12 (axes machine). "
+                             "Coché : EazyNC ferme MpgClient, lit la manivelle et pilote une petite boucle dans CNC12, "
+                             "puis rend la main dès qu'on quitte la rotation, la page Manuel, ou qu'on appuie sur un bouton de la manivelle. "
+                             "Pendant ce temps : pas de jog continu (manivelle ou INCR), et un Cycle Stop rend aussi la main.")));
     v->addStretch(1);
     return w;
 }

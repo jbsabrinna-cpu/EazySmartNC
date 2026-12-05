@@ -35,6 +35,7 @@
 #include <QLineEdit>
 #include "crashhandler.h"
 #include "originesdialog.h"
+#include "mpgtourne.h"
 #include "translator.h"
 #include <QMessageBox>
 #include <QCryptographicHash>
@@ -627,7 +628,11 @@ MainWindow::MainWindow(QWidget *parent)
     appliquerTheme();
 }
 
-MainWindow::~MainWindow() { delete ui; }
+MainWindow::~MainWindow()
+{
+    if (m_mpgTourne) m_mpgTourne->rendre(QString());   // MpgClient relancé, boucle arrêtée
+    delete ui;
+}
 
 // ═════════════════════════════════════════════════════════════
 //  PAGE MODE MANUEL — mise en page
@@ -903,6 +908,42 @@ void MainWindow::construirePageManuel()
         OriginesStore::instance().relireUne(bridge, no);
         return rc;
     };
+    // ── Manivelle tournée (3D ROT) : EazyNC prend la manivelle quand une
+    //    rotation est active en manuel (réglage « Automatique » dans Configuration)
+    m_mpgTourne = new MpgTourne(bridge, this);
+    connect(m_mpgTourne, &MpgTourne::message, this, [this](const QString &t) {
+        ajouterMessageCnc(QString::fromUtf8("EazyNC : ") + t);
+        if (m_zoneImd) m_zoneImd->ajouterHistorique(t);
+    });
+    connect(m_mpgTourne, &MpgTourne::etatChange, this, [this](bool) { majOrigineActive(); });
+    if (bridge) bridge->avantCommande = [this] {
+        if (m_mpgTourne && m_mpgTourne->actif())
+            m_mpgTourne->rendre(TRF("Manivelle : rendue à CNC12 le temps d'une commande"));
+    };
+    {
+        auto *t = new QTimer(this);
+        connect(t, &QTimer::timeout, this, [this] {
+            if (!m_mpgTourne) return;
+            bool voulu = false;
+            double angle = 0.0;
+            if (MpgTourne::reglageAuto() && m_currentPage == 0 && bridge && bridge->connecte()
+                && Rot3DDialog::manuelActif() && m_cacheWcs >= 1) {
+                const OrigineEazy &o = OriginesStore::instance().at(m_cacheWcs);
+                angle = o.rotInactive ? o.spcSuspendu : m_cacheAngle;
+                voulu = std::fabs(angle) > 1e-6;
+            }
+            m_mpgTourne->piloter(voulu, angle);
+            // Une fois connecté : si CNC12 doit avoir MpgClient (paramètre 218) et qu'il
+            // manque (ex. EazyNC arrêté pendant qu'il avait la manivelle), on le relance.
+            if (!m_mpgVerifie && !m_mpgTourne->actif() && bridge && bridge->connecte()) {
+                m_mpgVerifie = true;
+                if (bridge->variableSysteme(9218, 0.0) > 0.5 && !MpgTourne::mpgClientTourne()
+                    && MpgTourne::lancerMpgClient())
+                    ajouterMessageCnc(TRF("EazyNC : MpgClient (manivelle) était arrêté, il est relancé"));
+            }
+        });
+        t->start(250);
+    }
     // Palpage coin : angle + origine X/Y (coin en coordonnées machine) en une seule écriture
     m_zoneImd->ecrireRotationCoin = [this](int no, double angle, double x, double y) {
         if (!bridge || !bridge->connecte()) return -1;
@@ -1970,6 +2011,8 @@ void MainWindow::exitSelectionMode()
 // ─────────────────────────────────────────────────────────────
 void MainWindow::switchPage(int index)
 {
+    if (index != 0 && m_mpgTourne && m_mpgTourne->actif())
+        m_mpgTourne->rendre(TRF("Manivelle : la main revient à CNC12 (axes machine)"));
     // stackedPages : 0=Manuel 1=Programme 2=Exécution 3=MDI 4=Simulation
     // softkeyStack : 0=Manuel 1=skProg 2=skProgEdit 3=skProgSel 4=Exec 5=MDI 6=Sim
 
@@ -3079,6 +3122,7 @@ void MainWindow::majOrigineActive()
         t += TRF("   ROT inactif")
              + (manuel ? TRF(" · jog tourné %1°").arg(QString::number(OriginesStore::instance().at(no).spcSuspendu, 'f', 4).replace('.', ','))
                        : QString());
+    if (m_mpgTourne && m_mpgTourne->actif()) t += TRF(" · manivelle tournée");
     if (m_lblOrigineActive->text() != t) m_lblOrigineActive->setText(t);
 }
 
@@ -3100,6 +3144,13 @@ void MainWindow::ouvrirOrigines()
 void MainWindow::jogAxe(int axe, int signe, bool presse)
 {
     const int s = signe > 0 ? 0 : 1;
+    if (m_mpgTourne && m_mpgTourne->actif()) {          // la boucle de la manivelle tient CNC12
+        if (presse) {
+            if (modeInc) m_mpgTourne->pas(axe, signe * jogStep * 0.001);
+            else ajouterMessageCnc(TRF("EazyNC : manivelle tournée active, jog continu indisponible (manivelle ou INCR)"));
+        }
+        return;
+    }
     if (presse) {
         // Décision sans interroger CNC12 (valeurs relues chaque seconde) : le bouton
         // s'allume tout de suite, le déplacement est préparé juste après.

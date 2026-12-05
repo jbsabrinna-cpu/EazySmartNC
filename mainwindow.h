@@ -36,6 +36,7 @@ class StockAlphaSoftkey;
 class ConfigPage;
 class QToolButton;
 
+class MpgTourne;
 class MainWindow : public QMainWindow
 {
     Q_OBJECT
@@ -200,6 +201,8 @@ private:
     double m_cacheAngle = 0.0;                 // son angle CSR
     int  m_skIdxPalpage = -1;       // softkeys du palpage dans softkeyStack
     bool m_palpageVisible = false;
+    MpgTourne *m_mpgTourne = nullptr;   // manivelle tournée (3D ROT)
+    bool m_mpgVerifie = false;
     void ouvrirOrigines();
 
     // Rafraichissements
