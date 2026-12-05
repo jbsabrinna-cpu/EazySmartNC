@@ -39,6 +39,12 @@
 #include <QTextStream>
 #include <QSvgRenderer>
 #include <QHash>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QDialogButtonBox>
+#include <QTreeWidget>
+#include <QHBoxLayout>
+#include "translator.h"
 
 // ── Logos des types de fichiers (dessins SVG, une couleur par type) ──
 static QIcon logoFichier(const QString &type)
@@ -74,6 +80,13 @@ static QIcon logoFichier(const QString &type)
                 "<g fill='none' stroke='#fff' stroke-width='1.6'><circle cx='11' cy='15' r='2.3'/><circle cx='21' cy='15' r='2.3'/>"
                 "<circle cx='11' cy='24' r='2.3'/><circle cx='21' cy='24' r='2.3'/></g>"
                 "<path d='M16 17.5 v4 M14 19.5 h4' stroke='#FFFF77' stroke-width='1.4'/>";
+    else if (type == "pdf")
+        corps = page.arg("#c8102e", "#f29aa6") +
+                "<text x='16' y='23' font-size='8' font-weight='bold' fill='#fff' text-anchor='middle'"
+                " font-family='Arial' textLength='17' lengthAdjust='spacingAndGlyphs'>PDF</text>";
+    else if (type == "img")
+        corps = page.arg("#2a7ab8", "#9cc9ec") +
+                "<path d='M8 26 L13 18 L17 23 L20 20 L24 26 Z' fill='#fff'/><circle cx='20' cy='13' r='2.2' fill='#FFFF77'/>";
     else
         corps = page.arg("#878787", "#c8c8c8");
     const QByteArray svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'>" + corps.toUtf8() + "</svg>";
@@ -158,6 +171,25 @@ FileBrowserPage::FileBrowserPage(QWidget *parent)
     connect(ui->skDelete,     &QPushButton::clicked, this, &FileBrowserPage::onDelete);
     connect(ui->skCopy,       &QPushButton::clicked, this, &FileBrowserPage::onCopy);
     connect(ui->skSelectType, &QPushButton::clicked, this, &FileBrowserPage::onSelectType);
+    // Marquer des fichiers puis les copier vers un dossier choisi dans l'arborescence (façon TNC)
+    if (auto *barre = qobject_cast<QBoxLayout *>(ui->skCopy->parentWidget()->layout())) {
+        const int pos = barre->indexOf(ui->skCopy);
+        auto creer = [&](const char *texte, const char *aide) {
+            auto *b = new QPushButton(TRF(texte), ui->skCopy->parentWidget());
+            b->setProperty("softkey", true);
+            b->setToolTip(TRF(aide));
+            b->setSizePolicy(ui->skCopy->sizePolicy());
+            b->setMinimumSize(ui->skCopy->minimumSize());
+            b->setFocusPolicy(Qt::NoFocus);
+            return b;
+        };
+        m_skMarquer = creer("MARQUER", "Marquer / démarquer le fichier sélectionné (barre d'espace)");
+        m_skCopierVers = creer("COPIER\nVERS…", "Copier les fichiers marqués (ou le fichier sélectionné) dans un autre dossier");
+        barre->insertWidget(pos + 1, m_skMarquer);
+        barre->insertWidget(pos + 2, m_skCopierVers);
+        connect(m_skMarquer, &QPushButton::clicked, this, &FileBrowserPage::onMarquer);
+        connect(m_skCopierVers, &QPushButton::clicked, this, &FileBrowserPage::onCopierVers);
+    }
     connect(ui->skPageUp,     &QPushButton::clicked, this, [this]{
         ui->treeFiles->verticalScrollBar()->triggerAction(QScrollBar::SliderPageStepSub);
     });
@@ -281,6 +313,7 @@ void FileBrowserPage::populateDir(QTreeWidgetItem *parent, const QString &dirPat
 void FileBrowserPage::loadFilesForDir(const QString &dirPath)
 {
     ui->treeFiles->clear();
+    if (QDir::cleanPath(dirPath) != QDir::cleanPath(m_currentDirPath)) m_marques.clear();
     m_currentDirPath = dirPath;
     updatePathBar(dirPath);
 
@@ -316,7 +349,8 @@ void FileBrowserPage::loadFilesForDir(const QString &dirPath)
     case EazyFileType::PNT: filters << "*.pnt"; break;
     default:
         filters << "*.enc" << "*.nc" << "*.dxf" << "*.stp" << "*.step"
-                << "*.igs" << "*.iges" << "*.cnt" << "*.pnt";
+                << "*.igs" << "*.iges" << "*.cnt" << "*.pnt"
+                << "*.pdf" << "*.png" << "*.jpg" << "*.jpeg";   // plans et photos de la pièce
         break;
     }
 
@@ -331,13 +365,16 @@ void FileBrowserPage::loadFilesForDir(const QString &dirPath)
         // mais on affiche leur vrai type (avant : « .DXF », trompeur)
         const QString ext = fi.suffix().toLower();
         const bool modele3D = (ext == "stp" || ext == "step" || ext == "igs" || ext == "iges");
-        item->setText(1, modele3D ? "." + fi.suffix().toUpper() : labelForType(type));
+        const bool document = (type == EazyFileType::Unknown);
+        item->setText(1, (modele3D || document) ? "." + fi.suffix().toUpper() : labelForType(type));
         item->setText(2, formatSize(fi.size()));
         item->setText(3, fi.lastModified().toString("dd.MM.yyyy"));
         item->setText(4, fi.lastModified().toString("HH:mm"));
         item->setData(0, Qt::UserRole,     fi.absoluteFilePath());
         item->setData(0, Qt::UserRole + 1, (int)type);
-        item->setIcon(0, modele3D ? logoFichier("step") : iconForType(type));
+        item->setIcon(0, modele3D ? logoFichier("step")
+                         : document ? logoFichier(ext == "pdf" ? "pdf" : "img") : iconForType(type));
+        if (m_marques.contains(fi.absoluteFilePath())) appliquerMarque(item, true);
         item->setData(1, Qt::UserRole, rangType(type, ext));
         item->setData(2, Qt::UserRole, fi.size());
         item->setData(3, Qt::UserRole, fi.lastModified().toMSecsSinceEpoch());
@@ -420,6 +457,10 @@ void FileBrowserPage::onFileDoubleClicked(QTreeWidgetItem *item, int col)
         return;
     }
     if (m_modeChoix) { emit fichierChoisi(path); return; }
+    if (type == EazyFileType::Unknown) {              // plan PDF, photo : visionneuse de Windows
+        QDesktopServices::openUrl(QUrl::fromLocalFile(path));
+        return;
+    }
 
     if (type == EazyFileType::ENC || type == EazyFileType::CNT || type == EazyFileType::PNT) {
         emit openEncFile(path);
@@ -699,6 +740,8 @@ void FileBrowserPage::keyPressEvent(QKeyEvent *e)
         onRename();
     else if (e->key() == Qt::Key_Backspace)
         navigateUp();
+    else if (e->key() == Qt::Key_Space)
+        onMarquer();
     else
         QWidget::keyPressEvent(e);
 }
@@ -875,4 +918,133 @@ QIcon FileBrowserPage::makeBadge(const QString &color, const QString &letter, in
     }
     p.end();
     return QIcon(pix);
+}
+
+// ================================================================
+//  Marquer / Copier vers
+// ================================================================
+void FileBrowserPage::appliquerMarque(QTreeWidgetItem *item, bool on)
+{
+    // la feuille de style du thème masque le fond des lignes : on marque aussi le nom
+    QString nom = item->text(0);
+    if (nom.startsWith(QStringLiteral("✔ "))) nom.remove(0, 2);
+    item->setText(0, on ? QStringLiteral("✔ ") + nom : nom);
+    for (int col = 0; col < ui->treeFiles->columnCount(); ++col) {
+        item->setBackground(col, on ? QBrush(QColor("#FFFF77")) : QBrush());
+        item->setForeground(col, on ? QBrush(QColor("#000000")) : QBrush());
+    }
+    QFont f = item->font(0); f.setBold(on); item->setFont(0, f);
+}
+
+void FileBrowserPage::onMarquer()
+{
+    const auto sel = ui->treeFiles->selectedItems();
+    for (QTreeWidgetItem *it : sel) {
+        if ((EazyFileType)it->data(0, Qt::UserRole + 1).toInt() == EazyFileType::Directory) continue;
+        const QString chemin = it->data(0, Qt::UserRole).toString();
+        const bool on = !m_marques.contains(chemin);
+        if (on) m_marques.insert(chemin); else m_marques.remove(chemin);
+        appliquerMarque(it, on);
+    }
+    // descendre d'une ligne, comme sur la TNC, pour marquer à la suite
+    const int ligne = sel.isEmpty() ? -1 : ui->treeFiles->indexOfTopLevelItem(sel.last());
+    if (ligne >= 0 && ligne + 1 < ui->treeFiles->topLevelItemCount())
+        ui->treeFiles->setCurrentItem(ui->treeFiles->topLevelItem(ligne + 1));
+    updateStatusBar();
+}
+
+void FileBrowserPage::onCopierVers()
+{
+    QStringList fichiers(m_marques.begin(), m_marques.end());
+    if (fichiers.isEmpty()) {
+        const auto sel = ui->treeFiles->selectedItems();
+        if (!sel.isEmpty() && (EazyFileType)sel.first()->data(0, Qt::UserRole + 1).toInt() != EazyFileType::Directory)
+            fichiers << sel.first()->data(0, Qt::UserRole).toString();
+    }
+    if (fichiers.isEmpty()) {
+        QMessageBox::information(this, TRF("Copier vers"), TRF("Marquez d'abord les fichiers à copier (softkey MARQUER ou barre d'espace)."));
+        return;
+    }
+    fichiers.sort(Qt::CaseInsensitive);
+
+    // Choix du dossier cible dans la même arborescence que le gestionnaire
+    QDialog dlg(this);
+    dlg.setWindowTitle(TRF("Copier vers…"));
+    auto *lay = new QVBoxLayout(&dlg);
+    lay->addWidget(new QLabel(TRF("Fichiers à copier : ") + QString::number(fichiers.size()) + "\n" +
+                              QStringList([&]{ QStringList n; for (const QString &f : fichiers) n << QFileInfo(f).fileName(); return n; }()).join(", ")));
+    lay->addWidget(new QLabel(TRF("Choisissez le dossier cible :")));
+    auto *arbre = new QTreeWidget(&dlg);
+    arbre->setHeaderHidden(true);
+    arbre->setIconSize(ui->treeDir->iconSize());
+    auto ajouter = [&](QTreeWidgetItem *parent, const QString &libelle, const QString &chemin) {
+        auto *it = parent ? new QTreeWidgetItem(parent) : new QTreeWidgetItem(arbre);
+        it->setText(0, libelle);
+        it->setData(0, Qt::UserRole, QDir::cleanPath(chemin));
+        it->setIcon(0, iconForDir());
+        auto *vide = new QTreeWidgetItem(it);
+        vide->setData(0, Qt::UserRole + 2, true);
+        return it;
+    };
+    connect(arbre, &QTreeWidget::itemExpanded, &dlg, [this](QTreeWidgetItem *item) {
+        if (!item || item->childCount() != 1 || !item->child(0)->data(0, Qt::UserRole + 2).toBool()) return;
+        delete item->takeChild(0);
+        const QFileInfoList ent = QDir(item->data(0, Qt::UserRole).toString()).entryInfoList(
+            QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
+        for (const QFileInfo &fi : ent) {
+            auto *it = new QTreeWidgetItem(item);
+            it->setText(0, fi.fileName().toUpper());
+            it->setData(0, Qt::UserRole, fi.absoluteFilePath());
+            it->setIcon(0, iconForDir());
+            auto *vide = new QTreeWidgetItem(it);
+            vide->setData(0, Qt::UserRole + 2, true);
+        }
+    });
+    // mêmes racines que l'arborescence de gauche
+    for (int i = 0; i < ui->treeDir->topLevelItemCount(); ++i) {
+        QTreeWidgetItem *src = ui->treeDir->topLevelItem(i);
+        QTreeWidgetItem *it = ajouter(nullptr, src->text(0), src->data(0, Qt::UserRole).toString());
+        if (i == 0) it->setExpanded(true);
+    }
+    if (arbre->topLevelItemCount() > 0) {
+        arbre->topLevelItem(0)->setExpanded(true);
+        arbre->setCurrentItem(arbre->topLevelItem(0));
+    }
+    lay->addWidget(arbre, 1);
+    auto *bb = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, &dlg);
+    bb->button(QDialogButtonBox::Ok)->setText(TRF("Copier ici"));
+    bb->button(QDialogButtonBox::Cancel)->setText(TRF("Annuler"));
+    connect(bb, &QDialogButtonBox::accepted, &dlg, &QDialog::accept);
+    connect(bb, &QDialogButtonBox::rejected, &dlg, &QDialog::reject);
+    lay->addWidget(bb);
+    dlg.resize(560, 620);
+    if (dlg.exec() != QDialog::Accepted || !arbre->currentItem()) return;
+    const QString cible = arbre->currentItem()->data(0, Qt::UserRole).toString();
+    if (QDir::cleanPath(cible) == QDir::cleanPath(m_currentDirPath)) {
+        QMessageBox::information(this, TRF("Copier vers"), TRF("Le dossier cible est le dossier courant : rien à copier."));
+        return;
+    }
+
+    int ok = 0;
+    QStringList echecs;
+    bool toutRemplacer = false;
+    for (const QString &f : std::as_const(fichiers)) {
+        const QString dest = QDir(cible).filePath(QFileInfo(f).fileName());
+        if (QFileInfo::exists(dest)) {
+            if (!toutRemplacer) {
+                const auto r = QMessageBox::question(this, TRF("Copier vers"),
+                    TRF("Le fichier existe déjà dans le dossier cible :\n") + QFileInfo(f).fileName() + TRF("\nLe remplacer ?"),
+                    QMessageBox::Yes | QMessageBox::YesToAll | QMessageBox::No, QMessageBox::No);
+                if (r == QMessageBox::No) { echecs << QFileInfo(f).fileName(); continue; }
+                if (r == QMessageBox::YesToAll) toutRemplacer = true;
+            }
+            QFile::remove(dest);
+        }
+        if (QFile::copy(f, dest)) ++ok; else echecs << QFileInfo(f).fileName();
+    }
+    m_marques.clear();
+    refreshCurrentDir();
+    QString msg = QString::number(ok) + TRF(" fichier(s) copié(s) dans :\n") + QDir::toNativeSeparators(cible);
+    if (!echecs.isEmpty()) msg += TRF("\n\nNon copié(s) : ") + echecs.join(", ");
+    QMessageBox::information(this, TRF("Copier vers"), msg);
 }

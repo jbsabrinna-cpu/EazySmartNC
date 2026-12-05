@@ -8951,3 +8951,63 @@
 [*]
  fr: "Manivelle : la boucle n'a pas redémarré après le jog, la main revient à CNC12"
  en: "Handwheel: the loop did not restart after the jog, control goes back to CNC12"
+
+[*]
+ fr: "MARQUER"
+ en: "MARK"
+
+[*]
+ fr: "Marquer / démarquer le fichier sélectionné (barre d'espace)"
+ en: "Mark / unmark the selected file (space bar)"
+
+[*]
+ fr: "COPIER\nVERS…"
+ en: "COPY\nTO…"
+
+[*]
+ fr: "Copier les fichiers marqués (ou le fichier sélectionné) dans un autre dossier"
+ en: "Copy the marked files (or the selected file) to another folder"
+
+[*]
+ fr: "Copier vers"
+ en: "Copy to"
+
+[*]
+ fr: "Marquez d'abord les fichiers à copier (softkey MARQUER ou barre d'espace)."
+ en: "First mark the files to copy (MARK softkey or space bar)."
+
+[*]
+ fr: "Copier vers…"
+ en: "Copy to…"
+
+[*]
+ fr: "Fichiers à copier : "
+ en: "Files to copy: "
+
+[*]
+ fr: "Choisissez le dossier cible :"
+ en: "Choose the target folder:"
+
+[*]
+ fr: "Copier ici"
+ en: "Copy here"
+
+[*]
+ fr: "Le dossier cible est le dossier courant : rien à copier."
+ en: "The target folder is the current folder: nothing to copy."
+
+[*]
+ fr: "Le fichier existe déjà dans le dossier cible :\n"
+ en: "The file already exists in the target folder:\n"
+
+[*]
+ fr: "\nLe remplacer ?"
+ en: "\nReplace it?"
+
+[*]
+ fr: " fichier(s) copié(s) dans :\n"
+ en: " file(s) copied to:\n"
+
+[*]
+ fr: "\n\nNon copié(s) : "
+ en: "\n\nNot copied: "

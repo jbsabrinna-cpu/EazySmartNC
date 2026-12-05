@@ -5,6 +5,9 @@
 //  filebrowserpage.h  -  Gestionnaire fichiers style PGM MGT TNC 620
 // ================================================================
 #include <QWidget>
+#include <QSet>
+class QPushButton;
+class QTreeWidgetItem;
 #include <QTreeWidgetItem>
 #include <QDir>
 #include <QTimer>
@@ -69,6 +72,8 @@ public slots:
     void onRename();
     void onDelete();
     void onCopy();
+    void onMarquer();
+    void onCopierVers();
     void onSelectType();
     void onLastFiles();
     void navigateUp();
@@ -113,6 +118,10 @@ private:
     QString      labelForType(EazyFileType type) const;
     QString      colorForType(EazyFileType type) const;
     QString      formatSize(qint64 bytes) const;
+    QSet<QString> m_marques;                // fichiers marqués (copie vers)
+    QPushButton  *m_skMarquer = nullptr;
+    QPushButton  *m_skCopierVers = nullptr;
+    void         appliquerMarque(QTreeWidgetItem *item, bool on);
     QString      askName(const QString &title, const QString &def = {});
     QIcon        makeBadge(const QString &color, const QString &letter, int size = 20) const;
 };
