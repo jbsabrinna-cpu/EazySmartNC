@@ -293,8 +293,15 @@ bool MpgTourne::arreterJogLong()
     m_bridge->annulerJob();
     QElapsedTimer t; t.start();
     while (t.elapsed() < 1500 && m_bridge->programmeEnCours()) QThread::msleep(20);
-    QThread::msleep(60);                                   // DRO à jour après l'arrêt
-    const int rc = demarrerBoucle();
+    QThread::msleep(150);                                  // DRO à jour après l'arrêt
+    // Après un Cycle Cancel, CNC12 garde souvent la commande suivante en attente
+    // (essais du 05/12) : le garde-fou l'annule, et le 2e ou 3e essai passe.
+    int rc = -1;
+    for (int essai = 0; essai < 3 && rc != 0; ++essai) {
+        if (essai) QThread::msleep(300);
+        rc = demarrerBoucle();
+        jm(QString("relance boucle essai %1 rc=%2").arg(essai + 1).arg(rc));
+    }
     jm(QString("JOG LONG arrete apres %1 ms, boucle relancee rc=%2").arg(t.elapsed()).arg(rc));
     m_etat.restart();
     if (rc != 0) {

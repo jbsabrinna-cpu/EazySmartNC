@@ -917,7 +917,8 @@ void MainWindow::construirePageManuel()
     });
     connect(m_mpgTourne, &MpgTourne::etatChange, this, [this](bool actif) {
         // manivelle tournée : DRO rapides ralentis (10/s) pour laisser la place à la manivelle
-        if (m_droTimer) m_droTimer->setInterval(actif ? 100 : 25);
+        if (m_droTimer) m_droTimer->setInterval(actif ? 150 : 25);
+        if (timer) timer->setInterval(actif ? 400 : 100);          // affichage général : 2,5/s
         majOrigineActive();
     });
     if (bridge) bridge->avantCommande = [this] {
@@ -2535,7 +2536,8 @@ void MainWindow::updateDisplay()
     auto T = [&](const char *n) { acc[n] += seg.nsecsElapsed() / 1e6; seg.restart(); };
     struct Bilan { ~Bilan() { if (++nPasse % 20) return; QStringList l;
         for (auto it = acc.cbegin(); it != acc.cend(); ++it) if (it.value() / 20 > 20.0) l << QString("%1 %2").arg(it.key()).arg(it.value() / 20, 0, 'f', 0);
-        if (!l.isEmpty()) qDebug().noquote() << "[AFF] lent, ms par passe :" << l.join(" | "); acc.clear(); } } bilanAff;
+        if (!l.isEmpty()) { qDebug().noquote() << "[AFF] lent, ms par passe :" << l.join(" | ");
+                            CrashHandler::journal("[AFF] lent, ms par passe : " + l.join(" | ")); } acc.clear(); } } bilanAff;
     // Événements CNC12 (messages, fin de programme, M2XX…) : lus à chaque
     // rafraîchissement. Sécurité : pile « non traités » vidée toutes les ~10 s.
     if (bridge && bridge->isLoaded()) {
