@@ -2699,7 +2699,9 @@ void MainWindow::updateDisplay()
                 rpm = qRound(bridge->variableSysteme(25009, 0.0));
                 if (rpm <= 0) rpm = qRound(bridge->variableSysteme(4119, 0.0) * bridge->variableSysteme(25016, 100.0) / 100.0);
             }
-            m_executionPage->updateSpindle(rpm, state.getFeedOverride());
+            // override broche = #25016 (avant : l'override d'avance était passé par erreur)
+            const int ovrS = (bridge && bridge->isLoaded()) ? qRound(bridge->variableSysteme(25016, 100.0)) : 100;
+            m_executionPage->updateSpindle(rpm, ovrS);
         }
     T("execBroche");
         m_executionPage->updateFeed(

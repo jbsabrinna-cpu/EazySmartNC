@@ -97,19 +97,34 @@ void ExecutionPage::construire()
         v->addWidget(m_titrePos);
         const char *noms[3] = {"X", "Y", "Z"};
         const char *coul[3] = {"#C82020", "#1D8A2A", "#2050C8"};
+        // Hauteur et largeur calculées sur la vraie police des DRO. Avant, la
+        // hauteur était mesurée sur la police par défaut (≈ 9 pt) alors que
+        // les DRO sont en 26 pt : ils étaient coupés en haut et en bas.
+        QFont fNom("Consolas"); fNom.setStyleHint(QFont::Monospace); fNom.setPointSize(24); fNom.setBold(true);
+        QFont fVal("Consolas"); fVal.setStyleHint(QFont::Monospace); fVal.setPointSize(26); fVal.setBold(true);
+        const QFontMetrics mNom(fNom), mVal(fVal);
+        const int largeurVal = mVal.horizontalAdvance(QStringLiteral("-0000.000")) + 4;
         for (int a = 0; a < 3; ++a) {
             auto *h = new QHBoxLayout;
+            h->setSpacing(6);
             auto *n = new QLabel(noms[a]);
+            n->setFont(fNom);
+            // la feuille de style globale impose sa police à « * » : on redonne
+            // Consolas ici aussi, sinon la police dessinée ≠ celle mesurée
             n->setStyleSheet(QString("font-family:Consolas,monospace;font-size:24pt;font-weight:bold;color:%1;").arg(coul[a]));
             m_ax[a] = new QLabel("+0.000");
-            m_ax[a]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            m_ax[a]->setFont(fVal);
             m_ax[a]->setStyleSheet("font-family:Consolas,monospace;font-size:26pt;font-weight:bold;");
-            m_ax[a]->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-            m_ax[a]->setFixedHeight(QFontMetrics(m_ax[a]->font()).height() + 4);
+            m_ax[a]->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            m_ax[a]->setMinimumWidth(largeurVal);
+            m_ax[a]->setFixedHeight(mVal.height() + 4);
             h->addWidget(n);
             h->addWidget(m_ax[a], 1);
             v->addLayout(h);
         }
+        // La colonne s'élargit si la police est plus large que prévu
+        // (mise à l'échelle Windows, police de remplacement…).
+        m_colG->setFixedWidth(qMax(300, mNom.horizontalAdvance(QStringLiteral("X")) + 6 + largeurVal + 24 + 4));
         auto *seg = new QHBoxLayout;
         seg->setSpacing(4);
         const char *modes[3] = {"Machine", "Pièce", "Reste"};
@@ -146,8 +161,16 @@ void ExecutionPage::construire()
         m_barF->setRange(0, 150);
         m_barF->setTextVisible(false);
         v->addWidget(m_barF);
+        auto *hs = new QHBoxLayout;
         m_lblS = new QLabel("S 0 tr/min");
-        v->addWidget(m_lblS);
+        m_lblSo = new QLabel("100 %");
+        hs->addWidget(m_lblS, 1);
+        hs->addWidget(m_lblSo);
+        v->addLayout(hs);
+        m_barS = new QProgressBar;          // override broche, comme l'avance
+        m_barS->setRange(0, 150);
+        m_barS->setTextVisible(false);
+        v->addWidget(m_barS);
         g->addWidget(c);
     }
     {   // Pupitre
@@ -787,9 +810,11 @@ void ExecutionPage::majPositions()
     for (int a = 0; a < 3; ++a) m_ax[a]->setText(fmt(m_val[m_modePos][a]));
 }
 
-void ExecutionPage::updateSpindle(int rpm, int)
+void ExecutionPage::updateSpindle(int rpm, int spindleOvr)
 {
     m_lblS->setText(QString("S %1 tr/min").arg(rpm));
+    if (m_lblSo) m_lblSo->setText(QString("%1 %").arg(spindleOvr));
+    if (m_barS) m_barS->setValue(qBound(0, spindleOvr, 150));
 }
 
 void ExecutionPage::updateFeed(double feed, int ovr)

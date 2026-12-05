@@ -98,6 +98,8 @@ private:
     double m_val[3][3] = {};                              // [mode][axe]
     // Outil
     QLabel *m_lblOutil = nullptr, *m_lblF = nullptr, *m_lblS = nullptr, *m_lblFo = nullptr;
+    QLabel *m_lblSo = nullptr;
+    QProgressBar *m_barS = nullptr;
     QProgressBar *m_barF = nullptr;
     int m_feedOvr = 100;
     // Programme
