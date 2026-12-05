@@ -56,6 +56,9 @@
   .tags span { font-size:13px; color:var(--yellow); border:1px solid #3a3a22; background:#17170c; padding:3px 10px; border-radius:20px; }
   .shot { margin:36px auto 0; max-width:760px; border:1px solid var(--line); border-radius:8px; overflow:hidden; background:#000; }
   .shot img { display:block; width:100%; height:auto; }
+  .videos { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:22px; margin-top:18px; }
+  .videos video { width:100%; border-radius:8px; border:1px solid var(--line); background:#000; }
+  .videos p { margin:8px 0 0; font-size:14px; color:var(--muted); }
   section { padding:56px 0; border-top:1px solid var(--line); }
   h2 { font-size:28px; margin:0 0 8px; }
   h2 small { display:block; font-size:14px; color:var(--green2); text-transform:uppercase; letter-spacing:2px; margin-bottom:4px; }
@@ -97,6 +100,7 @@
     <a class="logo" href="#">Eazy<span>SmartNC</span></a>
     <nav>
       <a href="#apercu">Aperçu</a>
+      <a href="#videos">Vidéos</a>
       <a href="#nouveautes">Nouveautés</a>
       <a href="#fonctions">Fonctions</a>
       <a href="#english">English</a>
@@ -124,6 +128,17 @@
   <div class="tags"><span>Gratuit</span><span>Open source</span><span>Windows</span><span>C++ / Qt 6</span><span>Écrit par un fraiseur</span></div>
   <div class="shot"><img src="images/simulation-poche-etagee.gif" alt="Simulation 3D d'une poche étagée avec îlots dans EazySmartNC" width="640" height="383"></div>
 </div>
+
+<section id="videos">
+  <div class="wrap">
+    <h2><small>En vidéo</small>EazySmartNC sur la vraie machine</h2>
+    <p class="intro">À gauche, EazySmartNC pilote la machine : finition escargot d'un chevalet en sapin, avec la vue 3D qui suit la fraise en direct. À droite, la simulation d'un corps de guitare Telecaster.</p>
+    <div class="videos">
+      <div><video src="videos/eazysmartnc-execution-direct.mp4" poster="images/eazysmartnc-usinage-direct.gif" controls muted loop playsinline preload="metadata"></video><p>Exécution en direct sur la machine (accéléré ×3)</p></div>
+      <div><video src="videos/eazysmartnc-simulation-telecaster.mp4" poster="images/eazysmartnc-simulation-telecaster.gif" controls muted loop playsinline preload="metadata"></video><p>Simulation 3D d'un corps de Telecaster (accéléré ×2)</p></div>
+    </div>
+  </div>
+</section>
 
 <section id="nouveautes">
   <div class="wrap">
