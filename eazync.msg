@@ -8935,3 +8935,15 @@
 [*]
  fr: "Décoché : la manivelle reste toujours à CNC12 (axes machine). Coché : EazyNC ferme MpgClient, lit la manivelle et pilote une petite boucle dans CNC12, puis rend la main dès qu'on quitte la rotation, la page Manuel, ou qu'on appuie sur un bouton de la manivelle. Pendant ce temps : pas de jog continu (manivelle ou INCR), et un Cycle Stop rend aussi la main."
  en: "Unchecked: the handwheel always stays with CNC12 (machine axes). Checked: EazyNC closes MpgClient, reads the handwheel and drives a small loop in CNC12, then gives control back as soon as you leave the rotation or the Manual page, or press a handwheel button. Meanwhile: no continuous jog (handwheel or INCR), and a Cycle Stop also gives control back."
+
+[*]
+ fr: "Manivelle : Stop, mouvement arrêté et main rendue à CNC12"
+ en: "Handwheel: Stop, motion stopped and control given back to CNC12"
+
+[*]
+ fr: "Manivelle : Feed Hold, mouvement arrêté et main rendue à CNC12"
+ en: "Handwheel: Feed Hold, motion stopped and control given back to CNC12"
+
+[*]
+ fr: "Manivelle tournée : bouton ignoré (Cycle Start, broche, macros et =0 seulement quand CNC12 a la main)"
+ en: "Rotated handwheel: button ignored (Cycle Start, spindle, macros and =0 only when CNC12 has control)"

@@ -70,6 +70,7 @@ private:
     double m_cible[3] = { 0, 0, 0 };
     bool m_aEnvoyer = false, m_butee = false;
     int m_seq = 0;
+    unsigned char m_bouton = 0;              // dernier bouton vu (front montant)
     QElapsedTimer m_envoi, m_etat;
     QTimer m_tic;
 

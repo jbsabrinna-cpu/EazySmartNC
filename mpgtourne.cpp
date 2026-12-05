@@ -218,6 +218,7 @@ bool MpgTourne::prendre(double angleDeg)
     m_angle = angleDeg;
     m_aEnvoyer = false;
     m_butee = false;
+    m_bouton = 0;
     m_actif = true;
     m_envoi.invalidate();
     m_etat.start();
@@ -274,9 +275,27 @@ void MpgTourne::tic()
     }
     const double a = qDegreesToRadians(m_angle);
     for (const Evt &e : ev) {
-        if (e.b1 || e.b2) {
-            rendre(TRF("Manivelle : bouton appuyé, la main revient à CNC12"), true);
-            return;
+        // Boutons WMPG-4 (relevé du 05/12/2026, octet 2) : 1 Stop  2 Feed Hold  3 Cycle Start
+        // 4 Jog −  5 Jog +  6 Spin Auto/Man  7 Spin On/Off  8-11 Macro 1-4  12 Tool Check  13 =0
+        if (e.b1 != m_bouton) {
+            m_bouton = e.b1;
+            switch (e.b1) {
+            case 0: break;                                      // relâché
+            case 1: case 2:                                     // Stop / Feed Hold : arrêt et main à CNC12
+                if (m_bridge && m_bridge->programmeEnCours()) m_bridge->annulerJob();
+                rendre(e.b1 == 1 ? TRF("Manivelle : Stop, mouvement arrêté et main rendue à CNC12")
+                                 : TRF("Manivelle : Feed Hold, mouvement arrêté et main rendue à CNC12"), true);
+                return;
+            case 4: case 5: {                                   // Jog − / + : un pas le long de l'axe choisi
+                const int axe = e.axe == 0x11 ? 0 : e.axe == 0x12 ? 1 : e.axe == 0x13 ? 2 : -1;
+                const double p = pasManivelle(e.pas);
+                if (axe >= 0 && p > 0.0) pas(axe, e.b1 == 5 ? p : -p);
+                break;
+            }
+            default:                                            // Cycle Start, broche, macros, =0 : pas ici
+                emit message(TRF("Manivelle tournée : bouton ignoré (Cycle Start, broche, macros et =0 seulement quand CNC12 a la main)"));
+                break;
+            }
         }
         if (!e.delta) continue;
         const double d = pasManivelle(e.pas) * e.delta;
