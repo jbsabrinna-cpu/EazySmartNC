@@ -42,6 +42,20 @@ double pasManivelle(unsigned char p)
     }
 }
 
+// Journal détaillé de la manivelle (appuis, crans, cibles envoyées, DRO machine)
+QFile *g_journal = nullptr;
+QElapsedTimer g_t0;
+void jm(const QString &ligne)
+{
+    if (!g_journal) {
+        g_journal = new QFile(QCoreApplication::applicationDirPath() + "/manivelle_journal.txt");
+        g_journal->open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text);
+        g_t0.start();
+    }
+    g_journal->write(QString("%1  %2\n").arg(g_t0.elapsed(), 8).arg(ligne).toUtf8());
+    g_journal->flush();
+}
+
 QString cheminBoucle()
 {
     return QDir::toNativeSeparators(QCoreApplication::applicationDirPath() + "/eazync_mpg.cnc");
@@ -52,18 +66,25 @@ bool ecrireBoucle()
     QFile f(cheminBoucle());
     if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) return false;
     f.write("; EazyNC - manivelle tournee : suit la cible machine #29001 #29007 #29008\n"
-            "; (nouvelle cible quand #29004 change), fin quand #29003 <> 0 ou Cycle Stop\n"
+            "; a la vitesse #29006, fin quand #29003 <> 0 ou Cycle Stop\n"
             "IF #50001\n"
             "#29002 = -1\n"
-            "#29005 = #29004\n"
+            "#29011 = #29001\n"
+            "#29012 = #29007\n"
+            "#29013 = #29008\n"
             "N10\n"
             "IF #50001\n"
             "IF #29003 != 0 THEN GOTO 90\n"
-            "IF #29004 == #29005 THEN GOTO 20\n"
-            "#29005 = #29004\n"
-            "G53 X[#29001] Y[#29007] Z[#29008] L[#29006]\n"
-            "N20\n"
+            "IF #29001 != #29011 THEN GOTO 30\n"
+            "IF #29007 != #29012 THEN GOTO 30\n"
+            "IF #29008 != #29013 THEN GOTO 30\n"
             "G4 P0.01\n"
+            "GOTO 10\n"
+            "N30\n"
+            "#29011 = #29001\n"
+            "#29012 = #29007\n"
+            "#29013 = #29008\n"
+            "G53 X[#29011] Y[#29012] Z[#29013] L[#29006]\n"
             "GOTO 10\n"
             "N90\n"
             "#29002 = -2\n");
@@ -172,6 +193,22 @@ void MpgTourne::piloter(bool voulu, double angleDeg)
     prendre(angleDeg);
 }
 
+// Lance la boucle dans CNC12, cible = position actuelle (rien ne bouge au départ)
+int MpgTourne::demarrerBoucle()
+{
+    for (int a = 0; a < 3; ++a) m_cible[a] = m_bridge->getMachineDro(a);
+    m_bridge->ecrireVariable(29003, 0);
+    m_bridge->ecrireVariable(29002, 0);
+    m_bridge->ecrireVariable(29001, m_cible[0]);
+    m_bridge->ecrireVariable(29007, m_cible[1]);
+    m_bridge->ecrireVariable(29008, m_cible[2]);
+    m_bridge->ecrireVariable(29006, AVANCE);
+    for (int a = 0; a < 3; ++a) m_ecrit[a] = m_cible[a];
+    m_avanceEcrite = AVANCE;
+    m_avance = AVANCE;
+    return m_bridge->lancerVerifie(QString("G65 \"%1\"").arg(cheminBoucle()), "eazync_mpg.cnc", 1000);
+}
+
 bool MpgTourne::prendre(double angleDeg)
 {
     if (!m_bridge || !m_bridge->connecte()) return false;
@@ -189,16 +226,7 @@ bool MpgTourne::prendre(double angleDeg)
         emit message(TRF("Manivelle tournée : impossible de fermer MpgClient, la manivelle reste à CNC12"));
         return false;
     }
-    for (int a = 0; a < 3; ++a) m_cible[a] = m_bridge->getMachineDro(a);
-    m_seq = 0;
-    m_bridge->ecrireVariable(29003, 0);
-    m_bridge->ecrireVariable(29002, 0);
-    m_bridge->ecrireVariable(29004, 0);
-    m_bridge->ecrireVariable(29001, m_cible[0]);
-    m_bridge->ecrireVariable(29007, m_cible[1]);
-    m_bridge->ecrireVariable(29008, m_cible[2]);
-    m_bridge->ecrireVariable(29006, AVANCE);
-    const int rc = m_bridge->lancerVerifie(QString("G65 \"%1\"").arg(cheminBoucle()), "eazync_mpg.cnc", 1000);
+    const int rc = demarrerBoucle();
     if (rc != 0) {
         lancerMpgClient();
         m_attente.start();
@@ -220,14 +248,16 @@ bool MpgTourne::prendre(double angleDeg)
     m_butee = false;
     m_bouton = 0;
     m_jogSens = 0;
+    m_jogLong = false;
     m_actif = true;
     m_envoi.invalidate();
     m_etat.start();
     m_tic.start();
+    jm(QString("PRISE angle %1").arg(angleDeg, 0, 'f', 4));
     CrashHandler::journal(QString("Manivelle tournee : PRISE (angle %1, machine %2 %3 %4)")
                               .arg(angleDeg, 0, 'f', 4).arg(m_cible[0], 0, 'f', 4).arg(m_cible[1], 0, 'f', 4).arg(m_cible[2], 0, 'f', 4));
     emit etatChange(true);
-    emit message(TRF("Manivelle tournée : EazyNC a la main, X et Y suivent la pièce (%1°). Un bouton de la manivelle rend la main à CNC12.")
+    emit message(TRF("Manivelle tournée : EazyNC a la main, X et Y suivent la pièce (%1°). Stop ou Feed Hold de la manivelle rend la main à CNC12.")
                      .arg(QString::number(angleDeg, 'f', 4).replace('.', ',')));
     return true;
 }
@@ -248,10 +278,30 @@ void MpgTourne::rendre(const QString &raison, bool suspendre)
             m_bridge->annulerJob();
     }
     const bool ok = lancerMpgClient();
+    jm(QString("RENDUE : %1").arg(raison));
     CrashHandler::journal(QString("Manivelle tournee : RENDUE (%1)").arg(raison));
     emit etatChange(false);
     if (!ok) emit message(TRF("⚠ Manivelle : MpgClient n'a pas redémarré, la manivelle ne marche plus dans CNC12 (relancer CNC12)"));
     else if (!raison.isEmpty()) emit message(raison);
+}
+
+// Relâché après un jog long : arrêt du mouvement (Cycle Cancel), puis la
+// boucle repart de la position atteinte. false = la main a été rendue.
+bool MpgTourne::arreterJogLong()
+{
+    m_jogLong = false;
+    m_bridge->annulerJob();
+    QElapsedTimer t; t.start();
+    while (t.elapsed() < 1500 && m_bridge->programmeEnCours()) QThread::msleep(20);
+    QThread::msleep(60);                                   // DRO à jour après l'arrêt
+    const int rc = demarrerBoucle();
+    jm(QString("JOG LONG arrete apres %1 ms, boucle relancee rc=%2").arg(t.elapsed()).arg(rc));
+    m_etat.restart();
+    if (rc != 0) {
+        rendre(TRF("Manivelle : la boucle n'a pas redémarré après le jog, la main revient à CNC12"), true);
+        return false;
+    }
+    return true;
 }
 
 void MpgTourne::pas(int axe, double distance)
@@ -269,6 +319,19 @@ void MpgTourne::pas(int axe, double distance)
 void MpgTourne::tic()
 {
     if (!m_actif) return;
+    {
+        static QElapsedTimer dernierTic;
+        if (dernierTic.isValid() && dernierTic.elapsed() > 80) jm(QString("TIC en retard : %1 ms").arg(dernierTic.elapsed()));
+        dernierTic.restart();
+        static QElapsedTimer dro;
+        if (!dro.isValid() || dro.elapsed() >= 250) {
+            dro.restart();
+            jm(QString("DRO machine X %1 Y %2 Z %3   cible X %4 Y %5 Z %6")
+                   .arg(m_bridge->getMachineDro(0), 0, 'f', 4).arg(m_bridge->getMachineDro(1), 0, 'f', 4)
+                   .arg(m_bridge->getMachineDro(2), 0, 'f', 4)
+                   .arg(m_cible[0], 0, 'f', 4).arg(m_cible[1], 0, 'f', 4).arg(m_cible[2], 0, 'f', 4));
+        }
+    }
     std::deque<Evt> ev;
     {
         std::lock_guard<std::mutex> l(m_mx);
@@ -279,8 +342,10 @@ void MpgTourne::tic()
         // Boutons WMPG-4 (relevé du 05/12/2026, octet 2) : 1 Stop  2 Feed Hold  3 Cycle Start
         // 4 Jog −  5 Jog +  6 Spin Auto/Man  7 Spin On/Off  8-11 Macro 1-4  12 Tool Check  13 =0
         if (e.b1 != m_bouton) {
+            jm(QString("BOUTON %1 (axe %2 pas %3)").arg(e.b1).arg(e.axe, 2, 16, QChar('0')).arg(e.pas, 2, 16, QChar('0')));
             m_bouton = e.b1;
             m_jogSens = 0;                                      // relâché (ou autre bouton) : fin du continu
+            if (m_jogLong && !arreterJogLong()) return;
             switch (e.b1) {
             case 0: break;                                      // relâché
             case 1: case 2:                                     // Stop / Feed Hold : arrêt et main à CNC12
@@ -308,6 +373,7 @@ void MpgTourne::tic()
             }
         }
         if (!e.delta) continue;
+        jm(QString("CRAN %1 (axe %2 pas %3)").arg(e.delta).arg(e.axe, 2, 16, QChar('0')).arg(e.pas, 2, 16, QChar('0')));
         const double d = pasManivelle(e.pas) * e.delta;
         if (d == 0.0) continue;
         if (e.axe == 0x11)      { m_cible[0] += d * std::cos(a); m_cible[1] += d * std::sin(a); }
@@ -316,18 +382,33 @@ void MpgTourne::tic()
         else continue;                                          // A / arrêt : rien
         m_aEnvoyer = true;
     }
-    // Jog + / − maintenu (au-delà de 0,3 s) : la cible avance en continu
-    if (m_jogSens != 0 && m_jogDepuis.elapsed() > 300) {
-        const double dt = m_jogDernier.restart() / 60000.0;          // minutes
-        const double d = m_jogSens * m_jogVitesse * dt;
-        if (m_jogAxe == 0)      { m_cible[0] += d * std::cos(a); m_cible[1] += d * std::sin(a); }
-        else if (m_jogAxe == 1) { m_cible[0] -= d * std::sin(a); m_cible[1] += d * std::cos(a); }
-        else                      m_cible[2] += d;
-        m_aEnvoyer = true;
-    } else if (m_jogSens != 0) m_jogDernier.restart();
+    // Jog + / − maintenu (au-delà de 0,3 s) : UN seul déplacement jusqu'à la fin de course
+    // (mouvement continu et régulier), arrêté au relâché par Cycle Cancel puis boucle relancée
+    if (m_jogSens != 0 && !m_jogLong && m_jogDepuis.elapsed() > 300) {
+        double u[3] = { 0, 0, 0 };
+        if (m_jogAxe == 0)      { u[0] = std::cos(a);  u[1] = std::sin(a); }
+        else if (m_jogAxe == 1) { u[0] = -std::sin(a); u[1] = std::cos(a); }
+        else                      u[2] = 1.0;
+        const MachineGeo &g = MachineGeo::i();
+        double l = 2000.0;
+        for (int k = 0; k < 3; ++k) {
+            const double uk = u[k] * m_jogSens;
+            if (std::fabs(uk) < 1e-9) continue;
+            const double lim = uk > 0 ? g.cMax[k] - MARGE : g.cMin[k] + MARGE;
+            l = qMin(l, (lim - m_cible[k]) / uk);
+        }
+        if (l > 0.001) {
+            for (int k = 0; k < 3; ++k) m_cible[k] += u[k] * m_jogSens * l;
+            m_avance = m_jogVitesse;
+            m_aEnvoyer = true;
+            m_jogLong = true;
+            jm(QString("JOG LONG %1 mm a F%2").arg(l, 0, 'f', 3).arg(m_jogVitesse));
+            bornerEtEnvoyer(true);
+        }
+    }
     bornerEtEnvoyer();
     // La boucle tourne-t-elle toujours ? (Cycle Stop de l'opérateur, arrêt d'urgence…)
-    if (m_etat.elapsed() >= 250) {
+    if (m_etat.elapsed() >= 1000) {
         m_etat.restart();
         static int manques = 0;
         const bool tourne = m_bridge && m_bridge->programmeEnCours()
@@ -343,7 +424,7 @@ void MpgTourne::tic()
 void MpgTourne::bornerEtEnvoyer(bool forcer)
 {
     if (!m_aEnvoyer || !m_bridge) return;
-    if (!forcer && m_envoi.isValid() && m_envoi.elapsed() < 30) return;
+    if (!forcer && m_envoi.isValid() && m_envoi.elapsed() < 50) return;
     const MachineGeo &g = MachineGeo::i();
     bool butee = false;
     for (int k = 0; k < 3; ++k) {
@@ -354,10 +435,15 @@ void MpgTourne::bornerEtEnvoyer(bool forcer)
     if (butee && !m_butee)
         emit message(TRF("Manivelle : fin de course, arrêt à %1 mm de la limite").arg(QString::number(MARGE, 'f', 1).replace('.', ',')));
     m_butee = butee;
-    m_bridge->ecrireVariable(29001, m_cible[0]);
-    m_bridge->ecrireVariable(29007, m_cible[1]);
-    m_bridge->ecrireVariable(29008, m_cible[2]);
-    m_bridge->ecrireVariable(29004, ++m_seq);
+    // vitesse d'abord (la boucle la lit au départ du mouvement), puis les axes qui changent
+    if (m_avance != m_avanceEcrite) { m_bridge->ecrireVariable(29006, m_avance); m_avanceEcrite = m_avance; }
+    const int var[3] = { 29001, 29007, 29008 };
+    for (int k = 0; k < 3; ++k)
+        if (m_cible[k] != m_ecrit[k]) { m_bridge->ecrireVariable(var[k], m_cible[k]); m_ecrit[k] = m_cible[k]; }
+    ++m_seq;
+    jm(QString("CIBLE %1  X %2 Y %3 Z %4  F%5   DRO machine X %6 Y %7 Z %8")
+           .arg(m_seq).arg(m_cible[0], 0, 'f', 4).arg(m_cible[1], 0, 'f', 4).arg(m_cible[2], 0, 'f', 4).arg(m_avance)
+           .arg(m_bridge->getMachineDro(0), 0, 'f', 4).arg(m_bridge->getMachineDro(1), 0, 'f', 4).arg(m_bridge->getMachineDro(2), 0, 'f', 4));
     m_aEnvoyer = false;
     m_envoi.restart();
 }

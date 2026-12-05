@@ -915,7 +915,11 @@ void MainWindow::construirePageManuel()
         ajouterMessageCnc(QString::fromUtf8("EazyNC : ") + t);
         if (m_zoneImd) m_zoneImd->ajouterHistorique(t);
     });
-    connect(m_mpgTourne, &MpgTourne::etatChange, this, [this](bool) { majOrigineActive(); });
+    connect(m_mpgTourne, &MpgTourne::etatChange, this, [this](bool actif) {
+        // manivelle tournée : DRO rapides ralentis (10/s) pour laisser la place à la manivelle
+        if (m_droTimer) m_droTimer->setInterval(actif ? 100 : 25);
+        majOrigineActive();
+    });
     if (bridge) bridge->avantCommande = [this] {
         if (m_mpgTourne && m_mpgTourne->actif())
             m_mpgTourne->rendre(TRF("Manivelle : rendue à CNC12 le temps d'une commande"));

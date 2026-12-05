@@ -8885,8 +8885,8 @@
  en: "Rotated handwheel: CNC12 refuses the loop (code %1). The handwheel stays with CNC12."
 
 [*]
- fr: "Manivelle tournée : EazyNC a la main, X et Y suivent la pièce (%1°). Un bouton de la manivelle rend la main à CNC12."
- en: "Rotated handwheel: EazyNC has control, X and Y follow the part (%1°). Any handwheel button gives control back to CNC12."
+ fr: "Manivelle tournée : EazyNC a la main, X et Y suivent la pièce (%1°). Stop ou Feed Hold de la manivelle rend la main à CNC12."
+ en: "Rotated handwheel: EazyNC has control, X and Y follow the part (%1°). Handwheel Stop or Feed Hold gives control back to CNC12."
 
 [*]
  fr: "⚠ Manivelle : MpgClient n'a pas redémarré, la manivelle ne marche plus dans CNC12 (relancer CNC12)"
@@ -8947,3 +8947,7 @@
 [*]
  fr: "Manivelle tournée : bouton ignoré (Cycle Start, broche, macros et =0 seulement quand CNC12 a la main)"
  en: "Rotated handwheel: button ignored (Cycle Start, spindle, macros and =0 only when CNC12 has control)"
+
+[*]
+ fr: "Manivelle : la boucle n'a pas redémarré après le jog, la main revient à CNC12"
+ en: "Handwheel: the loop did not restart after the jog, control goes back to CNC12"

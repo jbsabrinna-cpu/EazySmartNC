@@ -14,7 +14,7 @@
 //  Pour rendre la main : arrêt de la boucle, relance de MpgClient.
 //
 //  Variables CNC12 réservées : #29001 X  #29007 Y  #29008 Z (machine)
-//  #29006 avance  #29004 n° de cible  #29005 (boucle)  #29003 fin  #29002 état
+//  #29006 avance  #29011-#29013 (copie dans la boucle)  #29003 fin  #29002 état
 // ─────────────────────────────────────────────────────────────
 #include <QObject>
 #include <QTimer>
@@ -58,6 +58,8 @@ signals:
 private:
     struct Evt { unsigned char axe, pas, b1, b2; int delta; };
     bool prendre(double angleDeg);
+    int  demarrerBoucle();                   // 0 = boucle en marche
+    bool arreterJogLong();
     void lireManivelle();                    // thread de lecture USB
     void tic();                              // 20 ms : crans -> cible -> CNC12
     void bornerEtEnvoyer(bool forcer = false);
@@ -74,6 +76,9 @@ private:
     int m_jogSens = 0, m_jogAxe = 0;         // Jog + / − de la manivelle maintenu
     double m_jogVitesse = 0.0;               // mm/min
     QElapsedTimer m_jogDepuis, m_jogDernier;
+    bool m_jogLong = false;                  // jog maintenu : un seul long déplacement en cours
+    double m_avance = 2000.0, m_avanceEcrite = 0.0;
+    double m_ecrit[3] = { 0, 0, 0 };         // dernières valeurs écrites dans CNC12
     QElapsedTimer m_envoi, m_etat;
     QTimer m_tic;
 
