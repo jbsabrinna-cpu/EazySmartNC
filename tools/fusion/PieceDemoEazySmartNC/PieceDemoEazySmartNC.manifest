@@ -1,0 +1,10 @@
+{
+	"autodeskProduct": "Fusion360",
+	"type": "script",
+	"author": "EazySmartNC",
+	"description": {
+		"": "Pièce de démonstration EazySmartNC (sapin 380 x 126 x 22) : poches, îlot, rainures"
+	},
+	"supportedOS": "windows|mac",
+	"editEnabled": true
+}
