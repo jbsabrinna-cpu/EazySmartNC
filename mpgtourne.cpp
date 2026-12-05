@@ -219,6 +219,7 @@ bool MpgTourne::prendre(double angleDeg)
     m_aEnvoyer = false;
     m_butee = false;
     m_bouton = 0;
+    m_jogSens = 0;
     m_actif = true;
     m_envoi.invalidate();
     m_etat.start();
@@ -279,6 +280,7 @@ void MpgTourne::tic()
         // 4 Jog −  5 Jog +  6 Spin Auto/Man  7 Spin On/Off  8-11 Macro 1-4  12 Tool Check  13 =0
         if (e.b1 != m_bouton) {
             m_bouton = e.b1;
+            m_jogSens = 0;                                      // relâché (ou autre bouton) : fin du continu
             switch (e.b1) {
             case 0: break;                                      // relâché
             case 1: case 2:                                     // Stop / Feed Hold : arrêt et main à CNC12
@@ -286,10 +288,18 @@ void MpgTourne::tic()
                 rendre(e.b1 == 1 ? TRF("Manivelle : Stop, mouvement arrêté et main rendue à CNC12")
                                  : TRF("Manivelle : Feed Hold, mouvement arrêté et main rendue à CNC12"), true);
                 return;
-            case 4: case 5: {                                   // Jog − / + : un pas le long de l'axe choisi
+            case 4: case 5: {                                   // Jog − / + : un pas, puis continu si maintenu
                 const int axe = e.axe == 0x11 ? 0 : e.axe == 0x12 ? 1 : e.axe == 0x13 ? 2 : -1;
                 const double p = pasManivelle(e.pas);
-                if (axe >= 0 && p > 0.0) pas(axe, e.b1 == 5 ? p : -p);
+                if (axe >= 0 && p > 0.0) {
+                    pas(axe, e.b1 == 5 ? p : -p);
+                    m_jogAxe = axe;
+                    m_jogSens = e.b1 == 5 ? 1 : -1;
+                    // vitesse du continu selon le pas choisi : ×1 lent, ×10 moyen, ×100 rapide
+                    m_jogVitesse = p <= 0.001 ? 60.0 : p <= 0.01 ? 600.0 : AVANCE;
+                    m_jogDepuis.start();
+                    m_jogDernier.start();
+                }
                 break;
             }
             default:                                            // Cycle Start, broche, macros, =0 : pas ici
@@ -306,6 +316,15 @@ void MpgTourne::tic()
         else continue;                                          // A / arrêt : rien
         m_aEnvoyer = true;
     }
+    // Jog + / − maintenu (au-delà de 0,3 s) : la cible avance en continu
+    if (m_jogSens != 0 && m_jogDepuis.elapsed() > 300) {
+        const double dt = m_jogDernier.restart() / 60000.0;          // minutes
+        const double d = m_jogSens * m_jogVitesse * dt;
+        if (m_jogAxe == 0)      { m_cible[0] += d * std::cos(a); m_cible[1] += d * std::sin(a); }
+        else if (m_jogAxe == 1) { m_cible[0] -= d * std::sin(a); m_cible[1] += d * std::cos(a); }
+        else                      m_cible[2] += d;
+        m_aEnvoyer = true;
+    } else if (m_jogSens != 0) m_jogDernier.restart();
     bornerEtEnvoyer();
     // La boucle tourne-t-elle toujours ? (Cycle Stop de l'opérateur, arrêt d'urgence…)
     if (m_etat.elapsed() >= 250) {

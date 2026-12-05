@@ -71,6 +71,9 @@ private:
     bool m_aEnvoyer = false, m_butee = false;
     int m_seq = 0;
     unsigned char m_bouton = 0;              // dernier bouton vu (front montant)
+    int m_jogSens = 0, m_jogAxe = 0;         // Jog + / − de la manivelle maintenu
+    double m_jogVitesse = 0.0;               // mm/min
+    QElapsedTimer m_jogDepuis, m_jogDernier;
     QElapsedTimer m_envoi, m_etat;
     QTimer m_tic;
 
