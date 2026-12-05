@@ -8,7 +8,7 @@ EazySmartNC (application *EazyNC*) lets you program a CNC mill **without writing
 
 Written in C++ / Qt 6 by a machinist, for machinists.
 
-> The user interface is currently in French.
+> **English version available:** the whole interface, the G-code comments and the animated help exist in English. Choose the language in **Configuration > Language**.
 
 > [!WARNING]
 > **Testing stage.** EazySmartNC is still under development and testing. Always check the program in simulation before machining, and run the first pass with care (reduced feed, safe Z).
@@ -20,6 +20,28 @@ Written in C++ / Qt 6 by a machinist, for machinists.
 > **Link with CNC12 (Centroid API):** EazyNC starts CNC12, reads the machine state live and loads the program into CNC12. The API wrapper is now at version 2 (see [CNC12 link](#cnc12-link-centroidwrapper-v2)). A first pine stand has been machined with an EazyNC program; the link is still being tested.
 
 ![Stepped pocket with islands, 3D simulation](docs/images/simulation-poche-etagee.gif)
+
+---
+
+## What's new (December 2026)
+
+### English version
+
+EazyNC now runs in **English**: menus, softkeys, input fields, messages, G-code comments and the 39 animated help GIFs (redone in English). Choose the language in **Configuration > Language**. A ready-to-run test version (Release build with a launcher and a README) is being tried by English-speaking users.
+
+### Work offsets and TNC-style probing
+
+- **Work offset table** (G54…): written directly into CNC12 through its system variables.
+- **Probing in softkeys with icons**, as on a TNC: choose the direction (X+, X−, Y+, Y−), touch the part, then press the **Memorize** cross. Available cycles: **ROT** (part rotation from two points on an edge) and **Corner** (X/Y origin on a corner, with the rotation), the probe radius being taken into account.
+- **3D ROT**, TNC-style: once the rotation is probed, the on-screen jog moves along the part's axes (step or continuous jog, with travel limits).
+
+### Rotated handwheel (experimental)
+
+In 3D ROT, EazyNC can take over the handwheel (WMPG-4) so it also moves along the part's axes. It is **off by default** (option *Automatic* in **Configuration > CNC12 link**). The wheel works, the Stop button gives the handwheel back to CNC12; motion is still a bit jerky and is being worked on with Centroid.
+
+### 3D finishing: spiral
+
+New 3-axis spiral finishing computed on the drawing: exact contour, concentric passes and filling of the corners, with the computation that can be cancelled.
 
 ---
 
@@ -200,7 +222,7 @@ docs/images/               screenshots for this README
 - [x] Animated 3D help for the input fields
 - [ ] STEP 3D view: origin from faces and edges, spline recognition
 - [ ] Inch mode (G20)
-- [ ] English interface
+- [x] English interface (interface, G-code and animated help)
 - [ ] Reorganize the code into `src/`, `ui/`, `resources/`
 
 ---

@@ -8,6 +8,8 @@ EazySmartNC (application *EazyNC*) permet de programmer une fraiseuse CNC **sans
 
 Écrit en C++ / Qt 6 par un fraiseur, pour des fraiseurs.
 
+> **Version anglaise disponible :** toute l'interface, les commentaires du G-code et l'aide animée existent en anglais. La langue se choisit dans **Configuration > Langue**.
+
 > [!WARNING]
 > **Logiciel en phase de test.** EazySmartNC est en cours de développement et de test. Vérifiez toujours le programme en simulation avant d'usiner, et faites le premier passage avec prudence (avance réduite, Z de sécurité).
 >
@@ -18,6 +20,28 @@ EazySmartNC (application *EazyNC*) permet de programmer une fraiseuse CNC **sans
 > **Liaison avec CNC12 (API Centroid) :** EazyNC lance CNC12, lit l'état de la machine en direct et charge le programme dans CNC12. Le wrapper de l'API est passé en version 2 (voir [Liaison CNC12](#liaison-cnc12--centroidwrapper-v2)). Un premier chevalet en sapin a été usiné avec un programme EazyNC ; la liaison reste en test.
 
 ![Simulation d'une poche étagée avec îlots](docs/images/simulation-poche-etagee.gif)
+
+---
+
+## Nouveautés (décembre 2026)
+
+### Version anglaise
+
+EazyNC fonctionne maintenant en **anglais** : menus, softkeys, champs de saisie, messages, commentaires du G-code et les 39 animations d'aide (refaites en anglais). La langue se choisit dans **Configuration > Langue**. Une version de test prête à lancer (compilation Release avec lanceur et notice) est en essai chez des utilisateurs anglophones.
+
+### Points d'origine et palpage façon TNC
+
+- **Tableau des points d'origine** (G54…) : écrits directement dans CNC12 par ses variables système.
+- **Palpage en softkeys avec icônes**, comme sur une TNC : on choisit le sens (X+, X−, Y+, Y−), on vient toucher la pièce, puis on appuie sur la croix **Mémoriser**. Cycles disponibles : **ROT** (rotation de la pièce par deux points sur une arête) et **Coin** (origine X/Y sur un coin, avec la rotation), en tenant compte du rayon du palpeur.
+- **3D ROT** façon TNC : une fois la rotation palpée, le jog à l'écran se déplace selon les axes de la pièce (par pas ou en continu, avec les fins de course).
+
+### Manivelle tournée (expérimental)
+
+En 3D ROT, EazyNC peut prendre la manivelle (WMPG-4) pour qu'elle se déplace elle aussi selon les axes de la pièce. C'est **désactivé par défaut** (option *Automatique* dans **Configuration > Liaison CNC12**). La roue fonctionne et le bouton Stop rend la manivelle à CNC12 ; le mouvement est encore un peu saccadé, c'est en cours avec Centroid.
+
+### Finition 3D : escargot
+
+Nouvelle finition 3 axes en escargot calculée sur le dessin : contour exact, passes concentriques et remplissage des pointes, avec un calcul que l'on peut annuler.
 
 ---
 
@@ -198,6 +222,7 @@ docs/images/               captures de ce README
 - [x] Aide animée en 3D pour les champs de saisie
 - [ ] Vue 3D STEP : origine par faces et arêtes, reconnaissance des splines
 - [ ] Mode pouce (G20)
+- [x] Interface en anglais (interface, G-code et aide animée)
 - [ ] Réorganisation du code en `src/`, `ui/`, `resources/`
 
 ---
