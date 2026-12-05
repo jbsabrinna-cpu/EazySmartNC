@@ -39,7 +39,7 @@ rem runtime Visual C++ (pas besoin d'installer le redistribuable)
 for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy /Y "%%d\*.dll" "%PKG%\" >nul
 
 echo === 4/5  Fichiers d'EazyNC
-copy /Y "%ROOT%\TNC640Global.ttf" "%PKG%\" >nul
+rem Pas de TNC640Global.ttf : police Heidenhain, non distribuable (EazyNC prend une police de remplacement)
 mkdir "%PKG%\lang"
 copy /Y "%ROOT%\eazync.msg" "%PKG%\lang\" >nul
 mkdir "%PKG%\machines\Exemple-routeur"
