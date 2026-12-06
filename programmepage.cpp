@@ -1191,7 +1191,10 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 ContourGenerator gen(cd);
                 lines << gen.generate(b.id);
             }
-            decalerZ(lines, debut, cd.origineZ, cd.sautBride);   // Z départ du contour
+            // Poche de contour : chaque ligne de la liste porte déjà son propre
+            // Z départ (absolu) -> ne pas décaler une 2e fois tout le bloc.
+            if (!(b.type == BlockType::PocheContour && !cd.pocList.isEmpty()))
+                decalerZ(lines, debut, cd.origineZ, cd.sautBride);   // Z départ du contour
         }
     }
     lines << engine.generateEndProgram(0, gM25RetourOrigine);
