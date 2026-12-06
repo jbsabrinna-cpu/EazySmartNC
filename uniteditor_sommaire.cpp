@@ -323,9 +323,8 @@ void UnitEditor::majSommaireExtras()
                                          : QString::fromUtf8("Plus de 3 positions, ligne, grille, cercle : onglet Position"));
     }
 
-    // Le résumé « Modèle de points » ne sert plus quand les positions sont ici
-    if (ui->lblSomModelePts) ui->lblSomModelePts->setVisible(!direct);
-    if (ui->editSomModelePts) ui->editSomModelePts->setVisible(!direct || fichier);
+    // « Modèle de points » reste toujours visible : c'est en cliquant dessus
+    // qu'on ouvre les softkeys fichier de points / DXF.
 
     m_somSync = false;
 }
