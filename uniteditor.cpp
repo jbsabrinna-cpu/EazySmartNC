@@ -469,6 +469,7 @@ void UnitEditor::refreshPmTabIndexes()
 
 void UnitEditor::setBlockMode(BlockMode mode)
 {
+    prevoirMajSommaire();
     refreshPmTabIndexes();
     if (m_blockMode == mode) return;
     m_blockMode = mode;
@@ -2175,6 +2176,7 @@ void UnitEditor::updateFtPointsPreview()
 
 void UnitEditor::updateSommairePosition()
 {
+    prevoirMajSommaire();
     if (!ui->lblSomModelePts) return;
     if (m_blockMode == Contour) {          // pas de positions pour un contour
         ui->lblSomModelePts->setText("Contour (cliquer pour choisir)");
@@ -2693,7 +2695,8 @@ PocheData UnitEditor::save() const
     d.isCirculaire   = (m_blockMode == PocheCirc);
     d.longueur       = ui->editSomLongueur->text().toDouble(); d.largeur   = ui->editSomLargeur->text().toDouble();
     d.rayonAngle     = ui->editSomRayon->text().toDouble();    d.diametre  = ui->editSomDiametre->text().toDouble();
-    d.profondeur     = ui->editSomProfondeur->text().toDouble(); d.profPasse = ui->editSomPasse->text().toDouble();
+    // Profondeur : « -20 » (habitude TNC) ou « 20 », c'est la même poche
+    d.profondeur     = std::fabs(ui->editSomProfondeur->text().replace(',', '.').toDouble()); d.profPasse = ui->editSomPasse->text().toDouble();
     d.surepLat       = ui->editSomSurepLat->text().toDouble(); d.surepProf = ui->editSomSurepProf->text().toDouble();
     d.passeFinition  = ui->editPMPasseFin->text().toDouble();  d.avanceFinition = ui->editPMAvanceFin->text().toDouble();
     d.surepFinLat    = ui->editPMSurepFinLat->text().replace(',', '.').toDouble();
@@ -2873,7 +2876,7 @@ TrouData UnitEditor::saveTrou() const
     d.fonctionM1   = ui->editToolFM1->text();        d.fonctionM2   = ui->editToolFM2->text();
     d.DL           = ui->editToolDL->text().toDouble(); d.DR = ui->editToolDR->text().toDouble();
     d.brocheCW     = ui->radioM03->isChecked();
-    if (m_trouProf)      d.profondeur = m_trouProf->text().toDouble();
+    if (m_trouProf)      d.profondeur = std::fabs(m_trouProf->text().replace(',', '.').toDouble());
     if (m_trouTraversant) d.traversant = m_trouTraversant->isChecked();
     // Perçage profond — cycle unique
     if (m_trouProfPasse)     d.profPasse           = m_trouProfPasse->text().toDouble();
@@ -3154,7 +3157,7 @@ ContourData UnitEditor::saveContour() const
     d.Routil2      = ui->editToolDR2->text().toDouble();
     d.brocheCW     = ui->radioM03->isChecked();
 
-    if (m_cntProfondeur) d.profondeur   = m_cntProfondeur->text().toDouble();
+    if (m_cntProfondeur) d.profondeur   = std::fabs(m_cntProfondeur->text().replace(',', '.').toDouble());
     if (m_cntZDepart)    d.origineZ     = m_cntZDepart->text().toDouble();
     if (m_cntPasse)      d.profPasse    = m_cntPasse->text().toDouble();
     if (m_cntSurepLat)   d.surepLat     = m_cntSurepLat->text().toDouble();
@@ -3273,7 +3276,7 @@ QVector<PocEntry> UnitEditor::pocEntries() const
         if (auto *tw = m_pocTable->cellWidget(r, 1))
             if (auto *rbI = tw->findChild<QRadioButton*>("poc_rbIlot")) e.ilot = rbI->isChecked();
         e.zDepart    = pocNum(qobject_cast<QLineEdit*>(m_pocTable->cellWidget(r, 2)));
-        e.profondeur = pocNum(qobject_cast<QLineEdit*>(m_pocTable->cellWidget(r, 3)));
+        e.profondeur = std::fabs(pocNum(qobject_cast<QLineEdit*>(m_pocTable->cellWidget(r, 3))));
         l << e;
     }
     return l;
@@ -4259,7 +4262,7 @@ FraisageTrouData UnitEditor::saveFraisageTrou() const
     if (!m_ftDiamFini) return d;
     d.diametreFini  = m_ftDiamFini->text().toDouble();
     d.diametreAvant = m_ftDiamAvant->text().toDouble();
-    d.profondeur    = m_ftProfondeur->text().toDouble();
+    d.profondeur    = std::fabs(m_ftProfondeur->text().replace(',', '.').toDouble());
     d.pasHelicoidal = m_ftPasHelic->text().toDouble();
     d.surepLat      = m_ftSurepLat->text().toDouble();
     d.passeFinition = m_ftPasseFin->text().toDouble();
@@ -4769,12 +4772,14 @@ void UnitEditor::majRainure()
     m_rainCoteRow->setVisible(mo == 1);
     m_rainAppRow->setVisible(mo != 0);
     if (m_rainSchema) m_rainSchema->update();
+    prevoirMajSommaire();
 }
 
 void UnitEditor::setRainureMode(bool on)
 {
     if (on) construireRainure();
     m_rainModeOn = on;
+    prevoirMajSommaire();
     if (m_rainBox) m_rainBox->setVisible(on);
     if (!on) {
         // la page poche reprend ses champs (le surfaçage a déjà remis ses libellés)
@@ -4804,6 +4809,7 @@ void UnitEditor::setSurfacageMode(bool on)
 {
     if (on) construireSurfacage();
     m_surfMode = on;
+    prevoirMajSommaire();
     if (m_surfBox) m_surfBox->setVisible(on);
     // la page poche rect sert de base : libellés du 233, champs inutiles cachés
     if (ui->lblPMLongueur) ui->lblPMLongueur->setText(on ? QString::fromUtf8("1er côté (± X)") : QString::fromUtf8("Longueur de poche"));

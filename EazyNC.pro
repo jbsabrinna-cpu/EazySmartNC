@@ -59,7 +59,8 @@ SOURCES += \
     originesdialog.cpp \
     mpgtourne.cpp \
     translator.cpp \
-    uniteditor.cpp
+    uniteditor.cpp \
+    uniteditor_sommaire.cpp
 
 #────────────────────────────────────────────
 # HEADERS

@@ -659,6 +659,33 @@ private:
     QWidget      *m_cntStepRow = nullptr;  // Choisir sur le STEP
     void majModeStep();
 
+    // ── Sommaire complet (façon smarT.NC) : tout ce qui sert à chaque
+    //    fois se règle ici ; les autres onglets ne font qu'affiner.
+    //    (uniteditor_sommaire.cpp)
+    QWidget      *m_somXBox     = nullptr;
+    QWidget      *m_somOpRow    = nullptr;
+    QButtonGroup *m_somOp       = nullptr;   // 0 éb.+fin., 1 ébauche, 2 finition
+    QWidget      *m_somAngleRow = nullptr;
+    QLineEdit    *m_somAngle    = nullptr;
+    QWidget      *m_somRefRow   = nullptr;
+    QButtonGroup *m_somRef      = nullptr;   // 7 9 5 1 3 (comme PM poche)
+    QWidget      *m_somRainRow  = nullptr;
+    QButtonGroup *m_somRainMode = nullptr;
+    QWidget      *m_somRainCoteRow = nullptr;
+    QButtonGroup *m_somRainCote = nullptr;
+    QButtonGroup *m_somRainRef  = nullptr;
+    QWidget      *m_somPosBox   = nullptr;
+    QLineEdit    *m_somPX[3] = {nullptr, nullptr, nullptr};
+    QLineEdit    *m_somPY[3] = {nullptr, nullptr, nullptr};
+    QLineEdit    *m_somPZ[3] = {nullptr, nullptr, nullptr};
+    QLabel       *m_somPosPlus  = nullptr;
+    bool          m_somSync     = false;
+    bool          m_somMajPrevue = false;
+    void construireSommaireExtras();
+    void majSommaireExtras();
+    void prevoirMajSommaire();
+    void appliquerPositionsSommaire();
+
     // Radios Sommaire FraisageTrou (créés dynamiquement, insérés dans frameDescente/frameAvance)
     QRadioButton *m_somFtRbG0        = nullptr;  // positionnement G0
     QRadioButton *m_somFtRbFpos      = nullptr;  // positionnement F valeur

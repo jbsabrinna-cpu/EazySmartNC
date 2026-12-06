@@ -1,0 +1,345 @@
+// ═══════════════════════════════════════════════════════════════
+//  uniteditor_sommaire.cpp — Sommaire complet des units
+//
+//  Comme le formulaire de vue d'ensemble de smarT.NC (iTNC 530) :
+//  tout ce qui sert à chaque fois se règle dans le Sommaire, les
+//  autres onglets ne servent qu'à affiner. Ajouté ici :
+//    • le choix Ébauche + finition / Ébauche / Finition,
+//    • la position angulaire (poche rect., rainure, tenon rect.),
+//    • le point de référence de la poche (7 9 / 5 / 1 3),
+//    • le type et le point de référence de la rainure,
+//    • 3 positions X / Y / Z départ saisies directement
+//      (au-delà : onglet Position, jusqu'à 10 points, ou motifs).
+//  Tout est relié aux champs existants des autres onglets (les deux
+//  restent toujours identiques) : rien ne change dans le .enc.
+// ═══════════════════════════════════════════════════════════════
+#include "uniteditor.h"
+#include "ui_UnitEditor.h"
+#include "modeusin_widget.h"
+#include <QButtonGroup>
+#include <QHBoxLayout>
+#include <QVBoxLayout>
+#include <QGridLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QTableWidget>
+#include <QTimer>
+#include <functional>
+
+namespace {
+QPushButton *petitBouton(const QString &t, int largeur = 0)
+{
+    auto *b = new QPushButton(t);
+    b->setCheckable(true);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setMinimumHeight(30);
+    if (largeur > 0) b->setFixedWidth(largeur);
+    b->setStyleSheet(
+        "QPushButton{background:#eef0f4;border:1px solid #b8bcc6;border-radius:4px;padding:2px 8px;font-weight:600;}"
+        "QPushButton:checked{background:#dbe7fb;border:2px solid #3b7ddd;color:#0a2a5a;}");
+    return b;
+}
+QLabel *libelle(const QString &t)
+{
+    auto *l = new QLabel(t);
+    l->setMinimumWidth(90);
+    return l;
+}
+} // namespace
+
+void UnitEditor::construireSommaireExtras()
+{
+    if (m_somXBox) return;
+    auto *vbox = ui->sep2 ? qobject_cast<QVBoxLayout*>(ui->sep2->parentWidget()->layout()) : nullptr;
+    if (!vbox) return;
+    const int idx = vbox->indexOf(ui->sep2);
+    if (idx < 0) return;
+
+    m_somXBox = new QWidget;
+    auto *lay = new QVBoxLayout(m_somXBox);
+    lay->setContentsMargins(0, 4, 0, 0);
+    lay->setSpacing(4);
+
+    // ── Opérations d'usinage ─────────────────────────────────
+    m_somOpRow = new QWidget;
+    {
+        auto *h = new QHBoxLayout(m_somOpRow);
+        h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+        h->addWidget(libelle(QString::fromUtf8("Opérations")));
+        m_somOp = new QButtonGroup(this);
+        m_somOp->setExclusive(true);
+        const QStringList noms = {QString::fromUtf8("Ébauche + finition"), QString::fromUtf8("Ébauche"),
+                                  QString::fromUtf8("Finition")};
+        for (int i = 0; i < 3; ++i) { auto *b = petitBouton(noms[i]); m_somOp->addButton(b, i); h->addWidget(b); }
+        h->addStretch();
+    }
+    lay->addWidget(m_somOpRow);
+    connect(m_somOp, &QButtonGroup::idClicked, this, [this](int id) {
+        if (m_somSync) return;
+        ModeUsinWidget *mw = (m_blockMode == Contour) ? m_modeUsinContour : m_modeUsin;
+        if (!mw) return;
+        mw->setMode(id);
+        emit mw->modeChanged(id);          // même chemin que la tuile du PM
+    });
+    for (ModeUsinWidget *mw : {m_modeUsin, m_modeUsinContour})
+        if (mw) connect(mw, &ModeUsinWidget::modeChanged, this, [this](int m) {
+            if (m_somSync || !m_somOp) return;
+            m_somSync = true;
+            if (auto *b = m_somOp->button(m)) b->setChecked(true);
+            m_somSync = false;
+        });
+
+    // ── Position angulaire ───────────────────────────────────
+    m_somAngleRow = new QWidget;
+    {
+        auto *h = new QHBoxLayout(m_somAngleRow);
+        h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+        h->addWidget(libelle(QString::fromUtf8("Pos. angulaire (°)")));
+        m_somAngle = new QLineEdit;
+        h->addWidget(m_somAngle, 1);
+    }
+    lay->addWidget(m_somAngleRow);
+    connect(m_somAngle, &QLineEdit::textChanged, this, [this](const QString &v) {
+        if (m_somSync || !ui->editPMAngulaire) return;
+        m_somSync = true; ui->editPMAngulaire->setText(v); m_somSync = false;
+    });
+    if (ui->editPMAngulaire)
+        connect(ui->editPMAngulaire, &QLineEdit::textChanged, this, [this](const QString &v) {
+            if (m_somSync || !m_somAngle) return;
+            m_somSync = true; m_somAngle->setText(v); m_somSync = false;
+        });
+
+    // ── Point de référence de la poche (7 9 / 5 / 1 3) ────────
+    m_somRefRow = new QWidget;
+    {
+        auto *h = new QHBoxLayout(m_somRefRow);
+        h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+        h->addWidget(libelle(QString::fromUtf8("Point de réf.")));
+        auto *g = new QWidget; auto *grid = new QGridLayout(g);
+        grid->setContentsMargins(0, 0, 0, 0); grid->setSpacing(2);
+        m_somRef = new QButtonGroup(this);
+        m_somRef->setExclusive(true);
+        const struct { int id, r, c; } pos[] = {{7,0,0},{9,0,2},{5,1,1},{1,2,0},{3,2,2}};
+        for (const auto &p : pos) {
+            auto *b = petitBouton(QString::number(p.id), 34);
+            b->setMinimumHeight(24);
+            m_somRef->addButton(b, p.id);
+            grid->addWidget(b, p.r, p.c);
+        }
+        h->addWidget(g);
+        auto *aide = new QLabel(QString::fromUtf8("5 = centre de la poche sur X/Y\n7 9 1 3 = un coin"));
+        aide->setStyleSheet("color:#666;font-size:10px;");
+        h->addWidget(aide, 1);
+    }
+    lay->addWidget(m_somRefRow);
+    connect(m_somRef, &QButtonGroup::idClicked, this, [this](int id) {
+        if (m_somSync || !m_posGroup) return;
+        if (auto *b = m_posGroup->button(id)) b->click();
+    });
+    if (m_posGroup)
+        connect(m_posGroup, &QButtonGroup::idClicked, this, [this](int id) {
+            if (m_somSync || !m_somRef) return;
+            m_somSync = true; if (auto *b = m_somRef->button(id)) b->setChecked(true); m_somSync = false;
+        });
+
+    // ── Rainure : type, côté ouvert, point de référence ───────
+    m_somRainRow = new QWidget;
+    {
+        auto *v = new QVBoxLayout(m_somRainRow);
+        v->setContentsMargins(0, 0, 0, 0); v->setSpacing(4);
+        auto *h1 = new QHBoxLayout; h1->setSpacing(4);
+        h1->addWidget(libelle(QString::fromUtf8("Rainure")));
+        m_somRainMode = new QButtonGroup(this); m_somRainMode->setExclusive(true);
+        const QStringList t = {QString::fromUtf8("Fermée"), QString::fromUtf8("Ouverte 1 côté"),
+                               QString::fromUtf8("Ouverte 2 côtés")};
+        for (int i = 0; i < 3; ++i) { auto *b = petitBouton(t[i]); m_somRainMode->addButton(b, i); h1->addWidget(b); }
+        h1->addStretch();
+        v->addLayout(h1);
+        m_somRainCoteRow = new QWidget;
+        auto *h2 = new QHBoxLayout(m_somRainCoteRow); h2->setContentsMargins(0, 0, 0, 0); h2->setSpacing(4);
+        h2->addWidget(libelle(QString::fromUtf8("Côté ouvert")));
+        m_somRainCote = new QButtonGroup(this); m_somRainCote->setExclusive(true);
+        const QStringList c = {QString::fromUtf8("Gauche"), QString::fromUtf8("Droite")};
+        for (int i = 0; i < 2; ++i) { auto *b = petitBouton(c[i]); m_somRainCote->addButton(b, i); h2->addWidget(b); }
+        h2->addStretch();
+        v->addWidget(m_somRainCoteRow);
+        auto *h3 = new QHBoxLayout; h3->setSpacing(4);
+        h3->addWidget(libelle(QString::fromUtf8("Point de réf.")));
+        m_somRainRef = new QButtonGroup(this); m_somRainRef->setExclusive(true);
+        for (int i = 1; i <= 5; ++i) { auto *b = petitBouton(QString::number(i), 34); m_somRainRef->addButton(b, i); h3->addWidget(b); }
+        auto *aide = new QLabel(QString::fromUtf8("1 = bout gauche · 3 = milieu · 5 = bout droit"));
+        aide->setStyleSheet("color:#666;font-size:10px;");
+        h3->addWidget(aide, 1);
+        v->addLayout(h3);
+    }
+    lay->addWidget(m_somRainRow);
+    auto relier = [this](QButtonGroup *som, std::function<QButtonGroup*()> cible) {
+        connect(som, &QButtonGroup::idClicked, this, [this, cible](int id) {
+            if (m_somSync) return;
+            if (QButtonGroup *g = cible()) if (auto *b = g->button(id)) b->click();
+            prevoirMajSommaire();
+        });
+    };
+    relier(m_somRainMode, [this]{ return m_rainMode; });
+    relier(m_somRainCote, [this]{ return m_rainCote; });
+    relier(m_somRainRef,  [this]{ return m_rainRef; });
+
+    // ── Positions : 3 points directs ─────────────────────────
+    m_somPosBox = new QWidget;
+    {
+        auto *v = new QVBoxLayout(m_somPosBox);
+        v->setContentsMargins(0, 2, 0, 0); v->setSpacing(3);
+        auto *titre = new QLabel(QString::fromUtf8("Positions  (X · Y · Z départ)"));
+        titre->setStyleSheet("font-weight:bold;");
+        v->addWidget(titre);
+        for (int i = 0; i < 3; ++i) {
+            auto *row = new QWidget;
+            auto *h = new QHBoxLayout(row);
+            h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+            auto *n = new QLabel(QString::number(i + 1));
+            n->setFixedWidth(14);
+            n->setStyleSheet("font-weight:bold;color:#555;");
+            h->addWidget(n);
+            m_somPX[i] = new QLineEdit; m_somPX[i]->setPlaceholderText("X");
+            m_somPY[i] = new QLineEdit; m_somPY[i]->setPlaceholderText("Y");
+            m_somPZ[i] = new QLineEdit; m_somPZ[i]->setPlaceholderText(i == 0 ? "Z 0" : "Z");
+            h->addWidget(new QLabel("X")); h->addWidget(m_somPX[i], 1);
+            h->addWidget(new QLabel("Y")); h->addWidget(m_somPY[i], 1);
+            h->addWidget(new QLabel("Z")); h->addWidget(m_somPZ[i], 1);
+            v->addWidget(row);
+            for (QLineEdit *le : {m_somPX[i], m_somPY[i], m_somPZ[i]})
+                connect(le, &QLineEdit::textChanged, this, [this]{
+                    if (!m_somSync) appliquerPositionsSommaire();
+                });
+        }
+        m_somPosPlus = new QLabel;
+        m_somPosPlus->setStyleSheet("color:#666;font-size:10px;");
+        v->addWidget(m_somPosPlus);
+    }
+    lay->addWidget(m_somPosBox);
+
+    vbox->insertWidget(idx, m_somXBox);
+}
+
+// Recalcul différé (une fois par tour de boucle) : les chargements
+// remplissent les champs dans un ordre qui varie selon le cycle.
+void UnitEditor::prevoirMajSommaire()
+{
+    if (m_somMajPrevue) return;
+    m_somMajPrevue = true;
+    QTimer::singleShot(0, this, [this]{ m_somMajPrevue = false; majSommaireExtras(); });
+}
+
+void UnitEditor::majSommaireExtras()
+{
+    construireSommaireExtras();
+    if (!m_somXBox) return;
+    const bool poche   = (m_blockMode == Poche || m_blockMode == PocheRect || m_blockMode == PocheCirc);
+    const bool rect    = poche && m_blockMode != PocheCirc;
+    const bool contour = (m_blockMode == Contour);
+    const bool positions = poche || m_blockMode == Trou;
+
+    m_somSync = true;
+
+    // Opérations
+    ModeUsinWidget *mw = contour ? m_modeUsinContour : (poche ? m_modeUsin : nullptr);
+    m_somOpRow->setVisible(mw != nullptr);
+    if (mw) if (auto *b = m_somOp->button(mw->mode())) b->setChecked(true);
+
+    // Angle : poche rect., rainure, tenon rect. (pas le surfaçage)
+    const bool angle = rect && !m_surfMode;
+    m_somAngleRow->setVisible(angle);
+    if (angle && ui->editPMAngulaire && m_somAngle->text() != ui->editPMAngulaire->text())
+        m_somAngle->setText(ui->editPMAngulaire->text());
+
+    // Point de référence poche
+    const bool ref = rect && !m_surfMode && !m_rainModeOn;
+    m_somRefRow->setVisible(ref);
+    if (ref && m_posGroup) if (auto *b = m_somRef->button(m_posGroup->checkedId())) b->setChecked(true);
+
+    // Rainure
+    const bool rain = m_rainModeOn && m_rainMode && m_rainCote && m_rainRef;
+    m_somRainRow->setVisible(rain);
+    if (rain) {
+        if (auto *b = m_somRainMode->button(qMax(0, m_rainMode->checkedId()))) b->setChecked(true);
+        if (auto *b = m_somRainCote->button(qMax(0, m_rainCote->checkedId()))) b->setChecked(true);
+        if (auto *b = m_somRainRef->button(qMax(1, m_rainRef->checkedId())))   b->setChecked(true);
+        m_somRainCoteRow->setVisible(m_rainMode->checkedId() == 1);
+    }
+
+    // Positions : seulement en mode Point / Tableau sans fichier de points
+    const int mode = ui->stackPosition ? posWidgetToMode(ui->stackPosition->currentWidget()) : 0;
+    const bool fichier = ui->editSomModelePts && !ui->editSomModelePts->text().trimmed().isEmpty();
+    const bool direct = positions && (mode == 0 || mode == 4) && !fichier;
+    m_somPosBox->setVisible(direct);
+    bool saisieEnCours = false;
+    for (int i = 0; i < 3; ++i)
+        for (QLineEdit *le : {m_somPX[i], m_somPY[i], m_somPZ[i]})
+            if (le->hasFocus()) saisieEnCours = true;
+    if (direct && !saisieEnCours) {
+        auto poser = [](QLineEdit *le, const QString &t){ if (le->text() != t) le->setText(t); };
+        QString px[3], py[3], pz[3];
+        int autres = 0;
+        if (mode == 0) {
+            px[0] = ui->editPosX ? ui->editPosX->text() : "0";
+            py[0] = ui->editPosY ? ui->editPosY->text() : "0";
+            pz[0] = m_editPosZ ? m_editPosZ->text() : "0";
+        } else if (ui->tablePoints) {
+            auto txt = [this](int r, int c){ auto *it = ui->tablePoints->item(r, c); return it ? it->text() : QString(); };
+            for (int r = 0; r < ui->tablePoints->rowCount(); ++r) {
+                const bool vide = qAbs(txt(r,1).toDouble()) < 1e-9 && qAbs(txt(r,2).toDouble()) < 1e-9;
+                if (r < 3) { if (!vide) { px[r] = txt(r,1); py[r] = txt(r,2); pz[r] = txt(r,3); } }
+                else if (!vide) ++autres;
+            }
+        }
+        for (int i = 0; i < 3; ++i) { poser(m_somPX[i], px[i]); poser(m_somPY[i], py[i]); poser(m_somPZ[i], pz[i]); }
+        m_somPosPlus->setText(autres > 0 ? QString::fromUtf8("+ %1 autre(s) position(s) dans l'onglet Position").arg(autres)
+                                         : QString::fromUtf8("Plus de 3 positions, ligne, grille, cercle : onglet Position"));
+    }
+
+    // Le résumé « Modèle de points » ne sert plus quand les positions sont ici
+    if (ui->lblSomModelePts) ui->lblSomModelePts->setVisible(!direct);
+    if (ui->editSomModelePts) ui->editSomModelePts->setVisible(!direct || fichier);
+
+    m_somSync = false;
+}
+
+// Sommaire → onglet Position : 1 point = mode Point, 2 ou 3 = mode
+// Tableau (les points 4 à 10 déjà saisis dans l'onglet sont gardés).
+void UnitEditor::appliquerPositionsSommaire()
+{
+    if (!ui->stackPosition) return;
+    int dernier = -1;
+    for (int i = 0; i < 3; ++i)
+        if (!m_somPX[i]->text().trimmed().isEmpty() || !m_somPY[i]->text().trimmed().isEmpty()) dernier = i;
+    auto val = [](QLineEdit *le){ const QString t = le->text().trimmed(); return t.isEmpty() ? QString("0") : t; };
+
+    m_somSync = true;
+    if (dernier <= 0) {
+        ui->stackPosition->setCurrentWidget(posModeToWidget(0));
+        if (ui->editPosX) ui->editPosX->setText(val(m_somPX[0]));
+        if (ui->editPosY) ui->editPosY->setText(val(m_somPY[0]));
+        if (m_editPosZ)   m_editPosZ->setText(val(m_somPZ[0]));
+    } else if (ui->tablePoints) {
+        ui->stackPosition->setCurrentWidget(posModeToWidget(4));
+        QTableWidget *t = ui->tablePoints;
+        t->blockSignals(true);
+        while (t->rowCount() < 10) {
+            const int r = t->rowCount();
+            t->insertRow(r);
+            t->setItem(r, 0, new QTableWidgetItem(QString::number(r + 1)));
+            for (int c = 1; c <= 3; ++c) t->setItem(r, c, new QTableWidgetItem("0"));
+        }
+        for (int r = 0; r < 3; ++r) {
+            const bool rempli = r <= dernier && (!m_somPX[r]->text().trimmed().isEmpty() || !m_somPY[r]->text().trimmed().isEmpty());
+            t->setItem(r, 1, new QTableWidgetItem(rempli ? val(m_somPX[r]) : "0"));
+            t->setItem(r, 2, new QTableWidgetItem(rempli ? val(m_somPY[r]) : "0"));
+            t->setItem(r, 3, new QTableWidgetItem(rempli ? val(m_somPZ[r]) : "0"));
+        }
+        t->blockSignals(false);
+    }
+    m_somSync = false;
+    updateSommairePosition();
+    if (!m_syncing) emit dataChanged();
+}
