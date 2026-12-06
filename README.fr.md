@@ -232,3 +232,12 @@ docs/images/               captures de ce README
 Les retours de fraiseurs et de développeurs sont les bienvenus : ouvrez une *Issue* pour un bug ou une idée de cycle, ou une *Pull Request*.
 
 Développeur : **JB**, fraiseur sur commande numérique (Heidenhain TNC 530 / 620 / 640).
+
+## Licence
+
+EazySmartNC est un logiciel libre, publié sous la **licence publique générale GNU v3.0 (GPL v3)** (voir [LICENSE](LICENSE)).
+Vous pouvez l'utiliser, le copier, le modifier et le redistribuer, y compris modifié, à condition de garder le nom de l'auteur et les mentions de copyright, et de publier le code source de votre version sous la même licence GPL v3.
+
+Copyright © 2026 JB — EazySmartNC.
+
+Les composants tiers gardent leur propre licence : Qt (LGPL v3), Clipper2 (Boost), Open CASCADE (LGPL v2.1 avec exception). Les DLL de l'API Centroid CNC12 ne font pas partie du projet et ne sont pas distribuées avec lui.

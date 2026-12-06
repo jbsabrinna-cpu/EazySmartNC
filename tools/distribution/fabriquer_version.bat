@@ -42,6 +42,7 @@ echo === 4/5  Fichiers d'EazyNC
 rem Pas de TNC640Global.ttf : police Heidenhain, non distribuable (EazyNC prend une police de remplacement)
 mkdir "%PKG%\lang"
 copy /Y "%ROOT%\eazync.msg" "%PKG%\lang\" >nul
+copy /Y "%ROOT%\LICENSE" "%PKG%\LICENSE.txt" >nul
 mkdir "%PKG%\machines\Exemple-routeur"
 copy /Y "%ROOT%\machines\Exemple-routeur\machine.json" "%PKG%\machines\Exemple-routeur\" >nul
 if exist "%ROOT%\build\Desktop_Qt_6_8_3_MSVC2022_64bit-Debug\debug\tools.json" copy /Y "%ROOT%\build\Desktop_Qt_6_8_3_MSVC2022_64bit-Debug\debug\tools.json" "%PKG%\" >nul

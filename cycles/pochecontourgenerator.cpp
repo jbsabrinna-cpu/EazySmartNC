@@ -587,7 +587,40 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                 c /= double(zone.first().size());
                 if (!pointInArea(allowed, c) || distToLoops(allowed, c) < 0.01) c = plusProche(c);
                 if (nR++ == 0) out << comment("Reprise des restes entre passes", blkId);
-                linkTo(cur, c, allowed, zFrom, zCut, f);
+                // Jamais de plongee sur le reste : on y entre par le cote, a la
+                // profondeur de la passe, depuis une zone deja videe.
+                auto dedans = [&](const QPointF &a1, const QPointF &b1) {
+                    const double l = std::hypot(b1.x()-a1.x(), b1.y()-a1.y());
+                    const int n = qMax(2, int(std::ceil(l / 0.3)));
+                    for (int k = 1; k < n; ++k) {
+                        const QPointF p = a1 + (b1 - a1) * (double(k) / n);
+                        if (!pointInArea(allowed, p) && distToLoops(allowed, p) > 0.005) return false;
+                    }
+                    return true;
+                };
+                if (dedans(cur, c)) {
+                    G1(c, f);
+                } else {
+                    // point d'entree : un point des passes de cette profondeur
+                    // (donc deja vide) d'ou l'on rejoint le reste en ligne droite
+                    QVector<QPair<double, QPointF>> cand;
+                    for (const Area &A2 : T.areas)
+                        for (const Path2D &p : A2.loops)
+                            for (const QPointF &pt : p)
+                                cand.push_back({std::hypot(pt.x()-c.x(), pt.y()-c.y()), pt});
+                    std::sort(cand.begin(), cand.end(),
+                              [](const auto &x1, const auto &x2){ return x1.first < x2.first; });
+                    QPointF entree; bool ok = false;
+                    for (int i = 0; i < cand.size() && i < 80; ++i)
+                        if (cand[i].first > 0.05 && dedans(cand[i].second, c)) { entree = cand[i].second; ok = true; break; }
+                    G0z(zSafe);
+                    if (ok) {
+                        G0xy(entree); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
+                        G1(c, f);
+                    } else {
+                        G0xy(c); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
+                    }
+                }
                 cur = c;
             }
         }

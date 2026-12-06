@@ -232,3 +232,12 @@ docs/images/               screenshots for this README
 Feedback from machinists and developers is welcome: open an *Issue* for a bug or a cycle idea, or a *Pull Request*.
 
 Developer: **JB**, CNC machinist (Heidenhain TNC 530 / 620 / 640).
+
+## License
+
+EazySmartNC is free software, released under the **GNU General Public License v3.0** (see [LICENSE](LICENSE)).
+You may use, copy, modify and redistribute it, including modified versions, as long as you keep the author credit and the copyright notices, and publish the source code of your version under the same GPL v3 license.
+
+Copyright © 2026 JB — EazySmartNC.
+
+Third-party components keep their own licenses: Qt (LGPL v3), Clipper2 (Boost), Open CASCADE (LGPL v2.1 with exception). The Centroid CNC12 API DLLs are not part of this project and are not distributed with it.
