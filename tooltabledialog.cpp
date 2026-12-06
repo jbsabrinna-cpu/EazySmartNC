@@ -367,6 +367,15 @@ void ToolTableDialog::setLectureSeule(bool ro)
                                              "pour modifier la table : softkey « Tableau Outil »"));
 }
 
+void ToolTableDialog::setModeChoix(bool choix)
+{
+    m_modeChoix = choix;
+    if (m_btnSelect) m_btnSelect->setVisible(choix);
+    if (!choix && m_lblInfo)
+        m_lblInfo->setText(QString::fromUtf8("Sélectionnez un outil  ·  modifiez-le à droite puis « Valider »  ·  "
+                                             "« Éditer » pour ajouter ou supprimer"));
+}
+
 void ToolTableDialog::setupUi()
 {
     auto *root = new QVBoxLayout(this);
@@ -621,6 +630,12 @@ void ToolTableDialog::onSelectionChanged()
 void ToolTableDialog::onDoubleClick(const QModelIndex &idx)
 {
     if (m_btnEdit->isChecked()) return;
+    if (!m_modeChoix) {
+        // Gestion de la table : le double-clic ne ferme plus la fenêtre,
+        // il ouvre l'outil dans le formulaire pour le modifier.
+        if (m_fNom && !m_fNom->isReadOnly()) { m_fNom->setFocus(); m_fNom->selectAll(); }
+        return;
+    }
     int row = m_proxy->mapToSource(idx).row();
     if (row < 0) return;
     m_selectedTool = m_model->toolAt(row);

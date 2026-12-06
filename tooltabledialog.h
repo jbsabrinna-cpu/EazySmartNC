@@ -119,6 +119,9 @@ public:
     void     setByName(bool byName);
     // Mode Programmation : on choisit un outil, on ne modifie pas la table
     void     setLectureSeule(bool ro);
+    // Mode choix (ouvert depuis un bloc) : « Utiliser cet outil » et
+    // double-clic = choisir. Sinon (softkey Tableau Outil) : gestion seule.
+    void     setModeChoix(bool choix);
 
 signals:
     void toolSelected(const ToolData &tool);
@@ -197,5 +200,6 @@ private:
     bool     m_hasSelection = false;
     bool     m_byName       = false;
     bool     m_lectureSeule = false;
+    bool     m_modeChoix    = true;
     int      m_currentT     = -1;   // T de l'outil chargé dans le formulaire
 };
