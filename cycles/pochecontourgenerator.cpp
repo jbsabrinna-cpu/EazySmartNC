@@ -526,6 +526,54 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                 cur = p.last();
             }
         }
+        // ── Restes entre passes : la ou les passes concentriques se separent
+        //    ou se rejoignent, il peut rester de fines pointes de matiere.
+        //    Zone atteignable - zone balayee = restes -> on va les chercher.
+        {
+            Paths2D allowed;
+            for (int r : T.roots) allowed << T.areas[r].loops;
+            const Paths2D reach = Clipper2Utils::offset(allowed, rEff, 0);
+            Clipper2Lib::PathsD lignes;
+            for (const Area &A2 : T.areas)
+                for (const Path2D &p : A2.loops) {
+                    if (p.size() < 2) continue;
+                    Clipper2Lib::PathD q;
+                    for (const QPointF &pt : p) q.push_back(Clipper2Lib::PointD(pt.x(), pt.y()));
+                    q.push_back(q.front());
+                    lignes.push_back(q);
+                }
+            const Paths2D balaye = normalize(fromD(Clipper2Lib::Union(
+                Clipper2Lib::InflatePaths(lignes, qMax(0.01, rEff - 0.02), Clipper2Lib::JoinType::Round,
+                                          Clipper2Lib::EndType::Round, 2.0, 4),
+                Clipper2Lib::FillRule::NonZero, 4)));
+            const Paths2D restes = subtract(reach, balaye);
+            auto plusProche = [&](const QPointF &c) {
+                QPointF best = c; double bd = 1e30;
+                for (const Path2D &p : allowed)
+                    for (int i = 0; i < p.size(); ++i) {
+                        const QPointF a1 = p[i], b1 = p[(i+1) % p.size()];
+                        const QPointF ab = b1 - a1;
+                        const double l2 = ab.x()*ab.x() + ab.y()*ab.y();
+                        double t = l2 > 1e-12 ? ((c.x()-a1.x())*ab.x() + (c.y()-a1.y())*ab.y()) / l2 : 0;
+                        t = qBound(0.0, t, 1.0);
+                        const QPointF q = a1 + ab*t;
+                        const double dd = std::hypot(q.x()-c.x(), q.y()-c.y());
+                        if (dd < bd) { bd = dd; best = q; }
+                    }
+                return best;
+            };
+            int nR = 0;
+            for (const Paths2D &zone : groupAreas(restes)) {
+                if (zone.isEmpty() || std::abs(Clipper2Utils::signedArea(zone.first())) < 0.02) continue;
+                QPointF c(0, 0);
+                for (const QPointF &pt : zone.first()) c += pt;
+                c /= double(zone.first().size());
+                if (!pointInArea(allowed, c) || distToLoops(allowed, c) < 0.01) c = plusProche(c);
+                if (nR++ == 0) out << comment("Reprise des restes entre passes", blkId);
+                linkTo(cur, c, allowed, zFrom, zCut, f);
+                cur = c;
+            }
+        }
         if (manualOn && !manualUsed && !manualWarned) {
             manualWarned = true;
             out << comment(QString("ATTENTION : point d'entree X%1 Y%2 hors zone ou trop pres d'une paroi -> point calcule")
