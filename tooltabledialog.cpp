@@ -713,6 +713,19 @@ void ToolPreviewWidget::setTool(ToolData::ToolType type,
     update();
 }
 
+void ToolPreviewWidget::setProfil(double L, double rQueue, double rEpaulement, double Lpince)
+{
+    m_L      = qMax(L, 0.0);
+    m_rQueue = qMax(rQueue, 0.0);
+    m_rEpaul = qMax(rEpaulement, 0.0);
+    m_Lpince = qMax(Lpince, 0.0);
+    update();
+}
+
+// Profil de l'outil vu de côté, pointe en bas, à l'échelle :
+//   coupe (0 → LCUTS, rayon R, sombre) · col (LCUTS → Lu, rayon
+//   d'épaulement) · queue (Lu → L, rayon de queue) · bout selon le type
+//   (cône du foret, boule, ou congé R2 pour toute fraise qui en a un).
 void ToolPreviewWidget::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
@@ -721,125 +734,112 @@ void ToolPreviewWidget::paintEvent(QPaintEvent *)
     const int W = width();
     const int H = height();
     const int margin = 30;
-
-    // Axe vertical centré
     const int cx = W / 2;
 
-    // Échelle : on cale la hauteur d'outil sur la hauteur dispo
-    //   Hauteur outil estimée = Lu + un peu de queue (visuel)
-    double hauteurOutil = m_Lu + qMax(m_Lu * 0.3, 10.0); // queue ≈ 30% de Lu
-    double largeurOutil = m_R * 2.5; // un peu plus que le diamètre
-    double sx = (W - 2.0 * margin) / largeurOutil;
-    double sy = (H - 2.0 * margin) / hauteurOutil;
+    const double R   = m_R;
+    const double Lu  = m_Lu;
+    const double Lc  = (m_Lcoupe > 0 && m_Lcoupe < Lu) ? m_Lcoupe : Lu;
+    const double Rn  = m_rEpaul > 0 ? m_rEpaul : R;          // col
+    const double Rq  = m_rQueue > 0 ? m_rQueue : R;          // queue
+    const double Htot = (m_L > Lu) ? m_L : Lu + qMax(Lu * 0.3, 10.0);
+    const double Rmax = qMax(R, qMax(Rn, Rq));
+
+    double sx = (W - 2.0 * margin - 120) / (2.0 * Rmax);      // place pour les textes
+    double sy = (H - 2.0 * margin) / Htot;
     double s  = qMin(sx, sy);
     if (s <= 0) s = 1.0;
 
-    // Pixel du rayon outil
-    int rPx = int(m_R * s);
+    auto px = [s](double v) { return v * s; };
+    const double yTip = margin + px(Htot);                      // pointe
+    auto yAt = [&](double h) { return yTip - px(h); };          // h mm depuis la pointe
 
-    // Y haut = haut de la queue,  Y bas = pointe de l'outil
-    int yHaut = margin;
-    int yBas  = yHaut + int(hauteurOutil * s);
+    const QPen trait(QColor(0x2a, 0x2e, 0x34), 1.5);
+    p.setPen(trait);
 
-    // Position du bas de la zone Lu (= haut de la pointe pour foret)
-    int yPointe   = yBas;
-    int yHautZone = yBas - int(m_Lu * s); // haut de la partie Lu
-
-    // ── 1. Queue cylindrique (au-dessus de Lu) ──────────────────
-    QRect queue(cx - rPx, yHaut, 2*rPx, yHautZone - yHaut);
+    // ── Queue ──
     p.setBrush(QColor(0xc8, 0xcc, 0xd2));
-    p.setPen(QPen(QColor(0x2a, 0x2e, 0x34), 1.5));
-    p.drawRect(queue);
+    p.drawRect(QRectF(cx - px(Rq), yAt(Htot), 2 * px(Rq), px(Htot - Lu)));
+    // ── Col (entre la coupe et Lu) ──
+    if (Lc < Lu) {
+        p.setBrush(QColor(0x8a, 0x90, 0x98));
+        p.drawRect(QRectF(cx - px(Rn), yAt(Lu), 2 * px(Rn), px(Lu - Lc)));
+    }
 
-    // ── 2. Partie utile / coupe selon le type d'outil ───────────
-    p.setBrush(QColor(0x2a, 0x2e, 0x34));   // partie coupante = sombre
-
+    // ── Partie coupante ──
+    p.setBrush(QColor(0x2a, 0x2e, 0x34));
+    const double rp = px(R);
+    const double yCut = yAt(Lc);
     if (m_type == ToolData::Foret) {
-        // FORET : tronc cylindrique Lu - L_pointe, puis cône (tronqué si rayonPointe>0)
-        double anglePointeRad = qDegreesToRadians(qMax(m_anglePointe, 1.0) / 2.0);
-        double Lpointe = (m_R - m_rayonPointe) / qTan(anglePointeRad);
-        if (Lpointe < 0) Lpointe = 0;
-        int yColCoupe = yPointe - int(Lpointe * s);
-
-        // Corps cylindrique de Lu jusqu'au début de la pointe
-        QRect corps(cx - rPx, yHautZone, 2*rPx, yColCoupe - yHautZone);
-        p.drawRect(corps);
-
-        // Pointe (cône tronqué ou plein)
-        int rPointePx = int(m_rayonPointe * s);
-        QPolygon cone;
-        cone << QPoint(cx - rPx,        yColCoupe)
-             << QPoint(cx + rPx,        yColCoupe)
-             << QPoint(cx + rPointePx,  yPointe)
-             << QPoint(cx - rPointePx,  yPointe);
+        double a = qDegreesToRadians(qMax(m_anglePointe, 1.0) / 2.0);
+        double Lp = qBound(0.0, (R - m_rayonPointe) / qTan(a), Lc);
+        double yCol = yAt(Lp);
+        p.drawRect(QRectF(cx - rp, yCut, 2 * rp, yCol - yCut));
+        double rpp = px(m_rayonPointe);
+        QPolygonF cone;
+        cone << QPointF(cx - rp, yCol) << QPointF(cx + rp, yCol)
+             << QPointF(cx + rpp, yTip) << QPointF(cx - rpp, yTip);
         p.drawPolygon(cone);
-    }
-    else if (m_type == ToolData::Boule) {
-        // FRAISE BOULE : cylindre + demi-sphère en bout
-        int yBoule = yPointe - rPx;
-        QRect corps(cx - rPx, yHautZone, 2*rPx, yBoule - yHautZone);
-        p.drawRect(corps);
-        p.drawChord(QRect(cx - rPx, yBoule - rPx, 2*rPx, 2*rPx),
-                    180 * 16, 180 * 16);
-    }
-    else if (m_type == ToolData::Torique && m_R2 > 0) {
-        // FRAISE TORIQUE : cylindre + congé au bout (R2)
-        int r2Px = int(m_R2 * s);
-        int yArr = yPointe - r2Px;
-        QRect corps(cx - rPx, yHautZone, 2*rPx, yArr - yHautZone);
-        p.drawRect(corps);
+    } else if (m_type == ToolData::Boule) {
+        double rb = qMin(R, Lc);
+        double yB = yAt(rb);
+        p.drawRect(QRectF(cx - rp, yCut, 2 * rp, yB - yCut));
+        p.drawChord(QRectF(cx - rp, yB - px(rb), 2 * rp, 2 * px(rb)), 180 * 16, 180 * 16);
+    } else {
+        // Fraise : cylindre, avec congé R2 en bout s'il est renseigné
+        const double r2 = px(qBound(0.0, m_R2, qMin(R, Lc)));
         QPainterPath pth;
-        pth.moveTo(cx - rPx, yArr);
-        pth.lineTo(cx - rPx, yArr); // anchor
-        pth.arcTo(cx - rPx, yArr - r2Px, 2*r2Px, 2*r2Px, 180, 90);
-        pth.lineTo(cx + rPx - r2Px, yPointe);
-        pth.arcTo(cx + rPx - 2*r2Px, yArr - r2Px, 2*r2Px, 2*r2Px, 270, 90);
+        pth.moveTo(cx - rp, yCut);
+        pth.lineTo(cx - rp, yTip - r2);
+        if (r2 > 0.5) pth.arcTo(QRectF(cx - rp, yTip - 2 * r2, 2 * r2, 2 * r2), 180, 90);
+        pth.lineTo(cx + rp - r2, yTip);
+        if (r2 > 0.5) pth.arcTo(QRectF(cx + rp - 2 * r2, yTip - 2 * r2, 2 * r2, 2 * r2), 270, 90);
+        pth.lineTo(cx + rp, yCut);
         pth.closeSubpath();
         p.drawPath(pth);
-    }
-    else {
-        // FRAISE classique (2T/4T/conique/autre/taraud) : cylindre plein
-        QRect corps(cx - rPx, yHautZone, 2*rPx, yPointe - yHautZone);
-        p.drawRect(corps);
-
-        // Si une zone LCUTS distincte : tracer une ligne pointillée
-        if (m_Lcoupe > 0 && m_Lcoupe < m_Lu) {
-            int yHautCoupe = yPointe - int(m_Lcoupe * s);
-            QPen pp(QColor(0xc0, 0x70, 0x00), 1, Qt::DashLine);
-            p.setPen(pp);
-            p.drawLine(cx - rPx - 6, yHautCoupe, cx + rPx + 6, yHautCoupe);
-            p.setPen(QPen(QColor(0x2a, 0x2e, 0x34), 1.5));
-        }
-
-        // Taraud : indique des "filets" stylisés
         if (m_type == ToolData::Taraud) {
             p.setPen(QPen(QColor(0xa0, 0xa6, 0xb0), 1));
-            for (int y = yHautZone + 4; y < yPointe - 2; y += 5)
-                p.drawLine(cx - rPx + 2, y, cx + rPx - 2, y);
+            for (double y = yCut + 4; y < yTip - 2; y += 5)
+                p.drawLine(QPointF(cx - rp + 2, y), QPointF(cx + rp - 2, y));
+            p.setPen(trait);
         }
     }
 
-    // ── 3. Axe central pointillé ─────────────────────────────────
-    QPen axePen(QColor(0x70, 0x76, 0x80), 1, Qt::DashDotLine);
-    p.setPen(axePen);
-    p.drawLine(cx, yHaut - 10, cx, yPointe + 10);
+    // ── Sortie sous pince (pointillé) ──
+    if (m_Lpince > 0 && m_Lpince <= Htot) {
+        p.setPen(QPen(QColor(0xc0, 0x70, 0x00), 1, Qt::DashLine));
+        double y = yAt(m_Lpince);
+        p.drawLine(QPointF(cx - px(Rmax) - 10, y), QPointF(cx + px(Rmax) + 10, y));
+    }
 
-    // ── 4. Annotations cotes (textes courts à côté) ─────────────
+    // ── Axe ──
+    p.setPen(QPen(QColor(0x70, 0x76, 0x80), 1, Qt::DashDotLine));
+    p.drawLine(QPointF(cx, yAt(Htot) - 10), QPointF(cx, yTip + 10));
+
+    // ── Textes ──
     p.setPen(QColor(0x1a, 0x3a, 0x6a));
     QFont f = p.font();
     f.setFamily("IBM Plex Mono");
     f.setPointSize(9);
     f.setBold(true);
     p.setFont(f);
-
-    p.drawText(cx + rPx + 8, yHautZone + (yPointe - yHautZone)/2,
-               QString("Lu = %1").arg(m_Lu, 0, 'f', 1));
-    p.drawText(cx - rPx - 80, yHaut + (yPointe - yHaut)/2,
-               QString("R = %1").arg(m_R, 0, 'f', 2));
-    if (m_nbDents > 0) {
-        p.drawText(margin, yHaut - 8,
-                   QString("Z = %1").arg(m_nbDents));
+    const double xd = cx + px(Rmax) + 8;                       // colonne de droite
+    const double xg = cx - px(Rmax) - 8;                       // colonne de gauche (alignée à droite)
+    auto gauche = [&](double y, const QString &t) {
+        p.drawText(QRectF(0, y - 8, xg, 16), Qt::AlignRight | Qt::AlignVCenter, t);
+    };
+    auto droite = [&](double y, const QString &t) { p.drawText(QPointF(xd, y + 4), t); };
+    if (m_L > Lu)   droite(yAt(Htot) + 8, QString("L = %1").arg(m_L, 0, 'f', 1));
+    if (m_rQueue > 0) gauche(yAt((Htot + Lu) / 2), QString("Rq = %1").arg(m_rQueue, 0, 'f', 2));
+    droite((yAt(Lu) + yTip) / 2, QString("Lu = %1").arg(Lu, 0, 'f', 1));
+    if (Lc < Lu) {
+        droite(yCut + 4, QString("Lc = %1").arg(Lc, 0, 'f', 1));
+        if (m_rEpaul > 0) gauche((yAt(Lu) + yCut) / 2, QString("Rep = %1").arg(m_rEpaul, 0, 'f', 2));
     }
+    if (m_Lpince > 0) droite(yAt(m_Lpince) - 4, QString("Lsp = %1").arg(m_Lpince, 0, 'f', 1));
+    gauche((yCut + yTip) / 2, QString("R = %1").arg(R, 0, 'f', 2));
+    if (m_R2 > 0 && m_type != ToolData::Boule && m_type != ToolData::Foret)
+        gauche(yTip - 4, QString("R2 = %1").arg(m_R2, 0, 'f', 2));
+    if (m_nbDents > 0) p.drawText(QPointF(margin, margin - 8), QString("Z = %1").arg(m_nbDents));
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1068,6 +1068,8 @@ void ToolTableDialog::buildFormPanel()
     //  le dessin dynamique de l'outil (façon BrutPreviewWidget).
     auto refreshPreview = [this]{
         if (!m_fPreview) return;
+        m_fPreview->setProfil(m_fLong->text().toDouble(), m_fRayonQueue->text().toDouble(),
+                              m_fREpaulement->text().toDouble(), m_fLsousPince->text().toDouble());
         m_fPreview->setTool(
             (ToolData::ToolType)m_fType->currentIndex(),
             m_fR->text().toDouble(),
@@ -1079,7 +1081,8 @@ void ToolTableDialog::buildFormPanel()
             m_fNbDents->text().toInt());
     };
     for (QLineEdit *le : { m_fR, m_fR2, m_fLu, m_fLcoupe,
-                           m_fAnglePointe, m_fRayonPointe, m_fNbDents })
+                           m_fAnglePointe, m_fRayonPointe, m_fNbDents,
+                           m_fLong, m_fRayonQueue, m_fREpaulement, m_fLsousPince })
         connect(le, &QLineEdit::textChanged, this, [refreshPreview](const QString&){
             refreshPreview();
         });
@@ -1127,6 +1130,7 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fDR->setText(t.DR != 0.0 ? QString::number(t.DR, 'f', 3) : QString());
 
     if (m_fPreview)
+        m_fPreview->setProfil(t.Ltotale, t.rayonQueue, t.REpaulement, t.LsousPince);
         m_fPreview->setTool(t.toolType, t.Routil, t.Routil2,
                             t.Lu, t.Lcoupe,
                             t.AnglePointe, t.rayonPointe, t.nbDents);

@@ -93,6 +93,9 @@ public:
                  double Lu, double Lcoupe,
                  double anglePointe, double rayonPointe,
                  int    nbDents);
+    // Cotes complémentaires du profil : longueur totale, rayon de queue,
+    // rayon d'épaulement (col), longueur sous pince. 0 = non renseigné.
+    void setProfil(double L, double rQueue, double rEpaulement, double Lpince);
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -106,6 +109,10 @@ private:
     double m_anglePointe = 0.0;
     double m_rayonPointe = 0.0;
     int    m_nbDents     = 0;
+    double m_L           = 0.0;
+    double m_rQueue      = 0.0;
+    double m_rEpaul      = 0.0;
+    double m_Lpince      = 0.0;
 };
 
 class ToolTableDialog : public QDialog
