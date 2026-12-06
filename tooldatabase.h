@@ -45,7 +45,8 @@ struct ToolData
 
     // ── Géométrie outil (RAYON partout) ──────────────────────
     double  Routil      = 0.0;   // rayon réel (mm) — Ø = Routil×2
-    double  Long        = 0.0;   // longueur totale outil (mm)
+    double  Long        = 0.0;   // hauteur H mesurée par CNC12 (correcteur longueur)
+    double  Ltotale     = 0.0;   // longueur physique de l'outil (mm) — EazyNC seul, jamais envoyée à CNC12
     double  Lu          = 0.0;   // longueur utile / sortie max (mm)
     double  Lcoupe      = 0.0;   // longueur de coupe LCUTS (mm)
                                  //   = longueur effective des arêtes de coupe

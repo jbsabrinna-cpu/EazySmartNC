@@ -24,6 +24,7 @@ QJsonObject ToolData::toJson() const
     o["toolType"]    = (int)toolType;
     o["Routil"]      = Routil;
     o["Long"]        = Long;
+    o["Ltotale"]     = Ltotale;
     o["Lu"]          = Lu;
     o["Lcoupe"]      = Lcoupe;
     o["LsousPince"]  = LsousPince;
@@ -60,6 +61,8 @@ ToolData ToolData::fromJson(const QJsonObject &o)
     // (mémoire Centroid non initialisée → valeurs en 1e+26) est ramené à 0.
     if (!std::isfinite(d.Routil) || d.Routil < 0 || d.Routil > 500.0) d.Routil = 0.0;
     if (!std::isfinite(d.Long)   || d.Long   < 0 || d.Long   > 2000.0) d.Long  = 0.0;
+    d.Ltotale     = o["Ltotale"].toDouble();
+    if (!std::isfinite(d.Ltotale) || d.Ltotale < 0 || d.Ltotale > 2000.0) d.Ltotale = 0.0;
     d.Lu          = o["Lu"].toDouble();
     d.Lcoupe      = o["Lcoupe"].toDouble();
     d.LsousPince  = o["LsousPince"].toDouble();
@@ -302,6 +305,7 @@ void ToolDatabase::mergeJson(const QJsonObject &root)
         // formulaire, donc le JSON fait FOI et écrase toujours (même 0).
         // Ne pas conditionner à "> 0" : sinon, effacer un champ (le mettre
         // à 0) ne serait jamais persisté et l'ancienne valeur reviendrait.
+        td->Ltotale     = o["Ltotale"].toDouble(td->Ltotale);
         td->Lu          = o["Lu"].toDouble(td->Lu);
         td->Lcoupe      = o["Lcoupe"].toDouble(td->Lcoupe);
         td->LsousPince  = o["LsousPince"].toDouble(td->LsousPince);

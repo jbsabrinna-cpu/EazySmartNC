@@ -160,7 +160,7 @@ QVariant ToolTableModel::headerData(int section, Qt::Orientation ori, int role) 
     if (ori != Qt::Horizontal) return {};
     static const QStringList hdrs = {
         "T", "Nom outil", "Type",
-        "Ø mm", "R mm", "Long. mm", "Lu mm",
+        "Ø mm", "R mm", "H CNC12", "Lu mm",
         "R bec mm", "R ép. mm", "Angle °", "R pointe mm",
         "Dents", "DL mm", "DR mm"
     };
@@ -356,8 +356,7 @@ void ToolTableDialog::setLectureSeule(bool ro)
     m_table->setEditTriggers(QAbstractItemView::NoEditTriggers);
     if (m_formPanel) {
         for (QLineEdit *le : m_formPanel->findChildren<QLineEdit*>())
-            le->setReadOnly(ro || le == m_fT
-                            || (le == m_fLong && ToolDatabase::instance().cnc12Connecte()));
+            le->setReadOnly(ro || le == m_fT);
         for (QComboBox *cb : m_formPanel->findChildren<QComboBox*>()) cb->setEnabled(!ro);
         for (QAbstractButton *ab : m_formPanel->findChildren<QAbstractButton*>())
             if (ab != m_fAnnuler && ab != m_fValider) ab->setEnabled(!ro);
@@ -617,7 +616,7 @@ void ToolTableDialog::onSelectionChanged()
                        .arg(trf(ToolData::toolTypeName(d.toolType)))
                        .arg(d.Routil*2.0, 0,'f',2)
                        .arg(d.Routil,     0,'f',3);
-    if (d.Long > 0)    info += QString("  ·  Long=%1 mm").arg(d.Long,0,'f',2);
+    if (d.Long > 0)    info += QString("  ·  H CNC12=%1 mm").arg(d.Long,0,'f',2);
     if (d.nbDents > 0) info += QString("  ·  %1 dents").arg(d.nbDents);
     if (d.DL != 0.0)   info += QString("  ·  DL=%1").arg(d.DL,0,'f',3);
     if (d.DR != 0.0)   info += QString("  ·  DR=%1").arg(d.DR,0,'f',3);
@@ -1034,8 +1033,9 @@ void ToolTableDialog::buildFormPanel()
         ToolData &d = *pd;
         d.description   = m_fNom->text();
         d.toolType      = (ToolData::ToolType)m_fType->currentIndex();
-        if (!ToolDatabase::instance().cnc12Connecte())        // sans CNC12 : saisie libre
-            d.Long      = m_fLong->text().toDouble();
+        // Longueur physique de l'outil : propre à EazyNC, jamais envoyée
+        // à CNC12 (la hauteur H reste celle mesurée par CNC12).
+        d.Ltotale       = m_fLong->text().toDouble();
         d.Routil        = m_fR->text().toDouble();
         d.LsousPince    = m_fLsousPince->text().toDouble();
         d.Lu            = m_fLu->text().toDouble();
@@ -1103,13 +1103,10 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fNom->setText(t.description);
     m_fType->setCurrentIndex(int(t.toolType));
 
-    m_fLong->setText(numOrEmpty(t.Long));
-    {   // CNC12 connecté : la longueur vient de la hauteur H mesurée (lecture seule)
-        const bool cnc = ToolDatabase::instance().cnc12Connecte();
-        m_fLong->setReadOnly(cnc || m_lectureSeule);
-        m_fLong->setToolTip(cnc ? QString::fromUtf8("Hauteur H mesurée par CNC12 (macro M6) — lecture seule")
-                                : QString());
-    }
+    m_fLong->setText(numOrEmpty(t.Ltotale));
+    m_fLong->setReadOnly(m_lectureSeule);
+    m_fLong->setToolTip(QString::fromUtf8("Longueur physique de l'outil (n'est pas envoyée à CNC12 : "
+                                          "la hauteur H reste celle mesurée par CNC12)"));
     m_fR->setText(QString::number(t.Routil, 'f', 3));
 
     m_fLsousPince->setText(numOrEmpty(t.LsousPince));
