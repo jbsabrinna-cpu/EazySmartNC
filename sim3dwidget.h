@@ -85,6 +85,8 @@ struct ToolInfo {
     float tipR    = 0.f;            // rayon de la pointe tronquée (mm)
     float sortie  = 30.f;           // longueur sortie sous pince (tableau outil) : pointe -> nez de broche
     float rQueue  = 3.f;            // rayon de la queue (au-dessus de la partie coupante)
+    float lCoupe  = 0.f;            // longueur de coupe LCUTS (0 = toute la longueur utile)
+    float rCol    = 0.f;            // rayon du col entre LCUTS et Lu (0 = rayon outil)
 };
 
 // ───────────────────────────────────────────────────────────────

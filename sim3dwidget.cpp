@@ -25,6 +25,7 @@
 #  include <STEPControl_Reader.hxx>
 #  include <IFSelect_ReturnStatus.hxx>
 #  include <BRepPrimAPI_MakeCylinder.hxx>
+#  include <BRepPrimAPI_MakeTorus.hxx>
 #  include <BRepPrimAPI_MakeCone.hxx>
 #  include <BRepPrimAPI_MakeSphere.hxx>
 #  include <BRepPrimAPI_MakeBox.hxx>
@@ -925,6 +926,15 @@ static TopoDS_Shape buildToolShapeImpl(const ToolInfo &tool,
             return BRepAlgoAPI_Fuse(sph.Shape(),cyl.Shape()).Shape();
         }
         return sph.Shape();
+    }
+    if(r2>0.01){
+        // Torique : disque de fond (r-r2) + tore au rayon r2 + cylindre au-dessus
+        const double rc=r-r2;
+        TopoDS_Shape sh=BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(cx,cy,z+r2),gp_Dir(0,0,1)),r,qMax(0.01,len-r2)).Shape();
+        sh=BRepAlgoAPI_Fuse(sh,BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(cx,cy,z+r2),gp_Dir(0,0,1)),qMax(0.01,rc),r2).Shape()).Shape();
+        if(rc>0.01)
+            sh=BRepAlgoAPI_Fuse(sh,BRepPrimAPI_MakeCylinder(ax,rc,r2).Shape()).Shape();
+        return sh;
     }
     return BRepPrimAPI_MakeCylinder(ax,r,len).Shape();
 }
@@ -3308,6 +3318,8 @@ void Sim3DWidget::drawTool()
     const float r   = ti.r;
     const float len = ti.len;
     const float r2  = ti.r2;
+    // Partie coupante jusqu'à LCUTS, puis col (rayon d'épaulement) jusqu'à Lu
+    const float lc  = (ti.lCoupe > 0.1f && ti.lCoupe < len) ? ti.lCoupe : len;
 
     glColor4f(pr,pg,pb,.90f);
 
@@ -3328,14 +3340,14 @@ void Sim3DWidget::drawTool()
         }
         glEnd();
         if (tipR > 0.01f) { glColor4f(pr*.85f,pg*.85f,pb*.85f,.95f); drawDisk(tipR); glColor4f(pr,pg,pb,.90f); }
-        // Cylindre de Z=coneH à Z=len
-        if(len > coneH){
+        // Cylindre de Z=coneH à Z=lc
+        if(lc > coneH){
             glPushMatrix(); glTranslatef(0,0,coneH);
-            drawCylinder(r, len - coneH);
+            drawCylinder(r, lc - coneH);
             glPopMatrix();
         }
         // Disk de fermeture au sommet
-        glPushMatrix(); glTranslatef(0,0,len);
+        glPushMatrix(); glTranslatef(0,0,lc);
         glColor4f(pr*.85f,pg*.85f,pb*.85f,.95f); drawDisk(r);
         glPopMatrix();
     } else if(r2 >= r * 0.85f){
@@ -3345,13 +3357,13 @@ void Sim3DWidget::drawTool()
         // L'équateur est à Z=r2 (transition bille→cylindre).
         const int Ns=20, Nc2=32;
         // Cylindre de Z=r2 à Z=len
-        if(len > r2){
+        if(lc > r2){
             glPushMatrix(); glTranslatef(0,0,r2);
-            drawCylinder(r, len - r2);
+            drawCylinder(r, lc - r2);
             glPopMatrix();
         }
-        // Disque de fermeture au sommet (Z=len)
-        glPushMatrix(); glTranslatef(0,0,len);
+        // Disque de fermeture au sommet (Z=lc)
+        glPushMatrix(); glTranslatef(0,0,lc);
         glColor4f(pr*.80f,pg*.80f,pb*.80f,.95f); drawDisk(r);
         glPopMatrix();
         glColor4f(pr,pg,pb,.90f);
@@ -3377,14 +3389,51 @@ void Sim3DWidget::drawTool()
             }
         }
         glEnd();
+    } else if(r2 > 0.01f){
+        // ── Torique (rayon de bec R2) : fond plat de rayon r-r2, quart de
+        //    tore jusqu'à (r, Z=r2), puis cylindre jusqu'à lc ──
+        const float rc = r - r2;                 // rayon du centre du tore
+        const int Ns=12, Nc2=40;
+        glColor4f(pr*.85f,pg*.85f,pb*.85f,.95f); if(rc > 0.01f) drawDisk(rc);
+        glColor4f(pr,pg,pb,.90f);
+        glBegin(GL_TRIANGLE_STRIP);
+        for(int j=0;j<Ns;j++){
+            float a0=float(j)/Ns*float(M_PI/2.0), a1=float(j+1)/Ns*float(M_PI/2.0);
+            for(int i=0;i<=Nc2;i++){
+                float th=float(i)/Nc2*2.f*float(M_PI), ct=cosf(th), st=sinf(th);
+                float s0=sinf(a0), c0=cosf(a0), s1=sinf(a1), c1=cosf(a1);
+                glNormal3f(s0*ct, s0*st, -c0);
+                glVertex3f((rc+r2*s0)*ct, (rc+r2*s0)*st, r2*(1.f-c0));
+                glNormal3f(s1*ct, s1*st, -c1);
+                glVertex3f((rc+r2*s1)*ct, (rc+r2*s1)*st, r2*(1.f-c1));
+            }
+        }
+        glEnd();
+        if(lc > r2){
+            glPushMatrix(); glTranslatef(0,0,r2);
+            drawCylinder(r, lc - r2);
+            glPopMatrix();
+        }
+        glPushMatrix(); glTranslatef(0,0,lc);
+        glColor4f(pr*.80f,pg*.80f,pb*.80f,.95f); drawDisk(r);
+        glPopMatrix();
     } else {
-        // ── Fraise plate : cylindre de Z=0 à Z=len, faces à Z=0 et Z=len ──
-        drawCylinder(r, len);
+        // ── Fraise plate : cylindre de Z=0 à Z=lc, faces à Z=0 et Z=lc ──
+        drawCylinder(r, lc);
         // Face de coupe (bas, Z=0)
         glColor4f(pr*.85f,pg*.85f,pb*.85f,.95f); drawDisk(r);
-        // Fermeture sommet (Z=len)
-        glPushMatrix(); glTranslatef(0,0,len);
+        // Fermeture sommet (Z=lc)
+        glPushMatrix(); glTranslatef(0,0,lc);
         glColor4f(pr*.80f,pg*.80f,pb*.80f,.95f); drawDisk(r);
+        glPopMatrix();
+    }
+    // ── Col entre LCUTS et Lu (rayon d'épaulement, sinon rayon outil) ──
+    if(lc < len - 0.05f){
+        const float rn = ti.rCol > 0.01f ? ti.rCol : r;
+        glColor4f(pr*.75f,pg*.75f,pb*.75f,.90f);
+        glPushMatrix(); glTranslatef(0,0,lc);
+        drawCylinder(rn, len - lc);
+        glTranslatef(0,0,len - lc); drawDisk(rn);
         glPopMatrix();
     }
 
@@ -3400,7 +3449,7 @@ void Sim3DWidget::drawTool()
     glEnd();
     glLineWidth(1.f); glEnable(GL_LIGHTING);
     // Machine dessinée : queue de la fraise jusqu'au nez de broche (sortie sous pince)
-    if (MachineModel::i().pret() && ti.sortie > len + 0.1f) {
+    if (ti.sortie > len + 0.1f) {
         glColor4f(0.72f, 0.74f, 0.77f, 1.f);
         glPushMatrix(); glTranslatef(0, 0, len);
         drawCylinder(ti.rQueue, ti.sortie - len);
@@ -3472,10 +3521,13 @@ ToolInfo Sim3DWidget::resolveToolInfo(int T) const
         // Tableau outil : sortie sous pince (sinon longueur utile, sinon
         // longueur totale) et rayon de queue -> la fraise va jusqu'au nez de broche
         ti.sortie = td->LsousPince > 0.1 ? float(td->LsousPince)
+                  : td->Ltotale > 0.1   ? float(td->Ltotale) * 0.7f
                   : td->Long > 0.1      ? float(td->Long) * 0.7f
                                         : ti.len;
         ti.sortie = qMax(ti.sortie, ti.len);
         ti.rQueue = td->rayonQueue > 0.01 ? float(td->rayonQueue) : ti.r;
+        ti.lCoupe = (td->Lcoupe > 0.1 && td->Lcoupe < ti.len) ? float(td->Lcoupe) : 0.f;
+        ti.rCol   = td->REpaulement > 0.01 ? float(td->REpaulement) : 0.f;
         // ── Géométrie de la pointe depuis toolType + Routil2 ──────────
         // Convention Routil2 dans le tableau outil EazyNC :
         //   Routil2 = 0            → fraise plane (fond plat)
@@ -3497,9 +3549,6 @@ ToolInfo Sim3DWidget::resolveToolInfo(int T) const
         }
         case ToolData::Boule:
             ti.r2 = ti.r;                           // ball-nose : bille complète
-            break;
-        case ToolData::Fraise2T:
-            ti.r2 = 0.f;                            // fraise 2 tailles : fond plat
             break;
         default:{
             float dr2 = float(td->Routil2);
