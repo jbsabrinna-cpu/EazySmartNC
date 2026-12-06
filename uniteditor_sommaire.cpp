@@ -25,6 +25,7 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
+#include <QEvent>
 #include <functional>
 
 namespace {
@@ -46,6 +47,16 @@ QLabel *libelle(const QString &t)
     l->setMinimumWidth(90);
     return l;
 }
+// Les dessins (cadre AIDE) au survol ET au clic, comme dans les onglets PM
+struct SurvolAide : QObject {
+    std::function<void()> f;
+    SurvolAide(QObject *p, std::function<void()> fn) : QObject(p), f(std::move(fn)) {}
+    bool eventFilter(QObject *, QEvent *ev) override {
+        if (ev->type() == QEvent::Enter || ev->type() == QEvent::FocusIn
+            || ev->type() == QEvent::MouseButtonPress) f();
+        return false;
+    }
+};
 } // namespace
 
 void UnitEditor::construireSommaireExtras()
@@ -218,6 +229,20 @@ void UnitEditor::construireSommaireExtras()
         v->addWidget(m_somPosPlus);
     }
     lay->addWidget(m_somPosBox);
+
+    // ── Aide dessinée au survol / au clic ────────────────────
+    auto aide = [this](QWidget *w, std::function<QString()> cle) {
+        if (w) w->installEventFilter(new SurvolAide(w, [this, cle]{ emit helpRequested(cle()); }));
+    };
+    const char *clesOp[] = {"mode_eb_fin", "mode_ebauche", "mode_finition"};
+    for (int i = 0; i < 3; ++i) { const QString k = clesOp[i]; aide(m_somOp->button(i), [k]{ return k; }); }
+    aide(m_somAngle, [this]{
+        if (m_rainModeOn) return QString("rain_angle");
+        return QString("posang_%1").arg(m_posGroup ? m_posGroup->checkedId() : 5); });
+    for (int id : {7, 9, 5, 1, 3}) aide(m_somRef->button(id), [id]{ return QString("posref_%1").arg(id); });
+    for (int i = 0; i < 3; ++i) aide(m_somRainMode->button(i), [i]{ return QString("rain_mode_%1").arg(i); });
+    for (int i = 0; i < 2; ++i) aide(m_somRainCote->button(i), []{ return QString("rain_mode_1"); });
+    for (int i = 1; i <= 5; ++i) aide(m_somRainRef->button(i), []{ return QString("rain_ref"); });
 
     vbox->insertWidget(idx, m_somXBox);
 }

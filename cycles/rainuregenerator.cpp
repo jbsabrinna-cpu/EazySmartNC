@@ -36,7 +36,7 @@ QVector<GCodeLine> RainureGenerator::generate(int blkId)
                 if (td->angleRampe > 0.01) angleRampe = td->angleRampe;
                 if (td->Routil > 0) {
                     rOutil = td->Routil;
-                    if (d.spindleByVc && d.spindleVal > 0) S = (d.spindleVal * 1000.0) / (M_PI * 2.0 * rOutil);
+                    if (d.spindleByVc && d.spindleVal > 0) S = BlockGenerator::limiterS((d.spindleVal * 1000.0) / (M_PI * 2.0 * rOutil));
                 }
             }
     }

@@ -122,8 +122,8 @@ QVector<GCodeLine> PercageGenerator::percageForet(int blkId) const
                 if (td->Routil > 0)  diamOutil = td->Routil * 2.0;
                 if (td->nbDents > 0) nbDents   = td->nbDents;
                 if (d.spindleByVc && d.spindleVal > 0 && td->Routil > 0)
-                    S_reel = (d.spindleVal * 1000.0)
-                             / (M_PI * 2.0 * td->Routil);
+                    S_reel = BlockGenerator::limiterS((d.spindleVal * 1000.0)
+                             / (M_PI * 2.0 * td->Routil));
             }
         }
     }
@@ -220,8 +220,8 @@ QVector<GCodeLine> PercageGenerator::percageHelico(int blkId) const
                 rFraise = tdH->Routil;
                 if (tdH->nbDents > 0) nbDents = tdH->nbDents;
                 if (d.spindleByVc && d.spindleVal > 0)
-                    S_reel = (d.spindleVal * 1000.0)
-                             / (M_PI * 2.0 * tdH->Routil);
+                    S_reel = BlockGenerator::limiterS((d.spindleVal * 1000.0)
+                             / (M_PI * 2.0 * tdH->Routil));
             }
         }
     }

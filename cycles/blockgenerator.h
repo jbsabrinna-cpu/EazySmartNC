@@ -38,6 +38,10 @@ public:
     //  blkId = identifiant du bloc (pour les commentaires/tracabilite).
     virtual QVector<GCodeLine> generate(int blkId) = 0;
 
+    // Vitesse broche maxi machine et plafonnement de S (tr/min)
+    static double sMaxMachine();
+    static double limiterS(double s);
+
 protected:
     // ─────────────────────────────────────────────────────────────
     //  HELPERS COMMUNS — disponibles pour TOUS les generateurs.

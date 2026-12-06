@@ -11,6 +11,7 @@
 #include "../tooldatabase.h"
 
 #include <QtMath>
+#include <QSettings>
 
 // ─────────────────────────────────────────────────────────────
 //  Formatage des nombres
@@ -124,6 +125,19 @@ static QString blockgen_toolNumber(const QString &toolRef)
 //    5. M7/M8     (arrosage si coolant)
 //    6. Fonctions M optionnelles
 // ─────────────────────────────────────────────────────────────
+// Vitesse broche maxi de la machine (Configuration, cle machine/sMax ;
+// 24000 tr/min par defaut). Une Vc mal saisie (ex. 15000 m/min au lieu
+// de 15000 tr/min) donnerait sinon des centaines de milliers de tr/min.
+double BlockGenerator::sMaxMachine()
+{
+    const double v = QSettings().value("machine/sMax", 24000.0).toDouble();
+    return v > 100.0 ? v : 24000.0;
+}
+double BlockGenerator::limiterS(double s)
+{
+    return qMin(qMax(s, 0.0), sMaxMachine());
+}
+
 QVector<GCodeLine> BlockGenerator::emitToolBlock(const QString &toolRef,
                                                  bool   /*byName*/,
                                                  double spindleVal,
@@ -173,6 +187,8 @@ QVector<GCodeLine> BlockGenerator::emitToolBlock(const QString &toolRef,
         }
     }
     S_reel = qMax(S_reel, 0.0);
+    const double S_demande = S_reel;
+    S_reel = limiterS(S_reel);
 
     // 3+4 — S et M3/M4 sur la MEME ligne (conforme PP Fusion Centroid)
     QString sLabel;
@@ -184,6 +200,9 @@ QVector<GCodeLine> BlockGenerator::emitToolBlock(const QString &toolRef,
     else
         sLabel = QString("S%1 %2").arg(qRound(S_reel))
                                   .arg(cw ? "M3" : "M4");
+    if (S_demande > S_reel + 0.5)
+        sLabel += QString("  ( ATTENTION S limitee a %1 tr/min, broche maxi - le calcul donnait %2 : verifier la Vc )")
+                      .arg(qRound(S_reel)).arg(qRound(S_demande));
     out << line(GCodeLine::Spindle, sLabel,
                 cw ? "Broche horaire (M3)" : "Broche anti-horaire (M4)",
                 blkId);

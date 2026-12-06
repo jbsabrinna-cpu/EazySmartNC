@@ -374,7 +374,8 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     // Vitesse broche en tr/min pour convertir les avances (Fz, Fu) : en mode Vc,
     // d.spindleVal est la vitesse de coupe (m/min), pas des tr/min.
     const double sTr = (d.spindleByVc && d.spindleVal > 0 && rOutil > 0)
-                           ? d.spindleVal * 1000.0 / (M_PI * 2.0 * rOutil) : d.spindleVal;
+                           ? BlockGenerator::limiterS(d.spindleVal * 1000.0 / (M_PI * 2.0 * rOutil))
+                           : BlockGenerator::limiterS(d.spindleVal);
     const QString fTrav = avanceStr(d.avanceVal, d.avanceMode, sTr, nbDents);
     const QString fDesc = avanceStr(d.descenteVal > 0 ? d.descenteVal : d.avanceVal,
                                     d.descenteMode, sTr, nbDents);
@@ -394,7 +395,12 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     auto G1z  = [&](double z, const QString &f){
         lastF = f; out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + f, "", blkId); };
     auto rotated = [&](Path2D p, const QPointF &from){
-        if (!climb) std::reverse(p.begin(), p.end());
+        // Les boucles arrivent « exterieur CCW » au sens de signedArea(),
+        // dont le signe est inverse du sens trigo reel (Y vers le haut) :
+        // l'exterieur tourne donc en realite en sens HORAIRE. En M3,
+        // l'avalant demande l'exterieur en sens TRIGO (paroi a droite de
+        // l'outil) et les ilots en sens horaire -> on retourne en avalant.
+        if (climb) std::reverse(p.begin(), p.end());
         int bi = 0; double bd = 1e30;
         for (int i = 0; i < p.size(); ++i) {
             const double dd = std::hypot(p[i].x()-from.x(), p[i].y()-from.y());
@@ -502,7 +508,18 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                       double zFrom, double zCut, const QString &f) {
         const double L = std::hypot(to.x()-from.x(), to.y()-from.y());
         if (L < 1e-3) return;
-        if (L <= 2.0*ae + 0.01 && !segHitsLoops(from, to, cleared)) { G1(to, f); return; }
+        // Liaison droite seulement si le segment reste ENTIEREMENT dans la
+        // zone permise : une corde entre deux points pris sur le bord d'un
+        // ilot ne coupe aucune boucle mais traverse l'ilot.
+        auto resteDedans = [&]{
+            const int n = qMax(2, int(std::ceil(L / 0.3)));
+            for (int k = 1; k < n; ++k) {
+                const QPointF p = from + (to - from) * (double(k) / n);
+                if (!pointInArea(cleared, p) && distToLoops(cleared, p) > 0.005) return false;
+            }
+            return true;
+        };
+        if (L <= 2.0*ae + 0.01 && !segHitsLoops(from, to, cleared) && resteDedans()) { G1(to, f); return; }
         G0z(zSafe); G0xy(to); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
     };
 

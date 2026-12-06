@@ -962,7 +962,8 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
     // Vitesse broche en tr/min pour convertir les avances (Fz, Fu) : en mode Vc,
     // d.spindleVal est la vitesse de coupe (m/min), pas des tr/min.
     const double sTr = (d.spindleByVc && d.spindleVal > 0 && rOutil > 0)
-                           ? d.spindleVal * 1000.0 / (M_PI * 2.0 * rOutil) : d.spindleVal;
+                           ? BlockGenerator::limiterS(d.spindleVal * 1000.0 / (M_PI * 2.0 * rOutil))
+                           : BlockGenerator::limiterS(d.spindleVal);
     const QString fTrav = avanceStr(d.avanceVal,    d.avanceMode,   sTr, nbDentsOutil);
     double fDescVal = (d.descenteVal > 0) ? d.descenteVal : d.avanceVal;
     const QString fDesc = avanceStr(fDescVal,        d.descenteMode, sTr, nbDentsOutil);
