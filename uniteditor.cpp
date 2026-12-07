@@ -3295,6 +3295,7 @@ void UnitEditor::setPocheContourMode(bool on)
     if (m_contourTabIndex >= 0)
         ui->tabWidget->setTabText(m_contourTabIndex, on ? "PM Poche contour" : "PM Contour");
     majLignePendul();
+    prevoirMajSommaire();
 }
 
 

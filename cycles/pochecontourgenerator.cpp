@@ -333,7 +333,8 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     const double d0      = rEff + qMax(0.0, d.surepLat);
     const double sF      = qMax(0.0, d.surepProf);
 
-    struct Band { double top, bot; Paths2D region; Tree tree; Paths2D level0; bool presume = false; };
+    struct Band { double top, bot; Paths2D region; Tree tree; Paths2D level0; bool presume = false;
+                  Tree restTree; bool restVide = false; };
     QVector<Band> bands;
     for (int i = 0; i + 1 < cuts.size(); ++i) {
         Band b; b.top = cuts[i]; b.bot = cuts[i+1];
@@ -360,6 +361,59 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
         bands << b;
     }
     if (bands.isEmpty()) return skip(QString("poche trop etroite pour l'outil D%1").arg(fc(2*rOutil)));
+
+    // ── Outil d'ebauche (facon Q18 du cycle 22 TNC) ───────────
+    //    Un outil plus gros a deja ebauche la poche en laissant les
+    //    surepaisseurs. L'outil de l'unit ne vide que ce que le gros
+    //    n'a pas pu atteindre (coins, couloirs etroits), jusqu'aux
+    //    surepaisseurs ; les passes de finition programmees suivent.
+    double rEb = 0; bool reprise = false; QString tEbTxt;
+    if (d.modeUsin != 0 && !d.toolRefEbauche.trimmed().isEmpty()) {
+        tEbTxt = d.toolRefEbauche.trimmed().toUpper();
+        QString t = tEbTxt;
+        if (t.startsWith('T')) t = t.mid(1);
+        bool ok = false; const int ti = t.toInt(&ok);
+        if (ok && ti > 0)
+            if (const ToolData *td = ToolDatabase::instance().toolByT(ti)) rEb = td->Routil;
+        if (rEb < 0.1) {
+            warn << QString("ATTENTION : outil d'ebauche %1 absent de la table -> reprise ignoree, toute la poche est videe")
+                        .arg(tEbTxt);
+        } else {
+            reprise = true;
+            if (rEb <= rOutil + 1e-6)
+                warn << QString("ATTENTION : outil d'ebauche %1 (D%2) pas plus gros que T%3 (D%4) -> rien a reprendre")
+                            .arg(tEbTxt, fc(2*rEb)).arg(tNum).arg(fc(2*rOutil));
+            const double sL = qMax(0.0, d.surepLat);
+            auto aireTot = [](const Paths2D &P){ double a = 0; for (const Path2D &p : P) a += Clipper2Utils::signedArea(p); return std::abs(a); };
+            int nVides = 0;
+            for (Band &b : bands) {
+                // matiere a enlever (jusqu'a la surepaisseur laterale)
+                const Paths2D cible   = Clipper2Utils::offset(b.region, -sL, 0, 0.01);
+                // ce que l'outil d'ebauche a pu balayer (centre a rEb+sL des parois)
+                const Paths2D centreEb = Clipper2Utils::offset(b.region, -(rEb + sL), 0, 0.01);
+                const Paths2D faitEb   = centreEb.isEmpty() ? Paths2D{} : Clipper2Utils::offset(centreEb, rEb + 0.05, 0, 0.01);
+                Paths2D reste = subtract(cible, faitEb);
+                // on oublie les poussieres
+                Paths2D garde;
+                for (const Paths2D &z : groupAreas(reste)) if (aireTot(z) > 0.05) garde << z;
+                if (garde.isEmpty()) { b.restVide = true; ++nVides; continue; }
+                // matiere que meme l'outil de l'unit ne peut pas atteindre
+                const Paths2D centreF = Clipper2Utils::offset(b.region, -(rEff + sL), 0, 0.01);
+                const Paths2D faitF   = centreF.isEmpty() ? Paths2D{} : Clipper2Utils::offset(centreF, rEff + 0.05, 0, 0.01);
+                if (aireTot(subtract(garde, faitF)) > 0.5)
+                    warn << QString("ATTENTION : tranche Z%1 a Z%2 : il reste de la matiere que T%3 (D%4) ne peut pas atteindre")
+                                .arg(fc(b.top), fc(b.bot)).arg(tNum).arg(fc(2*rOutil));
+                // zone de travail : le reste + une bande deja videe autour pour
+                // que les passes concentriques le couvrent entierement
+                const Paths2D zone = Clipper2Utils::intersect(b.region,
+                                        Clipper2Utils::offset(garde, d0 + rOutil + 0.5, 0, 0.01));
+                b.restTree = buildTree(zone, d0, ae, rOutil);
+                if (b.restTree.roots.isEmpty()) { b.restVide = true; ++nVides; }
+            }
+            if (nVides == bands.size())
+                warn << QString("Reprise : %1 a tout atteint, pas de matiere restante pour T%2").arg(tEbTxt).arg(tNum);
+        }
+    }
 
     // ── En-tete + outil ──────────────────────────────────────
     out << blank();
@@ -637,10 +691,14 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
 
     // ── EBAUCHE : tranche par tranche, surcote fond au bas de chaque tranche
     //    (la surcote est reprise par la tranche suivante la ou elle continue)
-    if (doEb) {
+    if (doEb || reprise) {
         const QString plTxt = d.pocPlongee == 0 ? "directe" : d.pocPlongee == 2 ? "rampe" : "helice";
         out << blank();
-        out << comment(QString("-- EBAUCHE : ae=%1, plongee %2 --").arg(fc(ae), plTxt), blkId);
+        if (reprise)
+            out << comment(QString("-- REPRISE MATIERE RESTANTE apres %1 (D%2) : ae=%3, plongee %4 --")
+                               .arg(tEbTxt, fc(2*rEb), fc(ae), plTxt), blkId);
+        else
+            out << comment(QString("-- EBAUCHE : ae=%1, plongee %2 --").arg(fc(ae), plTxt), blkId);
         double zPrev = 0.0; int n = 0;
         for (int bi = 0; bi < bands.size(); ++bi) {
             const Band &b = bands[bi];
@@ -649,6 +707,8 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             const double zEnd   = b.bot + (sF < (b.top - b.bot) ? sF : 0.0);
             const double h = zStart - zEnd;
             if (h <= 1e-6) { zPrev = zEnd; continue; }
+            if (reprise && b.restVide) { zPrev = zEnd; continue; }
+            const Tree &arbre = reprise ? b.restTree : b.tree;
             const int np = qMax(1, int(std::ceil(h / d.profPasse - 1e-6)));
             out << comment(QString("Tranche Z%1 a Z%2 : %3 passe(s)").arg(fc(b.top), fc(b.bot)).arg(np), blkId);
             curPresume = b.presume;
@@ -656,7 +716,7 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             for (int k = 1; k <= np; ++k) {
                 const double zn = (k == np) ? zEnd : zStart - h * k / np;
                 out << comment(QString("Passe %1  Z=%2").arg(++n).arg(fc(zn)), blkId);
-                passZ(b.tree, z, zn, fTrav);
+                passZ(arbre, z, zn, fTrav);
                 z = zn;
             }
             zPrev = zEnd;
@@ -665,7 +725,7 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
 
     if (doFin) {
         // Finition des fonds : chaque bas de tranche (fonds de poche + dessus d'ilots)
-        if (doEb && sF > 1e-6) {
+        if ((doEb || reprise) && sF > 1e-6) {
             out << blank();
             out << comment("-- FINITION FONDS --", blkId);
             for (const Band &b : bands) {

@@ -664,6 +664,8 @@ private:
     //    (uniteditor_sommaire.cpp)
     QWidget      *m_somXBox     = nullptr;
     QWidget      *m_somOpRow    = nullptr;
+    QWidget      *m_somToolEbRow = nullptr;   // outil d'ebauche (reprise, facon Q18)
+    QLineEdit    *m_somToolEb    = nullptr;
     QButtonGroup *m_somOp       = nullptr;   // 0 éb.+fin., 1 ébauche, 2 finition
     QWidget      *m_somAngleRow = nullptr;
     QLineEdit    *m_somAngle    = nullptr;

@@ -99,7 +99,36 @@ void UnitEditor::construireSommaireExtras()
             m_somSync = true;
             if (auto *b = m_somOp->button(m)) b->setChecked(true);
             m_somSync = false;
+            prevoirMajSommaire();
         });
+
+    // ── Outil d'ébauche (poche contour, Ébauche seule ou Finition) ──
+    //    L'outil de l'unit ne vide que la matière que l'outil d'ébauche
+    //    n'a pas pu atteindre (comme Q18 du cycle 22 TNC).
+    m_somToolEbRow = new QWidget;
+    {
+        auto *h = new QHBoxLayout(m_somToolEbRow);
+        h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+        h->addWidget(libelle(QString::fromUtf8("Outil d'ébauche")));
+        m_somToolEb = new QLineEdit;
+        m_somToolEb->setPlaceholderText(QString::fromUtf8("vide = tout vider   ex : T19"));
+        m_somToolEb->setToolTip(QString::fromUtf8(
+            "Outil qui a déjà ébauché la poche (ex : T19).\n"
+            "L'outil de cette unit enlève seulement la matière restante\n"
+            "jusqu'aux surépaisseurs, puis fait les passes de finition."));
+        h->addWidget(m_somToolEb, 1);
+    }
+    lay->addWidget(m_somToolEbRow);
+    connect(m_somToolEb, &QLineEdit::textChanged, this, [this](const QString &v) {
+        if (m_somSync || !m_cntToolRefEbauche) return;
+        m_somSync = true; m_cntToolRefEbauche->setText(v.trimmed().toUpper()); m_somSync = false;
+    });
+    if (m_cntToolRefEbauche)
+        connect(m_cntToolRefEbauche, &QLineEdit::textChanged, this, [this](const QString &v) {
+            if (m_somSync || !m_somToolEb) return;
+            m_somSync = true; m_somToolEb->setText(v); m_somSync = false;
+        });
+    connect(m_somOp, &QButtonGroup::idClicked, this, [this](int){ prevoirMajSommaire(); });
 
     // ── Position angulaire ───────────────────────────────────
     m_somAngleRow = new QWidget;
@@ -271,6 +300,12 @@ void UnitEditor::majSommaireExtras()
     ModeUsinWidget *mw = contour ? m_modeUsinContour : (poche ? m_modeUsin : nullptr);
     m_somOpRow->setVisible(mw != nullptr);
     if (mw) if (auto *b = m_somOp->button(mw->mode())) b->setChecked(true);
+
+    // Outil d'ébauche : poche contour en Ébauche seule ou Finition
+    const bool toolEb = contour && m_pocMode && mw && mw->mode() != 0 && m_cntToolRefEbauche;
+    m_somToolEbRow->setVisible(toolEb);
+    if (toolEb && !m_somToolEb->hasFocus() && m_somToolEb->text() != m_cntToolRefEbauche->text())
+        m_somToolEb->setText(m_cntToolRefEbauche->text());
 
     // Angle : poche rect., rainure, tenon rect. (pas le surfaçage)
     const bool angle = rect && !m_surfMode;
