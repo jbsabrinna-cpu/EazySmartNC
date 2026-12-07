@@ -400,13 +400,20 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                 // matiere que meme l'outil de l'unit ne peut pas atteindre
                 const Paths2D centreF = Clipper2Utils::offset(b.region, -(rEff + sL), 0, 0.01);
                 const Paths2D faitF   = centreF.isEmpty() ? Paths2D{} : Clipper2Utils::offset(centreF, rEff + 0.05, 0, 0.01);
-                if (aireTot(subtract(garde, faitF)) > 0.5)
+                // (les coins vifs, que tout outil rond laisse, ne comptent pas :
+                //  on erode un peu avant de regarder s'il reste quelque chose)
+                const Paths2D horsF = subtract(garde, faitF);
+                const Paths2D horsFe = horsF.isEmpty() ? Paths2D{}
+                                     : Clipper2Utils::offset(horsF, -qMax(0.25, 0.2 * rOutil), 0, 0.01);
+                if (aireTot(horsFe) > 0.05)
                     warn << QString("ATTENTION : tranche Z%1 a Z%2 : il reste de la matiere que T%3 (D%4) ne peut pas atteindre")
                                 .arg(fc(b.top), fc(b.bot)).arg(tNum).arg(fc(2*rOutil));
                 // zone de travail : le reste + une bande deja videe autour pour
                 // que les passes concentriques le couvrent entierement
-                const Paths2D zone = Clipper2Utils::intersect(b.region,
-                                        Clipper2Utils::offset(garde, d0 + rOutil + 0.5, 0, 0.01));
+                //  (booleen local : remet l'orientation attendue par buildTree)
+                const Paths2D zone = normalize(fromD(Clipper2Lib::Intersect(toD(b.region),
+                                        toD(Clipper2Utils::offset(garde, d0 + rOutil + 0.5, 0, 0.01)),
+                                        Clipper2Lib::FillRule::NonZero, 4)));
                 b.restTree = buildTree(zone, d0, ae, rOutil);
                 if (b.restTree.roots.isEmpty()) { b.restVide = true; ++nVides; }
             }
