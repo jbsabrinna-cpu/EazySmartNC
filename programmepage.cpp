@@ -24,7 +24,8 @@
 #include "rainuregenerator.h"     // cycle rainure droite
 #include "pochecircgenerator.h"   // architecture Strategy : cycle poche circ
 #include "contourgenerator.h"
-#include "pochecontourgenerator.h"     // architecture Strategy : cycle contournage
+#include "pochecontourgenerator.h"
+#include "tooldatabase.h"     // architecture Strategy : cycle contournage
 #include "percagegenerator.h"     // architecture Strategy : cycle percage
 #include "helpanimwidget.h"
 #include "usinage3deditor.h"         // dessins d'aide animés
@@ -853,6 +854,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     auto sautBrideAbs = [](double val, bool inc, double zDep){ return inc ? zDep + val : val; };
     Progression::nbBlocs = int(blocks.size());
     int iBloc = 0;
+    // Poches contour deja ebauchees plus haut : liste de contours -> outil
+    QHash<QString, QPair<QString, int>> pocEbauchees;
     for (const BlockData &b : std::as_const(blocks)) {
         Progression::bloc = ++iBloc; Progression::typeBloc = int(b.type);
         Progression::phase = 0; Progression::etape = 0; Progression::nbEtapes = 0;
@@ -1185,6 +1188,35 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             const int debut = lines.size();
             if (b.type == BlockType::PocheContour) {
                 cd.typeCycle = 1;
+                // Finition d'une poche deja ebauchee par un outil plus gros sans
+                // « Outil d'ebauche » : la matiere qu'il n'a pas pu atteindre
+                // (coins, couloirs etroits) resterait -> on previent.
+                QStringList sig;
+                for (const PocEntry &pe : cd.pocList)
+                    sig << QString("%1|%2|%3|%4").arg(QFileInfo(pe.file).fileName().toLower())
+                                                 .arg(pe.ilot).arg(pe.profondeur).arg(pe.zDepart);
+                const QString cle = sig.join(";");
+                auto rayonDe = [](const QString &ref) {
+                    QString t = ref.trimmed(); if (t.startsWith('T', Qt::CaseInsensitive)) t = t.mid(1);
+                    bool ok = false; const int ti = t.toInt(&ok);
+                    const ToolData *td = (ok && ti > 0) ? ToolDatabase::instance().toolByT(ti) : nullptr;
+                    return td ? td->Routil : 0.0;
+                };
+                if (cd.modeUsin == 2 && cd.toolRefEbauche.trimmed().isEmpty() && pocEbauchees.contains(cle)) {
+                    const auto eb = pocEbauchees.value(cle);
+                    if (rayonDe(eb.first) > rayonDe(cd.toolRef) + 1e-6) {
+                        QString tEb = eb.first.trimmed(); if (!tEb.startsWith('T', Qt::CaseInsensitive)) tEb = "T" + tEb;
+                        GCodeLine w;
+                        w.type    = GCodeLine::Comment;
+                        w.comment = QString("!! ATTENTION : poche ebauchee par %1 (bloc %2) mais \"Outil d'ebauche\" vide : "
+                                            "la matiere que %1 n'a pas pu atteindre ne sera pas reprise -> mettre %1 !!")
+                                        .arg(tEb).arg(eb.second);
+                        w.code    = "( " + w.comment + " )";
+                        lines << w;
+                    }
+                }
+                if (!cle.isEmpty() && (cd.modeUsin == 0 || cd.modeUsin == 1))
+                    pocEbauchees.insert(cle, qMakePair(cd.toolRef, iBloc));
                 PocheContourGenerator gen(cd);
                 lines << gen.generate(b.id);
             } else {

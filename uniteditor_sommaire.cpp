@@ -111,7 +111,7 @@ void UnitEditor::construireSommaireExtras()
         h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
         h->addWidget(libelle(QString::fromUtf8("Outil d'ébauche")));
         m_somToolEb = new QLineEdit;
-        m_somToolEb->setPlaceholderText(QString::fromUtf8("vide = tout vider   ex : T19"));
+        m_somToolEb->setPlaceholderText(QString::fromUtf8("outil qui a ébauché, ex : T19"));
         m_somToolEb->setToolTip(QString::fromUtf8(
             "Outil qui a déjà ébauché la poche (ex : T19).\n"
             "L'outil de cette unit enlève seulement la matière restante\n"
