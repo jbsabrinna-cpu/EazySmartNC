@@ -1,3 +1,7 @@
+# Application Qt Widgets (valeurs par defaut de qmake, ecrites pour etre explicite)
+TEMPLATE = app
+TARGET   = EazyNC
+
 QT += core gui widgets concurrent svg opengl openglwidgets
 
 CONFIG += c++17
