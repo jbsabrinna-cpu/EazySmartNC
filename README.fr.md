@@ -1,5 +1,7 @@
 # EazySmartNC
 
+[![Téléchargements](https://img.shields.io/github/downloads/jbsabrinna-cpu/EazySmartNC/total?label=T%C3%A9l%C3%A9chargements&color=4caf50)](https://github.com/jbsabrinna-cpu/EazySmartNC/releases)
+
 🇬🇧 [English version](README.md)
 
 **FAO conversationnelle pour Centroid CNC12, dans l'esprit du SmartNC Heidenhain.**

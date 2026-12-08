@@ -1,5 +1,7 @@
 # EazySmartNC
 
+[![Downloads](https://img.shields.io/github/downloads/jbsabrinna-cpu/EazySmartNC/total?label=Downloads&color=4caf50)](https://github.com/jbsabrinna-cpu/EazySmartNC/releases)
+
 🇫🇷 [Version française](README.fr.md)
 
 **Conversational CAM for Centroid CNC12, in the spirit of Heidenhain SmartNC.**
