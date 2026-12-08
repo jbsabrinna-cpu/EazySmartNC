@@ -31,6 +31,7 @@ SOURCES += \
     configdialog.cpp \
     contoureditor.cpp \
     crashhandler.cpp \
+    softkeyfleches.cpp \
     cycles/blockgenerator.cpp \
     cycles/contourgenerator.cpp \
     cycles/pochecontourgenerator.cpp \
@@ -70,6 +71,7 @@ SOURCES += \
 # HEADERS
 #────────────────────────────────────────────
 HEADERS += \
+    softkeyfleches.h \
     zoneimd.h \
     configpage.h \
     cadview3d.h \

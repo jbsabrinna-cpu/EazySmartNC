@@ -3,6 +3,7 @@
 #include "tnc620theme.h"
 #include "translator.h"
 #include <QApplication>
+#include "softkeyfleches.h"
 #include <QSurfaceFormat>
 #include <QSettings>
 #include <QLocale>
@@ -21,6 +22,7 @@ int main(int argc, char *argv[])
 
     CrashHandler::log("QApplication creation...");
     QApplication a(argc, argv);
+    installerIconesFleches(a);   // icônes des softkeys « < » / « > »
     CrashHandler::log("QApplication OK");
 
     // ── Identite de l'application (pour QSettings) ──────────
