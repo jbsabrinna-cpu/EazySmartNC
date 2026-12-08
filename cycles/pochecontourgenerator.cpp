@@ -788,11 +788,22 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
         if ((doEb || reprise) && sF > 1e-6) {
             out << blank();
             out << comment("-- FINITION FONDS --", blkId);
-            for (const Band &b : bands) {
+            for (int bi = 0; bi < bands.size(); ++bi) {
+                const Band &b = bands[bi];
                 if (sF >= (b.top - b.bot)) continue;
+                // Le vrai fond a cette cote = la tranche moins ce qui continue
+                // plus bas (tranche suivante collee) : ailleurs la poche est
+                // deja plus profonde, y passer serait couper dans le vide.
+                Paths2D fond = b.region;
+                if (bi + 1 < bands.size() && std::abs(bands[bi+1].top - b.bot) < 1e-4)
+                    fond = subtract(b.region, bands[bi+1].region);
+                double aFond = 0;
+                for (const Path2D &q : fond) aFond += Clipper2Utils::signedArea(q);
+                if (fond.isEmpty() || std::abs(aFond) < 0.05) continue;
                 out << comment(QString("Fond Z%1").arg(fc(b.bot)), blkId);
                 curPresume = b.presume;
-                passZ(b.tree, b.bot + sF, b.bot, fFin);
+                const Paths2D masqueFond = Clipper2Utils::offset(fond, rEff + 0.1, 0, 0.01);
+                passZ(b.tree, b.bot + sF, b.bot, fFin, &masqueFond, &fond);
             }
         }
         // Finition des parois : par tranche, sur leur hauteur reelle
