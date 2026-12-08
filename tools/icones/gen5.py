@@ -29,8 +29,18 @@ I['ligne'] = fond + f'<line x1="22" y1="70" x2="98" y2="22" stroke="{B}" stroke-
 I['grille'] = fond + ''.join(pt(30+i*20,25+j*20) for i in range(4) for j in range(3))
 I['cercle'] = fond + f'<circle cx="60" cy="45" r="26" fill="none" stroke="{B}" stroke-width="1.5" stroke-dasharray="4,3"/>' + ''.join(pt(60+26*math.cos(math.radians(a)),45+26*math.sin(math.radians(a))) for a in range(0,360,60))
 I['cadre'] = fond + f'<rect x="26" y="22" width="68" height="46" fill="none" stroke="{B}" stroke-width="1.5" stroke-dasharray="4,3"/>' + ''.join(pt(x,y) for x,y in [(26,22),(60,22),(94,22),(94,45),(94,68),(60,68),(26,68),(26,45)])
-# ---- motif (unit pattern) : grille avec un point de reference
-I['unit_motif'] = fond + ''.join(pt(30+i*20,25+j*20) for i in range(4) for j in range(3)) + f'<circle cx="30" cy="65" r="9" fill="none" stroke="{B}" stroke-width="2.4"/>'
+# ---- tableau de points : un tableau, chaque ligne = un point
+def tab():
+    x0,y0,w,h,nl=14,10,92,70,5
+    o=f'<rect x="{x0}" y="{y0}" width="{w}" height="{h}" rx="2" fill="#ffffff" stroke="{T}" stroke-width="2.5"/>'
+    o+=f'<rect x="{x0}" y="{y0}" width="{w}" height="{h/nl}" fill="{P}" stroke="{T}" stroke-width="2.5"/>'
+    for k in range(2,nl): o+=f'<line x1="{x0}" y1="{y0+k*h/nl}" x2="{x0+w}" y2="{y0+k*h/nl}" stroke="{T}" stroke-width="1.3"/>'
+    for c in (0.28,0.52,0.76): o+=f'<line x1="{x0+c*w}" y1="{y0}" x2="{x0+c*w}" y2="{y0+h}" stroke="{T}" stroke-width="1.3"/>'
+    for k in range(1,nl): o+=pt(x0+0.14*w, y0+(k+0.5)*h/nl, 3.2)
+    for k in range(1,nl):
+        for c in (0.31,0.55,0.79): o+=f'<line x1="{x0+c*w}" y1="{y0+(k+0.5)*h/nl}" x2="{x0+(c+0.16)*w}" y2="{y0+(k+0.5)*h/nl}" stroke="#8a9096" stroke-width="2.2"/>'
+    return o
+I['tableau_points'] = tab()
 # ---- BLK FORM : brut en perspective + origine
 I['blk_form'] = f'<path d="M20,40 L68,28 L104,40 L56,54 Z" fill="#e3e6e9" stroke="{T}" stroke-width="2.5"/><path d="M20,40 L20,64 L56,78 L56,54 Z" fill="{P}" stroke="{T}" stroke-width="2.5"/><path d="M56,54 L56,78 L104,64 L104,40 Z" fill="#b9bfc6" stroke="{T}" stroke-width="2.5"/>' \
   + f'<circle cx="20" cy="40" r="3.5" fill="{B}"/><path d="M20,40 L20,14" stroke="{B}" stroke-width="2.2" marker-end="url(#fl)"/><path d="M20,40 L44,34" stroke="{B}" stroke-width="2.2" marker-end="url(#fl)"/><path d="M20,40 L38,46" stroke="{B}" stroke-width="2.2" marker-end="url(#fl)" opacity="0"/>'
@@ -45,7 +55,7 @@ I['famille_usinages'] = mini(2,2,pr)+mini(62,2,tr)+mini(2,46,ct)+mini(62,46,fo)
 I['fichier_points'] = f'<path d="M34,6 L76,6 L92,22 L92,84 L34,84 Z" fill="#ffffff" stroke="{T}" stroke-width="2.5"/><path d="M76,6 L76,22 L92,22" fill="none" stroke="{T}" stroke-width="2.5"/>' \
   + ''.join(pt(46+i*16,38+j*16,3.5) for i in range(3) for j in range(3))
 noms={'ebauche':'Ébauche','finition':'Finition','ebauche_finition':'Ébauche + finition','point':'Point','ligne':'Ligne','grille':'Grille','cercle':'Cercle','cadre':'Cadre',
-'unit_motif':'Motif de points','blk_form':'BLK FORM (brut)','famille_usinages':'Tous les usinages','fichier_points':'Fichier de points'}
+'tableau_points':'Tableau de points','blk_form':'BLK FORM (brut)','famille_usinages':'Tous les usinages','fichier_points':'Fichier de points'}
 for k,v in I.items(): open(f'svg/{k}.svg','w').write(svg(v))
 cells=''.join(f'<g transform="translate({20+(i%4)*250},{20+(i//4)*240})"><rect width="230" height="210" rx="8" fill="#e9ecef" stroke="#adb5bd"/><image href="svg/{k}.svg" x="25" y="10" width="180" height="135"/><text x="115" y="185" font-family="DejaVu Sans" font-size="16" text-anchor="middle" fill="#333">{noms[k]}</text></g>' for i,k in enumerate(noms))
 open('planche5.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" width="1020" height="740"><rect width="100%" height="100%" fill="white"/>{cells}</svg>')
