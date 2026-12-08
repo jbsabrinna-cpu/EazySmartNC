@@ -334,7 +334,7 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     const double sF      = qMax(0.0, d.surepProf);
 
     struct Band { double top, bot; Paths2D region; Tree tree; Paths2D level0; bool presume = false;
-                  Tree restTree; bool restVide = false; };
+                  Tree restTree; bool restVide = false; Paths2D restMat, restMasque; };
     QVector<Band> bands;
     for (int i = 0; i + 1 < cuts.size(); ++i) {
         Band b; b.top = cuts[i]; b.bot = cuts[i+1];
@@ -414,7 +414,9 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                 const Paths2D zone = normalize(fromD(Clipper2Lib::Intersect(toD(b.region),
                                         toD(Clipper2Utils::offset(garde, d0 + rOutil + 0.5, 0, 0.01)),
                                         Clipper2Lib::FillRule::NonZero, 4)));
-                b.restTree = buildTree(zone, d0, ae, rOutil);
+                b.restTree   = buildTree(zone, d0, ae, rOutil);
+                b.restMat    = garde;
+                b.restMasque = Clipper2Utils::offset(garde, rEff + 0.3, 0, 0.01);
                 if (b.restTree.roots.isEmpty()) { b.restVide = true; ++nVides; }
             }
             if (nVides == bands.size())
@@ -584,11 +586,19 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
         G0z(zSafe); G0xy(to); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
     };
 
-    auto passZ = [&](const Tree &T, double zFrom, double zCut, const QString &f) {
-        QPointF cur; bool manualUsed = false;
+    // masque (reprise outil d'ebauche) : centres d'outil utiles = la ou la
+    // fraise touche encore de la matiere ; hors masque on ne coupe que de
+    // l'air (deja vide par l'outil d'ebauche) -> on n'y passe pas.
+    // matiere : la matiere restante, pour ne chercher les « restes entre
+    // passes » que la ou il y en a vraiment.
+    auto passZ = [&](const Tree &T, double zFrom, double zCut, const QString &f,
+                     const Paths2D *masque = nullptr, const Paths2D *matiere = nullptr) {
+        QPointF cur(1e9, 1e9); bool manualUsed = false;
         for (int idx : T.order) {
             const Area &A = T.areas[idx];
-            if (A.children.isEmpty()) cur = plunge(T, idx, zFrom, zCut, manualUsed);
+            // reprise : pas de plongee, on descend a cote de la matiere
+            // restante, dans une zone deja videe par l'outil d'ebauche
+            if (A.children.isEmpty() && !masque) cur = plunge(T, idx, zFrom, zCut, manualUsed);
             QVector<bool> done(A.loops.size(), false);
             for (int n = 0; n < A.loops.size(); ++n) {
                 int bi = -1; double bd = 1e30;
@@ -599,9 +609,49 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                 }
                 done[bi] = true;
                 const Path2D p = rotated(A.loops[bi], cur);
-                linkTo(cur, p.first(), A.loops, zFrom, zCut, f);
-                for (int i = 1; i < p.size(); ++i) G1(p[i], f);
-                cur = p.last();
+                if (!masque) {
+                    linkTo(cur, p.first(), A.loops, zFrom, zCut, f);
+                    for (int i = 1; i < p.size(); ++i) G1(p[i], f);
+                    cur = p.last();
+                    continue;
+                }
+                // Boucle decoupee : on ne garde que les morceaux dans le masque
+                // (points re-echantillonnes tous les 0.25 mm, ordre conserve)
+                Path2D fin;
+                fin << p.first();
+                for (int i = 1; i < p.size(); ++i) {
+                    const QPointF a1 = p[i-1], b1 = p[i];
+                    const double l = std::hypot(b1.x()-a1.x(), b1.y()-a1.y());
+                    const int nseg = qMax(1, int(std::ceil(l / 0.25)));
+                    for (int k = 1; k <= nseg; ++k) fin << a1 + (b1 - a1) * (double(k) / nseg);
+                }
+                QVector<Path2D> morceaux; Path2D run;
+                for (const QPointF &q : fin) {
+                    if (pointInArea(*masque, q)) run << q;
+                    else { if (run.size() > 1) morceaux << run; run.clear(); }
+                }
+                if (run.size() > 1) morceaux << run;
+                // boucle fermee : le dernier morceau rejoint le premier
+                if (morceaux.size() > 1 && pointInArea(*masque, fin.first()) && pointInArea(*masque, fin.last())) {
+                    Path2D joint = morceaux.takeLast();
+                    joint << morceaux.first().mid(1);
+                    morceaux.first() = joint;
+                }
+                for (const Path2D &m : morceaux) {
+                    // on garde les points d'origine (moins de lignes G-code) :
+                    // les points re-echantillonnes alignes sont retires
+                    Path2D q; q << m.first();
+                    for (int i = 1; i + 1 < m.size(); ++i) {
+                        const QPointF u = m[i] - q.last(), v = m[i+1] - m[i];
+                        const double cr = u.x()*v.y() - u.y()*v.x();
+                        const double nu = std::hypot(u.x(), u.y()), nv = std::hypot(v.x(), v.y());
+                        if (nu < 1e-9 || nv < 1e-9 || std::abs(cr) > 1e-4 * nu * nv) q << m[i];
+                    }
+                    q << m.last();
+                    linkTo(cur, q.first(), A.loops, zFrom, zCut, f);
+                    for (int i = 1; i < q.size(); ++i) G1(q[i], f);
+                    cur = q.last();
+                }
             }
         }
         // ── Restes entre passes : la ou les passes concentriques se separent
@@ -624,7 +674,9 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                 Clipper2Lib::InflatePaths(lignes, qMax(0.01, rEff - 0.02), Clipper2Lib::JoinType::Round,
                                           Clipper2Lib::EndType::Round, 2.0, 4),
                 Clipper2Lib::FillRule::NonZero, 4)));
-            const Paths2D restes = subtract(reach, balaye);
+            Paths2D restes = subtract(reach, balaye);
+            if (matiere) restes = normalize(fromD(Clipper2Lib::Intersect(toD(restes), toD(*matiere),
+                                                                         Clipper2Lib::FillRule::NonZero, 4)));
             auto plusProche = [&](const QPointF &c) {
                 QPointF best = c; double bd = 1e30;
                 for (const Path2D &p : allowed)
@@ -659,7 +711,7 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                     }
                     return true;
                 };
-                if (dedans(cur, c)) {
+                if (cur.x() < 1e8 && dedans(cur, c)) {
                     G1(c, f);
                 } else {
                     // point d'entree : un point des passes de cette profondeur
@@ -723,7 +775,8 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             for (int k = 1; k <= np; ++k) {
                 const double zn = (k == np) ? zEnd : zStart - h * k / np;
                 out << comment(QString("Passe %1  Z=%2").arg(++n).arg(fc(zn)), blkId);
-                passZ(arbre, z, zn, fTrav);
+                if (reprise) passZ(arbre, z, zn, fTrav, &b.restMasque, &b.restMat);
+                else         passZ(arbre, z, zn, fTrav);
                 z = zn;
             }
             zPrev = zEnd;
