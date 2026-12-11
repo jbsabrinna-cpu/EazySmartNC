@@ -11,8 +11,9 @@
 ; Le palpeur d'outil fixe (Tool Touch Fix) doit etre regle dans le Wizard CNC12
 ; Le parametre P003=6 correspond a la position memorisee du palpeur
 ;
-; Point de jauge (v4) : #149100+T = decalage du palpage de l'outil T (mm),
-; rempli par EazySmartNC depuis son tableau outils (0 = palpage au centre).
+; Point de jauge (v4) : #29100+T = decalage du palpage de l'outil T (mm),
+; rempli par EazySmartNC depuis son tableau outils a chaque connexion
+; (0 ou EazySmartNC jamais lance = palpage au centre).
 ; Fraise sans coupe au centre (plaquettes, grande avance) : la fraise est
 ; decalee en X+ au-dessus du palpeur, le palpeur touche donc une dent cote X-.
 ; Marche aussi pour un T.. M6 tape en MDI.
@@ -23,7 +24,7 @@ IF #4201 || #4202 THEN GOTO 1000 ; Rien a faire pendant le graphique ou la reche
 ;-- Meme outil deja palpe ? --
 ; #149001 = dernier outil palpe par cette macro (variable conservee au redemarrage)
 #149002 = 0                      ; Decalage du point de jauge de l'outil appele
-IF [#4120 > 0] && [#4120 <= 200] THEN #149002 = #[149100 + #4120]
+IF [#4120 > 0] && [#4120 <= 200] THEN #149002 = #[29100 + #4120]
 
 IF #4120 != #149001 THEN GOTO 400
 #32100 = 0

@@ -140,10 +140,12 @@ public:
     int  envoyerToutACnc12();                   // nom + diamètre de chaque outil -> CNC12, un seul Save
     void setBridge(CentroidBridgeWrapper *b) { m_bridge = b; }
 
-    // Point de jauge -> CNC12 : variable rémanente #149100+T = décalage X+
-    // du palpage de longueur, lue par la macro M6 (mfunc6) — marche aussi
-    // pour un « T.. M6 » tapé en MDI. N'écrit que si la valeur a changé.
-    static constexpr int VAR_JAUGE = 149100;
+    // Point de jauge -> CNC12 : variable #29100+T = décalage X+ du palpage
+    // de longueur, lue par la macro M6 (mfunc6) — marche aussi pour un
+    // « T.. M6 » tapé en MDI. L'API ne peut écrire que #1-#299 et
+    // #402-#31999 ; #29xxx n'est pas gardé au redémarrage de CNC12, d'où le
+    // renvoi à chaque connexion (load). N'écrit que si la valeur a changé.
+    static constexpr int VAR_JAUGE = 29100;
     bool envoyerJauge(const ToolData &tool);
     int  envoyerJauges();                       // tous les outils de la table
 

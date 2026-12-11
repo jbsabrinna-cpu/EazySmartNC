@@ -171,6 +171,7 @@ void ToolDatabase::init(CentroidBridgeWrapper *bridge, const QString &jsonPath)
 void ToolDatabase::load()
 {
     m_tools.clear();
+    m_jaugeEnvoyee.clear();          // CNC12 a pu redémarrer : tout revérifier
     loadFromCentroid();
     loadFromJson();
     // CNC12 n'accepte que T1…T200 : les outils au-delà sont retirés du tools.json
