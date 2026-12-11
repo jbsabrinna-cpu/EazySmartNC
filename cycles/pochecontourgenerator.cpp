@@ -449,10 +449,19 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     const double zSafe = qMax(qMax(d.zLiaison, d.approche), 1.0);
     const bool climb = (d.modeFraisage == 0);
 
-    auto G0xy = [&](const QPointF &p){ out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(p.x()), fc(p.y())), "", blkId); };
+    // Suivi de ce qui est deja coupe a la profondeur en cours (passZ) : sert
+    // a ne jamais replonger droit dans la matiere quand on change de zone.
+    QVector<QPointF> coupes; QPointF posXY(1e9, 1e9); bool suiviCoupe = false;
+    auto G0xy = [&](const QPointF &p){ posXY = p; out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(p.x()), fc(p.y())), "", blkId); };
     auto G0z  = [&](double z){ out << line(GCodeLine::Rapid, "G0 Z" + fc(z), "", blkId); };
     QString lastF;
     auto G1   = [&](const QPointF &p, const QString &f){
+        if (suiviCoupe && posXY.x() < 1e8) {
+            const double l = std::hypot(p.x()-posXY.x(), p.y()-posXY.y());
+            const int n = qMax(1, int(std::ceil(l / 1.0)));
+            for (int k = 1; k <= n; ++k) coupes << posXY + (p - posXY) * (double(k) / n);
+        }
+        posXY = p;
         const bool nf = (f != lastF); lastF = f;
         out << line(GCodeLine::Linear, QString("G1 X%1 Y%2%3").arg(fc(p.x()), fc(p.y()), nf ? " " + f : QString()), "", blkId); };
     auto G1z  = [&](double z, const QString &f){
@@ -526,6 +535,8 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             out << line(GCodeLine::Arc, QString("%1 X%2 Y%3 I%4 J0 %5").arg(gHel, fc(c.x()-rh), fc(c.y()), fc(-rh), fTrav), "", blkId);
             out << line(GCodeLine::Arc, QString("%1 X%2 Y%3 I%4 J0").arg(gHel, fc(s.x()), fc(s.y()), fc(rh)), "", blkId);
             lastF = fTrav;
+            posXY = s;
+            if (suiviCoupe) { coupes << c << s << QPointF(c.x()-rh, c.y()); }
             return s;
         }
         if (mode == 2) {
@@ -561,12 +572,15 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             const QPointF t = toB ? pB : pA;
             out << line(GCodeLine::Linear, QString("G1 X%1 Y%2 %3").arg(fc(t.x()), fc(t.y()), fTrav), "", blkId);
             lastF = fTrav;
+            posXY = t;
+            if (suiviCoupe) { const int n = qMax(1, int(std::ceil(2*bestL))); for (int k = 0; k <= n; ++k) coupes << pA + (pB - pA) * (double(k) / n); }
             return t;
         }
         G0xy(c); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
         return c;
     };
 
+    Paths2D envLien;     // zone permise au centre de la fraise (tranche en cours)
     auto linkTo = [&](const QPointF &from, const QPointF &to, const Paths2D &cleared,
                       double zFrom, double zCut, const QString &f) {
         const double L = std::hypot(to.x()-from.x(), to.y()-from.y());
@@ -583,6 +597,34 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             return true;
         };
         if (L <= 2.0*ae + 0.01 && !segHitsLoops(from, to, cleared) && resteDedans()) { G1(to, f); return; }
+        // Plus de plongee droite dans la matiere : si 'to' n'est pas sur une
+        // zone deja coupee a cette profondeur, on redescend sur le point coupe
+        // le plus proche d'ou l'on rejoint 'to' en ligne droite, dans la poche.
+        double dCoupe = 1e30;
+        for (const QPointF &c : coupes) dCoupe = qMin(dCoupe, std::hypot(c.x()-to.x(), c.y()-to.y()));
+        if (suiviCoupe && dCoupe > 0.5 * rEff && !envLien.isEmpty()) {
+            QVector<QPair<double, QPointF>> cand;
+            for (const QPointF &c : coupes) {
+                const double dd = std::hypot(c.x()-to.x(), c.y()-to.y());
+                if (dd < 10.0 * rOutil) cand.push_back({dd, c});
+            }
+            std::sort(cand.begin(), cand.end(), [](const auto &x1, const auto &x2){ return x1.first < x2.first; });
+            auto dansEnv = [&](const QPointF &a1, const QPointF &b1) {
+                const double l = std::hypot(b1.x()-a1.x(), b1.y()-a1.y());
+                const int n = qMax(2, int(std::ceil(l / 0.3)));
+                for (int k = 0; k <= n; ++k) {
+                    const QPointF q = a1 + (b1 - a1) * (double(k) / n);
+                    if (!pointInArea(envLien, q) && distToLoops(envLien, q) > 0.005) return false;
+                }
+                return true;
+            };
+            for (int i = 0, essais = 0; i < cand.size() && essais < 60; i += qMax(1, cand.size() / 200), ++essais) {
+                if (!dansEnv(cand[i].second, to)) continue;
+                G0z(zSafe); G0xy(cand[i].second); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
+                G1(to, f);
+                return;
+            }
+        }
         G0z(zSafe); G0xy(to); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
     };
 
@@ -594,6 +636,10 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     auto passZ = [&](const Tree &T, double zFrom, double zCut, const QString &f,
                      const Paths2D *masque = nullptr, const Paths2D *matiere = nullptr) {
         QPointF cur(1e9, 1e9); bool manualUsed = false;
+        // (pas en reprise / fonds : la, tout a deja ete vide par la passe d'avant)
+        coupes.clear(); suiviCoupe = (masque == nullptr);
+        envLien.clear();
+        for (int r : T.roots) envLien << T.areas[r].loops;
         for (int idx : T.order) {
             const Area &A = T.areas[idx];
             // reprise : pas de plongee, on descend a cote de la matiere
@@ -742,6 +788,7 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             out << comment(QString("ATTENTION : point d'entree X%1 Y%2 hors zone ou trop pres d'une paroi -> point calcule")
                                .arg(fc(manualPt.x()), fc(manualPt.y())), blkId);
         }
+        suiviCoupe = false;
         G0z(zSafe);
     };
 

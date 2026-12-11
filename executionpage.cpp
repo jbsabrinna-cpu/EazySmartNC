@@ -792,9 +792,10 @@ void ExecutionPage::updateDro(double wx, double wy, double wz, double mx, double
     // La fraise suit toujours la machine (programme, MDI, jog, MPG)
     if (m_simCharge && m_sim) {
         m_sim->setLiveToolPos(QVector3D(float(wx), float(wy), float(wz)));
-        // matière enlevée jusqu'à la fraise, une fois par seconde (calcul en tâche de fond,
-        // pas plus souvent : le PC pilote aussi la machine)
-        if (m_enCours && (!m_suivi.isValid() || m_suivi.elapsed() > 1000)) {
+        // matière enlevée jusqu'à la fraise, ~3 fois par seconde (calcul en tâche de fond,
+        // basse résolution pendant l'usinage). À 1 fois par seconde, la matière
+        // avait jusqu'à 60 mm de retard sur la fraise à F3500.
+        if (m_enCours && (!m_suivi.isValid() || m_suivi.elapsed() > 300)) {
             m_suivi.start();
             if (m_sim->suivreMachine(QVector3D(float(wx), float(wy), float(wz)), qMax(0, m_ligne - 1) + 2))
                 m_suiviOk.start();
