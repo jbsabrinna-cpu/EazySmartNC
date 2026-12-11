@@ -28,8 +28,6 @@
 #include <cmath>
 #include <QDebug>
 
-QVector<GCodeLine> lignesJauge(int T, int blkId);   // programmepage.cpp : point de jauge avant T.. M6
-
 // ── Couleurs du site ────────────────────────────────────────────
 static const char *VERT  = "#A6CE39";
 static const char *VERT2 = "#00B400";
@@ -891,7 +889,6 @@ QString ExecutionPage::fabriquerPartiel(bool seul, QString *err)
             else if (l.type == GCodeLine::Comment) {
                 const QRegularExpressionMatch m = reDeja.match(l.comment.trimmed());
                 if (m.hasMatch()) {
-                    out << lignesJauge(m.captured(1).toInt(), l.blockId);
                     l.type = GCodeLine::ToolCall;
                     l.code = QString("T%1 M6").arg(m.captured(1));
                     l.comment = QString::fromUtf8("outil remis : programme partiel");

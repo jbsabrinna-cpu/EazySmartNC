@@ -736,26 +736,6 @@ static void clearDirectPositionFields(FraisageTrouData &d)
 // ── Commentaires du G-code dans la langue de l'utilisateur ──────
 //  Tous les textes entre parenthèses et les commentaires des lignes
 //  passent par le dictionnaire (rien à faire en français).
-// Lignes « point de jauge » à écrire juste avant un T.. M6 (lues par la
-// macro mfunc6 : #149002 = décalage X+ du palpage de longueur, 0 = centre)
-QVector<GCodeLine> lignesJauge(int T, int blkId)
-{
-    QVector<GCodeLine> out;
-    const ToolData *td = ToolDatabase::instance().toolByT(T);
-    const double dec = td ? td->decalageJauge() : 0.0;
-    if (dec > 1e-6) {
-        GCodeLine c; c.type = GCodeLine::Comment; c.blockId = blkId;
-        c.comment = QString("Palpage longueur T%1 decale de X+%2 (pas de coupe au centre)")
-                        .arg(T).arg(QString::number(dec, 'f', 3));
-        c.code = "( " + c.comment + " )";
-        out << c;
-    }
-    GCodeLine v; v.type = GCodeLine::Other; v.blockId = blkId;
-    v.code = QString("#149002 = %1").arg(QString::number(dec, 'f', 3));
-    out << v;
-    return out;
-}
-
 static void traduireGCode(QVector<GCodeLine> &lines)
 {
     if (Translator::instance().estFrancais()) return;
@@ -1295,22 +1275,17 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             }
         }
     }
-    // Point de jauge : avant chaque vrai « T.. M6 », on donne à la macro
-    // M6 le décalage X+ du palpage de longueur (#149002, 0 = centre).
-    // Écrit à chaque changement d'outil pour ne jamais garder la valeur
-    // d'un outil précédent.
+    // Point de jauge : la macro M6 lit le décalage du palpage dans CNC12
+    // (#149100+T). On s'assure qu'il est à jour pour les outils appelés.
     {
         static const QRegularExpression reTM6(R"(^\s*T(\d+)\s+M0*6\b)", QRegularExpression::CaseInsensitiveOption);
-        QVector<GCodeLine> avec;
-        avec.reserve(lines.size() + 16);
+        ToolDatabase &db = ToolDatabase::instance();
         for (const GCodeLine &l : lines) {
-            if (l.type != GCodeLine::Comment && l.type != GCodeLine::Blank) {
-                const QRegularExpressionMatch m = reTM6.match(l.code);
-                if (m.hasMatch()) avec << lignesJauge(m.captured(1).toInt(), l.blockId);
-            }
-            avec << l;
+            if (l.type == GCodeLine::Comment || l.type == GCodeLine::Blank) continue;
+            const QRegularExpressionMatch m = reTM6.match(l.code);
+            if (!m.hasMatch()) continue;
+            if (const ToolData *td = db.toolByT(m.captured(1).toInt())) db.envoyerJauge(*td);
         }
-        lines = avec;
     }
     traduireGCode(lines);
     return lines;

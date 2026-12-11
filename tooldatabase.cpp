@@ -183,6 +183,7 @@ void ToolDatabase::load()
         save();
     }
     sortByT();
+    envoyerJauges();                 // CNC12 connu : points de jauge à jour
     if (onChanged) onChanged();
 }
 
@@ -399,6 +400,7 @@ bool ToolDatabase::writeToolToCentroid(const ToolData &tool)
     ok &= (CNC_Tool_SetDescriptionInfo(T, desc.constData()) == CNC_OK);
     ok &= (CNC_Tool_SetToolDiameterOffsetAmount(T, tool.Routil * 2.0) == CNC_OK);
     ok &= (CNC_Tool_Save() == CNC_OK);
+    ok &= envoyerJauge(tool);
     if (!ok) qWarning() << "[ToolDatabase] écriture CNC12 T" << T << "incomplète";
     return ok;
 #else
@@ -424,9 +426,46 @@ int ToolDatabase::envoyerToutACnc12()
     }
     CNC_SetBurstMode(0);
     if (CNC_Tool_Save() != CNC_OK) qWarning() << "[ToolDatabase] CNC_Tool_Save échoué";
+    m_jaugeEnvoyee.clear();          // on renvoie tout, relu depuis CNC12
+    envoyerJauges();
     qInfo() << "[ToolDatabase]" << n << "outils envoyés à CNC12";
     return n;
 #else
     return 0;
 #endif
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Point de jauge -> CNC12 (#149100 + T)
+//  Relu après écriture : on ne compte l'outil envoyé que si CNC12
+//  renvoie bien la valeur. Cache pour ne pas répéter les appels API.
+// ═══════════════════════════════════════════════════════════════
+bool ToolDatabase::envoyerJauge(const ToolData &tool)
+{
+    if (!cnc12Connecte() || tool.T < 1 || tool.T > MAX_TOOLS) return false;
+    const double v = std::round(tool.decalageJauge() * 1000.0) / 1000.0;
+    const int var = VAR_JAUGE + tool.T;
+    auto it = m_jaugeEnvoyee.constFind(tool.T);
+    if (it != m_jaugeEnvoyee.constEnd() && std::abs(it.value() - v) < 1e-6) return true;
+    double actuel = m_bridge->variableSysteme(var, -1.0);
+    if (std::abs(actuel - v) > 1e-6) {
+        if (!m_bridge->ecrireVariable(var, v)) {
+            qWarning() << "[ToolDatabase] jauge T" << tool.T << ": ecriture #" << var << "refusee";
+            return false;
+        }
+        actuel = m_bridge->variableSysteme(var, -1.0);
+    }
+    const bool ok = std::abs(actuel - v) < 1e-6;
+    if (ok) m_jaugeEnvoyee[tool.T] = v;
+    else qWarning() << "[ToolDatabase] jauge T" << tool.T << ": #" << var << "=" << actuel << "au lieu de" << v;
+    return ok;
+}
+
+int ToolDatabase::envoyerJauges()
+{
+    if (!cnc12Connecte()) return 0;
+    int n = 0;
+    for (const ToolData &t : m_tools)
+        if (envoyerJauge(t)) ++n;
+    return n;
 }
