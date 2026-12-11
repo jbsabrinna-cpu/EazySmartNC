@@ -1483,6 +1483,115 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                 dCur += ae;
             }
 
+            // ── 10.3.2bis Passes utiles seulement ─────────────────
+            //  Une passe eloignee (offset d_k) ne sert que la ou il reste
+            //  de la matiere que les passes plus proches (d_k-1 ...) ne
+            //  peuvent pas atteindre : typiquement les coins du brut.
+            //  Ailleurs elle ne racle que quelques dixiemes (ou de l'air).
+            //  On ne garde que ces morceaux utiles, prolonges de chaque
+            //  cote jusqu'a un point ou la fraise est hors du brut (pour
+            //  entrer et sortir sans plonger dans la matiere).
+            if (closed && !restMach && passesContour.size() > 1) {
+                auto inPoly = [](const Path2D &poly, const QPointF &q) {
+                    bool in = false; const int n = poly.size();
+                    for (int i = 0, j = n - 1; i < n; j = i++) {
+                        const QPointF &a = poly[i], &b = poly[j];
+                        if (((a.y() > q.y()) != (b.y() > q.y())) &&
+                            (q.x() < (b.x()-a.x())*(q.y()-a.y())/(b.y()-a.y()) + a.x())) in = !in;
+                    }
+                    return in;
+                };
+                auto inArea = [&](const Paths2D &area, const QPointF &q) {
+                    int n = 0; for (const Path2D &pp : area) if (inPoly(pp, q)) ++n;
+                    return n % 2 == 1;
+                };
+                // offsets distincts, du plus proche au plus loin
+                QVector<double> offs;
+                for (const ContourPass &cp : passesContour)
+                    if (offs.isEmpty() || std::abs(offs.last() - cp.offset) > 1e-6) offs << cp.offset;
+                // centre hors du brut (la fraise le touche de 0.5 mm au plus)
+                const Paths2D brutProche = Clipper2Utils::offset(brutPaths, qMax(0.0, rOutil - 0.5), 1);
+                auto entreeSure = [&](const QPointF &q) { return !inArea(brutProche, q); };
+
+                QVector<ContourPass> garde;
+                int nRetires = 0;
+                for (const ContourPass &cp : passesContour) {
+                    const int k = offs.indexOf(cp.offset);
+                    if (k <= 0) { garde << cp; continue; }       // passe la plus proche : intacte
+                    // matiere hors de portee des passes plus proches
+                    const Paths2D portee = Clipper2Utils::offset(pathNoClose, offs[k-1] + rOutil, 1);
+                    const Paths2D reste  = Clipper2Utils::difference(brutPaths, portee);
+                    double aire = 0; for (const Path2D &q : reste) aire += Clipper2Utils::signedArea(q);
+                    if (reste.isEmpty() || std::abs(aire) < 0.05) { ++nRetires; continue; }
+                    const Paths2D utile = Clipper2Utils::offset(reste, qMax(0.05, rOutil - 0.1), 1);
+
+                    // polyligne re-echantillonnee (0.5 mm), ordre conserve
+                    Path2D src = cp.path;
+                    if (cp.isLoop && src.size() > 1) src.removeLast();
+                    Path2D fin; QVector<int> orig;
+                    const int n = src.size();
+                    const int nSeg = cp.isLoop ? n : n - 1;
+                    for (int i = 0; i < nSeg; ++i) {
+                        const QPointF a = src[i], b = src[(i+1) % n];
+                        const double l = std::hypot(b.x()-a.x(), b.y()-a.y());
+                        const int m = qMax(1, int(std::ceil(l / 0.5)));
+                        for (int t = 0; t < m; ++t) { fin << a + (b - a) * (double(t) / m); orig << (t == 0 ? 1 : 0); }
+                    }
+                    if (!cp.isLoop) { fin << src.last(); orig << 1; }
+                    const int N = fin.size();
+                    if (N < 2) { garde << cp; continue; }
+                    QVector<char> u(N), keep(N, 0);
+                    bool tout = true, rien = true;
+                    for (int i = 0; i < N; ++i) { u[i] = inArea(utile, fin[i]); tout &= bool(u[i]); rien &= !u[i]; }
+                    if (rien) { ++nRetires; continue; }
+                    if (tout) { garde << cp; continue; }
+                    // prolonger chaque morceau utile jusqu'a une entree sure
+                    for (int i = 0; i < N; ++i) {
+                        if (!u[i]) continue;
+                        keep[i] = 1;
+                        for (int s2 = 1; s2 < N; ++s2) {             // vers l'arriere
+                            int j = i - s2; if (j < 0) { if (!cp.isLoop) break; j += N; }
+                            keep[j] = 1; if (entreeSure(fin[j])) break;
+                        }
+                        for (int s2 = 1; s2 < N; ++s2) {             // vers l'avant
+                            int j = i + s2; if (j >= N) { if (!cp.isLoop) break; j -= N; }
+                            keep[j] = 1; if (entreeSure(fin[j])) break;
+                        }
+                    }
+                    bool toutGarde = true; for (char c : keep) toutGarde &= bool(c);
+                    if (toutGarde) { garde << cp; continue; }
+                    // decouper en morceaux (boucle : on part d'un point non garde)
+                    int st = 0; if (cp.isLoop) { while (st < N && keep[st]) ++st; }
+                    Path2D run;
+                    auto pousser = [&]() {
+                        if (run.size() >= 2) {
+                            // retirer les points intermediaires ajoutes (alignes)
+                            Path2D q; q << run.first();
+                            for (int i = 1; i + 1 < run.size(); ++i) {
+                                const QPointF uu = run[i] - q.last(), vv = run[i+1] - run[i];
+                                const double cr = uu.x()*vv.y() - uu.y()*vv.x();
+                                const double nu = std::hypot(uu.x(), uu.y()), nv = std::hypot(vv.x(), vv.y());
+                                if (nu < 1e-9 || nv < 1e-9 || std::abs(cr) > 1e-4 * nu * nv) q << run[i];
+                            }
+                            q << run.last();
+                            ContourPass np; np.offset = cp.offset; np.path = q; np.isLoop = false;
+                            garde << np;
+                        }
+                        run.clear();
+                    };
+                    for (int s2 = 0; s2 < N; ++s2) {
+                        const int i = cp.isLoop ? (st + s2) % N : s2;
+                        if (keep[i]) run << fin[i]; else pousser();
+                    }
+                    pousser();
+                    ++nRetires;
+                }
+                if (nRetires > 0) {
+                    passesContour = garde;
+                    out << comment(QString("Passes eloignees reduites aux zones utiles (coins du brut)"), blkId);
+                }
+            }
+
             // ── 10.3.3 Zone matiere RESIDUELLE pour la phase poche ──
             //  Zone = (brut+rOutil) MOINS (contour+dDernierContour).
             //  = parties du brut elargi qui n'ont jamais ete couvertes
@@ -1494,6 +1603,20 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                     Clipper2Utils::offset(pathNoClose, dDernierContour, 1);
                 zonePolygons = Clipper2Utils::difference(brutBigPaths,
                                                         contourPlusReserve);
+                // On ne garde une zone que si elle contient vraiment de la
+                // matiere que la derniere passe n'a pas atteinte.
+                if (closed && !zonePolygons.isEmpty()) {
+                    const Paths2D portee = Clipper2Utils::offset(pathNoClose, dDernierContour + rOutil - 0.05, 1);
+                    const Paths2D reste  = Clipper2Utils::difference(brutPaths, portee);
+                    Paths2D zGarde;
+                    for (const Path2D &z : zonePolygons) {
+                        Paths2D zz; zz << z;
+                        const Paths2D touche = Clipper2Utils::intersect(reste, Clipper2Utils::offset(zz, rOutil, 1));
+                        double a = 0; for (const Path2D &q : touche) a += Clipper2Utils::signedArea(q);
+                        if (std::abs(a) > 0.05) zGarde << z;
+                    }
+                    zonePolygons = zGarde;
+                }
             }
             const int nZones = zonePolygons.size();
 
