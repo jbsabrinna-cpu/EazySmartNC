@@ -2044,6 +2044,9 @@ void MainWindow::switchPage(int index)
     } else if (index == 1) {
         // Programme → sous-page courante (0=insertion 1=edit 2=sélection)
         ui->softkeyStack->setCurrentIndex(1 + m_progSkPage);
+        // softkeys d'un champ restées d'avant : on remet d'accord avec l'écran
+        if (m_programmePage && m_programmePage->unitEditor())
+            QTimer::singleShot(0, this, [this]{ m_programmePage->unitEditor()->actualiserSoftkeys(); });
     } else if (index == 2) {
         // Exécution → skPage_execution (index 4)
         ui->softkeyStack->setCurrentIndex(4);
