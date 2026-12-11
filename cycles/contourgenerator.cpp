@@ -1059,7 +1059,8 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                     "Position approche", blkId);
         out << line(GCodeLine::Rapid, "G0 Z"+fc(d.approche), "Approche Z", blkId);
         // R0/RL/RR : la plongee se fait DANS la matiere (gorge) -> jamais en G0
-        if (d.plongeeRapide && posOutil == 0) {
+        // Bloc Contour : la matiere peut etre tout autour -> jamais de G0 en Z
+        if (d.plongeeRapide && posOutil == 0 && !d.traceSimple) {
             out << line(GCodeLine::Rapid, "G0 Z"+fc(zNext), "Plongee rapide", blkId);
         } else {
             out << line(GCodeLine::Linear,
