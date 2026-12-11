@@ -20,11 +20,11 @@ ModeUsinWidget::ModeUsinWidget(QWidget *parent)
 QString ModeUsinWidget::styleTuile()
 {
     return QStringLiteral(
-        "QToolButton { border:1px solid #808080; border-radius:4px;"
+        "QToolButton { border:none; border-bottom:3px solid transparent; border-radius:0px;"
         " background:transparent; color:#404040; font-size:11pt; padding:6px; }"
-        "QToolButton:hover { border-color:#00AA00; }"
-        "QToolButton:checked { border:2px solid #00AA00; background:#E0E8FF;"
-        " color:#004400; font-weight:bold; }");
+        "QToolButton:hover { background:rgba(166,206,57,0.18); }"
+        "QToolButton:checked { border-bottom:3px solid #A6CE39; background:rgba(166,206,57,0.12);"
+        " color:#2E4A00; font-weight:bold; }");
 }
 
 void ModeUsinWidget::setupUi()

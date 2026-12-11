@@ -114,12 +114,12 @@ static void setSoftkeyIcon(QToolButton* btn, const QString& resPath,
     QPixmap src(resPath);
     if (!src.isNull()) {
         // Créer un pixmap carré 64x64 avec fond EazyNC et icône centrée au ratio
-        QPixmap canvas(64, 64);
-        canvas.fill(QColor("#D6D6D6"));
+        QPixmap canvas(164, 164);
+        canvas.fill(Qt::transparent);
         QPainter p(&canvas);
-        QPixmap scaled = src.scaled(60, 60, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        int x = (64 - scaled.width()) / 2;
-        int y = (64 - scaled.height()) / 2;
+        QPixmap scaled = src.scaled(160, 160, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+        int x = (164 - scaled.width()) / 2;
+        int y = (164 - scaled.height()) / 2;
         p.drawPixmap(x, y, scaled);
         p.end();
         btn->setIcon(QIcon(canvas));
@@ -127,15 +127,10 @@ static void setSoftkeyIcon(QToolButton* btn, const QString& resPath,
     }
 
     btn->setStyleSheet(
-        "QToolButton {"
-        "  border:1px solid #707070;"
-        "  border-radius:3px;"
-        "  padding:0px; margin:2px;"
-        "  background:#D6D6D6;"
-        "}"
-        "QToolButton:hover { border:2px solid #0000CC; background:#C8D8FF; }"
-        "QToolButton:pressed { border:2px solid #0000FF; background:#B0C8FF; }"
-        );
+        "QToolButton{border:none;border-right:1px solid rgba(128,128,128,90);"
+        "border-radius:0px;padding:0px;margin:2px 0px;background:transparent;}"
+        "QToolButton:hover{background:rgba(166,206,57,0.22);border-radius:4px;}"
+        "QToolButton:pressed{background:rgba(166,206,57,0.45);border-radius:4px;}");
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -2765,11 +2760,20 @@ static QWidget* makeSKPage(QStackedWidget *stack,
             btn->setToolButtonStyle(Qt::ToolButtonTextOnly);
             btn->setStyleSheet("font-size:7pt;");
         }
-        btn->setStyleSheet(btn->styleSheet() +
-                           "QToolButton{border:1px solid #909090;border-radius:3px;"
-                           "padding:0px;margin:2px;}"
-                           "QToolButton:hover{border:2px solid #0000CC;}"
-                           "QToolButton:pressed{border:3px solid #0000FF;background:rgba(0,0,200,0.1);}");
+        if (!px.isNull())
+            // Icône seule : pas de cadre, fond léger au survol / à l'appui,
+            // fin séparateur entre les softkeys
+            btn->setStyleSheet(
+                "QToolButton{border:none;border-right:1px solid rgba(128,128,128,90);"
+                "border-radius:0px;padding:2px;margin:2px 0px;background:transparent;}"
+                "QToolButton:hover{background:rgba(166,206,57,0.22);border-radius:4px;}"
+                "QToolButton:pressed{background:rgba(166,206,57,0.45);border-radius:4px;}");
+        else
+            btn->setStyleSheet(btn->styleSheet() +
+                               "QToolButton{border:1px solid #909090;border-radius:3px;"
+                               "padding:0px;margin:2px;}"
+                               "QToolButton:hover{border:2px solid #0000CC;}"
+                               "QToolButton:pressed{border:3px solid #0000FF;background:rgba(0,0,200,0.1);}");
 
         // Survol → cadre AIDE
         if (pp) {

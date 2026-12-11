@@ -3665,18 +3665,18 @@ void UnitEditor::setupFraisageTrouTab()
         wrap->setMinimumWidth(ModeUsinWidget::kTuileMinW);
         wrap->setMaximumWidth(ModeUsinWidget::kTuileMaxW);
         wrap->setStyleSheet(
-            "QWidget[modeBtn=true] { border:1px solid #808080; border-radius:4px;"
+            "QWidget[modeBtn=true] { border:none; border-bottom:3px solid transparent;"
             "background:transparent;  }"
         );
         // Clic sur le wrapper → cocher le radio
         QObject::connect(rb, &QRadioButton::toggled, wrap, [wrap, txt](bool checked){
             wrap->setStyleSheet(checked
-                ? "QWidget[modeBtn=true]{border:2px solid #00AA00;border-radius:4px;"
-                  "background:#E0E8FF;}"
-                : "QWidget[modeBtn=true]{border:1px solid #808080;border-radius:4px;"
+                ? "QWidget[modeBtn=true]{border:none;border-bottom:3px solid #A6CE39;"
+                  "background:rgba(166,206,57,0.12);}"
+                : "QWidget[modeBtn=true]{border:none;border-bottom:3px solid transparent;"
                   "background:transparent;}");
             txt->setStyleSheet(checked
-                ? "font-size:11pt;font-weight:bold;color:#004400;"
+                ? "font-size:11pt;font-weight:bold;color:#2E4A00;"
                 : "font-size:11pt;color:#404040;");
         });
         // Installer event filter pour capturer le clic sur le wrap

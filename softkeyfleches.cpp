@@ -74,6 +74,10 @@ void appliquer(QToolButton *b)
     b->setText(QString());
     b->setIcon(QIcon(new FlecheEngine(d, b)));
     b->setToolButtonStyle(Qt::ToolButtonIconOnly);
+    b->setStyleSheet(
+        "QToolButton{border:none;border-radius:0px;background:transparent;}"
+        "QToolButton:hover{background:rgba(166,206,57,0.22);border-radius:4px;}"
+        "QToolButton:pressed{background:rgba(166,206,57,0.45);border-radius:4px;}");
     const int h = qMax(18, int((b->height() > 30 ? b->height() : 60) * 0.42));
     b->setIconSize(QSize(2 * h, h));
 }
