@@ -1859,6 +1859,23 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                         codeEntree.clear();
                     }
 
+                    // Plongee vraiment hors brut : la fraise ne doit pas
+                    // toucher le brut (au plus 0.3 mm) a l'endroit ou elle
+                    // descend, sinon on recule dans la direction de sortie.
+                    {
+                        auto horsBrut = [&](const QPointF &q) {   // distance exterieure au brut
+                            const double dx = qMax(qMax(d.blkXmin - q.x(), q.x() - d.blkXmax), 0.0);
+                            const double dy = qMax(qMax(d.blkYmin - q.y(), q.y() - d.blkYmax), 0.0);
+                            return std::hypot(dx, dy);
+                        };
+                        if (horsBrut(appPt) < rOutil - 0.3) {
+                            QPointF q = startPt;
+                            for (int it = 0; it < 400 && horsBrut(q) < rOutil + 0.5; ++it)
+                                q += outDirS * 0.5;
+                            appPt = q;
+                            codeEntree.clear();
+                        }
+                    }
                     // Approche + plongee
                     out << line(GCodeLine::Rapid,
                                 QString("G0 X%1 Y%2").arg(fc(appPt.x()), fc(appPt.y())),
