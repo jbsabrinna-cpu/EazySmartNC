@@ -809,32 +809,66 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
         // Finition des parois : par tranche, sur leur hauteur reelle
         out << blank();
         out << comment("-- FINITION PAROIS --", blkId);
+        // Une même paroi traverse souvent plusieurs tranches (la tranche
+        // s'arrête au fond d'une autre poche ou au sommet d'un îlot ailleurs) :
+        // on la reconnaît d'une tranche à l'autre et on la finit en une fois
+        // sur toute sa hauteur, sinon elle était refaite à chaque tranche.
+        struct Paroi { Path2D p; double top, bot; bool presume; Paths2D ctx; };
+        auto signature = [](const Path2D &w, double &aire, QRectF &bb) {
+            aire = Clipper2Utils::signedArea(w);
+            double x0 = 1e18, y0 = 1e18, x1 = -1e18, y1 = -1e18;
+            for (const QPointF &q : w) { x0 = qMin(x0, q.x()); y0 = qMin(y0, q.y()); x1 = qMax(x1, q.x()); y1 = qMax(y1, q.y()); }
+            bb = QRectF(QPointF(x0, y0), QPointF(x1, y1));
+        };
+        auto meme = [&](const Path2D &a, const Path2D &b) {
+            double aa, ab; QRectF ba, bbx; signature(a, aa, ba); signature(b, ab, bbx);
+            return std::abs(aa - ab) < 0.05 + 1e-4 * std::abs(aa)
+                && std::abs(ba.left() - bbx.left()) < 0.02 && std::abs(ba.right() - bbx.right()) < 0.02
+                && std::abs(ba.top() - bbx.top()) < 0.02 && std::abs(ba.bottom() - bbx.bottom()) < 0.02;
+        };
+        QVector<Paroi> parois;
+        QVector<int> ouvertes;                       // parois prolongeables (tranche précédente)
+        double botPrec = 1e18;
         for (const Band &b : bands) {
-            const Paths2D walls = Clipper2Utils::offset(b.region, -rEff, 0, 0.005);
-            for (const Path2D &w : walls) {
+            const bool collee = std::abs(b.top - botPrec) < 1e-4;
+            QVector<int> nouvelles;
+            const Paths2D wallsB = Clipper2Utils::offset(b.region, -rEff, 0, 0.005);
+            for (const Path2D &w : wallsB) {
                 if (w.size() < 3) continue;
-                const Path2D p = rotated(w, w.first());
-                const QPointF a = p[0], c1 = p[1];
-                QPointF t(c1.x()-a.x(), c1.y()-a.y());
-                const double tl = std::hypot(t.x(), t.y());
-                if (tl > 1e-9) t /= tl;
-                QPointF nIn(-t.y(), t.x());
-                if (!climb) nIn = -nIn;
-                double e = qMax(1.0, d.surepLat + 0.5);
-                QPointF ap = a + nIn*e;
-                for (int k = 0; k < 10 && (!pointInArea(walls, ap) || distToLoops(walls, ap) < 0.5*e); ++k) { e *= 0.6; ap = a + nIn*e; }
-                curPresume = b.presume;
-                G0z(zSafe); G0xy(ap); descendTo(b.top + d.approche);
-                const double h = b.top - b.bot;
-                const int np = qMax(1, int(std::ceil(h / d.profPasse - 1e-6)));
-                for (int k = 1; k <= np; ++k) {
-                    G1z(b.top - h * k / np, fDesc);
-                    G1(a, fFin);
-                    for (int i = 1; i < p.size(); ++i) G1(p[i], fFin);
-                    G1(ap, fFin);
-                }
-                G0z(zSafe);
+                int trouve = -1;
+                if (collee)
+                    for (int k : ouvertes) if (meme(parois[k].p, w)) { trouve = k; break; }
+                if (trouve >= 0) { parois[trouve].bot = b.bot; nouvelles << trouve; }
+                else { parois.append({w, b.top, b.bot, b.presume, wallsB}); nouvelles << parois.size() - 1; }
             }
+            ouvertes = nouvelles; botPrec = b.bot;
+        }
+        const double pasF = d.passeFinition > 1e-6 ? d.passeFinition : d.profPasse;
+        for (const Paroi &pr : parois) {
+            const Path2D p = rotated(pr.p, pr.p.first());
+            const QPointF a = p[0], c1 = p[1];
+            QPointF t(c1.x()-a.x(), c1.y()-a.y());
+            const double tl = std::hypot(t.x(), t.y());
+            if (tl > 1e-9) t /= tl;
+            QPointF nIn(-t.y(), t.x());
+            if (!climb) nIn = -nIn;
+            // point d'approche dans la zone vidée (contexte : toutes les parois
+            // de la tranche, sinon l'intérieur d'un îlot passerait pour libre)
+            double e = qMax(1.0, d.surepLat + 0.5);
+            QPointF ap = a + nIn*e;
+            for (int k = 0; k < 10 && (!pointInArea(pr.ctx, ap) || distToLoops(pr.ctx, ap) < 0.5*e); ++k) { e *= 0.6; ap = a + nIn*e; }
+            curPresume = pr.presume;
+            G0z(zSafe); G0xy(ap); descendTo(pr.top + d.approche);
+            const double h = pr.top - pr.bot;
+            const int np = qMax(1, int(std::ceil(h / pasF - 1e-6)));
+            out << comment(QString("Paroi Z%1 a Z%2 : %3 passe(s)").arg(fc(pr.top), fc(pr.bot)).arg(np), blkId);
+            for (int k = 1; k <= np; ++k) {
+                G1z(pr.top - h * k / np, fDesc);
+                G1(a, fFin);
+                for (int i = 1; i < p.size(); ++i) G1(p[i], fFin);
+                G1(ap, fFin);
+            }
+            G0z(zSafe);
         }
     }
     out << emitRetrait(d.sautBride, blkId);
