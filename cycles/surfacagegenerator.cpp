@@ -83,7 +83,8 @@ QVector<GCodeLine> SurfacageGenerator::generate(int blkId)
             if (!enHaut) out << line(GCodeLine::Rapid, "G0 Z" + fc(zHaut), "", blkId);
             out << line(GCodeLine::Rapid, "G0 X" + fc(x) + " Y" + fc(y), "", blkId);
             out << line(GCodeLine::Rapid, "G0 Z" + fc(zHaut), "", blkId);
-            out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + fDesc, "Descente hors matiere", blkId);
+            if (d.descenteMode == 4) out << line(GCodeLine::Rapid, "G0 Z" + fc(z), "Descente hors matiere (FMAX)", blkId);
+            else out << line(GCodeLine::Linear, "G1 Z" + fc(z) + " " + fDesc, "Descente hors matiere", blkId);
             enHaut = false;
         };
         auto g1 = [&](double x, double y, const QString &fd = QString()) {

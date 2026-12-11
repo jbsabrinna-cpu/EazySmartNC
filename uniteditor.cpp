@@ -1220,8 +1220,11 @@ void UnitEditor::setupContourTab()
     // ╔══════════════════════════════════════════════════════════╗
     // ║  NOUVEAU : PLONGÉE Z                                     ║
     // ╚══════════════════════════════════════════════════════════╝
-    form->addRow(sepLine());
-    form->addRow(secLabel("PLONGÉE Z"));
+    {   // section cachée : la plongée rapide est le choix FMAX de l'avance de descente
+        QWidget *sl = sepLine(); QWidget *st = secLabel("PLONGÉE Z");
+        form->addRow(sl); form->addRow(st);
+        sl->setVisible(false); st->setVisible(false);
+    }
     {
         auto *box = new QWidget;
         auto *lay = new QHBoxLayout(box);
@@ -1235,6 +1238,9 @@ void UnitEditor::setupContourTab()
         lay->addWidget(m_cntRbPlongeeF);
         lay->addStretch();
         form->addRow("Plongée", box);
+        // doublon du choix FMAX de l'avance de descente (Sommaire) : caché
+        box->setVisible(false);
+        if (auto *lbl = form->labelForField(box)) lbl->setVisible(false);
         connect(m_cntRbPlongeeG0, &QRadioButton::toggled, this, [this](bool){ if(!m_syncing) emit dataChanged(); });
         connect(m_cntRbPlongeeF,  &QRadioButton::toggled, this, [this](bool){ if(!m_syncing) emit dataChanged(); });
     }
@@ -1471,11 +1477,11 @@ void UnitEditor::setupContourTab()
                             if (auto *w = it->widget()) if (qobject_cast<QFrame*>(w) && !qobject_cast<QLabel*>(w)) m_cntOnlyRows << w;
                 }
         };
-        addSection("FINITION"); addSection("PLONGÉE Z");
+        addSection("FINITION");
         addSection("ENTRÉE MATIÈRE"); addSection("SORTIE MATIÈRE");
         m_cntOnlyRows << m_cntZDepart << m_cntProfondeur << m_cntNomFichier
                       << m_cntRbFinitContour->parentWidget()
-                      << m_cntToolRefEbauche << m_cntRbPlongeeG0->parentWidget();
+                      << m_cntToolRefEbauche;
 
         // ── Sommaire du contour : tout se règle aussi ici (relié au PM) ──
         if (QLayout *lay = ui->lblSomModelePts ? ui->lblSomModelePts->parentWidget()->layout() : nullptr) {
@@ -1998,10 +2004,18 @@ void UnitEditor::onSomSFocused()
     setSkContext(SK_SPINDLE, labs, m_modeS,
                  ui->editSomS->text() + (m_modeS==0?" tr/min":" m/min"));
 }
+// FMAX : seulement pour les blocs qui prennent leur passe HORS matiere
+// (Contour, Détourage, Surfaçage, Rainure ouverte)
+bool UnitEditor::fmaxPossible() const
+{
+    return (m_blockMode == Contour && !m_pocMode) || m_surfMode || m_rainModeOn;
+}
 void UnitEditor::onSomDescFocused()
 {
-    static const QStringList labs  = {"F","Fu","Fz"};
-    static const QStringList units = {"mm/min","mm/tr","mm/dent"};
+    QStringList labs  = {"F","Fu","Fz"};
+    QStringList units = {"mm/min","mm/tr","mm/dent"};
+    if (fmaxPossible()) { labs << "FMAX"; units << QString::fromUtf8("mm/min (dans la matière)"); }
+    if (m_modeDescente >= labs.size()) m_modeDescente = 0;
     setSkContext(SK_DESCENTE, labs, m_modeDescente,
                  ui->editSomDescente->text()+" "+units[m_modeDescente]);
 }
@@ -2348,8 +2362,9 @@ void UnitEditor::updateBadgeS()
 }
 void UnitEditor::updateBadgeDescente()
 {
-    static const QStringList labs  = {"F","Fu","Fz"};
-    static const QStringList units = {"mm/min","mm/tr","mm/dent"};
+    static const QStringList labs  = {"F","Fu","Fz","FMAX"};
+    static const QStringList units = {"mm/min","mm/tr","mm/dent","mm/min"};
+    if (m_modeDescente < 0 || m_modeDescente > 3 || (m_modeDescente == 3 && !fmaxPossible())) m_modeDescente = 0;
     ui->lblSomDescenteMode->setText(labs[m_modeDescente]);
     ui->lblSomDescenteUnit->setText(units[m_modeDescente]);
     ui->lblToolDescente->setText(QString("Avance plongée (%1)").arg(units[m_modeDescente]));
@@ -2540,7 +2555,7 @@ void UnitEditor::load(const PocheData &d)
     ui->editSomS->setText(QString::number(d.spindleVal)); ui->editToolS->setText(QString::number(d.spindleVal));
     m_modeS = d.spindleByVc ? 1 : 0;
     ui->editSomDescente->setText(QString::number(d.descenteVal)); ui->editToolDescente->setText(QString::number(d.descenteVal));
-    m_modeDescente = d.descenteMode;
+    m_modeDescente = descIdx(d.descenteMode);
     ui->editSomPendul->setText(QString::number(d.pendulVal)); ui->editToolPendul->setText(QString::number(d.pendulVal));
     m_modePendul = d.pendulMode;
     ui->editSomAvance->setText(QString::number(d.avanceVal)); ui->editToolAvance->setText(QString::number(d.avanceVal));
@@ -2686,7 +2701,7 @@ PocheData UnitEditor::save() const
 
     d.toolRef        = ui->editSomT->text();       d.toolByName     = m_toolByName;
     d.spindleVal     = ui->editSomS->text().toDouble(); d.spindleByVc= (m_modeS==1);
-    d.descenteVal    = ui->editSomDescente->text().toDouble(); d.descenteMode = m_modeDescente;
+    d.descenteVal    = ui->editSomDescente->text().toDouble(); d.descenteMode = descMode(m_modeDescente);
     d.pendulVal      = ui->editSomPendul->text().toDouble();  d.pendulMode   = m_modePendul;
     d.avanceVal      = ui->editSomAvance->text().toDouble(); d.avanceMode   = m_modeAvance;
     d.fonctionM1     = ui->editToolFM1->text();    d.fonctionM2     = ui->editToolFM2->text();
@@ -2789,7 +2804,7 @@ void UnitEditor::load(const TrouData &d)
     ui->editSomS->setText(QString::number(d.spindleVal)); ui->editToolS->setText(QString::number(d.spindleVal));
     m_modeS = d.spindleByVc ? 1 : 0;
     ui->editSomDescente->setText(QString::number(d.descenteVal)); ui->editToolDescente->setText(QString::number(d.descenteVal));
-    m_modeDescente = d.descenteMode;
+    m_modeDescente = descIdx(d.descenteMode);
     ui->editToolFM1->setText(d.fonctionM1); ui->editToolFM2->setText(d.fonctionM2);
     ui->editToolDL->setText(QString::number(d.DL)); ui->editToolDR->setText(QString::number(d.DR));
     (d.brocheCW ? ui->radioM03 : ui->radioM04)->setChecked(true);
@@ -2872,7 +2887,7 @@ TrouData UnitEditor::saveTrou() const
     TrouData d;
     d.toolRef      = ui->editSomT->text();           d.toolByName   = m_toolByName;
     d.spindleVal   = ui->editSomS->text().toDouble(); d.spindleByVc = (m_modeS==1);
-    d.descenteVal  = ui->editSomDescente->text().toDouble(); d.descenteMode = m_modeDescente;
+    d.descenteVal  = ui->editSomDescente->text().toDouble(); d.descenteMode = descMode(m_modeDescente);
     d.fonctionM1   = ui->editToolFM1->text();        d.fonctionM2   = ui->editToolFM2->text();
     d.DL           = ui->editToolDL->text().toDouble(); d.DR = ui->editToolDR->text().toDouble();
     d.brocheCW     = ui->radioM03->isChecked();
@@ -3013,7 +3028,7 @@ void UnitEditor::load(const ContourData &d)
     m_modeS = d.spindleByVc ? 1 : 0;
     ui->editSomDescente->setText(QString::number(d.descenteVal));
     ui->editToolDescente->setText(QString::number(d.descenteVal));
-    m_modeDescente = d.descenteMode;
+    m_modeDescente = descIdx(d.descenteMode);
     ui->editSomAvance->setText(QString::number(d.avanceVal));
     ui->editToolAvance->setText(QString::number(d.avanceVal));
     m_modeAvance = d.avanceMode;
@@ -3157,7 +3172,7 @@ ContourData UnitEditor::saveContour() const
     d.spindleVal   = ui->editSomS->text().toDouble();
     d.spindleByVc  = (m_modeS == 1);
     d.descenteVal  = ui->editSomDescente->text().toDouble();
-    d.descenteMode = m_modeDescente;
+    d.descenteMode = descMode(m_modeDescente);
     d.avanceVal    = ui->editSomAvance->text().toDouble();
     d.avanceMode   = m_modeAvance;
     // Avance pendulaire (rampe / helice) : n'etait pas enregistree -> perdue a l'Enreg.
@@ -3197,7 +3212,7 @@ ContourData UnitEditor::saveContour() const
                    : (m_cntPm.mode[2] && m_cntPm.mode[2]->isChecked() && !m_pocMode) ? 2 : 0;
 
     // ── NOUVEAU : Plongée Z ─────────────────────────────────
-    d.plongeeRapide = m_cntRbPlongeeG0 ? m_cntRbPlongeeG0->isChecked() : true;
+    d.plongeeRapide = (d.descenteMode == 4);     // FMAX = descente hors matière en rapide
 
     // ── Mode d'approche (un seul réglage entrée + sortie) ───
     d.typeEntree = (m_cntPm.app[0] && m_cntPm.app[0]->isChecked()) ? 1
@@ -4045,7 +4060,7 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
         if (posG0) ui->editSomDescente->clear();
         else ui->editSomDescente->setText(QString::number(d.avanceLiaison, 'f', 3));
     }
-    m_modeDescente = d.descenteMode;
+    m_modeDescente = descIdx(d.descenteMode);
     ui->editToolFM1->setText(d.fonctionM1);
     ui->editToolFM2->setText(d.fonctionM2);
 

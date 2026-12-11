@@ -74,6 +74,7 @@ QString BlockGenerator::avanceStr(double val, int mode,
     const int Z = (nbDents > 0) ? nbDents : 1;
     // Garde-fou anciens fichiers : une valeur < 2 en « mm/min » est en
     // réalité une avance par dent (ex 0.05) -> on la convertit.
+    if (mode == 4) mode = 0;                 // FMAX : la valeur sert aux descentes dans la matière
     if ((mode == 0 || mode == 3) && val < 2.0 && S > 0)
         mode = 2;
     switch (mode) {
