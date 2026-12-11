@@ -2014,7 +2014,7 @@ void UnitEditor::onSomDescFocused()
 {
     QStringList labs  = {"F","Fu","Fz"};
     QStringList units = {"mm/min","mm/tr","mm/dent"};
-    if (fmaxPossible()) { labs << "F-rapide"; units << QString::fromUtf8("mm/min (dans la matière)"); }
+    if (fmaxPossible()) { labs << "F-rapide"; units << "mm/min"; }
     if (m_modeDescente >= labs.size()) m_modeDescente = 0;
     setSkContext(SK_DESCENTE, labs, m_modeDescente,
                  ui->editSomDescente->text()+" "+units[m_modeDescente]);
