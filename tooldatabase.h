@@ -72,6 +72,22 @@ struct ToolData
     double  DL = 0.0;   // correcteur longueur delta (mm)
     double  DR = 0.0;   // correcteur rayon delta (mm)
 
+    // ── Point de jauge (palpage de la longueur par la macro M6) ──
+    //  Fraise sans coupe au centre (plaquettes, grande avance) : le
+    //  palpeur d'outil ne doit pas toucher le centre, la macro décale
+    //  l'outil en X+ de decalageJauge() avant de palper.
+    //  0 = centre, 1 = bord (rayon R), 2 = grande avance (R − R2), 3 = valeur libre
+    int     jaugeMode   = 0;
+    double  jaugeValeur = 0.0;   // décalage saisi (mode 3)
+    double  decalageJauge() const {
+        switch (jaugeMode) {
+        case 1:  return qMax(0.0, Routil);
+        case 2:  return qMax(0.0, Routil - Routil2);
+        case 3:  return qMax(0.0, jaugeValeur);
+        default: return 0.0;
+        }
+    }
+
     // ── Offsets Centroid (arrière-plan) ───────────────────────
     int     HNumber     = 0;
     int     DNumber     = 0;

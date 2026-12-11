@@ -360,6 +360,7 @@ void ToolTableDialog::setLectureSeule(bool ro)
         for (QComboBox *cb : m_formPanel->findChildren<QComboBox*>()) cb->setEnabled(!ro);
         for (QAbstractButton *ab : m_formPanel->findChildren<QAbstractButton*>())
             if (ab != m_fAnnuler && ab != m_fValider) ab->setEnabled(!ro);
+        majJauge();
     }
     if (ro && m_lblInfo)
         m_lblInfo->setText(QString::fromUtf8("Choisissez l'outil (double-clic ou « Utiliser cet outil »)  ·  "
@@ -962,6 +963,33 @@ void ToolTableDialog::buildFormPanel()
     addLine(cl, "DL (delta longueur)",  m_fDL,          "DL");
     addLine(cl, "DR (delta rayon)",     m_fDR,          "DR");
 
+    // ── Palpage de la longueur ──────────────────────────────────
+    //  Fraise sans coupe au centre : la macro M6 décale l'outil en X+
+    //  au-dessus du palpeur pour toucher sur une dent, pas au centre.
+    cl->addWidget(secLabel("PALPAGE LONGUEUR (JAUGE)"));
+    {
+        auto *row = new QHBoxLayout;
+        row->setSpacing(8);
+        auto *lbl = fieldLabel(QString::fromUtf8("Point de jauge"));
+        lbl->setMinimumWidth(170);
+        m_fJauge = new QComboBox;
+        m_fJauge->addItem(QString::fromUtf8("Centre (coupe au centre)"));
+        m_fJauge->addItem(QString::fromUtf8("Bord : décalé du rayon R"));
+        m_fJauge->addItem(QString::fromUtf8("Grande avance : décalé de R − R2"));
+        m_fJauge->addItem(QString::fromUtf8("Valeur libre"));
+        m_fJauge->setToolTip(QString::fromUtf8(
+            "Où le palpeur d'outil touche la fraise pendant le M6.\n"
+            "Fraise sans coupe au centre (plaquettes, grande avance) :\n"
+            "la macro décale l'outil en X+ de cette valeur avant de palper."));
+        row->addWidget(lbl);
+        row->addWidget(m_fJauge, 1);
+        cl->addLayout(row);
+    }
+    addLine(cl, QString::fromUtf8("Décalage X+ palpage (mm)"), m_fJaugeVal, "jauge");
+    connect(m_fJauge, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int){ majJauge(); });
+    for (QLineEdit *le : { m_fR, m_fR2 })
+        connect(le, &QLineEdit::textChanged, this, [this](const QString&){ majJauge(); });
+
     cl->addStretch(1);
     scrollL->setWidget(contentL);
     split->addWidget(scrollL);
@@ -1050,6 +1078,8 @@ void ToolTableDialog::buildFormPanel()
         d.nbDents       = m_fNbDents->text().toInt();
         d.DL            = m_fDL->text().toDouble();
         d.DR            = m_fDR->text().toDouble();
+        d.jaugeMode     = qBound(0, m_fJauge->currentIndex(), 3);
+        d.jaugeValeur   = d.jaugeMode == 3 ? qMax(0.0, m_fJaugeVal->text().toDouble()) : 0.0;
         // Longueur : CNC12 en est maître (macro M6) -> on garde sa valeur
         ToolDatabase::instance().save();
         bool versCnc = false;
@@ -1091,6 +1121,27 @@ void ToolTableDialog::buildFormPanel()
 }
 
 // ═══════════════════════════════════════════════════════════════
+//  majJauge — le décalage se calcule depuis R / R2, sauf en valeur libre
+// ═══════════════════════════════════════════════════════════════
+void ToolTableDialog::majJauge()
+{
+    if (!m_fJauge || !m_fJaugeVal) return;
+    const int mode = m_fJauge->currentIndex();
+    const double R = m_fR->text().toDouble(), R2 = m_fR2->text().toDouble();
+    const bool libre = (mode == 3);
+    m_fJaugeVal->setReadOnly(!libre || m_lectureSeule);
+    m_fJaugeVal->setEnabled(mode != 0);
+    if (!libre) {
+        const double v = mode == 1 ? R : mode == 2 ? qMax(0.0, R - R2) : 0.0;
+        m_fJaugeVal->setText(mode == 0 ? QString() : QString::number(v, 'f', 3));
+    }
+    if (mode == 2 && R2 <= 1e-9)
+        m_fJaugeVal->setToolTip(QString::fromUtf8("R2 vide : renseigner le rayon de bec (R2) de la grande avance"));
+    else
+        m_fJaugeVal->setToolTip(QString::fromUtf8("Décalage en X+ au-dessus du palpeur d'outil avant de palper la longueur"));
+}
+
+// ═══════════════════════════════════════════════════════════════
 //  loadToolToForm — remplit le formulaire de droite avec les
 //  données de l'outil sélectionné dans la liste, et rafraîchit
 //  le dessin dynamique.
@@ -1128,6 +1179,9 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
 
     m_fDL->setText(t.DL != 0.0 ? QString::number(t.DL, 'f', 3) : QString());
     m_fDR->setText(t.DR != 0.0 ? QString::number(t.DR, 'f', 3) : QString());
+    m_fJaugeVal->setText(t.jaugeMode == 3 ? QString::number(t.jaugeValeur, 'f', 3) : QString());
+    m_fJauge->setCurrentIndex(qBound(0, t.jaugeMode, 3));
+    majJauge();
 
     if (m_fPreview)
         m_fPreview->setProfil(t.Ltotale, t.rayonQueue, t.REpaulement, t.LsousPince);

@@ -198,6 +198,9 @@ private:
     // Usure
     QLineEdit *m_fDL          = nullptr;
     QLineEdit *m_fDR          = nullptr;
+    QComboBox *m_fJauge       = nullptr;   // point de jauge (palpage longueur)
+    QLineEdit *m_fJaugeVal    = nullptr;   // décalage X+ du palpage (mm)
+    void       majJauge();
 
     // Boutons
     QPushButton *m_fAnnuler   = nullptr;

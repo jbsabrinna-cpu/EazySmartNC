@@ -39,6 +39,8 @@ QJsonObject ToolData::toJson() const
     o["pitch"]       = pitch;
     o["DL"]          = DL;
     o["DR"]          = DR;
+    o["jaugeMode"]   = jaugeMode;
+    o["jaugeValeur"] = jaugeValeur;
     // Offsets Centroid
     o["HNumber"]     = HNumber;
     o["DNumber"]     = DNumber;
@@ -77,6 +79,8 @@ ToolData ToolData::fromJson(const QJsonObject &o)
     d.pitch       = o["pitch"].toDouble();
     d.DL          = o["DL"].toDouble();
     d.DR          = o["DR"].toDouble();
+    d.jaugeMode   = qBound(0, o["jaugeMode"].toInt(0), 3);
+    d.jaugeValeur = o["jaugeValeur"].toDouble();
     d.HNumber     = o["HNumber"].toInt();
     d.DNumber     = o["DNumber"].toInt();
     d.spindleSpeed= o["spindleSpeed"].toInt();
@@ -318,6 +322,8 @@ void ToolDatabase::mergeJson(const QJsonObject &root)
         td->nbDents     = o["nbDents"].toInt(td->nbDents);
         td->angleRampe  = o["angleRampe"].toDouble(td->angleRampe);
         td->pitch       = o["pitch"].toDouble(td->pitch);
+        td->jaugeMode   = qBound(0, o["jaugeMode"].toInt(td->jaugeMode), 3);
+        td->jaugeValeur = o["jaugeValeur"].toDouble(td->jaugeValeur);
         // DL/DR : correcteurs delta — seulement si petites valeurs (< 5mm)
         // Les grandes valeurs dans l'ancien JSON = longueur/rayon outil mal placés → ignorer
         double jsonDL = o["DL"].toDouble(0.0);

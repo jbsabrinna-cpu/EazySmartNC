@@ -1,0 +1,69 @@
+;------------------------------------------------------------------------------
+; Fichier : mfunc6.mac
+; Description : palpage de l'outil, enregistrement de la longueur dans la table
+;               d'outils de CNC12 et validation de l'outil en broche (H au DRO)
+; Note : pour changement d'outil manuel
+; Version : v4 (francais) - saut graphique/recherche, M5/M9 avant le changement,
+;           meme outil deja palpe -> choix de l'operateur (garder ou repalper),
+;           point de jauge decale pour les fraises sans coupe au centre
+;------------------------------------------------------------------------------
+
+; Le palpeur d'outil fixe (Tool Touch Fix) doit etre regle dans le Wizard CNC12
+; Le parametre P003=6 correspond a la position memorisee du palpeur
+;
+; Point de jauge (v4) : #149002 = decalage en X+ du palpage (mm), ecrit par
+; EazySmartNC juste avant chaque T.. M6 (0 = palpage au centre, comme avant).
+; Fraise sans coupe au centre (plaquettes, grande avance) : la fraise est
+; decalee au-dessus du palpeur pour toucher sur une dent / plaquette.
+; La macro remet #149002 a 0 a la fin : un M6 tape a la main palpe au centre.
+
+IF #50001                        ; Empeche la lecture anticipee
+IF #4201 || #4202 THEN GOTO 1000 ; Rien a faire pendant le graphique ou la recherche
+
+;-- Meme outil deja palpe ? --
+; #149001 = dernier outil palpe par cette macro (variable conservee au redemarrage)
+IF #4120 != #149001 THEN GOTO 400
+#32100 = 0
+M224 #32100 "Cet outil a deja ete palpe.\n\n1 = garder sa hauteur (pas de palpage)\n0 ou Cycle Start = palper a nouveau\n\nChoix :"
+IF #32100 == 1 THEN GOTO 900
+N400
+
+M5                               ; Arret broche avant de toucher l'outil
+M9                               ; Arret arrosage
+
+N500  ; Verification de la configuration du palpeur
+G65 "C:\cncm\system\tt_check_configuration.cnc"
+
+;-- Position de changement d'outil --
+N600
+G53 Z0                           ; Degagement Z (coordonnees machine, a adapter)
+G53 X0 Y-400                     ; Position X Y du changement d'outil (a adapter)
+G53 Z0                           ; Hauteur Z du changement d'outil (a adapter)
+M200 "Mettre l'outil en place, puis Cycle Start pour continuer..."
+IF #149002 > 0 THEN M200 "Palpage decale (pas de coupe au centre) :\ntourner la fraise a la main pour mettre\nune dent / plaquette cote X+ (vers le palpeur).\nCycle Start pour continuer..."
+G53 Z0                           ; Degagement avant le palpage (a adapter)
+
+;-- Palpage de l'outil, bloc 550 --
+N550
+IF #9432 == 0 THEN G30 P003 G91 X0 Y0 Z0
+IF #9432 == 0 && #149002 > 0 THEN G91 G0 X[#149002]   ; Decalage du point de jauge
+IF #9432 == 1 THEN M201 "Deplacement vers le palpeur\nCycle Start pour continuer."
+
+M115 /Z P[#33001] F[#33002]       ; Descente rapide jusqu'au contact
+M116 /Z P-[#33001] F[#33003]      ; Petit degagement
+M115 /Z P[#33001] F[#33003]       ; Palpage lent
+
+G10 H[#12000] R[#5023]            ; Enregistre la longueur dans la table d'outils
+G43 H[#12000]                     ; Applique la correction de longueur
+#149001 = #4120                   ; Memorise l'outil palpe
+
+G90                               ; Retour en coordonnees absolues
+G53 Z0                            ; Retour Z en haut (a adapter)
+GOTO 1000
+
+;-- Meme outil garde : on applique la hauteur deja enregistree --
+N900
+G43 H[#12000]                     ; Hauteur deja dans la table d'outils
+
+N1000                            ; Fin de la macro
+#149002 = 0                      ; Point de jauge remis au centre pour le prochain M6
