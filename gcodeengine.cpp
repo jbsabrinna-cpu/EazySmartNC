@@ -59,7 +59,7 @@ GCodeLine GCodeEngine::comment(const QString &txt, int blkId)
 // mode 3 = mm/min  (direct)
 QString GCodeEngine::avanceStr(double val, int mode, double S, int nbDents)
 {
-    if (mode == 4) mode = 0;                 // FMAX (descente hors matière)
+    if (mode == 4) mode = 0;                 // F-rapide (descente hors matière)
     if (val <= 0.0) return "F0";
     double Fmmmin = val;
     QString cmt;

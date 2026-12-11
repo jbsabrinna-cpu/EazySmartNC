@@ -142,7 +142,7 @@ QVector<GCodeLine> RainureGenerator::generate(int blkId)
             if (!enHaut) g0z(zHaut);
             g0(u, v);
             g0z(zHaut);
-            if (d.descenteMode == 4) g0z(z, "Descente hors matiere (FMAX)");
+            if (d.descenteMode == 4) g0z(z, "Descente hors matiere (F-rapide)");
             else g1z(z, fDesc, "Descente hors matiere");
             enHaut = false;
         };

@@ -1220,7 +1220,7 @@ void UnitEditor::setupContourTab()
     // ╔══════════════════════════════════════════════════════════╗
     // ║  NOUVEAU : PLONGÉE Z                                     ║
     // ╚══════════════════════════════════════════════════════════╝
-    {   // section cachée : la plongée rapide est le choix FMAX de l'avance de descente
+    {   // section cachée : la plongée rapide est le choix F-rapide de l'avance de descente
         QWidget *sl = sepLine(); QWidget *st = secLabel("PLONGÉE Z");
         form->addRow(sl); form->addRow(st);
         sl->setVisible(false); st->setVisible(false);
@@ -1238,7 +1238,7 @@ void UnitEditor::setupContourTab()
         lay->addWidget(m_cntRbPlongeeF);
         lay->addStretch();
         form->addRow("Plongée", box);
-        // doublon du choix FMAX de l'avance de descente (Sommaire) : caché
+        // doublon du choix F-rapide de l'avance de descente (Sommaire) : caché
         box->setVisible(false);
         if (auto *lbl = form->labelForField(box)) lbl->setVisible(false);
         connect(m_cntRbPlongeeG0, &QRadioButton::toggled, this, [this](bool){ if(!m_syncing) emit dataChanged(); });
@@ -2004,7 +2004,7 @@ void UnitEditor::onSomSFocused()
     setSkContext(SK_SPINDLE, labs, m_modeS,
                  ui->editSomS->text() + (m_modeS==0?" tr/min":" m/min"));
 }
-// FMAX : seulement pour les blocs qui prennent leur passe HORS matiere
+// F-rapide : seulement pour les blocs qui prennent leur passe HORS matiere
 // (Contour, Détourage, Surfaçage, Rainure ouverte)
 bool UnitEditor::fmaxPossible() const
 {
@@ -2014,7 +2014,7 @@ void UnitEditor::onSomDescFocused()
 {
     QStringList labs  = {"F","Fu","Fz"};
     QStringList units = {"mm/min","mm/tr","mm/dent"};
-    if (fmaxPossible()) { labs << "FMAX"; units << QString::fromUtf8("mm/min (dans la matière)"); }
+    if (fmaxPossible()) { labs << "F-rapide"; units << QString::fromUtf8("mm/min (dans la matière)"); }
     if (m_modeDescente >= labs.size()) m_modeDescente = 0;
     setSkContext(SK_DESCENTE, labs, m_modeDescente,
                  ui->editSomDescente->text()+" "+units[m_modeDescente]);
@@ -2362,7 +2362,7 @@ void UnitEditor::updateBadgeS()
 }
 void UnitEditor::updateBadgeDescente()
 {
-    static const QStringList labs  = {"F","Fu","Fz","FMAX"};
+    static const QStringList labs  = {"F","Fu","Fz","F-rapide"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent","mm/min"};
     if (m_modeDescente < 0 || m_modeDescente > 3 || (m_modeDescente == 3 && !fmaxPossible())) m_modeDescente = 0;
     ui->lblSomDescenteMode->setText(labs[m_modeDescente]);
@@ -3212,7 +3212,7 @@ ContourData UnitEditor::saveContour() const
                    : (m_cntPm.mode[2] && m_cntPm.mode[2]->isChecked() && !m_pocMode) ? 2 : 0;
 
     // ── NOUVEAU : Plongée Z ─────────────────────────────────
-    d.plongeeRapide = (d.descenteMode == 4);     // FMAX = descente hors matière en rapide
+    d.plongeeRapide = (d.descenteMode == 4);     // F-rapide = descente hors matière en rapide
 
     // ── Mode d'approche (un seul réglage entrée + sortie) ───
     d.typeEntree = (m_cntPm.app[0] && m_cntPm.app[0]->isChecked()) ? 1

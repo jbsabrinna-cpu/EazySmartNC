@@ -513,8 +513,8 @@ private:
     bool            m_readOnly       = false;
     SoftkeyContext  m_skContext      = SK_NONE;
     int             m_modeS         = 0;
-    int             m_modeDescente  = 0;      // index softkey : 0 F, 1 Fu, 2 Fz, 3 FMAX
-    // FMAX (descente hors matiere en rapide) : stocke 4 dans descenteMode
+    int             m_modeDescente  = 0;      // index softkey : 0 F, 1 Fu, 2 Fz, 3 F-rapide
+    // F-rapide (descente hors matiere en rapide) : stocke 4 dans descenteMode
     static int descIdx(int mode)  { return mode == 4 ? 3 : (mode == 3 ? 0 : qBound(0, mode, 2)); }
     static int descMode(int idx)  { return idx == 3 ? 4 : idx; }
     bool fmaxPossible() const;

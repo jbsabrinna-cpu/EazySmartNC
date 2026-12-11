@@ -567,7 +567,7 @@ static ContourData contourFromJson(const QJsonObject &o)
     d.positionOutil    = o["positionOutil"].toInt(0);
     // ── Nouveaux champs : plongée + entrée/sortie matière ────
     d.plongeeRapide = o["plongeeRapide"].toBool(true);
-    // Ancien réglage « Plongée G0 » (onglet PM) -> choix FMAX de l'avance de descente
+    // Ancien réglage « Plongée G0 » (onglet PM) -> choix F-rapide de l'avance de descente
     if (d.plongeeRapide && d.descenteMode != 4 && !o.contains("traceSimple")) d.descenteMode = 4;
     d.plongeeRapide = (d.descenteMode == 4);
     d.typeEntree    = o["typeEntree"].toInt(0);
@@ -4074,14 +4074,14 @@ void ProgrammePage::insertContour()
     // Bloc CONTOUR : la fraise suit le trait (cycle 25 TNC)
     BlockData b; b.id = m_nextId++; b.type = BlockType::Contour; b.name = "Contour";
     ContourData cd; cd.traceSimple = true; cd.surepLat = 0.0; cd.modeUsin = 1;
-    cd.descenteMode = 4; cd.plongeeRapide = true;   // prise de passe hors matière : FMAX
+    cd.descenteMode = 4; cd.plongeeRapide = true;   // prise de passe hors matière : F-rapide
     b.data = contourToJson(cd);
     addBlock(b);
 }
 void ProgrammePage::insertDetourage()
 {
     BlockData b; b.id = m_nextId++; b.type = BlockType::Contour; b.name = QString::fromUtf8("Détourage");
-    ContourData cd; cd.descenteMode = 4; cd.plongeeRapide = true;   // prise de passe hors brut : FMAX
+    ContourData cd; cd.descenteMode = 4; cd.plongeeRapide = true;   // prise de passe hors brut : F-rapide
     b.data = contourToJson(cd);
     addBlock(b);
 }
