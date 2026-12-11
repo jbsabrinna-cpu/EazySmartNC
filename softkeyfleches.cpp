@@ -74,8 +74,8 @@ void appliquer(QToolButton *b)
     b->setText(QString());
     b->setIcon(QIcon(new FlecheEngine(d, b)));
     b->setToolButtonStyle(Qt::ToolButtonIconOnly);
-    const int h = qMax(24, b->height() > 30 ? b->height() - 16 : 36);
-    b->setIconSize(QSize(qMin(2 * h, qMax(40, b->width() - 12)), h));
+    const int h = qMax(18, int((b->height() > 30 ? b->height() : 60) * 0.42));
+    b->setIconSize(QSize(2 * h, h));
 }
 
 class Filtre : public QObject
@@ -87,8 +87,8 @@ protected:
             if (auto *b = qobject_cast<QToolButton *>(o)) {
                 if (b->property("eazyFleche").toBool()) {
                     if (e->type() == QEvent::Resize) {
-                        const int h = qMax(24, b->height() - 16);
-                        b->setIconSize(QSize(qMin(2 * h, qMax(40, b->width() - 12)), h));
+                        const int h = qMax(18, int(b->height() * 0.42));
+                        b->setIconSize(QSize(2 * h, h));
                     }
                 } else appliquer(b);
             }
