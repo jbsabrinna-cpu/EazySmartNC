@@ -4220,6 +4220,7 @@ void ProgrammePage::pasteBlock()
         BlockData b = src; b.id = m_nextId++;
         m_blocks.insert(pos++, b);
     }
+    m_currentIndex = -1;     // déjà enregistré : l'éditeur ne doit plus rien écrire
     refreshList();
     m_list->setCurrentRow(pos - 1);
 }
@@ -4234,6 +4235,10 @@ void ProgrammePage::cutBlock()
     m_clipboard = m_clip.first(); m_clipValid = true;
     for (int i = rows.size() - 1; i >= 0; --i) m_blocks.removeAt(rows[i]);
     m_selectedRows.clear();
+    // Les blocs ont glissé : l'index courant désigne maintenant un AUTRE bloc.
+    // Sans ça, refreshList resélectionne la ligne et enregistre le contenu de
+    // l'éditeur (bloc coupé) dans le bloc qui a pris sa place -> bloc écrasé.
+    m_currentIndex = -1;
     refreshList();
     if (m_list->count() > 0) m_list->setCurrentRow(qBound(0, rows.first() - 1, m_list->count() - 1));
     emit clipboardChanged(true);
@@ -4243,16 +4248,22 @@ void ProgrammePage::deleteBlock()
     marquerModifie();
     if(m_currentIndex<0||m_currentIndex>=m_blocks.size()) return;
     if(m_blocks[m_currentIndex].type==BlockType::BlkForm) return;
-    m_blocks.removeAt(m_currentIndex); refreshList();
-    if(m_list->count()>0) m_list->setCurrentRow(qBound(0,m_currentIndex-1,m_list->count()-1));
+    const int ancien = m_currentIndex;
+    m_blocks.removeAt(ancien);
+    m_currentIndex = -1;     // l'éditeur montre le bloc supprimé : ne rien réécrire
+    refreshList();
+    if(m_list->count()>0) m_list->setCurrentRow(qBound(0,ancien-1,m_list->count()-1));
 }
 void ProgrammePage::insertBlock()
 {
     marquerModifie();
     if(m_currentIndex<0) return;
+    saveCurrentBlock();
     BlockData b; b.id=m_nextId++; b.type=BlockType::Poche; b.name="Poche";
     int pos=qMax(1,m_currentIndex);
-    m_blocks.insert(pos,b); refreshList(); m_list->setCurrentRow(pos);
+    m_blocks.insert(pos,b);
+    m_currentIndex = -1;     // le bloc courant a glissé d'une ligne
+    refreshList(); m_list->setCurrentRow(pos);
 }
 
 // ─── Mode sélection ──────────────────────────────────────────
