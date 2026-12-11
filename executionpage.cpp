@@ -519,7 +519,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         if (a("RAINURE", "SLOT"))                    return blockIcon(BlockType::Rainure);
         if (a("TENON CIRC", "CIRCULAR STUD"))        return blockIcon(BlockType::TenonCirc);
         if (a("TENON", "STUD"))                      return blockIcon(BlockType::TenonRect);
-        if (u.contains("CONTOUR"))              return blockIcon(BlockType::Contour);
+        if (u.contains("CONTOUR") || u.contains("DETOURAGE")) return blockIcon(BlockType::Contour);
         return QIcon();
     };
     for (int i = 0; i < lignes.size(); ++i) {

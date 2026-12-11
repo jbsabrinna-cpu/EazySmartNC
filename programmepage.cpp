@@ -501,6 +501,9 @@ static QJsonObject contourToJson(const ContourData &d)
     o["toolRefEbaucheByName"]= d.toolRefEbaucheByName;
     // ── Poche de contour ─────────────────────────────────────
     o["typeCycle"]     = d.typeCycle;
+    o["traceSimple"]   = d.traceSimple;
+    o["surepFin"]      = d.surepFin;
+    o["correction"]    = d.correction;
     {
         QJsonArray arr;
         for (const PocEntry &e : d.pocList) {
@@ -584,6 +587,9 @@ static ContourData contourFromJson(const QJsonObject &o)
     d.toolRefEbaucheByName= o["toolRefEbaucheByName"].toBool(false);
     // ── Poche de contour ─────────────────────────────────────
     d.typeCycle     = o["typeCycle"].toInt(0);
+    d.traceSimple   = o["traceSimple"].toBool(false);
+    d.surepFin      = o["surepFin"].toDouble(0.0);
+    d.correction    = o["correction"].toDouble(0.0);
     for (const auto &v : o["ilotFiles"].toArray()) d.ilotFiles << v.toString();
     for (const auto &v : o["pocList"].toArray()) {
         const QJsonObject j = v.toObject();
@@ -856,6 +862,10 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     int iBloc = 0;
     // Poches contour deja ebauchees plus haut : liste de contours -> outil
     QHash<QString, QPair<QString, int>> pocEbauchees;
+    // Contours deja usines plus haut : (fichier, outil) -> surepaisseur laissee
+    struct ContourFait { QString fichier; QString outil; double surep; };
+    QVector<ContourFait> contoursFaits;
+    auto normT = [](QString t) { t = t.trimmed().toUpper(); if (t.startsWith('T')) t = t.mid(1); return t; };
     for (const BlockData &b : std::as_const(blocks)) {
         Progression::bloc = ++iBloc; Progression::typeBloc = int(b.type);
         Progression::phase = 0; Progression::etape = 0; Progression::nbEtapes = 0;
@@ -871,7 +881,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             case BlockType::Pointage:       t = "POINTAGE"; break;
             case BlockType::Taraudage:      t = "TARAUDAGE"; break;
             case BlockType::Alesage:        t = "ALESAGE"; break;
-            case BlockType::Contour:        t = "CONTOUR"; break;
+            case BlockType::Contour:        t = b.data["traceSimple"].toBool(false) ? "CONTOUR" : "DETOURAGE"; break;
             case BlockType::PocheContour:   t = "POCHE CONTOUR"; break;
             case BlockType::FraisageTrou:   t = "FRAISAGE TROU"; break;
             case BlockType::Surfacage:      t = "SURFACAGE"; break;
@@ -1183,6 +1193,18 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     }
                 }
             }
+            // Bloc Contour avec pre-evidement : surepaisseur laissee par le
+            // bloc de la grosse fraise (meme contour, plus haut)
+            if (b.type == BlockType::Contour && cd.traceSimple && !cd.toolRefEbauche.trimmed().isEmpty()) {
+                const QString fic = QFileInfo(cd.contourFile).fileName().toLower();
+                const QString te  = normT(cd.toolRefEbauche);
+                for (int k = contoursFaits.size() - 1; k >= 0; --k)
+                    if (contoursFaits[k].fichier == fic && contoursFaits[k].outil == te) {
+                        cd.precTrouve = true; cd.surepPrecedente = contoursFaits[k].surep; break;
+                    }
+            }
+            if (b.type == BlockType::Contour)
+                contoursFaits.append({QFileInfo(cd.contourFile).fileName().toLower(), normT(cd.toolRef), cd.surepLat});
             cd.profondeur = avecMartyr(cd.origineZ, cd.profondeur, lines, b.id);
             // ── Architecture Strategy : cycle contournage ──
             const int debut = lines.size();
@@ -3909,7 +3931,8 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             if (prof > 0)
                 info += QString("  Z%1mm").arg(QString::number(prof,'f',1));
         }
-        return QString("%1  Contour%2").arg(num).arg(info.isEmpty() ? " — définir contour" : info);
+        const QString nomB = b.data["traceSimple"].toBool(false) ? QString("Contour") : QString::fromUtf8("Détourage");
+        return QString("%1  %2%3").arg(num, nomB).arg(info.isEmpty() ? QString::fromUtf8(" — définir contour") : info);
     }
     case BlockType::PocheContour: {
         QString info;
@@ -3969,6 +3992,8 @@ void ProgrammePage::refreshList()
                 ic = QIcon(":/u3d/" + f + ".png");
             }
         }
+        if (m_blocks[i].type == BlockType::Contour && m_blocks[i].data["traceSimple"].toBool(false))
+            ic = QIcon(":/unit/trace de contour.png");
         if (m_blocks[i].type == BlockType::Contour && m_blocks[i].data.contains("step"))
             ic = QIcon(":/u3d/contour.png");
         auto *item = new QListWidgetItem(ic, labelForBlock(m_blocks[i], i + 1));
@@ -4042,7 +4067,15 @@ void ProgrammePage::insertTaraudage()
 void ProgrammePage::insertAlesage()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Alesage;        b.name="Alesage";         addBlock(b); }
 void ProgrammePage::insertContour()
-{ BlockData b; b.id=m_nextId++; b.type=BlockType::Contour;        b.name="Contour";         addBlock(b); }
+{
+    // Bloc CONTOUR : la fraise suit le trait (cycle 25 TNC)
+    BlockData b; b.id = m_nextId++; b.type = BlockType::Contour; b.name = "Contour";
+    ContourData cd; cd.traceSimple = true; cd.surepLat = 0.0; cd.modeUsin = 1;
+    b.data = contourToJson(cd);
+    addBlock(b);
+}
+void ProgrammePage::insertDetourage()
+{ BlockData b; b.id=m_nextId++; b.type=BlockType::Contour;        b.name=QString::fromUtf8("Détourage"); addBlock(b); }
 
 // Contournage 3D : bloc Contour dont le contour est pris sur le STEP du BLK FORM
 void ProgrammePage::insertContour3D()

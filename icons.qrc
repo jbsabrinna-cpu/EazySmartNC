@@ -66,6 +66,7 @@
         <file alias="tool_path.png">icons/unit/bouton visioneuse dxf/tool_path.png</file>
         <file alias="trash.png">icons/unit/bouton visioneuse dxf/trash.png</file>
         <file alias="cycle de contournage.png">icons/eazy/png/contournage.png</file>
+        <file alias="trace de contour.png">icons/eazy/png/trace_contour.png</file>
         <file alias="finition coin poche contour.png">icons/eazy/png/finition_coin_contour.png</file>
         <file alias="finition poche de contour.png">icons/eazy/png/finition_poche_contour.png</file>
         <file alias="fraisage de poche contour.png">icons/eazy/png/poche_contour.png</file>

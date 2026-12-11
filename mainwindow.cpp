@@ -2885,7 +2885,8 @@ void MainWindow::setupProgSoftkeys()
     // ── Page CONTOUR (famille usinages de contour) ────────────
     //    Contournage pour l'instant ; la poche de forme viendra ici.
     auto *pgCont = makeSKPage(stack, {
-                                      {":/unit/cycle de contournage.png", "Contournage"},
+                                      {":/unit/trace de contour.png",       "Contour"},
+                                      {":/unit/cycle de contournage.png",   QString::fromUtf8("Détourage")},
                                       {":/unit/fraisage de poche contour.png", "Poche contour"},
                                       }, btns, m_programmePage);
     m_skIdx_contour = stack->indexOf(pgCont);
@@ -2895,6 +2896,10 @@ void MainWindow::setupProgSoftkeys()
         m_programmePage->insertContour();
     });
     connect(btns[1], &QToolButton::clicked, this, [this]{
+        m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertDetourage();
+    });
+    connect(btns[2], &QToolButton::clicked, this, [this]{
         m_navHistory.clear(); showProgPage(0);
         m_programmePage->insertPocheContour();
     });

@@ -233,6 +233,7 @@ public:
     void insertTaraudage();
     void insertAlesage();
     void insertContour();
+    void insertDetourage();
     void insertContour3D();          // Contournage 3D (contour pris sur le STEP)
     void insertPocheContour();
     // Famille 3D : un bloc = une opération (type : ebauche, contour, zconst,

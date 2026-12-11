@@ -462,8 +462,9 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
             if (dehors) { posOutil = 0; sideSign = 1.0; }
             else {
                 posOutil = 2; sideSign = -1.0;
-                out << comment("!! FRAISE A L'INTERIEUR DU CONTOUR FERME : seul le bord est usine. "
-                               "Pour vider : cycle Poche contour, ou dessiner dans l'autre sens !!", blkId);
+                if (!d.traceSimple)
+                    out << comment("!! FRAISE A L'INTERIEUR DU CONTOUR FERME : seul le bord est usine. "
+                                   "Pour vider : cycle Poche contour, ou dessiner dans l'autre sens !!", blkId);
             }
         } else {
             // ── Contour ouvert : refermer du cote de la matiere ──
@@ -1087,6 +1088,276 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
         out << line(GCodeLine::Rapid, "G0 Z"+fc(d.sautBride), "Retrait", blkId);
     };
 
+    // ══ 8bis. Bloc CONTOUR (trace simple, facon cycle 25 TNC) ══════
+    //  La fraise suit le trait (RL / RR / R0), par passes en Z, sans
+    //  ebauche du brut (ca, c'est le bloc Detourage).
+    //   surepLat   = ce que le bloc laisse sur la paroi
+    //   surepFin   = laissee par les passes en Z, enlevee par une derniere
+    //                passe (profondeur de passe : passeFinition, libre)
+    //   correction = ajustement par cote (negatif = enleve plus)
+    //   toolRefEbauche (pre-evidement) + strategieFinition :
+    //     0 = contour seul, 1 = coins, 2 = coins + contour
+    if (d.traceSimple && !d.estStep()) {
+        const double sL   = qMax(0.0, d.surepLat);
+        const double sF   = qMax(0.0, d.surepFin);
+        const double oFin = (posOutil == 1) ? 0.0 : rOutil + d.DR + sL + d.correction;
+        const double oEb  = (posOutil == 1) ? 0.0 : oFin + sF;
+        const QString fFinT = avanceStr(d.avanceFinition > 0 ? d.avanceFinition : d.avanceVal,
+                                        d.avanceFinMode, sTr, nbDentsOutil);
+        if (pendulaire)
+            out << comment("Aller-retour non gere par le bloc Contour : passes en avalant", blkId);
+
+        // Partie utile d'un anneau (contour ouvert referme par un cadre)
+        auto ouvrir = [&](const QVector<QPointF> &ring0, double off) -> QVector<QPointF> {
+            QVector<QPointF> ring = ring0;
+            if (ring.size() >= 2 && std::hypot(ring.last().x()-ring.first().x(),
+                                               ring.last().y()-ring.first().y()) < 1e-3)
+                ring.removeLast();
+            const int n = ring.size();
+            if (n < 2) return {};
+            QVector<bool> pres(n);
+            for (int i = 0; i < n; ++i) pres[i] = distToPolyline(traitOuvert, ring[i], false) <= off + 0.05;
+            int bestDeb = -1, bestLen = 0;
+            for (int i = 0; i < n; ++i) {
+                if (!pres[i] || pres[(i-1+n)%n]) continue;
+                int len = 0; while (len < n && pres[(i+len)%n]) ++len;
+                if (len > bestLen) { bestLen = len; bestDeb = i; }
+            }
+            if (bestDeb < 0 && pres[0]) { bestDeb = 0; bestLen = n; }
+            QVector<QPointF> run;
+            for (int k = 0; k < bestLen; ++k) run << ring[(bestDeb+k)%n];
+            const double mg = rOutil + 2.0;
+            return rognerRect(run, d.blkXmin - mg, d.blkYmin - mg, d.blkXmax + mg, d.blkYmax + mg);
+        };
+        auto trajA = [&](double off) -> QVector<QPointF> {
+            if (posOutil == 1 || off < 1e-6) return path;
+            QVector<QPointF> t = offsetPolyline(path, sideSign * off, closed);
+            if (t.isEmpty()) return t;
+            if (ouvertReferme) return ouvrir(t, off);
+            if (closed) t = alignClosedPathStart(t, path.first());
+            return t;
+        };
+        auto niveaux = [&](double pas) {
+            QVector<double> zs;
+            if (pas <= 1e-6) pas = d.profPasse;
+            double z = 0.0;
+            while (z > -d.profondeur + 1e-6) { z = qMax(z - pas, -d.profondeur); zs << z; }
+            if (zs.isEmpty()) zs << -d.profondeur;
+            return zs;
+        };
+        // Passe complete le long du trait
+        auto passeComplete = [&](const QVector<QPointF> &tr, double z, const QString &f, double off) {
+            if (tr.size() < 2) return;
+            if (ouvertReferme) {
+                // extremites hors brut : on plonge et on sort hors brut
+                out << comment(QString("Trajectoire centre outil - decalage %1 mm").arg(fc(off)), blkId);
+                out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(tr.first().x()), fc(tr.first().y())),
+                            "Approche hors brut", blkId);
+                out << line(GCodeLine::Rapid, "G0 Z"+fc(d.approche), "Approche Z", blkId);
+                if (d.plongeeRapide) out << line(GCodeLine::Rapid, "G0 Z"+fc(z), "Plongee hors brut", blkId);
+                else out << line(GCodeLine::Linear, QString("G1 Z%1 %2").arg(fc(z), fDesc), "Plongee F descente", blkId);
+                for (int i = 1; i < tr.size(); ++i)
+                    out << line(GCodeLine::Linear, QString("G1 X%1 Y%2%3").arg(fc(tr[i].x()), fc(tr[i].y()),
+                                i == 1 ? " " + f : QString()), "", blkId);
+                out << line(GCodeLine::Rapid, "G0 Z"+fc(d.sautBride), "Retrait", blkId);
+                return;
+            }
+            QPointF ap, so; QString en, sr; bool ea = false, sa = false;
+            computeEntreeSortie(tr, ap, en, ea, so, sr, sa);
+            emitPass(z, f, off, ap, en, ea, so, sr, sa, tr);
+        };
+
+        // ── Pre-evidement : matiere restee dans les angles ──
+        double rEb = 0.0;
+        {
+            QString t = d.toolRefEbauche.trimmed();
+            if (t.startsWith('T', Qt::CaseInsensitive)) t = t.mid(1);
+            bool ok = false; const int ti = t.toInt(&ok);
+            if (ok && ti > 0)
+                if (const ToolData *te = ToolDatabase::instance().toolByT(ti)) rEb = te->Routil;
+        }
+        int strat = 0;                                   // 0 contour seul
+        Paths2D resteCoins;
+        if (!d.toolRefEbauche.trimmed().isEmpty()) {
+            strat = qBound(0, d.strategieFinition, 2);
+            if (rEb < 0.1) {
+                out << comment(QString("!! ATTENTION : outil de pre-evidement %1 absent de la table -> contour seul !!")
+                                   .arg(d.toolRefEbauche), blkId);
+                strat = 0;
+            } else if (posOutil == 1 || !closed || ouvertReferme) {
+                if (strat != 0)
+                    out << comment("!! Coins : seulement pour un contour ferme avec RL/RR -> contour seul !!", blkId);
+                strat = 0;
+            } else if (rEb <= rOutil + 1e-6) {
+                out << comment(QString("!! ATTENTION : T%1 n'est pas plus petite que l'outil de pre-evidement %2 : "
+                                       "pas de matiere dans les angles !!").arg(tNum).arg(d.toolRefEbauche), blkId);
+                if (strat == 1) strat = -1;              // rien a faire
+                else strat = 0;
+            }
+            if (strat > 0) {
+                const double sP = d.precTrouve ? qMax(0.0, d.surepPrecedente) : 0.0;
+                if (!d.precTrouve)
+                    out << comment(QString("!! Bloc du pre-evidement %1 introuvable plus haut sur ce contour : "
+                                           "surepaisseur laissee comptee 0 !!").arg(d.toolRefEbauche), blkId);
+                else
+                    out << comment(QString("Pre-evidement %1 (R%2) : surepaisseur laissee %3")
+                                       .arg(d.toolRefEbauche, fc(rEb), fc(sP)), blkId);
+                Path2D poly = path;
+                if (poly.size() >= 2 && std::hypot(poly.last().x()-poly.first().x(),
+                                                   poly.last().y()-poly.first().y()) < 1e-3)
+                    poly.removeLast();
+                Paths2D polyP; polyP << poly;
+                if (sideSign > 0) {   // fraise dehors : angles rentrants de la piece (fermeture)
+                    const Paths2D C = Clipper2Utils::offset(Clipper2Utils::offset(polyP, rEb + sP, 0, 0.01), -rEb, 0, 0.01);
+                    resteCoins = Clipper2Utils::difference(C, Clipper2Utils::offset(polyP, sP + 0.02, 0, 0.01));
+                } else {              // fraise dedans : angles de la cavite (ouverture)
+                    const Paths2D A = Clipper2Utils::offset(Clipper2Utils::offset(polyP, -(rEb + sP), 0, 0.01), rEb, 0, 0.01);
+                    resteCoins = Clipper2Utils::difference(Clipper2Utils::offset(polyP, -(sP + 0.02), 0, 0.01), A);
+                }
+                double aire = 0; for (const Path2D &q : resteCoins) aire += std::abs(Clipper2Utils::signedArea(q));
+                if (resteCoins.isEmpty() || aire < 0.01) {
+                    out << comment("Pas de matiere dans les angles", blkId);
+                    if (strat == 1) strat = -1; else strat = 0;
+                    resteCoins.clear();
+                }
+            }
+        }
+        const bool faitCoins   = (strat == 1 || strat == 2);
+        const bool faitContour = (strat == 0 || strat == 2);
+
+        // Morceaux de passe qui touchent la matiere des angles
+        auto inPolyL = [](const Path2D &poly, const QPointF &q) {
+            bool in = false; const int n = poly.size();
+            for (int i = 0, j = n - 1; i < n; j = i++) {
+                const QPointF &a = poly[i], &b = poly[j];
+                if (((a.y() > q.y()) != (b.y() > q.y())) &&
+                    (q.x() < (b.x()-a.x())*(q.y()-a.y())/(b.y()-a.y()) + a.x())) in = !in;
+            }
+            return in;
+        };
+        auto inAreaL = [&](const Paths2D &ar, const QPointF &q) {
+            int n = 0; for (const Path2D &pp : ar) if (inPolyL(pp, q)) ++n; return n % 2 == 1;
+        };
+        auto morceauxCoins = [&](const QVector<QPointF> &tr0) -> QVector<QVector<QPointF>> {
+            QVector<QVector<QPointF>> res;
+            if (resteCoins.isEmpty() || tr0.size() < 3) return res;
+            const Paths2D masque = Clipper2Utils::offset(resteCoins, rOutil + 0.05, 0, 0.01);
+            QVector<QPointF> tr = tr0;
+            if (std::hypot(tr.last().x()-tr.first().x(), tr.last().y()-tr.first().y()) < 1e-3) tr.removeLast();
+            QVector<QPointF> fin;
+            const int n = tr.size();
+            for (int i = 0; i < n; ++i) {
+                const QPointF a = tr[i], b = tr[(i+1)%n];
+                const double l = std::hypot(b.x()-a.x(), b.y()-a.y());
+                const int m = qMax(1, int(std::ceil(l / 0.3)));
+                for (int t = 0; t < m; ++t) fin << a + (b - a) * (double(t) / m);
+            }
+            const int N = fin.size();
+            QVector<char> u(N); bool tout = true, rien = true;
+            for (int i = 0; i < N; ++i) { u[i] = inAreaL(masque, fin[i]); tout &= bool(u[i]); rien &= !u[i]; }
+            if (rien) return res;
+            // allonger de 1.5 mm de chaque cote (entree / sortie sur la paroi)
+            const int ext = qMax(1, int(std::ceil(1.5 / 0.3)));
+            QVector<char> k(N, 0);
+            for (int i = 0; i < N; ++i) if (u[i]) for (int e = -ext; e <= ext; ++e) k[((i+e)%N+N)%N] = 1;
+            bool toutK = true; for (char c : k) toutK &= bool(c);
+            if (tout || toutK) { QVector<QPointF> all = fin; all << fin.first(); res << all; return res; }
+            int st = 0; while (st < N && k[st]) ++st;
+            QVector<QPointF> run;
+            for (int s2 = 0; s2 <= N; ++s2) {
+                const int i = (st + s2) % N;
+                if (s2 < N && k[i]) run << fin[i];
+                else { if (run.size() >= 2) res << run; run.clear(); }
+            }
+            // retirer les points alignes
+            for (QVector<QPointF> &r : res) {
+                QVector<QPointF> q; q << r.first();
+                for (int i = 1; i + 1 < r.size(); ++i) {
+                    const QPointF uu = r[i] - q.last(), vv = r[i+1] - r[i];
+                    const double cr = uu.x()*vv.y() - uu.y()*vv.x();
+                    const double nu = std::hypot(uu.x(), uu.y()), nv = std::hypot(vv.x(), vv.y());
+                    if (nu < 1e-9 || nv < 1e-9 || std::abs(cr) > 1e-4 * nu * nv) q << r[i];
+                }
+                q << r.last(); r = q;
+            }
+            return res;
+        };
+        auto emitMorceau = [&](const QVector<QPointF> &mc, double z, const QString &f) {
+            if (mc.size() < 2) return;
+            out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(mc.first().x()), fc(mc.first().y())),
+                        "Debut angle", blkId);
+            out << line(GCodeLine::Rapid, "G0 Z"+fc(d.approche), "Approche Z", blkId);
+            out << line(GCodeLine::Linear, QString("G1 Z%1 %2").arg(fc(z), fDesc), "Plongee F descente", blkId);
+            for (int i = 1; i < mc.size(); ++i)
+                out << line(GCodeLine::Linear, QString("G1 X%1 Y%2%3").arg(fc(mc[i].x()), fc(mc[i].y()),
+                            i == 1 ? " " + f : QString()), "", blkId);
+            out << line(GCodeLine::Rapid, "G0 Z"+fc(d.approche), "Degagement", blkId);
+        };
+        // Passes dans les angles : de la plus eloignee a la paroi
+        auto passesCoins = [&](double off, double z, const QString &f) {
+            const double ae = 2.0 * rOutil * 0.6;
+            const int nK = qMax(0, int(std::ceil((rEb - rOutil) / ae)));
+            int nb = 0;
+            for (int kk = nK; kk >= 0; --kk) {
+                const QVector<QPointF> tr = trajA(off + kk * ae);
+                for (const QVector<QPointF> &mc : morceauxCoins(tr)) { emitMorceau(mc, z, f); ++nb; }
+            }
+            if (nb > 0) out << line(GCodeLine::Rapid, "G0 Z"+fc(d.sautBride), "Retrait", blkId);
+        };
+
+        const QVector<QPointF> trEb  = trajA(oEb);
+        const QVector<QPointF> trFin = trajA(oFin);
+        if (trEb.size() < 2 || trFin.size() < 2) {
+            out << comment("ERREUR : decalage impossible (surepaisseur trop grande ?)", blkId);
+            out << emitRetrait(d.sautBride, blkId);
+            return out;
+        }
+        out << blank();
+        out << comment(QString("-- CONTOUR : %1, surep. %2%3%4 --")
+                           .arg(posOutil == 1 ? "R0 sur le trait" : (sideSign > 0 ? "fraise a l'exterieur" : "fraise a l'interieur"))
+                           .arg(fc(sL))
+                           .arg(sF > 1e-6 ? QString(", finition %1").arg(fc(sF)) : QString())
+                           .arg(std::abs(d.correction) > 1e-6 ? QString(", correction %1").arg(fc(d.correction)) : QString()),
+                       blkId);
+        if (strat == -1) {
+            out << comment("Rien a usiner (strategie Coins sans matiere dans les angles)", blkId);
+            out << emitRetrait(d.sautBride, blkId);
+            return out;
+        }
+        if (faitCoins)
+            out << comment(strat == 1 ? "Strategie : coins" : "Strategie : coins + contour", blkId);
+
+        // Passes en Z (ebauche) : angles puis tour, couche par couche
+        const bool finSeparee = sF > 1e-6;
+        const QVector<double> zE = niveaux(d.profPasse);
+        for (int i = 0; i < zE.size(); ++i) {
+            out << comment(QString("Passe %1/%2  Z=%3").arg(i+1).arg(zE.size()).arg(fc(zE[i])), blkId);
+            const double off = finSeparee ? oEb : oFin;
+            if (faitCoins)   passesCoins(off, zE[i], fTrav);
+            if (faitContour) passeComplete(finSeparee ? trEb : trFin, zE[i], fTrav, off);
+        }
+        // Finition : passe(s) libres (profondeur de passe de finition)
+        if (finSeparee) {
+            const QVector<double> zF = niveaux(d.passeFinition);
+            // longueur de coupe : on previent seulement, l'utilisateur decide
+            if (const ToolData *td = ToolDatabase::instance().toolByT(tNum)) {
+                const double pasF = d.passeFinition > 1e-6 ? d.passeFinition : d.profPasse;
+                if (td->Lcoupe > 1e-6 && qMin(pasF, d.profondeur) > td->Lcoupe + 1e-6)
+                    out << comment(QString("!! ATTENTION : passe de finition %1 plus grande que la longueur de coupe "
+                                           "de T%2 (%3) !!").arg(fc(qMin(pasF, d.profondeur))).arg(tNum).arg(fc(td->Lcoupe)), blkId);
+            }
+            out << blank();
+            out << comment(QString("-- FINITION : %1 passe(s) --").arg(zF.size()), blkId);
+            for (int i = 0; i < zF.size(); ++i) {
+                out << comment(QString("Finition %1/%2  Z=%3").arg(i+1).arg(zF.size()).arg(fc(zF[i])), blkId);
+                if (faitCoins && !faitContour) passesCoins(oFin, zF[i], fFinT);
+                else passeComplete(trFin, zF[i], fFinT, oFin);
+            }
+        }
+        out << emitRetrait(d.sautBride, blkId);
+        return out;
+    }
+
     // ── 9. Mode d'usinage : decider quelles phases generer ────
     //  modeUsin :
     //   0 = Ebauche + Finition (par defaut, comportement complet)
@@ -1519,11 +1790,11 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                     const int k = offs.indexOf(cp.offset);
                     if (k <= 0) { garde << cp; continue; }       // passe la plus proche : intacte
                     // matiere hors de portee des passes plus proches
-                    const Paths2D portee = Clipper2Utils::offset(pathNoClose, offs[k-1] + rOutil, 1);
+                    const Paths2D portee = Clipper2Utils::offset(pathNoClose, offs[k-1] + rOutil, 0);
                     const Paths2D reste  = Clipper2Utils::difference(brutPaths, portee);
                     double aire = 0; for (const Path2D &q : reste) aire += Clipper2Utils::signedArea(q);
                     if (reste.isEmpty() || std::abs(aire) < 0.05) { ++nRetires; continue; }
-                    const Paths2D utile = Clipper2Utils::offset(reste, qMax(0.05, rOutil - 0.1), 1);
+                    const Paths2D utile = Clipper2Utils::offset(reste, qMax(0.05, rOutil - 0.1), 0);
 
                     // polyligne re-echantillonnee (0.5 mm), ordre conserve
                     Path2D src = cp.path;
@@ -1606,12 +1877,12 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                 // On ne garde une zone que si elle contient vraiment de la
                 // matiere que la derniere passe n'a pas atteinte.
                 if (closed && !zonePolygons.isEmpty()) {
-                    const Paths2D portee = Clipper2Utils::offset(pathNoClose, dDernierContour + rOutil - 0.05, 1);
+                    const Paths2D portee = Clipper2Utils::offset(pathNoClose, dDernierContour + rOutil - 0.05, 0);
                     const Paths2D reste  = Clipper2Utils::difference(brutPaths, portee);
                     Paths2D zGarde;
                     for (const Path2D &z : zonePolygons) {
                         Paths2D zz; zz << z;
-                        const Paths2D touche = Clipper2Utils::intersect(reste, Clipper2Utils::offset(zz, rOutil, 1));
+                        const Paths2D touche = Clipper2Utils::intersect(reste, Clipper2Utils::offset(zz, rOutil, 0));
                         double a = 0; for (const Path2D &q : touche) a += Clipper2Utils::signedArea(q);
                         if (std::abs(a) > 0.05) zGarde << z;
                     }

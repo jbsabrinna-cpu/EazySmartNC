@@ -109,7 +109,8 @@ void UnitEditor::construireSommaireExtras()
     {
         auto *h = new QHBoxLayout(m_somToolEbRow);
         h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
-        h->addWidget(libelle(QString::fromUtf8("Outil d'ébauche")));
+        m_somToolEbLbl = libelle(QString::fromUtf8("Outil d'ébauche"));
+        h->addWidget(m_somToolEbLbl);
         m_somToolEb = new QLineEdit;
         m_somToolEb->setPlaceholderText(QString::fromUtf8("outil qui a ébauché, ex : T19"));
         m_somToolEb->setToolTip(QString::fromUtf8(
@@ -129,6 +130,74 @@ void UnitEditor::construireSommaireExtras()
             m_somSync = true; m_somToolEb->setText(v); m_somSync = false;
         });
     connect(m_somOp, &QButtonGroup::idClicked, this, [this](int){ prevoirMajSommaire(); });
+
+    // ── Bloc CONTOUR : stratégie avec pré-évidement ──────────
+    m_somStratRow = new QWidget;
+    {
+        auto *h = new QHBoxLayout(m_somStratRow);
+        h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+        h->addWidget(libelle(QString::fromUtf8("Stratégie")));
+        m_somStrat = new QButtonGroup(this);
+        m_somStrat->setExclusive(true);
+        const QList<QPair<int, QString>> st = {{1, QString::fromUtf8("Coins")},
+                                               {2, QString::fromUtf8("Coins + contour")},
+                                               {0, QString::fromUtf8("Contour seul")}};
+        for (const auto &e : st) { auto *b = petitBouton(e.second); m_somStrat->addButton(b, e.first); h->addWidget(b); }
+        m_somStrat->button(1)->setToolTip(QString::fromUtf8("Seulement les angles où l'outil de pré-évidement a laissé de la matière"));
+        m_somStrat->button(2)->setToolTip(QString::fromUtf8("Les angles d'abord, puis le tour complet, à chaque profondeur"));
+        m_somStrat->button(0)->setToolTip(QString::fromUtf8("Le tour complet, sans passage spécial dans les angles"));
+        h->addStretch();
+    }
+    lay->addWidget(m_somStratRow);
+    connect(m_somStrat, &QButtonGroup::idClicked, this, [this](int id) {
+        if (m_somSync) return;
+        m_cntStrat = id;
+        if (!m_syncing) emit dataChanged();
+    });
+    connect(m_somToolEb, &QLineEdit::textChanged, this, [this](const QString &) {
+        if (m_somSync) return;
+        if (m_cntTrace) { prevoirMajSommaire(); if (!m_syncing) emit dataChanged(); }
+    });
+
+    // ── Bloc CONTOUR : surépaisseur de finition, passe, correction ──
+    m_somTraceBox = new QWidget;
+    {
+        auto *v = new QVBoxLayout(m_somTraceBox);
+        v->setContentsMargins(0, 0, 0, 0); v->setSpacing(4);
+        auto ligne = [&](const QString &lib, QLineEdit *&ed, const QString &tip) {
+            auto *w = new QWidget; auto *h = new QHBoxLayout(w);
+            h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+            h->addWidget(libelle(lib));
+            ed = new QLineEdit; ed->setToolTip(tip);
+            h->addWidget(ed, 1);
+            v->addWidget(w);
+            connect(ed, &QLineEdit::textChanged, this, [this](const QString &) {
+                if (m_somSync) return;
+                if (!m_syncing) emit dataChanged();
+            });
+        };
+        ligne(QString::fromUtf8("Surép. finition"), m_somSurepFin,
+              QString::fromUtf8("Laissée par les passes en profondeur, enlevée par une dernière passe.\n0 = pas de passe de finition séparée."));
+        ligne(QString::fromUtf8("Passe finition"), m_somPasseFin,
+              QString::fromUtf8("Profondeur de passe de la finition (libre).\nVide ou 0 = la même que la profondeur de passe."));
+        ligne(QString::fromUtf8("Correction"), m_somCorr,
+              QString::fromUtf8("Correction par côté, comme le DR de la TNC.\nNégatif = enlève plus. Écart mesuré sur une cote ÷ 2."));
+        m_somSurepFin->setPlaceholderText("0");
+        m_somPasseFin->setPlaceholderText(QString::fromUtf8("= profondeur de passe"));
+        m_somCorr->setPlaceholderText(QString::fromUtf8("0   (par côté, - = enlève plus)"));
+    }
+    lay->addWidget(m_somTraceBox);
+    // la passe de finition est aussi dans l'onglet PM : on garde les deux en phase
+    if (m_cntPasseFin) {
+        connect(m_somPasseFin, &QLineEdit::textChanged, this, [this](const QString &t) {
+            if (m_somSync || !m_cntPasseFin) return;
+            m_somSync = true; m_cntPasseFin->setText(t.trimmed().isEmpty() ? "0" : t); m_somSync = false;
+        });
+        connect(m_cntPasseFin, &QLineEdit::textChanged, this, [this](const QString &t) {
+            if (m_somSync || !m_somPasseFin) return;
+            m_somSync = true; m_somPasseFin->setText(t == "0" ? QString() : t); m_somSync = false;
+        });
+    }
 
     // ── Position angulaire ───────────────────────────────────
     m_somAngleRow = new QWidget;
@@ -301,9 +370,20 @@ void UnitEditor::majSommaireExtras()
     m_somOpRow->setVisible(mw != nullptr);
     if (mw) if (auto *b = m_somOp->button(mw->mode())) b->setChecked(true);
 
-    // Outil d'ébauche : poche contour en Ébauche seule ou Finition
-    const bool toolEb = contour && m_pocMode && mw && mw->mode() != 0 && m_cntToolRefEbauche;
+    // Bloc Contour (tracé) : pas d'Opérations, mais pré-évidement + stratégie
+    const bool trace = contour && !m_pocMode && m_cntTrace;
+    if (trace) m_somOpRow->setVisible(false);
+    // Outil d'ébauche : poche contour en Ébauche seule ou Finition ;
+    // outil de pré-évidement : bloc Contour
+    const bool toolEb = ((contour && m_pocMode && mw && mw->mode() != 0) || trace) && m_cntToolRefEbauche;
     m_somToolEbRow->setVisible(toolEb);
+    if (m_somToolEbLbl)
+        m_somToolEbLbl->setText(trace ? QString::fromUtf8("Pré-évidement") : QString::fromUtf8("Outil d'ébauche"));
+    if (trace) m_somToolEb->setPlaceholderText(QString::fromUtf8("vide = contour simple ; ex : T18 (grosse fraise d'avant)"));
+    else       m_somToolEb->setPlaceholderText(QString::fromUtf8("outil qui a ébauché, ex : T19"));
+    m_somStratRow->setVisible(trace && !m_somToolEb->text().trimmed().isEmpty());
+    if (trace) if (auto *b = m_somStrat->button(m_cntStrat)) b->setChecked(true);
+    m_somTraceBox->setVisible(trace);
     if (toolEb && !m_somToolEb->hasFocus() && m_somToolEb->text() != m_cntToolRefEbauche->text())
         m_somToolEb->setText(m_cntToolRefEbauche->text());
 

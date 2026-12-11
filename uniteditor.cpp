@@ -2992,8 +2992,19 @@ void UnitEditor::setPointFile(const QString &path)
 // ─────────────────────────────────────────────────────────────
 void UnitEditor::load(const ContourData &d)
 {
+    m_cntTrace = d.traceSimple && d.typeCycle != 1;
+    m_cntStrat = qBound(0, d.strategieFinition, 2);
     setBlockMode(Contour);
     m_syncing = true;
+    construireSommaireExtras();
+    if (m_somSurepFin) {
+        const bool sv = m_somSync; m_somSync = true;
+        m_somSurepFin->setText(d.surepFin   != 0 ? QString::number(d.surepFin)   : QString());
+        m_somCorr    ->setText(d.correction != 0 ? QString::number(d.correction) : QString());
+        m_somPasseFin->setText(d.passeFinition > 0 ? QString::number(d.passeFinition) : QString());
+        m_somSync = sv;
+    }
+    if (m_modeUsinContour) m_modeUsinContour->setVisible(!m_cntTrace);
 
     ui->editSomT->setText(d.toolRef);    ui->editToolT->setText(d.toolRef);
     m_toolByName = d.toolByName;
@@ -3102,6 +3113,8 @@ void UnitEditor::load(const ContourData &d)
     if (m_pocEntreeX)   m_pocEntreeX->setText(QString::number(d.entreeX));
     if (m_pocEntreeY)   m_pocEntreeY->setText(QString::number(d.entreeY));
     setPocheContourMode(d.typeCycle == 1);
+    if (m_modeUsinContour) m_modeUsinContour->setVisible(!m_cntTrace);
+    prevoirMajSommaire();
 
     m_cntFilePath = d.contourFile;
     m_cntName     = d.contourName;
@@ -3199,6 +3212,16 @@ ContourData UnitEditor::saveContour() const
     if (m_cntRbFinitCoins && m_cntRbFinitCoins->isChecked()) d.strategieFinition = 1;
     else                                                     d.strategieFinition = 0;
     if (m_cntToolRefEbauche) d.toolRefEbauche = m_cntToolRefEbauche->text().trimmed();
+
+    // ── Bloc CONTOUR (tracé) ──────────────────────────────
+    d.traceSimple = m_cntTrace && !m_pocMode;
+    if (d.traceSimple) {
+        d.strategieFinition = m_cntStrat;
+        d.modeUsin = 1;                       // pas d'ébauche/finition séparées : tout dans le bloc
+        auto val = [](QLineEdit *e) { return e ? e->text().replace(',', '.').toDouble() : 0.0; };
+        d.surepFin   = qMax(0.0, val(m_somSurepFin));
+        d.correction = val(m_somCorr);
+    }
 
     d.contourFile = m_cntFilePath;
     d.contourName = m_cntName;

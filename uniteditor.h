@@ -297,6 +297,13 @@ struct ContourData {
     // ── POCHE DE CONTOUR (unit dediee) ───────────────────────
     //  typeCycle : 0 = contournage, 1 = poche de contour avec ilots
     int         typeCycle     = 0;
+    // ── Bloc CONTOUR (trace simple) — sinon bloc DETOURAGE ───
+    bool    traceSimple     = false;
+    double  surepFin        = 0.0;   // surepaisseur de finition (enlevee par une derniere passe)
+    double  correction      = 0.0;   // correction par cote (negatif = enleve plus)
+    // injecte a la generation : surepaisseur laissee par le bloc du pre-evidement
+    bool    precTrouve      = false;
+    double  surepPrecedente = 0.0;
     QStringList ilotFiles;              // (ancien format, lu pour compatibilite)
     QVector<PocEntry> pocList;          // liste poches / ilots, dans l'ordre (calques)
     int         pocPlongee    = 1;      // 0 directe, 1 helice, 2 rampe
@@ -666,6 +673,16 @@ private:
     QWidget      *m_somOpRow    = nullptr;
     QWidget      *m_somToolEbRow = nullptr;   // outil d'ebauche (reprise, facon Q18)
     QLineEdit    *m_somToolEb    = nullptr;
+    QLabel       *m_somToolEbLbl = nullptr;
+    // ── Bloc CONTOUR (trace simple) ──
+    bool          m_cntTrace      = false;   // true = bloc Contour, false = Detourage
+    int           m_cntStrat      = 0;       // 0 contour seul, 1 coins, 2 coins + contour
+    QWidget      *m_somStratRow   = nullptr;
+    QButtonGroup *m_somStrat      = nullptr;
+    QWidget      *m_somTraceBox   = nullptr; // surep. finition, passe finition, correction
+    QLineEdit    *m_somSurepFin   = nullptr;
+    QLineEdit    *m_somPasseFin   = nullptr;
+    QLineEdit    *m_somCorr       = nullptr;
     QButtonGroup *m_somOp       = nullptr;   // 0 éb.+fin., 1 ébauche, 2 finition
     QWidget      *m_somAngleRow = nullptr;
     QLineEdit    *m_somAngle    = nullptr;
