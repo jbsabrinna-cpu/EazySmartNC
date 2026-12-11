@@ -3567,6 +3567,8 @@ void ProgrammePage::showBlockInEditor(int index)
                           .arg(index).arg((int)m_blocks.value(index).type));
     if (index < 0 || index >= m_blocks.size()) return;
     const BlockData &b = m_blocks[index];
+    // softkeys du bas : on ne garde pas celles du bloc précédent
+    if (m_editor) QTimer::singleShot(0, m_editor, [ed = m_editor]{ ed->actualiserSoftkeys(); });
 
     // Colonne de droite : vue 3D pour les blocs 3D, aide pour tous les autres
     modeVue3D(b.type == BlockType::Usinage3D);

@@ -442,6 +442,8 @@ public:
         SK_CONTOUR_FILE, SK_NONE
     };
     SoftkeyContext currentSoftkeyContext() const { return m_skContext; }
+    void actualiserSoftkeys();       // à chaque changement de bloc
+    void softkeysPosition();
 
 signals:
     void softkeyContextChanged(UnitEditor::SoftkeyContext ctx,

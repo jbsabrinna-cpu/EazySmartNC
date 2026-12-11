@@ -2084,12 +2084,39 @@ void UnitEditor::setupToolSelectButton() { }
 
 
 void UnitEditor::onFocusLost() { emitDefaultContext(); }
+
+// Softkeys du bas remises en accord avec ce qui est affiché : appelé à
+// chaque changement de bloc (sinon les softkeys d'un champ ou de l'onglet
+// Position du bloc précédent restaient affichées).
+void UnitEditor::actualiserSoftkeys()
+{
+    if (!isVisible()) { emitDefaultContext(); return; }
+    QWidget *fw = QApplication::focusWidget();
+    if (fw && isAncestorOf(fw) && fw->isVisible()) {
+        // le curseur est dans un champ de ce bloc : on repart de zéro
+        fw->clearFocus();
+    }
+    if (ui->tabWidget->currentWidget() == ui->tabPosition) {
+        // après le FocusOut différé (100 ms) qui remet les softkeys par défaut
+        QTimer::singleShot(150, this, [this]{
+            if (isVisible() && ui->tabWidget->currentWidget() == ui->tabPosition) softkeysPosition();
+        });
+        return;
+    }
+    emitDefaultContext();
+}
+
 void UnitEditor::onTabChanged(int index)
 {
     if (!m_readOnly)
         emit saveRequested();
+    if (ui->tabWidget->widget(index) == ui->tabPosition) { softkeysPosition(); return; }
+    emitDefaultContext();
+}
 
-    if (ui->tabWidget->widget(index) == ui->tabPosition) {
+void UnitEditor::softkeysPosition()
+{
+    {
         // Si un fichier de points est associé : mêmes softkeys que dans
         // le Sommaire (Nouveau/Fichier/Éditer/DXF + modes), pas juste
         // Point/Ligne/Grille/Cercle/Tableau — sinon ils étaient écrasés
@@ -2105,7 +2132,6 @@ void UnitEditor::onTabChanged(int index)
                      "");
         return;
     }
-    emitDefaultContext();
 }
 
 void UnitEditor::setSkContext(SoftkeyContext ctx, QStringList labels,
