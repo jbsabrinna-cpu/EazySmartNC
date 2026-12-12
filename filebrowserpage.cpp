@@ -125,7 +125,7 @@ public:
 static int rangType(EazyFileType t, const QString &ext)
 {
     if (t == EazyFileType::Directory) return 0;
-    if (ext == "stp" || ext == "step" || ext == "igs" || ext == "iges") return 4;
+    if (ext == "stp" || ext == "step" || ext == "igs" || ext == "iges" || ext == "stl") return 4;
     switch (t) {
     case EazyFileType::ENC: return 1;
     case EazyFileType::NC:  return 2;
@@ -344,12 +344,12 @@ void FileBrowserPage::loadFilesForDir(const QString &dirPath)
     switch (m_filterType) {
     case EazyFileType::ENC: filters << "*.enc"; break;
     case EazyFileType::NC:  filters << "*.nc";  break;
-    case EazyFileType::DXF: filters << "*.dxf" << "*.stp" << "*.step" << "*.igs" << "*.iges"; break;
+    case EazyFileType::DXF: filters << "*.dxf" << "*.stp" << "*.step" << "*.igs" << "*.iges" << "*.stl"; break;
     case EazyFileType::CNT: filters << "*.cnt"; break;
     case EazyFileType::PNT: filters << "*.pnt"; break;
     default:
         filters << "*.enc" << "*.nc" << "*.dxf" << "*.stp" << "*.step"
-                << "*.igs" << "*.iges" << "*.cnt" << "*.pnt"
+                << "*.igs" << "*.iges" << "*.stl" << "*.cnt" << "*.pnt"
                 << "*.pdf" << "*.png" << "*.jpg" << "*.jpeg";   // plans et photos de la pièce
         break;
     }
@@ -364,7 +364,7 @@ void FileBrowserPage::loadFilesForDir(const QString &dirPath)
         // STEP / IGES s'ouvrent dans le même convertisseur que le DXF,
         // mais on affiche leur vrai type (avant : « .DXF », trompeur)
         const QString ext = fi.suffix().toLower();
-        const bool modele3D = (ext == "stp" || ext == "step" || ext == "igs" || ext == "iges");
+        const bool modele3D = (ext == "stp" || ext == "step" || ext == "igs" || ext == "iges" || ext == "stl");
         const bool document = (type == EazyFileType::Unknown);
         item->setText(1, (modele3D || document) ? "." + fi.suffix().toUpper() : labelForType(type));
         item->setText(2, formatSize(fi.size()));
@@ -479,7 +479,7 @@ void FileBrowserPage::onFileDoubleClicked(QTreeWidgetItem *item, int col)
         lay->setContentsMargins(2, 2, 2, 2);
         auto *view = new CadViewWidget(dlg);
         const QString ext = QFileInfo(path).suffix().toLower();
-        const bool modele3D = (ext == "stp" || ext == "step" || ext == "igs" || ext == "iges");
+        const bool modele3D = (ext == "stp" || ext == "step" || ext == "igs" || ext == "iges" || ext == "stl");
         if (modele3D) {
             // STEP / IGES : vue 3D ombrée + vue 2D des contours, au choix
             auto *barre = new QWidget;
@@ -803,7 +803,7 @@ EazyFileType FileBrowserPage::detectFileType(const QString &fileName) const
     if (lower.endsWith(".dxf")) return EazyFileType::DXF;
     // STEP / IGES : même convertisseur que le DXF (lecture OpenCASCADE)
     if (lower.endsWith(".stp") || lower.endsWith(".step")
-        || lower.endsWith(".igs") || lower.endsWith(".iges")) return EazyFileType::DXF;
+        || lower.endsWith(".igs") || lower.endsWith(".iges") || lower.endsWith(".stl")) return EazyFileType::DXF;
     if (lower.endsWith(".cnt")) return EazyFileType::CNT;
     if (lower.endsWith(".pnt")) return EazyFileType::PNT;
     return EazyFileType::Unknown;

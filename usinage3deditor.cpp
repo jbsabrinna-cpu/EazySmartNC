@@ -710,7 +710,7 @@ void Usinage3DEditor::choisirFichier()
 {
     const QString dep = m_fichier->text().isEmpty() ? QStringLiteral("C:/cncm/ncfiles")
                                                     : QFileInfo(m_fichier->text()).absolutePath();
-    const QString f = EazyFileDialog::ouvrir(this, "Modèle 3D", dep, {"step", "stp", "iges", "igs"}, "STEP");
+    const QString f = EazyFileDialog::ouvrir(this, "Modèle 3D", dep, {"step", "stp", "iges", "igs", "stl"}, "STEP");
     if (f.isEmpty()) return;
     if (f != m_fichier->text()) {
         for (const char *k : {"facesFonds", "zFonds", "facesZone", "contoursZone", "zFondsAuto", "bbMin", "bbMax",

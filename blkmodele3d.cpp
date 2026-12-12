@@ -240,7 +240,7 @@ void BlkModele3DWidget::choisirFichier()
 {
     const QString dep = m_fichier->text().isEmpty() ? QStringLiteral("C:/cncm/ncfiles")
                                                     : QFileInfo(m_fichier->text()).absolutePath();
-    const QString f = EazyFileDialog::ouvrir(this, "Modèle 3D", dep, {"step", "stp", "iges", "igs"}, "STEP");
+    const QString f = EazyFileDialog::ouvrir(this, "Modèle 3D", dep, {"step", "stp", "iges", "igs", "stl"}, "STEP");
     if (f.isEmpty()) return;
     m_fichier->setText(f);
     for (const char *k : {"bbMin", "bbMax", "origine", "brutMin", "brutMax", "origPtModele"}) m_d.remove(QString::fromLatin1(k));
@@ -253,7 +253,7 @@ void BlkModele3DWidget::choisirFichier()
 void BlkModele3DWidget::calculerEtFiger(const CadDocument *docDonne)
 {
     if (m_fichier->text().isEmpty()) {
-        QMessageBox::information(this, "Modèle 3D", "Choisissez d'abord le fichier STEP ou IGES.");
+        QMessageBox::information(this, "Modèle 3D", "Choisissez d'abord le fichier STEP, IGES ou STL.");
         return;
     }
     CadDocument docLu;

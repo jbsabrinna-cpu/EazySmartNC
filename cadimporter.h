@@ -94,7 +94,7 @@ struct CadLayer
 struct CadDocument
 {
     QString             filePath;
-    QString             format;    // "DXF", "STEP", "IGES"
+    QString             format;    // "DXF", "STEP", "IGES", "STL"
     bool                valid = false;
     QString             error;
 
@@ -102,7 +102,7 @@ struct CadDocument
     QVector<CadContour> contours;
     QRectF              extents;   // boîte englobante de tous les contours
 
-    // ── Modèle 3D (STEP / IGES uniquement) ──────────────────────
+    // ── Modèle 3D (STEP / IGES / STL) ──────────────────────
     //  mesh  : triangles, 6 floats par sommet (x y z nx ny nz)
     //  meshFace : n° de face B-rep de chaque triangle (sélection future)
     //  edges3d : segments des arêtes B-rep, 3 floats par point (paires)
@@ -177,13 +177,14 @@ struct ContourCadData
 class CadImporter
 {
 public:
-    // Charge automatiquement selon l'extension (.dxf / .stp / .step / .igs / .iges)
+    // Charge automatiquement selon l'extension (.dxf / .stp / .step / .igs / .iges / .stl)
     static CadDocument load(const QString& filePath);
 
     // Charge un seul format explicitement
     static CadDocument loadDxf (const QString& filePath);
     static CadDocument loadStep(const QString& filePath);  // nécessite WITH_OCC
     static CadDocument loadIges(const QString& filePath);  // nécessite WITH_OCC
+    static CadDocument loadStl (const QString& filePath);  // maillage STL binaire ou texte
 
     // Retourne les extensions supportées (pour QFileDialog)
     static QString fileFilter();

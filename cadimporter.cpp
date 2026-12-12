@@ -328,10 +328,11 @@ ContourCadData ContourCadData::fromJson(const QJsonObject& o)
 // ═══════════════════════════════════════════════════════════════
 QString CadImporter::fileFilter()
 {
-    return "Fichiers CAD (*.dxf *.DXF *.stp *.STP *.step *.STEP *.igs *.IGS *.iges *.IGES);;"
+    return "Fichiers CAD (*.dxf *.DXF *.stp *.STP *.step *.STEP *.igs *.IGS *.iges *.IGES *.stl *.STL);;"
            "DXF (*.dxf *.DXF);;"
            "STEP (*.stp *.STP *.step *.STEP);;"
            "IGES (*.igs *.IGS *.iges *.IGES);;"
+           "STL (*.stl *.STL);;"
            "Tous (*)";
 }
 
@@ -341,6 +342,7 @@ CadDocument CadImporter::load(const QString& filePath)
     if(ext=="dxf")  return loadDxf(filePath);
     if(ext=="step"||ext=="stp") return loadStep(filePath);
     if(ext=="iges"||ext=="igs") return loadIges(filePath);
+    if(ext=="stl") return loadStl(filePath);
     CadDocument d; d.error="Format non reconnu : "+ext; return d;
 }
 
@@ -1040,4 +1042,178 @@ CadDocument CadImporter::loadStep(const QString& filePath)
 CadDocument CadImporter::loadIges(const QString& filePath)
 {
     return occLoad(filePath,"IGES");
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  STL (binaire ou texte) — maillage direct, sans OpenCASCADE
+//  Les triangles sont regroupés en « faces » (zones lisses séparées
+//  par une cassure de plus de 35°) : les normales sont lissées dans
+//  une face, les arêtes vives restent nettes, et la sélection de
+//  faces d'Usinage 3D fonctionne comme sur un STEP.
+// ═══════════════════════════════════════════════════════════════
+#include <unordered_map>
+#include <cstring>
+CadDocument CadImporter::loadStl(const QString& filePath)
+{
+    CadDocument doc;
+    doc.filePath = filePath;
+    doc.format = "STL";
+    QFile f(filePath);
+    if (!f.open(QIODevice::ReadOnly)) { doc.error = "Impossible d'ouvrir " + filePath; return doc; }
+    const QByteArray data = f.readAll();
+    f.close();
+
+    std::vector<float> P;                       // 9 floats par triangle
+    // Binaire : 80 octets + nb (uint32) + nb * 50 octets. Un STL texte
+    // commence par « solid », mais certains binaires aussi : on se fie à la taille.
+    bool binaire = false;
+    quint32 nb = 0;
+    if (data.size() >= 84) {
+        memcpy(&nb, data.constData() + 80, 4);
+        binaire = (qint64(84) + qint64(nb) * 50 == data.size());
+    }
+    if (binaire) {
+        P.resize(size_t(nb) * 9);
+        const char *q = data.constData() + 84;
+        for (quint32 t = 0; t < nb; ++t, q += 50) memcpy(&P[size_t(t) * 9], q + 12, 36);
+    } else {
+        const QList<QByteArray> lignes = data.split('\n');
+        for (const QByteArray &l0 : lignes) {
+            const QByteArray l = l0.trimmed();
+            if (!l.startsWith("vertex")) continue;
+            const QList<QByteArray> m = l.simplified().split(' ');
+            if (m.size() < 4) continue;
+            P.push_back(m[1].toFloat()); P.push_back(m[2].toFloat()); P.push_back(m[3].toFloat());
+        }
+        P.resize(P.size() / 9 * 9);
+    }
+    const size_t nT = P.size() / 9;
+    if (nT == 0) { doc.error = "STL vide ou illisible : " + filePath; return doc; }
+
+    // ── sommets partagés (soudure à 1 µm) ──
+    auto cle = [](const float *v) {
+        const qint64 x = qRound64(v[0] * 1000.0), y = qRound64(v[1] * 1000.0), z = qRound64(v[2] * 1000.0);
+        return (quint64(x & 0x1FFFFF) << 42) | (quint64(y & 0x1FFFFF) << 21) | quint64(z & 0x1FFFFF);
+    };
+    std::unordered_map<quint64, int> idx; idx.reserve(nT * 2);
+    std::vector<int> T(nT * 3);
+    std::vector<float> V; V.reserve(nT * 3);
+    for (size_t t = 0; t < nT; ++t)
+        for (int k = 0; k < 3; ++k) {
+            const float *v = &P[t * 9 + k * 3];
+            auto r = idx.emplace(cle(v), int(V.size() / 3));
+            if (r.second) { V.push_back(v[0]); V.push_back(v[1]); V.push_back(v[2]); }
+            T[t * 3 + k] = r.first->second;
+        }
+    std::vector<float>().swap(P);
+    const int nV = int(V.size() / 3);
+    // normales des triangles
+    std::vector<float> NT(nT * 3);
+    std::vector<char> ok(nT, 1);
+    for (size_t t = 0; t < nT; ++t) {
+        const float *a = &V[T[t*3]*3], *b = &V[T[t*3+1]*3], *c = &V[T[t*3+2]*3];
+        const double ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2], vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
+        double nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
+        const double ln = std::sqrt(nx*nx+ny*ny+nz*nz);
+        if (ln < 1e-12) { ok[t] = 0; continue; }
+        NT[t*3] = float(nx/ln); NT[t*3+1] = float(ny/ln); NT[t*3+2] = float(nz/ln);
+    }
+    // ── adjacence par arête ──
+    std::unordered_map<quint64, int> arete; arete.reserve(nT * 2);
+    std::vector<int> voisin(nT * 3, -1);
+    for (size_t t = 0; t < nT; ++t) {
+        if (!ok[t]) continue;
+        for (int k = 0; k < 3; ++k) {
+            const quint32 a = quint32(T[t*3+k]), b = quint32(T[t*3+(k+1)%3]);
+            const quint64 e = (quint64(qMin(a,b)) << 32) | qMax(a,b);
+            auto r = arete.emplace(e, int(t*3+k));
+            if (!r.second && r.first->second >= 0) {
+                const int o = r.first->second;
+                voisin[t*3+k] = o / 3; voisin[o] = int(t);
+                r.first->second = -1;                      // arête déjà appariée
+            }
+        }
+    }
+    std::unordered_map<quint64, int>().swap(arete);
+    // ── faces : croissance de région, cassure > 35° ──
+    const float cosMax = float(std::cos(35.0 * 3.14159265358979 / 180.0));
+    std::vector<int> face(nT, -1);
+    int nF = 0;
+    std::vector<int> pile;
+    for (size_t s = 0; s < nT; ++s) {
+        if (!ok[s] || face[s] >= 0) continue;
+        face[s] = nF; pile.assign(1, int(s));
+        while (!pile.empty()) {
+            const int t = pile.back(); pile.pop_back();
+            for (int k = 0; k < 3; ++k) {
+                const int o = voisin[t*3+k];
+                if (o < 0 || face[o] >= 0 || !ok[o]) continue;
+                const float d = NT[t*3]*NT[o*3] + NT[t*3+1]*NT[o*3+1] + NT[t*3+2]*NT[o*3+2];
+                if (d < cosMax) continue;
+                face[o] = nF; pile.push_back(o);
+            }
+        }
+        ++nF;
+    }
+    // ── normales lissées par sommet À L'INTÉRIEUR d'une face ──
+    // (un sommet sur une arête vive reçoit une normale par face)
+    std::unordered_map<quint64, int> sf; sf.reserve(nV * 2);
+    std::vector<double> NS;
+    std::vector<int> ref(nT * 3);
+    for (size_t t = 0; t < nT; ++t) {
+        if (!ok[t]) continue;
+        for (int k = 0; k < 3; ++k) {
+            const quint64 c = (quint64(quint32(T[t*3+k])) << 32) | quint32(face[t]);
+            auto r = sf.emplace(c, int(NS.size() / 3));
+            if (r.second) { NS.push_back(0); NS.push_back(0); NS.push_back(0); }
+            const int i = r.first->second;
+            NS[i*3] += NT[t*3]; NS[i*3+1] += NT[t*3+1]; NS[i*3+2] += NT[t*3+2];
+            ref[t*3+k] = i;
+        }
+    }
+    doc.mesh.reserve(int(nT * 18));
+    doc.meshFace.reserve(int(nT));
+    for (size_t t = 0; t < nT; ++t) {
+        if (!ok[t]) continue;
+        for (int k = 0; k < 3; ++k) {
+            const float *v = &V[T[t*3+k]*3];
+            double nx = NS[ref[t*3+k]*3], ny = NS[ref[t*3+k]*3+1], nz = NS[ref[t*3+k]*3+2];
+            const double ln = std::sqrt(nx*nx+ny*ny+nz*nz);
+            if (ln > 1e-12) { nx /= ln; ny /= ln; nz /= ln; }
+            doc.mesh << v[0] << v[1] << v[2] << float(nx) << float(ny) << float(nz);
+        }
+        doc.meshFace << face[t];
+    }
+    // ── arêtes vives (entre deux faces) et bords libres → traits de la vue 3D ──
+    for (size_t t = 0; t < nT; ++t) {
+        if (!ok[t]) continue;
+        for (int k = 0; k < 3; ++k) {
+            const int o = voisin[t*3+k];
+            const bool bord = (o < 0) || (face[o] != face[t]);
+            if (!bord || (o >= 0 && o < int(t))) continue;   // chaque arête une seule fois
+            const float *a = &V[T[t*3+k]*3], *b = &V[T[t*3+(k+1)%3]*3];
+            doc.edges3d << a[0] << a[1] << a[2] << b[0] << b[1] << b[2];
+        }
+    }
+    for (int k = 0; k < 3; ++k) { doc.bbMin[k] = 1e30f; doc.bbMax[k] = -1e30f; }
+    for (int i = 0; i < nV; ++i)
+        for (int k = 0; k < 3; ++k) { doc.bbMin[k] = qMin(doc.bbMin[k], V[i*3+k]); doc.bbMax[k] = qMax(doc.bbMax[k], V[i*3+k]); }
+
+    // Contour 2D : le rectangle d'encombrement (pas d'arêtes B-rep dans un STL)
+    CadLayer defLayer; defLayer.name = "0"; defLayer.color = Qt::cyan;
+    doc.layers << defLayer;
+    CadContour c; c.id = 1; c.layer = "0"; c.color = Qt::cyan; c.closed = true;
+    const double x0 = doc.bbMin[0], y0 = doc.bbMin[1], x1 = doc.bbMax[0], y1 = doc.bbMax[1];
+    const double px[5] = {x0, x1, x1, x0, x0}, py[5] = {y0, y0, y1, y1, y0};
+    for (int i = 0; i < 4; ++i) {
+        CadSegment s; s.type = CadSegment::Line;
+        s.x1 = px[i]; s.y1 = py[i]; s.x2 = px[i+1]; s.y2 = py[i+1];
+        c.segments << s;
+    }
+    doc.contours << c;
+    doc.extents = computeExtents(doc.contours);
+    doc.valid = true;
+    qDebug() << "[CAD] STL chargé :" << filePath << nT << "triangles," << nF << "faces,"
+             << "Z" << doc.bbMin[2] << doc.bbMax[2];
+    return doc;
 }
