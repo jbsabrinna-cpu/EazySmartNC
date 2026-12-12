@@ -1155,6 +1155,32 @@ CadDocument CadImporter::loadStl(const QString& filePath)
         }
         ++nF;
     }
+    // ── micro-faces (quelques triangles sur une paroi raide maillée en
+    //    grille) : rattachées à leur plus grande voisine, sinon elles
+    //    font des petits triangles noirs et des stries d'ombrage ──
+    {
+        std::vector<int> taille(nF, 0);
+        for (size_t t = 0; t < nT; ++t) if (ok[t]) ++taille[face[t]];
+        const int MINI = 200;
+        for (int passe = 0; passe < 30; ++passe) {
+            bool change = false;
+            for (size_t t = 0; t < nT; ++t) {
+                if (!ok[t] || taille[face[t]] >= MINI) continue;
+                int best = -1, tb = taille[face[t]];
+                for (int k = 0; k < 3; ++k) {
+                    const int o = voisin[t*3+k];
+                    if (o < 0 || !ok[o] || face[o] == face[t]) continue;
+                    if (taille[face[o]] > tb) { tb = taille[face[o]]; best = face[o]; }
+                }
+                if (best >= 0) { --taille[face[t]]; ++taille[best]; face[t] = best; change = true; }
+            }
+            if (!change) break;
+        }
+        // renumérotation compacte
+        std::vector<int> nouv(nF, -1); int n2 = 0;
+        for (size_t t = 0; t < nT; ++t) if (ok[t]) { int &r = nouv[face[t]]; if (r < 0) r = n2++; face[t] = r; }
+        nF = n2;
+    }
     // ── normales lissées par sommet À L'INTÉRIEUR d'une face ──
     // (un sommet sur une arête vive reçoit une normale par face)
     std::unordered_map<quint64, int> sf; sf.reserve(nV * 2);
