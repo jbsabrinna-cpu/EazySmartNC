@@ -1204,6 +1204,27 @@ CadDocument CadImporter::loadStl(const QString& filePath)
             ref[t*3+k] = i;
         }
     }
+    // ── « Faces » d'usinage d'un STL : un relief n'a pas de vraies faces.
+    //    0 = tout le dessus, 1 = le dessous plat, 2 = les flancs de la boîte.
+    //    (sinon la zone « 1 face » d'Usinage 3D ne prenait qu'un morceau
+    //    du relief entre deux parois raides, et l'ébauche s'arrêtait)
+    float bb0[3] = {1e30f, 1e30f, 1e30f}, bb1[3] = {-1e30f, -1e30f, -1e30f};
+    for (int i = 0; i < nV; ++i)
+        for (int k = 0; k < 3; ++k) { bb0[k] = qMin(bb0[k], V[i*3+k]); bb1[k] = qMax(bb1[k], V[i*3+k]); }
+    std::vector<int> groupe(nT, 0);
+    {
+        const float tol = 0.01f;
+        for (size_t t = 0; t < nT; ++t) {
+            if (!ok[t]) continue;
+            const float *a = &V[T[t*3]*3], *b = &V[T[t*3+1]*3], *c = &V[T[t*3+2]*3];
+            if (NT[t*3+2] < -0.9f && a[2] < bb0[2] + tol && b[2] < bb0[2] + tol && c[2] < bb0[2] + tol) { groupe[t] = 1; continue; }
+            if (std::fabs(NT[t*3+2]) < 0.1f) {
+                for (int k = 0; k < 2; ++k)
+                    if ((a[k] < bb0[k] + tol && b[k] < bb0[k] + tol && c[k] < bb0[k] + tol) ||
+                        (a[k] > bb1[k] - tol && b[k] > bb1[k] - tol && c[k] > bb1[k] - tol)) { groupe[t] = 2; break; }
+            }
+        }
+    }
     doc.mesh.reserve(int(nT * 18));
     doc.meshFace.reserve(int(nT));
     for (size_t t = 0; t < nT; ++t) {
@@ -1215,14 +1236,14 @@ CadDocument CadImporter::loadStl(const QString& filePath)
             if (ln > 1e-12) { nx /= ln; ny /= ln; nz /= ln; }
             doc.mesh << v[0] << v[1] << v[2] << float(nx) << float(ny) << float(nz);
         }
-        doc.meshFace << face[t];
+        doc.meshFace << groupe[t];
     }
     // ── arêtes vives (entre deux faces) et bords libres → traits de la vue 3D ──
     for (size_t t = 0; t < nT; ++t) {
         if (!ok[t]) continue;
         for (int k = 0; k < 3; ++k) {
             const int o = voisin[t*3+k];
-            const bool bord = (o < 0) || (face[o] != face[t]);
+            const bool bord = (o < 0) || (groupe[o] != groupe[t]);
             if (!bord || (o >= 0 && o < int(t))) continue;   // chaque arête une seule fois
             const float *a = &V[T[t*3+k]*3], *b = &V[T[t*3+(k+1)%3]*3];
             doc.edges3d << a[0] << a[1] << a[2] << b[0] << b[1] << b[2];
