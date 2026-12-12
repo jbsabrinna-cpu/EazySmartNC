@@ -94,6 +94,14 @@ struct Outil {
         return Lc + (d - R) * (lu - Lc) / (q - R);                      // cou conique
     }
     double rCorps() const { return (Lc > 0) ? qMax(qMax(rq, rg), R) : R; }
+    // Rayon du corps de l'outil à la hauteur h au-dessus de la pointe
+    double rayonA(double h) const {
+        if (Lc <= 0 || h <= Lc) return R;
+        const double q = qMax(rq, R), lu = qMax(Lu, Lc);
+        if (h >= lu || lu <= Lc + 1e-9) return q;
+        if (rg > R) return rg;
+        return R + (h - Lc) * (q - R) / (lu - Lc);
+    }
 };
 
 Outil lireOutil(const QString &t)
@@ -997,7 +1005,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-76";   // 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-77";   // 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1701,7 +1709,23 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 QElapsedTimer chrono; chrono.start();
                 const PathsD Mr = versModele(mat.auDessus(z));
                 if (Mr.empty()) { out << comment("    plus de matiere a ce Z", blkId); continue; }
-                const PathsD morc = sectionCouche(c.ombre, oEb.R);   // trous compris : poches du relief
+                PathsD morc = sectionCouche(c.ombre, oEb.R);   // trous compris : poches du relief
+                // Corps de l'outil (cou, queue) : la pièce plus haut que la coupe
+                // est agrandie de la différence de rayon (sinon le cou frotte dans
+                // les poches profondes avec une petite fraise)
+                if (oEb.rCorps() > oEb.R + 1e-3) {
+                    PathsD tous = morc;
+                    for (int j = 0; j + 1 < n; ++j) {
+                        const double hHaut = (j == 0 ? pl.brutMax[2] : pl.couches[j - 1].z) - c.z;   // haut de la tranche j
+                        const double dr = oEb.rayonA(hHaut) - oEb.R;
+                        if (dr < 0.01) continue;
+                        const PathsD sj = sectionCouche(pl.couches[j].ombre, oEb.R);
+                        if (sj.empty()) continue;
+                        const PathsD gj = InflatePaths(SimplifyPaths(sj, 0.005), dr, JoinType::Round, EndType::Polygon, 2.0, 4);
+                        tous.insert(tous.end(), gj.begin(), gj.end());
+                    }
+                    morc = Union(tous, FillRule::NonZero, 4);
+                }
                 if (!morc.empty()) {
                     // ── passes autour de la pièce, de la plus loin vers la pièce ──
                     const PathsD obst = InflatePaths(morc, oEb.R + sLat - 0.01, JoinType::Round, EndType::Polygon, 2.0, 4);
