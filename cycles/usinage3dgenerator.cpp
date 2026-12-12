@@ -79,6 +79,20 @@ double longueur(const PathD &p)
 struct Outil {
     int T = 0; double R = 0; int dents = 0; bool boule = false; QString nom;
     double rampe = 15.0;      // angle de rampe (tableau outil)
+    // Corps de l'outil (tableau) : coupe Ø2R sur Lc, puis cou jusqu'à Lu
+    // (gorge cylindrique si rg > 0, sinon cône de R à rq), puis queue rq.
+    double Lc = 0, Lu = 0, rq = 0, rg = 0;
+    // Hauteur au-dessus de la pointe du corps de l'outil à la distance d
+    // de l'axe (d > R). 1e30 : rien à cette distance (ou corps inconnu).
+    double hCorps(double d) const {
+        if (Lc <= 0 || d <= R) return 1e30;
+        const double q = qMax(rq, R), lu = qMax(Lu, Lc);
+        if (d > q + 1e-9) return 1e30;
+        if (lu <= Lc + 1e-9 || q <= R + 1e-9) return Lc;                  // queue tout de suite
+        if (rg > R) return d <= rg ? Lc : lu;                           // gorge cylindrique
+        return Lc + (d - R) * (lu - Lc) / (q - R);                      // cou conique
+    }
+    double rCorps() const { return (Lc > 0) ? qMax(qMax(rq, rg), R) : R; }
 };
 
 Outil lireOutil(const QString &t)
@@ -91,6 +105,7 @@ Outil lireOutil(const QString &t)
         o.R = td->Routil; o.dents = td->nbDents; o.nom = td->description;
         o.boule = (td->toolType == ToolData::Boule);
         if (td->angleRampe > 0.5) o.rampe = td->angleRampe;
+        o.Lc = td->Lcoupe; o.Lu = td->Lu; o.rq = td->rayonQueue; o.rg = td->rayonGorge;
     }
     return o;
 }
@@ -1738,7 +1753,10 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             //  T(x,y) = plus haute position de la pointe de l'outil centré en
             //  (x,y) sans toucher la pièce (« drop-cutter »). Le chemin du centre
             //  à une hauteur zt est la courbe de niveau T = zt. Calcul fait UNE fois.
-            const double res = 0.25;
+            // Grille : 0,25 mm, plus fine pour les petites fraises (Ø1 : ~0,08 mm).
+            // Sur une paroi raide, une grille trop large ne voit pas le haut de la
+            // paroi entre deux nœuds -> l'outil entaillait la pièce.
+            const double res = qBound(0.06, r / 6.0, 0.25);
             CarteH carte = carteHauteurs(doc, res, r + 2 * res);
             {   // cavités exclues : surface prolongée (la finition passe dessus)
                 QVector<char> masque;
@@ -1750,12 +1768,16 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             QVector<float> &H = carte.h;
             QVector<float> T(nx * ny, VIDE);
             QVector<int> src(nx * ny, -1);                             // nœud où l'outil touche la pièce
+            // Outil grossi d'une diagonale de maille : la hauteur T d'un nœud
+            // couvre toute position de l'outil dans les 4 mailles autour
+            // (Tval ne peut alors jamais donner une pointe trop basse).
+            const double infl = res * 1.4143;
             {
                 struct K { int di, dj; float dz; };
                 QVector<K> noyau;
-                const int kr = int(r / res) + 1;
+                const int kr = int((r + infl) / res) + 1;
                 for (int dj = -kr; dj <= kr; ++dj) for (int di = -kr; di <= kr; ++di) {
-                    const double dd = std::hypot(di * res, dj * res);
+                    const double dd = qMax(0.0, std::hypot(di * res, dj * res) - infl);
                     if (dd > r) continue;
                     noyau << K{di, dj, float(oFin.boule ? (std::sqrt(r * r - dd * dd) - r) : 0.0)};
                 }
@@ -1767,6 +1789,53 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         if (a < 1 || b < 1 || a >= nx - 1 || b >= ny - 1) continue;
                         float &tv = T[b * nx + a];
                         if (h + k.dz > tv) { tv = h + k.dz; src[b * nx + a] = jj * nx + ii; }
+                    }
+                }
+                // ── Corps de l'outil (cou, queue) : il ne doit pas frotter ──
+                //  Carte grossière des MAX de la pièce (mailles de ~0,5 mm), puis
+                //  pour chaque nœud : la pointe monte si le cou ou la queue
+                //  touchent une maille (distance au BORD de la maille : prudent).
+                const double rc = oFin.rCorps();
+                if (rc > r + 1e-6) {
+                    const int f = qMax(1, int(0.5 / res));
+                    const int cx = (nx + f - 1) / f, cy = (ny + f - 1) / f;
+                    QVector<float> M(cx * cy, VIDE);
+                    float hMax = VIDE;
+                    for (int jj = 0; jj < ny; ++jj) for (int ii = 0; ii < nx; ++ii) {
+                        const float h = H[jj * nx + ii];
+                        if (h <= VIDE) continue;
+                        float &m = M[(jj / f) * cx + ii / f];
+                        if (h > m) m = h;
+                        if (h > hMax) hMax = h;
+                    }
+                    const double cs = f * res;                       // taille d'une maille grossière
+                    struct KC { int dI, dJ; float h; };
+                    QVector<KC> kc;                                  // décalages de mailles, rangés par hauteur du corps
+                    const int kcr = int(rc / cs) + 2;
+                    for (int dJ = -kcr; dJ <= kcr; ++dJ) for (int dI = -kcr; dI <= kcr; ++dI) {
+                        // distance mini d'un point de la maille d'origine à un point de la maille décalée
+                        const double ex = qMax(0.0, (std::abs(dI) - 1) * cs), ey = qMax(0.0, (std::abs(dJ) - 1) * cs);
+                        const double dmin = std::hypot(ex, ey);
+                        if (dmin > rc) continue;
+                        const double hc = oFin.hCorps(qMax(dmin, r + 1e-6));
+                        if (hc > 1e29) continue;
+                        kc << KC{dI, dJ, float(hc)};
+                    }
+                    std::sort(kc.begin(), kc.end(), [](const KC &a, const KC &b) { return a.h < b.h; });
+                    for (int jj = 0; jj < ny; ++jj) for (int ii = 0; ii < nx; ++ii) {
+                        float &tv = T[jj * nx + ii];
+                        if (tv <= VIDE) continue;
+                        const int I = ii / f, J = jj / f;
+                        float best = tv;
+                        for (const KC &k : kc) {
+                            if (hMax - k.h <= best) break;           // plus rien ne peut dépasser
+                            const int a = I + k.dI, b = J + k.dJ;
+                            if (a < 0 || b < 0 || a >= cx || b >= cy) continue;
+                            const float m = M[b * cx + a];
+                            if (m <= VIDE) continue;
+                            if (m - k.h > best) best = m - k.h;
+                        }
+                        tv = best;
                     }
                 }
                 // Contact entre deux nœuds : la boule ne touche pas forcément PILE
@@ -1907,7 +1976,10 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                     }
                     col[jj] = cr(p[0], p[1], p[2], p[3], u);
                 }
-                return cr(col[0], col[1], col[2], col[3], v);
+                // jamais sous le plus bas des 4 nœuds (le bicubique peut
+                // plonger au pied d'une paroi raide)
+                const double bas = qMin(qMin(t00, t10), qMin(t01, t11));
+                return qMax(bas, cr(col[0], col[1], col[2], col[3], v));
             };
             auto chemin = [&](double zt) -> PathsD {
                 const qint64 cle = qRound64(zt * 1e4);
