@@ -1005,7 +1005,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-79";   // 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-80";   // 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1520,7 +1520,26 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             out << comment(QString("    passes de l'exterieur vers la piece, sens %1, pas %2 mm, entree dans le vide ou en rampe %3 deg")
                            .arg(sensEb == 0 ? "avalant" : sensEb == 1 ? "opposition" : "aller-retour")
                            .arg(fc(pasG)).arg(fc(qBound(2.0, oEb.rampe, 45.0))), blkId);
-            auto hSous = [&](double xm, double ym) { return mat.hMax(xm - ox, ym - oy, oEb.R + 0.5); };
+            // Hauteur à survoler : matière restante ET pièce elle-même (avec le
+            // corps de l'outil) - la carte de matière seule a déjà laissé passer
+            // une liaison en rapide au travers d'un relief
+            const CarteH cartePiece = carteHauteurs(doc, 0.25, 2.0);
+            const double rSurvol = oEb.rCorps() + 0.5;
+            auto hPiece = [&](double xm, double ym) -> double {
+                const CarteH &g = cartePiece;
+                const int kr = int(rSurvol / g.res) + 1;
+                const int i0 = int(std::lround((xm - g.x0) / g.res)), j0 = int(std::lround((ym - g.y0) / g.res));
+                double m = -1e30;
+                for (int j = qMax(0, j0 - kr); j <= qMin(g.ny - 1, j0 + kr); ++j)
+                    for (int i = qMax(0, i0 - kr); i <= qMin(g.nx - 1, i0 + kr); ++i) {
+                        const float h = g.h[j * g.nx + i];
+                        if (h <= VIDE_H) continue;
+                        if (std::hypot((i - i0) * g.res, (j - j0) * g.res) > rSurvol + g.res) continue;
+                        m = qMax(m, double(h));
+                    }
+                return m < -1e29 ? m : m - oz;
+            };
+            auto hSous = [&](double xm, double ym) { return qMax(mat.hMax(xm - ox, ym - oy, oEb.R + 0.5), hPiece(xm, ym)); };
             auto dansPoly = [](const PathsD &ps, double x, double y) {
                 bool in = false;
                 for (const PathD &q : ps) if (PointInPolygon(PointD(x, y), q) != PointInPolygonResult::IsOutside) in = !in;
