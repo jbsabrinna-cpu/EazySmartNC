@@ -979,7 +979,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-73";   // 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-74";   // 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1690,14 +1690,77 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                                         FillRule::NonZero, 4);
                     double aH = 0; for (const PathD &q : horsPiece) aH += std::fabs(Area(q));
                     if (aH < 0.5) { out << comment("    rien autour de la piece a ce Z", blkId); continue; }
+                    // ── Quels tours servent ? Carte de la matière restante : distance
+                    //    de chaque maille (matière au-dessus de z, hors pièce) au bord de
+                    //    la pièce -> seuls les tours qui passent à moins de R de cette
+                    //    matière sont calculés (reprise après une grosse fraise : la
+                    //    plupart des tours sont dans le vide, avant on les calculait tous).
                     int K = 0;
-                    for (; K < 400; ++K) {
-                        const PathsD couv = InflatePaths(morc, oEb.R + sLat + K * pasG + oEb.R - 0.05, JoinType::Round, EndType::Polygon, 2.0, 4);
-                        double aR = 0; for (const PathD &q : Difference(horsPiece, couv, FillRule::NonZero, 4)) aR += std::fabs(Area(q));
-                        if (aR < 0.5) break;
+                    QVector<char> utile;
+                    if (mat.ok()) {
+                        const int nx = mat.nx, ny = mat.ny; const double g = mat.g;
+                        QVector<char> dedans(nx * ny, 0);
+                        {   // remplissage par lignes (pair-impair) de l'ombre de la pièce
+                            QVector<double> xs;
+                            for (int j = 0; j < ny; ++j) {
+                                const double yc = mat.cy(j) + oy;
+                                xs.clear();
+                                for (const PathD &q : morc)
+                                    for (size_t a = 0, n = q.size(); a < n; ++a) {
+                                        const PointD &u = q[a], &v = q[(a + 1) % n];
+                                        if ((u.y <= yc) != (v.y <= yc)) xs << u.x + (yc - u.y) * (v.x - u.x) / (v.y - u.y);
+                                    }
+                                std::sort(xs.begin(), xs.end());
+                                for (int k = 0; k + 1 < xs.size(); k += 2) {
+                                    const int i0 = qMax(0, int(std::ceil((xs[k] - ox - mat.x0) / g - 0.5)));
+                                    const int i1 = qMin(nx - 1, int(std::floor((xs[k + 1] - ox - mat.x0) / g - 0.5)));
+                                    for (int i = i0; i <= i1; ++i) dedans[j * nx + i] = 1;
+                                }
+                            }
+                        }
+                        // distance au bord de la pièce (chanfrein 3-4, en mailles x3)
+                        const int INF = 1 << 29;
+                        QVector<int> dist(nx * ny, INF);
+                        for (int k = 0; k < nx * ny; ++k) if (dedans[k]) dist[k] = 0;
+                        for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+                            int &d = dist[j * nx + i]; if (d == 0) continue;
+                            if (i > 0) d = qMin(d, dist[j * nx + i - 1] + 3);
+                            if (j > 0) { d = qMin(d, dist[(j - 1) * nx + i] + 3);
+                                         if (i > 0) d = qMin(d, dist[(j - 1) * nx + i - 1] + 4);
+                                         if (i + 1 < nx) d = qMin(d, dist[(j - 1) * nx + i + 1] + 4); }
+                        }
+                        for (int j = ny - 1; j >= 0; --j) for (int i = nx - 1; i >= 0; --i) {
+                            int &d = dist[j * nx + i]; if (d == 0) continue;
+                            if (i + 1 < nx) d = qMin(d, dist[j * nx + i + 1] + 3);
+                            if (j + 1 < ny) { d = qMin(d, dist[(j + 1) * nx + i] + 3);
+                                              if (i + 1 < nx) d = qMin(d, dist[(j + 1) * nx + i + 1] + 4);
+                                              if (i > 0) d = qMin(d, dist[(j + 1) * nx + i - 1] + 4); }
+                        }
+                        utile = QVector<char>(402, 0);
+                        for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+                            const int k0 = j * nx + i;
+                            if (dedans[k0] || dist[k0] >= INF) continue;
+                            const float hv = mat.h[k0];
+                            if (hv <= float(mat.zBas) + 1e-3f || hv <= float(z) + 0.1f) continue;
+                            const double d = dist[k0] * g / 3.0;              // mm
+                            if (d < sLat + 0.05) continue;                    // surépaisseur : on la laisse
+                            // tour k (axe à R+sLat+k.pas du bord) touche cette maille si |d - axe| <= R (+ maille)
+                            const double tol = oEb.R + 0.75 * g;
+                            const int ka = qMax(0, int(std::floor((d - tol - oEb.R - sLat) / pasG)));
+                            const int kb = qMin(400, int(std::ceil((d + tol - oEb.R - sLat) / pasG)));
+                            for (int k = ka; k <= kb; ++k) utile[k] = 1;
+                        }
+                        for (int k = 400; k >= 0; --k) if (utile[k]) { K = k; break; }
+                    } else {
+                        for (; K < 400; ++K) {
+                            const PathsD couv = InflatePaths(morc, oEb.R + sLat + K * pasG + oEb.R - 0.05, JoinType::Round, EndType::Polygon, 2.0, 4);
+                            double aR = 0; for (const PathD &q : Difference(horsPiece, couv, FillRule::NonZero, 4)) aR += std::fabs(Area(q));
+                            if (aR < 0.5) break;
+                        }
                     }
                     for (int k = K; k >= 0; --k) {
                         if (Progression::annuler) break;
+                        if (!utile.isEmpty() && !utile[k]) continue;          // aucun morceau de matière à portée
                         PathsD tour = ranger(InflatePaths(morc, oEb.R + sLat + k * pasG, JoinType::Round, EndType::Polygon, 2.0, 4));
                         // tours de ce niveau : le plus proche d'abord
                         while (!tour.empty()) {
