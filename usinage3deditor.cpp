@@ -435,7 +435,8 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
             o.remove("facesZone"); o.remove("contoursZone");
             o["zoneRelief"] = true; o["debordRelief"] = deb;
             m_ops[m_opCour] = o;
-            m_zBasModele = 0.0;
+            m_zBasModele = (m_doc && !m_doc->mesh.isEmpty()) ? double(m_doc->bbMin[2]) : 0.0;   // dessous de la pièce
+            majOrigine();
             m_selAJour = true;
             majInfoFonds(); majListeOps();
             emit dataChanged();

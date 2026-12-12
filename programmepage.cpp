@@ -3982,7 +3982,8 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         if (fin) info += QString("  pas %1").arg(QString::number(op["pas"].toDouble(0.3)));
         else     info += QString("  passe %1").arg(QString::number(op["passe"].toDouble(2.0)));
         const bool zone = !op["facesZone"].toArray().isEmpty() || !op["contoursZone"].toArray().isEmpty();
-        info += zone ? QString::fromUtf8("  zone choisie") : QString::fromUtf8("  toute la pièce");
+        info += op["zoneRelief"].toBool(false) ? QString::fromUtf8("  contour du relief")
+              : zone ? QString::fromUtf8("  zone choisie") : QString::fromUtf8("  toute la pièce");
         // chemin outil : calculé et toujours bon / à recalculer
         if (m_chemins.contains(b.id)) {
             const bool ok = pos >= 1 && m_sigValide.value(b.id) == signatureJusqua(pos - 1);
