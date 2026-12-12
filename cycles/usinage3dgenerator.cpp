@@ -1005,7 +1005,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-77";   // 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-78";   // 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -3439,8 +3439,84 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 }   // niveaux
             }
             if (posOk) out << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "Fin finition", blkId);
-            // Matière non ébauchée sous la finition (talon, zone hors ébauche...) : on le dit
+            // ── Passes de dégrossissage sur le même chemin ──
+            //  Là où l'ébauche a laissé plus qu'une passe (coins où la grosse
+            //  fraise ne rentre pas), la finition prendrait tout d'un coup : on
+            //  repasse d'abord sur le même chemin, remonté, une passe à la fois
+            //  (jamais plus bas que la finition : aucun risque pour la pièce).
+            bool degrossi = false;
             if (matUtile) {
+                static const QRegularExpression reP("([XYZ])(-?\\d*\\.?\\d+)");
+                const double ap = qMax(0.3, passeFin);
+                struct Pt { double x, y, z, zm; bool g1; };
+                QVector<Pt> pts;
+                int iMouv = -1;
+                {
+                    double x = 0, y = 0, z = 1e3;
+                    for (int i = iTeteFin; i < out.size(); ++i) {
+                        const QString c = out[i].code;
+                        if (!c.startsWith("G1") && !c.startsWith("G0")) continue;
+                        if (iMouv < 0 && c.startsWith("G0 X")) iMouv = i;
+                        auto it = reP.globalMatch(c);
+                        bool aXY = false;
+                        while (it.hasNext()) {
+                            const auto m = it.next();
+                            const double v = m.captured(2).toDouble();
+                            if (m.captured(1) == "X") { x = v; aXY = true; } else if (m.captured(1) == "Y") { y = v; aXY = true; } else z = v;
+                        }
+                        if (!c.startsWith("G1") || !aXY) { pts << Pt{x, y, z, -1e30, false}; continue; }
+                        pts << Pt{x, y, z, zMat(x + ox, y + oy) - oz, true};
+                    }
+                }
+                double eMax = 0;
+                for (const Pt &p : pts) if (p.g1) eMax = qMax(eMax, p.zm - p.z);
+                const int K = qMin(40, int(std::ceil((eMax - 0.05) / ap)) - 1);
+                if (iMouv >= 0 && K >= 1) {
+                    QVector<GCodeLine> pre;
+                    pre << comment(QString("--- Degrossissage sur le chemin de finition : %1 passe(s) de %2 mm la ou il reste jusqu'a %3 mm ---")
+                                   .arg(K).arg(fc(ap), fc(eMax)), blkId);
+                    double qx = 0, qy = 0; bool aQ = false;
+                    for (int k = 1; k <= K; ++k) {
+                        // points qui coupent à cette passe (plus une marge d'un point)
+                        const int n = pts.size();
+                        QVector<char> coupe(n, 0);
+                        for (int i = 0; i < n; ++i)
+                            if (pts[i].g1 && pts[i].zm - pts[i].z > k * ap + 0.05) coupe[i] = 1;
+                        QVector<char> garde = coupe;
+                        for (int i = 0; i < n; ++i) if (coupe[i]) { if (i > 0 && pts[i - 1].g1) garde[i - 1] = 1; if (i + 1 < n && pts[i + 1].g1) garde[i + 1] = 1; }
+                        int i = 0;
+                        while (i < n) {
+                            if (!garde[i]) { ++i; continue; }
+                            int j = i; while (j < n && garde[j] && pts[j].g1) ++j;
+                            if (j - i >= 2) {
+                                auto zk = [&](const Pt &p) { return qMax(p.z, p.zm - k * ap); };
+                                const Pt &a = pts[i];
+                                const double zs = aQ ? qMax(qMax(zk(a), zSurvol(qx + ox, qy + oy, a.x + ox, a.y + oy) - oz) + dApp, zk(a) + dApp)
+                                                     : zSecu;
+                                pre << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, zs)), "", blkId);
+                                pre << line(GCodeLine::Rapid, "G0 X" + fc(a.x) + " Y" + fc(a.y), "", blkId);
+                                pre << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, qMax(zk(a), a.zm) + dApp)), "", blkId);
+                                pre << line(GCodeLine::Linear, "G1 Z" + fc(zk(a)) + " " + FpFin, "", blkId);
+                                for (int q = i + 1; q < j; ++q)
+                                    pre << line(GCodeLine::Linear, "G1 X" + fc(pts[q].x) + " Y" + fc(pts[q].y) + " Z" + fc(zk(pts[q]))
+                                                                   + (q == i + 1 ? " " + FFin : QString()), "", blkId);
+                                const Pt &b = pts[j - 1];
+                                pre << line(GCodeLine::Rapid, "G0 Z" + fc(qMin(zSecu, qMax(zk(b), b.zm) + dApp)), "", blkId);
+                                qx = b.x; qy = b.y; aQ = true;
+                            }
+                            i = j;
+                        }
+                    }
+                    pre << line(GCodeLine::Rapid, "G0 Z" + fc(zSecu), "Fin degrossissage", blkId);
+                    QVector<GCodeLine> tout;
+                    tout.reserve(out.size() + pre.size());
+                    tout << out.mid(0, iMouv) << pre << out.mid(iMouv);
+                    out = tout;
+                    degrossi = true;
+                }
+            }
+            // Matière non ébauchée sous la finition (talon, zone hors ébauche...) : on le dit
+            if (matUtile && !degrossi) {
                 static const QRegularExpression reM("([XYZ])(-?\\d*\\.?\\d+)");
                 double x = 0, y = 0, z = 1e3, eMax = 0;
                 int nTrop = 0;
