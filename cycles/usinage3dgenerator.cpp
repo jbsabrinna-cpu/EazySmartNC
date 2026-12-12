@@ -1662,9 +1662,12 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 }
             }
             PathsD u = Union(carres, FillRule::NonZero, 4);
-            u = InflatePaths(u, 0.3, JoinType::Round, EndType::Polygon, 2.0, 4);     // marge de raccord
+            // fermeture : les îlots à moins de 2 mm sont réunis (moins de liaisons),
+            // puis marge de raccord de 0,3 mm autour de la matière restante
+            u = InflatePaths(u, 1.0, JoinType::Round, EndType::Polygon, 2.0, 4);
+            u = InflatePaths(u, -0.7, JoinType::Round, EndType::Polygon, 2.0, 4);
             PathsD garde;
-            for (const PathD &q : u) if (Area(q) < 0 || std::fabs(Area(q)) >= 0.5) garde.push_back(q);
+            for (const PathD &q : u) if (Area(q) < 0 || std::fabs(Area(q)) >= 2.0) garde.push_back(q);
             u = Union(garde, FillRule::Positive, 4);
             u = SimplifyPaths(u, 0.05);
             if (!pl.zone.isEmpty()) u = Intersect(u, versClip(pl.zone), FillRule::NonZero, 4);
