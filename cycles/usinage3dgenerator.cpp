@@ -1251,7 +1251,9 @@ QVector<GCodeLine> Usinage3DGenerator::generateUne(int blkId)
     for (const char *k : {"outilEb", "outilFin"}) {
         const Outil o = lireOutil(m_d[QString::fromLatin1(k)].toString());
         cle += "|" + QByteArray::number(o.T) + ":" + QByteArray::number(o.R, 'f', 4) + ":" +
-               QByteArray::number(o.dents) + ":" + QByteArray::number(int(o.boule));
+               QByteArray::number(o.dents) + ":" + QByteArray::number(int(o.boule)) + ":" +
+               QByteArray::number(o.Lc, 'f', 3) + ":" + QByteArray::number(o.Lu, 'f', 3) + ":" +
+               QByteArray::number(o.rq, 'f', 3) + ":" + QByteArray::number(o.rg, 'f', 3);   // corps de l'outil
     }
     const QString dosCache = QDir::tempPath() + "/eazync_u3d";
     QDir().mkpath(dosCache);
