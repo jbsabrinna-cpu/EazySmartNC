@@ -997,7 +997,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-75";   // 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-76";   // 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1778,11 +1778,24 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                         }
                     }
                     qint64 tPrep = chrono.elapsed(); int nTours = 0, nPasses0 = numPasse;
+                    // Tours calculés de proche en proche (k-1 -> k : petit décalage du
+                    // tour précédent, déjà arrondi) : bien plus rapide qu'un grand
+                    // décalage du contour de la pièce pour chaque tour.
+                    QVector<PathsD> tours(K + 1);
+                    {
+                        PathsD cur = SimplifyPaths(InflatePaths(SimplifyPaths(morc, 0.005), oEb.R + sLat, JoinType::Round, EndType::Polygon, 2.0, 4), 0.005);
+                        for (int k = 0; k <= K && !Progression::annuler; ++k) {
+                            if (k > 0) cur = SimplifyPaths(InflatePaths(cur, pasG, JoinType::Round, EndType::Polygon, 2.0, 4), 0.005);
+                            if (cur.empty()) break;
+                            if (utile.isEmpty() || utile[k]) tours[k] = cur;
+                        }
+                    }
                     for (int k = K; k >= 0; --k) {
                         if (Progression::annuler) break;
                         if (!utile.isEmpty() && !utile[k]) continue;          // aucun morceau de matière à portée
+                        if (tours[k].empty()) continue;
                         ++nTours;
-                        PathsD tour = ranger(InflatePaths(morc, oEb.R + sLat + k * pasG, JoinType::Round, EndType::Polygon, 2.0, 4));
+                        PathsD tour = ranger(tours[k]);
                         // tours de ce niveau : le plus proche d'abord
                         while (!tour.empty()) {
                             size_t ib = 0; double bd = 1e30;
