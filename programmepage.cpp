@@ -3982,7 +3982,10 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         if (fin) info += QString("  pas %1").arg(QString::number(op["pas"].toDouble(0.3)));
         else     info += QString("  passe %1").arg(QString::number(op["passe"].toDouble(2.0)));
         const bool zone = !op["facesZone"].toArray().isEmpty() || !op["contoursZone"].toArray().isEmpty();
-        info += op["zoneRelief"].toBool(false) ? QString::fromUtf8("  contour du relief")
+        const QString za = op["zoneAuto"].toString(op["zoneRelief"].toBool(false) ? QStringLiteral("relief") : QString());
+        info += za == "relief" ? QString::fromUtf8("  contour du relief")
+              : za == "nonplanes" ? QString::fromUtf8("  parties non planes")
+              : za == "planes" ? QString::fromUtf8("  parties planes")
               : zone ? QString::fromUtf8("  zone choisie") : QString::fromUtf8("  toute la pièce");
         if (fin && op["reprise"].toBool(false))
             info += QString::fromUtf8("  reprise > %1").arg(QString::number(op["seuilReprise"].toDouble(0.05)));

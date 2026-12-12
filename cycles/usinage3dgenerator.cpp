@@ -295,6 +295,102 @@ PathsD empreinteExclue(const CadDocument &doc, const QJsonArray &faces)
     return res;
 }
 
+// Masque de nœuds (carte g) -> contours (repère modèle), petites taches retirées, + débord
+Contours2D masqueVersContours(const CarteH &g, const QVector<char> &m, double debord, double aireMin)
+{
+    const double r = g.res;
+    PathsD carres;
+    for (int j = 0; j < g.ny; ++j) {
+        int i = 0;
+        while (i < g.nx) {
+            if (!m[j * g.nx + i]) { ++i; continue; }
+            const int a = i; while (i < g.nx && m[j * g.nx + i]) ++i;
+            const double x0 = g.x0 + (a - 0.5) * r, x1 = g.x0 + (i - 0.5) * r;
+            const double y0 = g.y0 + (j - 0.5) * r, y1 = g.y0 + (j + 0.5) * r;
+            carres.push_back(PathD{PointD(x0, y0), PointD(x1, y0), PointD(x1, y1), PointD(x0, y1)});
+        }
+    }
+    PathsD u = Union(carres, FillRule::NonZero, 4);
+    PathsD garde;
+    for (const PathD &p : u) if (Area(p) < 0 || std::fabs(Area(p)) >= aireMin) garde.push_back(p);
+    u = Union(garde, FillRule::Positive, 4);
+    u = SimplifyPaths(u, 0.5 * r);
+    if (std::fabs(debord) > 1e-6) u = InflatePaths(u, debord, JoinType::Round, EndType::Polygon, 2.0, 4);
+    Contours2D res;
+    for (const PathD &p : u) {
+        Contour2D c; for (const PointD &q : p) c << QPointF(q.x, q.y);
+        if (c.size() >= 3) res << c;
+    }
+    return res;
+}
+
+// ── Zones « parties planes » / « parties non planes » ─────────────
+//  Plat = pente < 3° sur une surface d'un seul tenant de plus de 50 mm²
+//  (fond, dessus du cadre...). Les petits plats (dessus du nez...) restent
+//  dans les parties non planes. Planes : finies à la fraise plate à grand pas ;
+//  non planes : la boule.
+Contours2D zonePlats(const CadDocument &doc, bool planes, double debord)
+{
+    static QString cle; static Contours2D cache;
+    const QString k = QStringLiteral("%1|%2|%3|%4|%5|%6").arg(doc.mesh.size()).arg(doc.bbMin[0]).arg(doc.bbMin[1])
+                          .arg(doc.bbMax[2]).arg(debord).arg(planes);
+    if (k == cle) return cache;
+    const double r = 0.2;
+    const CarteH g = carteHauteurs(doc, r, 0.0);
+    const int nx = g.nx, ny = g.ny, n = nx * ny;
+    QVector<char> plat(n, 0);
+    const double tmax = std::tan(3.0 * M_PI / 180.0);
+    auto H = [&](int i, int j) -> double {          // moyenne 3x3 (bruit du maillage)
+        double s = 0; int c = 0;
+        for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {
+            const int a = i + di, b = j + dj;
+            if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+            const float h = g.h[b * nx + a]; if (h <= VIDE_H / 2) continue;
+            s += h; ++c;
+        }
+        return c ? s / c : VIDE_H;
+    };
+    for (int j = 2; j + 2 < ny; ++j) for (int i = 2; i + 2 < nx; ++i) {
+        if (g.h[j * nx + i] <= VIDE_H / 2) continue;
+        const double hx0 = H(i - 2, j), hx1 = H(i + 2, j), hy0 = H(i, j - 2), hy1 = H(i, j + 2);
+        if (hx0 <= VIDE_H / 2 || hx1 <= VIDE_H / 2 || hy0 <= VIDE_H / 2 || hy1 <= VIDE_H / 2) continue;
+        const double gx = (hx1 - hx0) / (4 * r), gy = (hy1 - hy0) / (4 * r);
+        plat[j * nx + i] = std::hypot(gx, gy) < tmax ? 1 : 0;
+    }
+    // grandes surfaces planes seulement
+    QVector<int> lab(n, 0); int nl = 0;
+    const int minN = int(50.0 / (r * r));
+    QVector<char> grand(n, 0);
+    for (int s0 = 0; s0 < n; ++s0) {
+        if (!plat[s0] || lab[s0]) continue;
+        ++nl; QVector<int> pile{s0}, comp; lab[s0] = nl;
+        while (!pile.isEmpty()) {
+            const int c = pile.takeLast(); comp << c;
+            const int ci = c % nx, cj = c / nx;
+            const int vs[4] = {ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, cj > 0 ? c - nx : -1, cj < ny - 1 ? c + nx : -1};
+            for (int v : vs) if (v >= 0 && plat[v] && !lab[v]) { lab[v] = nl; pile << v; }
+        }
+        if (comp.size() >= minN) for (int c : comp) grand[c] = 1;
+    }
+    QVector<char> m(n, 0);
+    for (int c = 0; c < n; ++c) {
+        if (g.h[c] <= VIDE_H / 2) continue;
+        m[c] = planes ? grand[c] : !grand[c];
+    }
+    Contours2D res = masqueVersContours(g, m, debord, planes ? 20.0 : 2.0);
+    qDebug() << "[U3D] zone" << (planes ? "planes" : "non planes") << "contours" << res.size();
+    cle = k; cache = res;
+    return res;
+}
+
+// Zone automatique d'une opération : "relief" / "nonplanes" / "planes" (vide = aucune)
+QString typeZoneAuto(const QJsonObject &d)
+{
+    const QString t = d.value(QStringLiteral("zoneAuto")).toString();
+    if (!t.isEmpty()) return t;
+    return d.value(QStringLiteral("zoneRelief")).toBool(false) ? QStringLiteral("relief") : QString();
+}
+
 // ── Zone « contour du relief » ─────────────────────────────────
 //  Relief sur un fond plat (portrait, bas-relief) : la silhouette de ce
 //  qui dépasse du fond devient la zone de l'opération, décalée du débord.
@@ -999,8 +1095,13 @@ Usinage3DPlan Usinage3DGenerator::plan(const QJsonObject &d, const CadDocument &
             for (const PointD &q : p) c << QPointF(q.x, q.y);
             if (c.size() >= 3) z2 << c;
         }
-        if (d["zoneRelief"].toBool(false))
-            z2 << zoneRelief(doc, d["debordRelief"].toDouble(1.0));
+        {
+            const QString za = typeZoneAuto(d);
+            const double deb = d["debordRelief"].toDouble(1.0);
+            if (za == QLatin1String("relief")) z2 << zoneRelief(doc, deb);
+            else if (za == QLatin1String("nonplanes")) z2 << zonePlats(doc, false, deb);
+            else if (za == QLatin1String("planes")) z2 << zonePlats(doc, true, deb);
+        }
         if (!z2.isEmpty()) {
             PathsD u = Union(versClip(z2), FillRule::NonZero, 4);
             Contours2D zu;
@@ -1136,7 +1237,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-83";   // 83 : fraises coniques (chanfrein) et toriques en finition ; 82 : reprise de la matiere restante ; 81 : zone « contour du relief » ; 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-83";   // (84 : zones auto parties planes / non planes, sans changer le cache) 83 : fraises coniques (chanfrein) et toriques en finition ; 82 : reprise de la matiere restante ; 81 : zone « contour du relief » ; 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1208,13 +1309,13 @@ QJsonObject Usinage3DGenerator::pourOperation(const QJsonObject &d, const QJsonO
 {
     QJsonObject r = d;
     r.remove(QStringLiteral("operations"));
-    const QStringList aRetirer = {QStringLiteral("zoneRelief"), QStringLiteral("debordRelief"),
+    const QStringList aRetirer = {QStringLiteral("zoneRelief"), QStringLiteral("debordRelief"), QStringLiteral("zoneAuto"),
                                   QStringLiteral("facesZone"), QStringLiteral("contoursZone"), QStringLiteral("zBasModele"),
                                   QStringLiteral("zBas"), QStringLiteral("outilEb"), QStringLiteral("outilFin")};
     for (const QString &k : aRetirer) r.remove(k);
     const QStringList deLOp = {QStringLiteral("facesZone"), QStringLiteral("contoursZone"), QStringLiteral("zBasModele"),
                                QStringLiteral("zBas"), QStringLiteral("decoupeSous"),
-                               QStringLiteral("zoneRelief"), QStringLiteral("debordRelief"),
+                               QStringLiteral("zoneRelief"), QStringLiteral("debordRelief"), QStringLiteral("zoneAuto"),
                                QStringLiteral("reprise"), QStringLiteral("seuilReprise")};
     for (const QString &k : deLOp) if (op.contains(k)) r.insert(k, op.value(k));
     const QString t = op.value(QStringLiteral("type")).toString();
@@ -1275,8 +1376,13 @@ Contours2D Usinage3DGenerator::zoneOperation(const QJsonObject &op, const CadDoc
         for (const PointD &q : p) c << QPointF(q.x, q.y);
         if (c.size() >= 3) z2 << c;
     }
-    if (op.value(QStringLiteral("zoneRelief")).toBool(false))
-        z2 << zoneRelief(doc, op.value(QStringLiteral("debordRelief")).toDouble(1.0));
+    {
+        const QString za = typeZoneAuto(op);
+        const double deb = op.value(QStringLiteral("debordRelief")).toDouble(1.0);
+        if (za == QLatin1String("relief")) z2 << zoneRelief(doc, deb);
+        else if (za == QLatin1String("nonplanes")) z2 << zonePlats(doc, false, deb);
+        else if (za == QLatin1String("planes")) z2 << zonePlats(doc, true, deb);
+    }
     if (z2.isEmpty()) return z2;
     Contours2D zu;
     for (const PathD &p : Union(versClip(z2), FillRule::NonZero, 4)) {
@@ -2238,16 +2344,21 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             if (aZone) {
                 surFaces = QVector<char>(nx * ny, 0);
                 const PathsD zp = versClip(Decoupe3D::decaler(pl.zone, 0.6 * res));
+                // somme des enroulements : les trous de la zone (contours en sens
+                // inverse) ne comptent pas (avant : un trou était pris comme zone)
+                QVector<signed char> enr(nx * ny, 0);
                 for (const PathD &p : zp) {
+                    const int sg = Area(p) >= 0 ? 1 : -1;
                     const Rect<double> bb = GetBounds(p);
                     const int i0 = qMax(0, int((bb.left - gx0) / res)), i1 = qMin(nx - 1, int((bb.right - gx0) / res) + 1);
                     const int j0 = qMax(0, int((bb.top - gy0) / res)), j1 = qMin(ny - 1, int((bb.bottom - gy0) / res) + 1);
                     for (int j = j0; j <= j1; ++j) for (int i = i0; i <= i1; ++i) {
-                        const int k = j * nx + i;
-                        if (surFaces[k]) continue;
-                        if (PointInPolygon(PointD(gx0 + i * res, gy0 + j * res), p) != PointInPolygonResult::IsOutside) surFaces[k] = 1;
+                        const PointInPolygonResult rr = PointInPolygon(PointD(gx0 + i * res, gy0 + j * res), p);
+                        if (rr == PointInPolygonResult::IsInside) enr[j * nx + i] += sg;
+                        else if (rr == PointInPolygonResult::IsOn && sg > 0) enr[j * nx + i] += 1;
                     }
                 }
+                for (int k = 0; k < nx * ny; ++k) surFaces[k] = enr[k] > 0 ? 1 : 0;
             }
             // Nœuds d'ARÊTE : bord de la pièce (voisin vide) ou bord des faces choisies.
             // Un outil dont le contact est sur l'arête « roule » dessus (tour de la
