@@ -77,8 +77,30 @@ double longueur(const PathD &p)
     return L;
 }
 
+// Forme du bout de l'outil : hauteur au-dessus de la pointe à la distance d de l'axe
+//  0 plate, 1 boule, 2 conique (chanfrein / gravure : cône, pointe plate de rayon rp),
+//  3 torique (rayon de coin rc)
+struct Forme {
+    double R = 0; int type = 0; double ta = 1.0; double rp = 0.0;
+    double dz(double d) const {
+        if (d <= 0) return 0.0;
+        switch (type) {
+        case 1: { const double q = qMin(d, R); return R - std::sqrt(qMax(0.0, R * R - q * q)); }
+        case 2: return d <= rp ? 0.0 : (d - rp) / qMax(1e-6, ta);
+        case 3: { const double c = R - rp; if (d <= c) return 0.0;
+                  const double q = qMin(d - c, rp); return rp - std::sqrt(qMax(0.0, rp * rp - q * q)); }
+        default: return 0.0;
+        }
+    }
+    double rPlat() const { return type == 0 ? R : type == 2 ? rp : type == 3 ? R - rp : 0.0; }   // partie plate du bout
+    qint64 cle() const { return std::llround(R * 1000.0) * 1000003LL + qint64(type) * 7919LL + std::llround(rp * 1000.0) * 31LL
+                               + std::llround(ta * 1000.0) * 1000000007LL; }
+    Forme agrandie(double dr) const { Forme f = *this; f.R += dr; if (type == 3) f.rp = rp; if (type == 2) f.rp = rp + dr; return f; }
+};
+
 struct Outil {
     int T = 0; double R = 0; int dents = 0; bool boule = false; QString nom;
+    Forme f;                  // forme du bout (plate / boule / conique / torique)
     double rampe = 15.0;      // angle de rampe (tableau outil)
     // Corps de l'outil (tableau) : coupe Ø2R sur Lc, puis cou jusqu'à Lu
     // (gorge cylindrique si rg > 0, sinon cône de R à rq), puis queue rq.
@@ -113,6 +135,13 @@ Outil lireOutil(const QString &t)
     if (const ToolData *td = ToolDatabase::instance().toolByT(o.T)) {
         o.R = td->Routil; o.dents = td->nbDents; o.nom = td->description;
         o.boule = (td->toolType == ToolData::Boule);
+        o.f.R = o.R;
+        if (o.boule) o.f.type = 1;
+        else if (td->toolType == ToolData::Conique && td->AnglePointe > 1.0 && td->AnglePointe < 179.0) {
+            o.f.type = 2; o.f.ta = std::tan(td->AnglePointe * M_PI / 360.0); o.f.rp = qBound(0.0, td->rayonPointe, o.R);
+        } else if (td->toolType == ToolData::Torique && td->Routil2 > 1e-3) {
+            o.f.type = 3; o.f.rp = qMin(td->Routil2, o.R);
+        }
         if (td->angleRampe > 0.5) o.rampe = td->angleRampe;
         o.Lc = td->Lcoupe; o.Lu = td->Lu; o.rq = td->rayonQueue; o.rg = td->rayonGorge;
     }
@@ -607,7 +636,7 @@ struct Matiere {
     int nx = 0, ny = 0;
     bool modifiee = false;                  // au moins un coup d'outil a enlevé de la matière
     // état du « lecteur » de G-code (gardé d'un appel à l'autre)
-    double sx = 0, sy = 0, sz = 1e3; int smode = 0; bool sinc = false; double sR = 0; bool sBoule = false; bool aOutil = false;
+    double sx = 0, sy = 0, sz = 1e3; int smode = 0; bool sinc = false; Forme sF; bool aOutil = false;
     QVector<float> h;
     struct Disque { QVector<int> di, dj; QVector<float> s; int kr = 0; };
     QHash<qint64, Disque> disques;
@@ -626,8 +655,9 @@ struct Matiere {
     }
     double cx(int i) const { return x0 + (i + 0.5) * g; }
     double cy(int j) const { return y0 + (j + 0.5) * g; }
-    const Disque &disque(double R, bool boule) {
-        const qint64 cle = qint64(R * 10000.0) * 2 + (boule ? 1 : 0);
+    const Disque &disque(const Forme &f) {
+        const double R = f.R;
+        const qint64 cle = f.cle();
         auto it = disques.find(cle);
         if (it != disques.end()) return it.value();
         Disque d; d.kr = int(R / g) + 1;
@@ -635,7 +665,7 @@ struct Matiere {
             const double dd = std::hypot(di * g, dj * g);
             if (dd > R + 1e-9) continue;
             d.di << di; d.dj << dj;
-            d.s << float(boule ? R - std::sqrt(qMax(0.0, R * R - dd * dd)) : 0.0);
+            d.s << float(f.dz(dd));
         }
         return disques.insert(cle, d).value();
     }
@@ -667,9 +697,9 @@ struct Matiere {
         if (!ok()) return;
         static const QRegularExpression reMot("([A-Z])\\s*([-+]?\\d*\\.?\\d+)");
         double x = sx, y = sy, z = sz; int mode = smode; bool inc = sinc;
-        int T = 0; double R = sR; bool boule = sBoule;
-        const Disque *dq = (aOutil && R > 0) ? &disque(R, boule) : nullptr;
-        QHash<int, QPair<double, bool>> outils;
+        int T = 0; Forme F = sF; double R = F.R;
+        const Disque *dq = (aOutil && R > 0) ? &disque(F) : nullptr;
+        QHash<int, Forme> outils;
         for (const GCodeLine &l : lignes) {
             QString c = l.code;
             const int p = c.indexOf('(');
@@ -699,13 +729,9 @@ struct Matiere {
                 else if (w == 'M' && int(std::lround(v)) == 6) m6 = true;
             }
             if (nT > 0 && (m6 || nT != T)) {
-                if (!outils.contains(nT)) {
-                    double r = 0; bool b = false;
-                    if (const ToolData *td = ToolDatabase::instance().toolByT(nT)) { r = td->Routil; b = (td->toolType == ToolData::Boule); }
-                    outils.insert(nT, qMakePair(r, b));
-                }
-                T = nT; R = outils[nT].first; boule = outils[nT].second;
-                dq = (R > 0) ? &disque(R, boule) : nullptr;
+                if (!outils.contains(nT)) outils.insert(nT, lireOutil(QString::number(nT)).f);
+                T = nT; F = outils[nT]; R = F.R;
+                dq = (R > 0) ? &disque(F) : nullptr;
                 aOutil = true;
             }
             if (!aXYZ) continue;
@@ -731,7 +757,7 @@ struct Matiere {
             }
             x = nxv; y = nyv; z = nzv;
         }
-        sx = x; sy = y; sz = z; smode = mode; sinc = inc; sR = R; sBoule = boule;
+        sx = x; sy = y; sz = z; smode = mode; sinc = inc; sF = F;
         contact.clear();                    // la matière a pu changer
     }
     // Plus haute matière dans un disque (repère pièce) ; -1e30 si rien
@@ -749,18 +775,19 @@ struct Matiere {
         return m;
     }
     // Plus basse pointe d'outil sans toucher la matière en (x, y) ; -1e30 si rien
-    double hContact(double x, double y, double R, bool boule) {
+    double hContact(double x, double y, const Forme &F) {
+        const double R = F.R;
         if (!ok() || R <= 0) return -1e30;
         const int i0 = int(std::floor((x - x0) / g)), j0 = int(std::floor((y - y0) / g));
         const int kr = int(R / g) + 1;
         if (i0 + kr < 0 || j0 + kr < 0 || i0 - kr >= nx || j0 - kr >= ny) return -1e30;
-        const qint64 cle = qint64(R * 10000.0) * 2 + (boule ? 1 : 0);
+        const qint64 cle = F.cle();
         QVector<float> &c = contact[cle];
         if (c.isEmpty()) c = QVector<float>(nx * ny, std::numeric_limits<float>::quiet_NaN());
         const int ii = qBound(0, i0, nx - 1), jj = qBound(0, j0, ny - 1);
         const bool dedans = (i0 >= 0 && j0 >= 0 && i0 < nx && j0 < ny);
         if (dedans && !std::isnan(c[jj * nx + ii])) return c[jj * nx + ii];
-        const Disque &d = disque(R + 0.5 * g, boule);
+        const Disque &d = disque(F.agrandie(0.5 * g));
         double m = -1e30;
         for (int k = 0; k < d.di.size(); ++k) {
             const int i = i0 + d.di[k], j = j0 + d.dj[k];
@@ -1109,7 +1136,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-82";   // 82 : reprise de la matiere restante ; 81 : zone « contour du relief » ; 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-83";   // 83 : fraises coniques (chanfrein) et toriques en finition ; 82 : reprise de la matiere restante ; 81 : zone « contour du relief » ; 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1400,7 +1427,7 @@ QVector<GCodeLine> Usinage3DGenerator::generateUne(int blkId)
     for (const char *k : {"outilEb", "outilFin"}) {
         const Outil o = lireOutil(m_d[QString::fromLatin1(k)].toString());
         cle += "|" + QByteArray::number(o.T) + ":" + QByteArray::number(o.R, 'f', 4) + ":" +
-               QByteArray::number(o.dents) + ":" + QByteArray::number(int(o.boule)) + ":" +
+               QByteArray::number(o.dents) + ":" + QByteArray::number(int(o.boule)) + ":" + QByteArray::number(o.f.cle()) + ":" +
                QByteArray::number(o.Lc, 'f', 3) + ":" + QByteArray::number(o.Lu, 'f', 3) + ":" +
                QByteArray::number(o.rq, 'f', 3) + ":" + QByteArray::number(o.rg, 'f', 3);   // corps de l'outil
     }
@@ -2076,6 +2103,9 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             QVector<double> hs, rho;                             // profil de l'outil
             if (oFin.boule) {
                 for (int j = 0; j <= 8; ++j) { const double h = r * j / 8.0; hs << h; rho << std::sqrt(qMax(0.0, 2 * r * h - h * h)); }
+            } else if (oFin.f.type == 2 || oFin.f.type == 3) {          // conique / torique : profil échantillonné
+                const double d0 = oFin.f.rPlat();
+                for (int j = 0; j <= 8; ++j) { const double d = d0 + (r - d0) * j / 8.0; hs << oFin.f.dz(d); rho << d; }
             } else { hs << 0.0; rho << r; }
 
             // ── Carte des hauteurs de la pièce H, puis hauteur de la pointe T ──
@@ -2108,7 +2138,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 for (int dj = -kr; dj <= kr; ++dj) for (int di = -kr; di <= kr; ++di) {
                     const double dd = qMax(0.0, std::hypot(di * res, dj * res) - infl);
                     if (dd > r) continue;
-                    noyau << K{di, dj, float(oFin.boule ? (std::sqrt(r * r - dd * dd) - r) : 0.0)};
+                    noyau << K{di, dj, float(-oFin.f.dz(dd))};
                 }
                 for (int jj = 0; jj < ny; ++jj) for (int ii = 0; ii < nx; ++ii) {
                     const float h = H[jj * nx + ii];
@@ -2447,10 +2477,10 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
 
             if (m_d["stratFin"].toInt(2) == 1)                // balayage seul : pas de couches en Z
                 out << comment(QString("FINITION  T%1 %2 (%3)  suit la surface, ecart %4 mm, chemin du centre calcule")
-                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : "plate").arg(fc(ecartMax)), blkId);
+                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : oFin.f.type == 2 ? "conique" : oFin.f.type == 3 ? "torique" : "plate").arg(fc(ecartMax)), blkId);
             else
                 out << comment(QString("FINITION  T%1 %2 (%3)  %4 couches : pas max %5 mm, ecart max %6 mm, chemin du centre calcule")
-                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : "plate")
+                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : oFin.f.type == 2 ? "conique" : oFin.f.type == 3 ? "torique" : "plate")
                                .arg(zf.size()).arg(fc(passeZ), fc(ecartMax)), blkId);
             if (hypo)
                 out << comment(QString("MIXTE : parois (> %1 deg) en Z constant pas %2 mm = ecart x sin %1 deg (hypotenuse <= %3 mm), dessus en ecart constant %3 mm")
@@ -2476,7 +2506,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             // pas, repère modèle ; -1e30 s'il n'y a rien (ou pas de carte).
             auto zMat = [&](double x, double y) -> double {
                 if (!matUtile) return -1e30;
-                const double hc = mat.hContact(x - ox, y - oy, oFin.R, oFin.boule);
+                const double hc = mat.hContact(x - ox, y - oy, oFin.f);
                 return hc < -1e29 ? -1e30 : hc + oz;
             };
             // au-delà : ce n'est plus la surépaisseur d'ébauche, on ne glisse pas dedans
@@ -2725,7 +2755,8 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 }
                 std::sort(zPlats.begin(), zPlats.end(), std::greater<double>());
                 // pas entre passes : crête de 0,01 mm pour la boule
-                const double pas = oFin.boule ? qBound(0.1, 2.0 * std::sqrt(2.0 * r * 0.01), r) : qMax(0.1, 1.2 * r);
+                const double pas = oFin.boule ? qBound(0.1, 2.0 * std::sqrt(2.0 * r * 0.01), r)
+                                 : qMax(0.1, 1.2 * (oFin.f.rPlat() > 0.05 ? oFin.f.rPlat() : 0.1));
                 for (double z0 : zPlats) {
                     PathsD zone = Difference(chemin(z0 - 0.003), chemin(z0 + 0.003), FillRule::NonZero, 3);
                     // limité à la zone choisie (contour agrandi) s'il y en a une
