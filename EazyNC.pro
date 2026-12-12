@@ -116,6 +116,7 @@ HEADERS += \
     VcpEvents.h \
     executionpage.h \
     filebrowserpage.h \
+    gcodeg1g0.h \
     drodata.h \
     gcodeeditor.h \
     gcodeengine.h \

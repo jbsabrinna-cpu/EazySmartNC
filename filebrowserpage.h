@@ -74,6 +74,7 @@ public slots:
     void onCopy();
     void onMarquer();
     void onCopierVers();
+    void onG1versG0();
     void onSelectType();
     void onLastFiles();
     void navigateUp();
@@ -121,6 +122,7 @@ private:
     QSet<QString> m_marques;                // fichiers marqués (copie vers)
     QPushButton  *m_skMarquer = nullptr;
     QPushButton  *m_skCopierVers = nullptr;
+    QPushButton  *m_skG1G0 = nullptr;
     void         appliquerMarque(QTreeWidgetItem *item, bool on);
     QString      askName(const QString &title, const QString &def = {});
     QIcon        makeBadge(const QString &color, const QString &letter, int size = 20) const;

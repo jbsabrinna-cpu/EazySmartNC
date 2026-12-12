@@ -18,6 +18,8 @@
 #include <QButtonGroup>
 #include <QPushButton>
 #include "ui_FileBrowserPage.h"
+#include "gcodeg1g0.h"
+#include <QTextStream>
 
 #include <QDir>
 #include <QFileInfo>
@@ -189,6 +191,9 @@ FileBrowserPage::FileBrowserPage(QWidget *parent)
         barre->insertWidget(pos + 2, m_skCopierVers);
         connect(m_skMarquer, &QPushButton::clicked, this, &FileBrowserPage::onMarquer);
         connect(m_skCopierVers, &QPushButton::clicked, this, &FileBrowserPage::onCopierVers);
+        m_skG1G0 = creer("G1 → G0\nFUSION", "Programme Fusion 360 (licence perso) : remet les déplacements rapides en G0");
+        barre->insertWidget(pos + 3, m_skG1G0);
+        connect(m_skG1G0, &QPushButton::clicked, this, &FileBrowserPage::onG1versG0);
     }
     connect(ui->skPageUp,     &QPushButton::clicked, this, [this]{
         ui->treeFiles->verticalScrollBar()->triggerAction(QScrollBar::SliderPageStepSub);
@@ -1047,4 +1052,54 @@ void FileBrowserPage::onCopierVers()
     QString msg = QString::number(ok) + TRF(" fichier(s) copié(s) dans :\n") + QDir::toNativeSeparators(cible);
     if (!echecs.isEmpty()) msg += TRF("\n\nNon copié(s) : ") + echecs.join(", ");
     QMessageBox::information(this, TRF("Copier vers"), msg);
+}
+
+// Fusion 360 licence personnelle : les rapides sortent en G1 à une avance élevée.
+// On les détecte et on les remet en G0 (découpés Z puis XY à la montée, XY puis Z à la descente).
+void FileBrowserPage::onG1versG0()
+{
+    const auto sel = ui->treeFiles->selectedItems();
+    if (sel.isEmpty()) return;
+    const QString path = sel.first()->data(0, Qt::UserRole).toString();
+    const QFileInfo fi(path);
+    if (fi.isDir()) return;
+
+    QFile f(path);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QMessageBox::warning(this, "G1 → G0", "Impossible de lire " + fi.fileName());
+        return;
+    }
+    std::vector<std::string> lignes;
+    {
+        QTextStream in(&f);
+        while (!in.atEnd()) lignes.push_back(in.readLine().toStdString());
+    }
+    f.close();
+
+    auto essai = g1g0::convertir(lignes);
+    bool ok = false;
+    const double fr = QInputDialog::getDouble(this, "G1 → G0",
+        essai.fRapide > 0
+            ? QString("Avance reconnue comme rapide : F%1\n(toutes les lignes G1 à cette avance passeront en G0)").arg(essai.fRapide)
+            : QString("Aucune avance rapide détectée automatiquement.\nIndique l'avance que Fusion utilise pour les rapides :"),
+        essai.fRapide > 0 ? essai.fRapide : 5000, 1, 100000, 0, &ok);
+    if (!ok) return;
+    const auto R = g1g0::convertir(lignes, fr);
+    if (R.convertis == 0) {
+        QMessageBox::information(this, "G1 → G0", QString("Aucune ligne G1 à F%1 : rien à convertir.").arg(fr));
+        return;
+    }
+    const QString dest = fi.absolutePath() + "/" + fi.completeBaseName() + "-G0." + fi.suffix().toLower();
+    QFile o(dest);
+    if (!o.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        QMessageBox::warning(this, "G1 → G0", "Impossible d'écrire " + dest);
+        return;
+    }
+    QTextStream out(&o);
+    for (const auto &l : R.lignes) out << QString::fromStdString(l) << "\n";
+    o.close();
+    refreshCurrentDir();
+    QMessageBox::information(this, "G1 → G0",
+        QString("%1 déplacements passés en G0 (dont %2 découpés Z / XY).\nFichier : %3")
+            .arg(R.convertis).arg(R.decoupes).arg(QFileInfo(dest).fileName()));
 }
