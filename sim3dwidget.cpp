@@ -1441,6 +1441,7 @@ uniform vec2  uCell;     // taille d'une case en X, Y (mm)
 uniform float uZTop;
 uniform vec3  uColor;
 uniform float uAlpha;
+uniform float uRelief;   // 1 = relief 3D : pas de traits de cassure
 uniform float uOrtho;
 uniform isampler2D uTool;   // numéro d'outil qui a usiné chaque case
 uniform vec4  uHole;        // zone XY dessinée par la loupe (à ne pas dessiner ici)
@@ -1681,7 +1682,7 @@ void main(){
         float e1 = edgeFlat(vTC, vWorld.z, max(pxB * 1.0, pxMin));
         // Près d'une grande marche, ce sont les vraies lignes qui tracent :
         // ici on ne mettrait que des points parasites
-        edge = (hi3 - lo3 > 1.0) ? 0.0 : e1;
+        edge = (hi3 - lo3 > 1.0 || uRelief > 0.5) ? 0.0 : e1;
     }
     col = mix(col, vec3(0.01, 0.01, 0.015), edge * 0.97);
     // Mode transparent : le brut s'efface, les usinages restent bien visibles
@@ -1866,6 +1867,7 @@ void Sim3DWidget::drawHeightmapGPU()
     m_hmProg->setUniformValue("uCell",  QVector2D((xMax-xMin)/(R-1), (yMax-yMin)/(R-1)));
     m_hmProg->setUniformValue("uColor", QVector3D(0.72f, 0.74f, 0.77f));   // aluminium
     m_hmProg->setUniformValue("uAlpha", aEff);
+    m_hmProg->setUniformValue("uRelief", m_relief3D ? 1.0f : 0.0f);
     m_hmProg->setUniformValue("uOrtho", m_ortho ? 1.0f : 0.0f);
     m_hmProg->setUniformValue("uHeight", 0);
     m_hmProg->setUniformValue("uTool", 1);
@@ -2788,6 +2790,7 @@ void Sim3DWidget::rebuildEdgeLines()
 {
     QMutexLocker lk(&m_hmapMutex);
     m_edgeVerts.clear();
+    m_relief3D = false;
     const int R = m_hmap.res;
     m_edgeRes = R;
     if (R < 2 || (int)m_hmap.data.size() < R * R) return;
@@ -2808,6 +2811,19 @@ void Sim3DWidget::rebuildEdgeLines()
         if (!paliers.isEmpty() && qAbs(z - paliers.last()) < 0.3f) continue;
         paliers.append(z);
         if (paliers.size() >= 16) break;
+    }
+    // Relief 3D (portrait, forme libre) : la plupart des cases ne sont sur
+    // aucun palier. Les traits d'arêtes (faits pour les poches 2D) y
+    // dessinent des gribouillis noirs sur chaque cassure de pente -> rien.
+    {
+        long surPalier = 0, usine = 0;
+        for (float z : m_hmap.data) {
+            if (z >= zMaxBrut - 0.02f) continue;          // dessus brut non touché
+            ++usine;
+            for (float pz : paliers) if (qAbs(z - pz) < 0.08f) { ++surPalier; break; }
+        }
+        m_relief3D = (usine > R * R / 20) && (surPalier < usine * 0.5);
+        if (m_relief3D) return;
     }
     if (paliers.size() < 2) return;
     const float cellMM = (m_hmap.xMax - m_hmap.xMin) / float(R - 1);

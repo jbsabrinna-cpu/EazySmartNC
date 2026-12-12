@@ -312,6 +312,7 @@ private:
     int           m_liveDt = 25;
     int           m_liveToolT = 0;          // outil en broche (CNC12)
     std::vector<float> m_edgeVerts;      // segments x,y,z des traits noirs
+    bool m_relief3D = false;             // pièce surtout en formes libres (relief 3D) : pas de traits noirs
     bool          m_edgeDirty = true;
     int           m_edgeRes   = -1;
     QElapsedTimer m_edgeTimer;
