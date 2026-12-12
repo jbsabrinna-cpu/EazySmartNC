@@ -770,12 +770,16 @@ void ToolPreviewWidget::paintEvent(QPaintEvent *)
     p.setBrush(QColor(0x2a, 0x2e, 0x34));
     const double rp = px(R);
     const double yCut = yAt(Lc);
-    if (m_type == ToolData::Foret) {
-        double a = qDegreesToRadians(qMax(m_anglePointe, 1.0) / 2.0);
-        double Lp = qBound(0.0, (R - m_rayonPointe) / qTan(a), Lc);
+    if (m_type == ToolData::Foret || m_type == ToolData::Conique) {
+        // foret (118° par défaut) ou fraise conique / en V (90° par défaut)
+        const double ang = (m_anglePointe > 1.0 && m_anglePointe < 179.0) ? m_anglePointe
+                         : (m_type == ToolData::Conique ? 90.0 : 118.0);
+        double a = qDegreesToRadians(ang / 2.0);
+        const double rPt = qBound(0.0, m_rayonPointe, R);
+        double Lp = qBound(0.0, (R - rPt) / qTan(a), Lc);
         double yCol = yAt(Lp);
         p.drawRect(QRectF(cx - rp, yCut, 2 * rp, yCol - yCut));
-        double rpp = px(m_rayonPointe);
+        double rpp = px(rPt);
         QPolygonF cone;
         cone << QPointF(cx - rp, yCol) << QPointF(cx + rp, yCol)
              << QPointF(cx + rpp, yTip) << QPointF(cx - rpp, yTip);
@@ -841,6 +845,8 @@ void ToolPreviewWidget::paintEvent(QPaintEvent *)
     if (m_R2 > 0 && m_type != ToolData::Boule && m_type != ToolData::Foret)
         gauche(yTip - 4, QString("R2 = %1").arg(m_R2, 0, 'f', 2));
     if (m_nbDents > 0) p.drawText(QPointF(margin, margin - 8), QString("Z = %1").arg(m_nbDents));
+    if (m_type == ToolData::Conique || m_type == ToolData::Foret)
+        gauche(yTip - 4, QString::fromUtf8("%1°").arg(m_anglePointe > 1.0 ? m_anglePointe : (m_type == ToolData::Conique ? 90.0 : 118.0), 0, 'f', 0));
 }
 
 // ═══════════════════════════════════════════════════════════════
