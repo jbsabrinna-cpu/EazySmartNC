@@ -266,6 +266,108 @@ PathsD empreinteExclue(const CadDocument &doc, const QJsonArray &faces)
     return res;
 }
 
+// ── Zone « contour du relief » ─────────────────────────────────
+//  Relief sur un fond plat (portrait, bas-relief) : la silhouette de ce
+//  qui dépasse du fond devient la zone de l'opération, décalée du débord.
+//  Fond = plus grande zone d'altitude commune (histogramme) ; seuil auto.
+//  Le cadre et ce qui est hors de la « fenêtre » du fond ne comptent pas.
+Contours2D zoneRelief(const CadDocument &doc, double debord)
+{
+    static QString cle; static Contours2D cache;
+    const QString k = QStringLiteral("%1|%2|%3|%4|%5").arg(doc.mesh.size()).arg(doc.bbMin[0]).arg(doc.bbMin[1])
+                          .arg(doc.bbMax[2]).arg(debord);
+    if (k == cle) return cache;
+    Contours2D res;
+    const double r = 0.2;
+    const CarteH g = carteHauteurs(doc, r, 0.0);
+    const int nx = g.nx, ny = g.ny, n = nx * ny;
+    if (n <= 0) return res;
+    // 1) fond : pic de l'histogramme des hauteurs (pas de 0.1 mm)
+    double hmin = 1e30, hmax = -1e30;
+    for (float h : g.h) if (h > VIDE_H / 2) { hmin = qMin(hmin, double(h)); hmax = qMax(hmax, double(h)); }
+    if (hmax <= hmin) return res;
+    const int nb = qMax(1, int((hmax - hmin) / 0.1) + 1);
+    QVector<int> hist(nb, 0);
+    for (float h : g.h) if (h > VIDE_H / 2) hist[qMin(nb - 1, int((h - hmin) / 0.1))]++;
+    const int kb = int(std::max_element(hist.begin(), hist.end()) - hist.begin());
+    const double zf = hmin + (kb + 0.5) * 0.1;
+    QVector<char> fond(n, 0);
+    for (int i = 0; i < n; ++i) fond[i] = (g.h[i] > VIDE_H / 2 && std::fabs(g.h[i] - zf) < 0.4) ? 1 : 0;
+    // plus grande composante connexe du fond
+    QVector<int> lab(n, 0); int best = 0, bestN = 0, nl = 0;
+    for (int s = 0; s < n; ++s) {
+        if (!fond[s] || lab[s]) continue;
+        ++nl; int cnt = 0; QVector<int> pile{s}; lab[s] = nl;
+        while (!pile.isEmpty()) {
+            const int c = pile.takeLast(); ++cnt;
+            const int ci = c % nx, cj = c / nx;
+            const int vs[4] = {ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, cj > 0 ? c - nx : -1, cj < ny - 1 ? c + nx : -1};
+            for (int v : vs) if (v >= 0 && fond[v] && !lab[v]) { lab[v] = nl; pile << v; }
+        }
+        if (cnt > bestN) { bestN = cnt; best = nl; }
+    }
+    if (bestN < n / 20) { cle = k; cache = res; return res; }          // pas de vrai fond : toute la pièce
+    int i0 = nx, i1 = -1, j0 = ny, j1 = -1;
+    for (int c = 0; c < n; ++c) if (lab[c] == best) {
+        const int ci = c % nx, cj = c / nx;
+        i0 = qMin(i0, ci); i1 = qMax(i1, ci); j0 = qMin(j0, cj); j1 = qMax(j1, cj);
+    }
+    // fenêtre du fond, rentrée de 1.5 mm (le bord du cadre n'est pas le relief)
+    const int rent = int(std::ceil(1.5 / r));
+    i0 += rent; i1 -= rent; j0 += rent; j1 -= rent;
+    QVector<char> sil(n, 0);
+    for (int j = qMax(0, j0); j <= qMin(ny - 1, j1); ++j)
+        for (int i = qMax(0, i0); i <= qMin(nx - 1, i1); ++i) {
+            const int c = j * nx + i;
+            sil[c] = (g.h[c] > VIDE_H / 2 && g.h[c] > zf + 0.4 && lab[c] != best) ? 1 : 0;
+        }
+    // 2) ouverture (retire les filets < ~1 mm), carré de 3 nœuds
+    auto filtre = [&](QVector<char> m, int rr, bool erosion) {
+        QVector<char> t(n), o(n);
+        for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+            bool v = erosion;
+            for (int d = -rr; d <= rr; ++d) { const int ii = i + d; const char x = (ii >= 0 && ii < nx) ? m[j * nx + ii] : 0;
+                if (erosion) { if (!x) { v = false; break; } } else if (x) { v = true; break; } }
+            t[j * nx + i] = v;
+        }
+        for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+            bool v = erosion;
+            for (int d = -rr; d <= rr; ++d) { const int jj = j + d; const char x = (jj >= 0 && jj < ny) ? t[jj * nx + i] : 0;
+                if (erosion) { if (!x) { v = false; break; } } else if (x) { v = true; break; } }
+            o[j * nx + i] = v;
+        }
+        return o;
+    };
+    sil = filtre(filtre(sil, 2, true), 2, false);
+    // 3) contours : union des segments de ligne (carrés de nœuds), puis débord
+    PathsD carres;
+    for (int j = 0; j < ny; ++j) {
+        int i = 0;
+        while (i < nx) {
+            if (!sil[j * nx + i]) { ++i; continue; }
+            const int a = i; while (i < nx && sil[j * nx + i]) ++i;
+            const double x0 = g.x0 + (a - 0.5) * r, x1 = g.x0 + (i - 0.5) * r;
+            const double y0 = g.y0 + (j - 0.5) * r, y1 = g.y0 + (j + 0.5) * r;
+            carres.push_back(PathD{PointD(x0, y0), PointD(x1, y0), PointD(x1, y1), PointD(x0, y1)});
+        }
+    }
+    PathsD u = Union(carres, FillRule::NonZero, 4);
+    // petites taches (< 5 mm²) retirées
+    PathsD garde;
+    for (const PathD &p : u) if (std::fabs(Area(p)) >= 5.0 || Area(p) < 0) garde.push_back(p);
+    u = Union(garde, FillRule::Positive, 4);
+    u = SimplifyPaths(u, 0.5 * r);
+    if (debord > 1e-6) u = InflatePaths(u, debord, JoinType::Round, EndType::Polygon, 2.0, 4);
+    for (const PathD &p : u) {
+        Contour2D c; for (const PointD &q : p) c << QPointF(q.x, q.y);
+        if (c.size() >= 3) res << c;
+    }
+    qDebug() << "[U3D] zone relief : fond z=" << zf << "fenetre" << i0 << i1 << j0 << j1 << "contours" << res.size();
+    cle = k; cache = res;
+    return res;
+}
+
+
 // Remplit la carte dans l'empreinte en PROLONGEANT la surface autour
 // (« peau tendue » : équation de Laplace, bords = la pièce juste autour).
 // masque[i] = 1 pour les nœuds remplis. La surface n'est jamais baissée.
@@ -870,6 +972,8 @@ Usinage3DPlan Usinage3DGenerator::plan(const QJsonObject &d, const CadDocument &
             for (const PointD &q : p) c << QPointF(q.x, q.y);
             if (c.size() >= 3) z2 << c;
         }
+        if (d["zoneRelief"].toBool(false))
+            z2 << zoneRelief(doc, d["debordRelief"].toDouble(1.0));
         if (!z2.isEmpty()) {
             PathsD u = Union(versClip(z2), FillRule::NonZero, 4);
             Contours2D zu;
@@ -1005,7 +1109,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-80";   // 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-81";   // 81 : zone « contour du relief » ; 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1077,11 +1181,13 @@ QJsonObject Usinage3DGenerator::pourOperation(const QJsonObject &d, const QJsonO
 {
     QJsonObject r = d;
     r.remove(QStringLiteral("operations"));
-    const QStringList aRetirer = {QStringLiteral("facesZone"), QStringLiteral("contoursZone"), QStringLiteral("zBasModele"),
+    const QStringList aRetirer = {QStringLiteral("zoneRelief"), QStringLiteral("debordRelief"),
+                                  QStringLiteral("facesZone"), QStringLiteral("contoursZone"), QStringLiteral("zBasModele"),
                                   QStringLiteral("zBas"), QStringLiteral("outilEb"), QStringLiteral("outilFin")};
     for (const QString &k : aRetirer) r.remove(k);
     const QStringList deLOp = {QStringLiteral("facesZone"), QStringLiteral("contoursZone"), QStringLiteral("zBasModele"),
-                               QStringLiteral("zBas"), QStringLiteral("decoupeSous")};
+                               QStringLiteral("zBas"), QStringLiteral("decoupeSous"),
+                               QStringLiteral("zoneRelief"), QStringLiteral("debordRelief")};
     for (const QString &k : deLOp) if (op.contains(k)) r.insert(k, op.value(k));
     const QString t = op.value(QStringLiteral("type")).toString();
     const bool eb = estEbauche(op);
@@ -1141,6 +1247,8 @@ Contours2D Usinage3DGenerator::zoneOperation(const QJsonObject &op, const CadDoc
         for (const PointD &q : p) c << QPointF(q.x, q.y);
         if (c.size() >= 3) z2 << c;
     }
+    if (op.value(QStringLiteral("zoneRelief")).toBool(false))
+        z2 << zoneRelief(doc, op.value(QStringLiteral("debordRelief")).toDouble(1.0));
     if (z2.isEmpty()) return z2;
     Contours2D zu;
     for (const PathD &p : Union(versClip(z2), FillRule::NonZero, 4)) {

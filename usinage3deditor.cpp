@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QLineEdit>
 #include <QPushButton>
+#include <QInputDialog>
 #include <QDoubleSpinBox>
 #include <QSpinBox>
 #include <QFileDialog>
@@ -416,12 +417,34 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         auto *bEff = new QPushButton(QString::fromUtf8("Toute la pièce"));
         bEff->setToolTip(QString::fromUtf8("Efface la zone de cette opération : elle usine toute la pièce"));
         bEff->setStyleSheet("QPushButton{font-size:10pt;padding:4px 8px;}");
-        h->addWidget(m_infoZoneOp, 1); h->addWidget(bEff);
+        auto *bRel = new QPushButton(QString::fromUtf8("Contour du relief"));
+        bRel->setToolTip(QString::fromUtf8("Zone automatique : la silhouette de ce qui dépasse du fond plat "
+                                           "(personnage d'un portrait), agrandie d'un débord. Le fond et le cadre ne sont pas usinés."));
+        bRel->setStyleSheet("QPushButton{font-size:10pt;padding:4px 8px;}");
+        h->addWidget(m_infoZoneOp, 1); h->addWidget(bRel); h->addWidget(bEff);
         form->addRow("Zone", w);
+        connect(bRel, &QPushButton::clicked, this, [this]{
+            if (m_opCour < 0 || m_opCour >= m_ops.size()) return;
+            QJsonObject o = m_ops[m_opCour].toObject();
+            bool ok = false;
+            const double deb = QInputDialog::getDouble(this, QString::fromUtf8("Contour du relief"),
+                QString::fromUtf8("Débord autour de la silhouette (mm) :\n"
+                                  "l'outil travaille jusqu'à cette distance au-delà du pied du relief."),
+                o.value("debordRelief").toDouble(1.0), 0.0, 20.0, 1, &ok);
+            if (!ok) return;
+            o.remove("facesZone"); o.remove("contoursZone");
+            o["zoneRelief"] = true; o["debordRelief"] = deb;
+            m_ops[m_opCour] = o;
+            m_zBasModele = 0.0;
+            m_selAJour = true;
+            majInfoFonds(); majListeOps();
+            emit dataChanged();
+            if (m_tmrVue) m_tmrVue->start(50);
+        });
         connect(bEff, &QPushButton::clicked, this, [this]{
             if (m_opCour < 0 || m_opCour >= m_ops.size()) return;
             QJsonObject o = m_ops[m_opCour].toObject();
-            o.remove("facesZone"); o.remove("contoursZone");
+            o.remove("facesZone"); o.remove("contoursZone"); o.remove("zoneRelief");
             m_ops[m_opCour] = o;
             m_zBasModele = 0.0;
             m_selAJour = true;
@@ -807,6 +830,7 @@ void Usinage3DEditor::ouvrirVue3D()
     if (m_opCour >= 0 && m_opCour < m_ops.size()) {
         QJsonObject o = m_ops[m_opCour].toObject();
         o["facesZone"] = fa; o["contoursZone"] = ca;
+        if (!fa.isEmpty() || !ca.isEmpty()) o.remove("zoneRelief");
         m_ops[m_opCour] = o;
     }
     m_d.remove("facesFonds"); m_d.remove("zFonds");
@@ -834,7 +858,9 @@ void Usinage3DEditor::majInfoFonds()
         const QJsonObject opc = opCourante();
         const int nc = opc["contoursZone"].toArray().size(), nf = opc["facesZone"].toArray().size();
         if (m_infoZoneOp)
-            m_infoZoneOp->setText(nc + nf == 0 ? QString::fromUtf8("toute la pièce — cliquez des faces dans la vue 3D pour la limiter")
+            m_infoZoneOp->setText(opc["zoneRelief"].toBool(false)
+                                  ? QString::fromUtf8("contour du relief (automatique), débord %1 mm").arg(opc["debordRelief"].toDouble(1.0))
+                                  : nc + nf == 0 ? QString::fromUtf8("toute la pièce — cliquez des faces dans la vue 3D pour la limiter")
                                                : QString::fromUtf8("%1 face(s), %2 contour(s) — clic dans la vue 3D : ajouter / retirer").arg(nf).arg(nc));
         s += QString::fromUtf8("   —   %1 opération(s)").arg(m_ops.size());
         const QJsonArray zfa = m_d["zFondsAuto"].toArray();
@@ -1168,7 +1194,8 @@ void Usinage3DEditor::majListeOps()
         QJsonObject op = (i == cour) ? opCourante() : m_ops[i].toObject();
         const QString avert = m_ops[i].toObject()["avertissement"].toString();
         const int nf = op["facesZone"].toArray().size(), nc = op["contoursZone"].toArray().size();
-        QString zone = (nf + nc == 0) ? QString::fromUtf8("toute la pièce")
+        QString zone = op["zoneRelief"].toBool(false) ? QString::fromUtf8("contour du relief")
+                     : (nf + nc == 0) ? QString::fromUtf8("toute la pièce")
                      : QString::fromUtf8("%1 face(s)%2").arg(nf).arg(nc ? QString::fromUtf8(", %1 contour(s)").arg(nc) : QString());
         QString outil = op["outil"].toString();
         if (!outil.isEmpty()) {
@@ -1664,6 +1691,7 @@ void Usinage3DEditor::zoneDepuisVue()
     if (m_opCour >= 0 && m_opCour < m_ops.size()) {       // zone de l'opération choisie
         QJsonObject o = m_ops[m_opCour].toObject();
         o["facesZone"] = fa; o["contoursZone"] = ca;
+        if (!fa.isEmpty() || !ca.isEmpty()) o.remove("zoneRelief");
         m_ops[m_opCour] = o;
     }
     QJsonArray ex;

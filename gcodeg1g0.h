@@ -2,9 +2,9 @@
 // qui sortent les déplacements rapides en G1 à une avance élevée).
 //
 // Principe :
-//  - l'avance "rapide" est détectée automatiquement : la plus grande avance F utilisée
-//    en G1, si elle est franchement au-dessus des avances de coupe (>= 1.5 x la suivante)
-//    ou imposée par l'appelant (fRapide > 0) ;
+//  - dégagements reconnus par l'altitude : G1 dont le départ et l'arrivée sont au-dessus
+//    de zAir (dessus du brut + marge) ; optionnellement aussi par une avance "rapide"
+//    donnée par l'appelant (fRapide > 0) si le post la distingue ;
 //  - chaque G1 linéaire à cette avance devient un G0. Si le mouvement est en diagonale,
 //    il est découpé de façon sûre pour une pièce 3 axes :
 //      montée   -> Z d'abord, puis X/Y
@@ -81,7 +81,12 @@ inline std::string num(double v)
     return s;
 }
 
-inline Resultat convertir(const std::vector<std::string> &entree, double fRapideImpose = 0)
+// zAir : altitude au-dessus de laquelle l'outil est dans le vide (dessus du brut + marge).
+// Fusion licence perso sort les rapides à l'avance de COUPE : on reconnaît alors les
+// dégagements par l'altitude (départ et arrivée au-dessus de zAir), et les descentes
+// verticales sont faites en G0 jusqu'à zAir puis en G1 pour la fin.
+inline Resultat convertir(const std::vector<std::string> &entree, double fRapideImpose = 0,
+                          double zAir = 0.5, bool parAltitude = true)
 {
     Resultat R;
     // ---- 1) avances utilisées en G1 ----
@@ -100,15 +105,11 @@ inline Resultat convertir(const std::vector<std::string> &entree, double fRapide
         }
     }
     if (fRapideImpose > 0) R.fRapide = fRapideImpose;
-    else if (avances.size() >= 2) {
-        auto it = avances.rbegin();
-        double fmax = it->first; ++it;
-        double f2 = it->first;
-        if (fmax >= 1.5 * f2) R.fRapide = fmax;
-    }
-    if (R.fRapide <= 0) {
+    // (pas de détection automatique par l'avance : en licence perso, Fusion sort les
+    //  rapides à l'avance de coupe, une détection par F convertirait des coupes)
+    if (R.fRapide <= 0 && !parAltitude) {
         R.lignes = entree;
-        R.message = "Aucune avance rapide distincte des avances de coupe : rien a convertir.";
+        R.message = "Aucune avance rapide donnee : rien a convertir.";
         return R;
     }
 
@@ -142,7 +143,22 @@ inline Resultat convertir(const std::vector<std::string> &entree, double fRapide
         }
         if (g >= 0) modal = g;
         const bool mvt = aX || aY || aZ;
-        const bool rapideFaux = mvt && modal == 1 && absolu && !aI && std::fabs(nf - R.fRapide) < 1e-6;
+        const bool lin = mvt && modal == 1 && absolu && !aI;
+        const bool parF = R.fRapide > 0 && std::fabs(nf - R.fRapide) < 1e-6;
+        const bool enLAir = parAltitude && connu && z >= zAir - 1e-6 && nz >= zAir - 1e-6;
+        const bool rapideFaux = lin && (parF || enLAir);
+        // descente verticale depuis le vide : G0 jusqu'à zAir, G1 pour la fin
+        if (lin && !rapideFaux && !autreG && parAltitude && connu && aZ && z > zAir + 0.05 && nz < zAir
+            && (!aX || std::fabs(nx - x) < 1e-6) && (!aY || std::fabs(ny - y) < 1e-6)) {
+            std::string fin = com.empty() ? "" : " " + com;
+            R.lignes.push_back(nMot + "G0 Z" + num(zAir) + fin);
+            R.lignes.push_back("G1 Z" + num(nz) + " F" + num(nf));
+            R.convertis++;
+            modalSortie = 1; aReprendre = false;
+            if (nf > 0 && (R.fRapide <= 0 || std::fabs(nf - R.fRapide) > 1e-6)) fCoupe = nf;
+            f = nf; z = nz;
+            continue;
+        }
 
         if (rapideFaux && !autreG) {
             std::string fin = com.empty() ? "" : " " + com;
@@ -169,6 +185,7 @@ inline Resultat convertir(const std::vector<std::string> &entree, double fRapide
             }
             R.convertis++;
             aReprendre = true;
+            if (nf > 0 && (R.fRapide <= 0 || std::fabs(nf - R.fRapide) > 1e-6)) fCoupe = nf;
             modalSortie = 0;    // le G0 est maintenant modal dans le programme produit
             f = nf;
             x = nx; y = ny; z = nz;

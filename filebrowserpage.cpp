@@ -1076,17 +1076,17 @@ void FileBrowserPage::onG1versG0()
     }
     f.close();
 
-    auto essai = g1g0::convertir(lignes);
     bool ok = false;
-    const double fr = QInputDialog::getDouble(this, "G1 → G0",
-        essai.fRapide > 0
-            ? QString("Avance reconnue comme rapide : F%1\n(toutes les lignes G1 à cette avance passeront en G0)").arg(essai.fRapide)
-            : QString("Aucune avance rapide détectée automatiquement.\nIndique l'avance que Fusion utilise pour les rapides :"),
-        essai.fRapide > 0 ? essai.fRapide : 5000, 1, 100000, 0, &ok);
+    const double zAir = QInputDialog::getDouble(this, "G1 → G0",
+        QString::fromUtf8("Fusion licence perso sort les rapides à l'avance de coupe.\n"
+                          "Les mouvements qui restent au-dessus de ce Z (dessus du brut + marge)\n"
+                          "passent en G0 ; les descentes se font en G0 jusqu'à ce Z puis en G1.\n\n"
+                          "Z du dessus du brut + marge :"),
+        0.5, -1000, 1000, 2, &ok);
     if (!ok) return;
-    const auto R = g1g0::convertir(lignes, fr);
+    const auto R = g1g0::convertir(lignes, 0, zAir);
     if (R.convertis == 0) {
-        QMessageBox::information(this, "G1 → G0", QString("Aucune ligne G1 à F%1 : rien à convertir.").arg(fr));
+        QMessageBox::information(this, "G1 → G0", QString::fromUtf8("Aucun déplacement au-dessus de Z%1 : rien à convertir.").arg(zAir));
         return;
     }
     const QString dest = fi.absolutePath() + "/" + fi.completeBaseName() + "-G0." + fi.suffix().toLower();
@@ -1100,6 +1100,6 @@ void FileBrowserPage::onG1versG0()
     o.close();
     refreshCurrentDir();
     QMessageBox::information(this, "G1 → G0",
-        QString("%1 déplacements passés en G0 (dont %2 découpés Z / XY).\nFichier : %3")
+        QString::fromUtf8("%1 déplacements passés en G0 (dont %2 découpés Z / XY).\nFichier : %3")
             .arg(R.convertis).arg(R.decoupes).arg(QFileInfo(dest).fileName()));
 }
