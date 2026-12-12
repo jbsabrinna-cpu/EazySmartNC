@@ -25,6 +25,7 @@
 #include <QFileInfo>
 #include <QtMath>
 #include <QDebug>
+#include <QElapsedTimer>
 #include <functional>
 #include <algorithm>
 #include <QVector3D>
@@ -1680,6 +1681,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                 mat.simuler(out.mid(dernierSim)); dernierSim = out.size();
                 out << comment(QString("--- Couche %1/%2  Z%3%4 ---").arg(n).arg(pl.couches.size())
                                .arg(fc(z), c.facePlane ? "  (fond plat)" : ""), blkId);
+                QElapsedTimer chrono; chrono.start();
                 const PathsD Mr = versModele(mat.auDessus(z));
                 if (Mr.empty()) { out << comment("    plus de matiere a ce Z", blkId); continue; }
                 const PathsD morc = sectionCouche(c.ombre, oEb.R);   // trous compris : poches du relief
@@ -1758,9 +1760,11 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             if (aR < 0.5) break;
                         }
                     }
+                    qint64 tPrep = chrono.elapsed(); int nTours = 0, nPasses0 = numPasse;
                     for (int k = K; k >= 0; --k) {
                         if (Progression::annuler) break;
                         if (!utile.isEmpty() && !utile[k]) continue;          // aucun morceau de matière à portée
+                        ++nTours;
                         PathsD tour = ranger(InflatePaths(morc, oEb.R + sLat + k * pasG, JoinType::Round, EndType::Polygon, 2.0, 4));
                         // tours de ce niveau : le plus proche d'abord
                         while (!tour.empty()) {
@@ -1772,6 +1776,9 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                             passe(p, z, limA, obst);
                         }
                     }
+                    qDebug().noquote() << QString("[U3D] ebauche T%1 couche z=%2 : K=%3 tours=%4 passes=%5 prep=%6 ms total=%7 ms pts morc=%8")
+                        .arg(oEb.T).arg(z, 0, 'f', 2).arg(K).arg(nTours).arg(numPasse - nPasses0).arg(tPrep).arg(chrono.elapsed())
+                        .arg([&]{ qint64 n = 0; for (const PathD &q : morc) n += qint64(q.size()); return n; }());
                 } else {
                     // ── surfaçage : tours de l'extérieur vers le centre ──
                     PathsD zoneC = Intersect(InflatePaths(Mr, qMax(0.1, oEb.R - 0.5 * pasG), JoinType::Round, EndType::Polygon, 2.0, 4),
