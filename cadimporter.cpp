@@ -1047,7 +1047,7 @@ CadDocument CadImporter::loadIges(const QString& filePath)
 // ═══════════════════════════════════════════════════════════════
 //  STL (binaire ou texte) — maillage direct, sans OpenCASCADE
 //  Les triangles sont regroupés en « faces » (zones lisses séparées
-//  par une cassure de plus de 35°) : les normales sont lissées dans
+//  par une cassure de plus de 60°) : les normales sont lissées dans
 //  une face, les arêtes vives restent nettes, et la sélection de
 //  faces d'Usinage 3D fonctionne comme sur un STEP.
 // ═══════════════════════════════════════════════════════════════
@@ -1135,8 +1135,8 @@ CadDocument CadImporter::loadStl(const QString& filePath)
         }
     }
     std::unordered_map<quint64, int>().swap(arete);
-    // ── faces : croissance de région, cassure > 35° ──
-    const float cosMax = float(std::cos(35.0 * 3.14159265358979 / 180.0));
+    // ── faces : croissance de région, cassure > 60° ──
+    const float cosMax = float(std::cos(60.0 * 3.14159265358979 / 180.0));   // relief : seules les vraies arêtes
     std::vector<int> face(nT, -1);
     int nF = 0;
     std::vector<int> pile;
