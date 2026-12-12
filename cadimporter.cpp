@@ -1170,6 +1170,8 @@ CadDocument CadImporter::loadStl(const QString& filePath)
                 for (int k = 0; k < 3; ++k) {
                     const int o = voisin[t*3+k];
                     if (o < 0 || !ok[o] || face[o] == face[t]) continue;
+                    // jamais à travers un vrai angle droit (dessous / flancs de la plaque)
+                    if (NT[t*3]*NT[o*3] + NT[t*3+1]*NT[o*3+1] + NT[t*3+2]*NT[o*3+2] < 0.035f) continue;
                     if (taille[face[o]] > tb) { tb = taille[face[o]]; best = face[o]; }
                 }
                 if (best >= 0) { --taille[face[t]]; ++taille[best]; face[t] = best; change = true; }
