@@ -918,6 +918,20 @@ PathsD morceauxCouche(const Contours2D &ombre, double rOutil)
     return ext;
 }
 
+// Ombre complète d'une couche (extérieurs ET trous) pour l'ébauche : un trou
+// de l'ombre, c'est une poche à vider à ce Z (relief, fond entre deux bossages).
+// Les passages plus étroits que l'outil (+0,5 mm) sont refermés : il n'y entre pas.
+PathsD sectionCouche(const Contours2D &ombre, double rOutil)
+{
+    PathsD tous = versClip(ombre);
+    if (tous.empty()) return {};
+    tous = Union(tous, FillRule::NonZero, 4);
+    const double g = rOutil + 0.5;
+    PathsD f = InflatePaths(InflatePaths(tous, g, JoinType::Round, EndType::Polygon, 2.0, 4),
+                            -g, JoinType::Round, EndType::Polygon, 2.0, 4);
+    return f;
+}
+
 Contour2D dessinCouche(const Contours2D &ombre, double rOutil)
 {
     const PathsD ext = morceauxCouche(ombre, rOutil);
@@ -965,7 +979,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-72";   // 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-73";   // 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1668,7 +1682,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
                                .arg(fc(z), c.facePlane ? "  (fond plat)" : ""), blkId);
                 const PathsD Mr = versModele(mat.auDessus(z));
                 if (Mr.empty()) { out << comment("    plus de matiere a ce Z", blkId); continue; }
-                const PathsD morc = morceauxCouche(c.ombre, oEb.R);
+                const PathsD morc = sectionCouche(c.ombre, oEb.R);   // trous compris : poches du relief
                 if (!morc.empty()) {
                     // ── passes autour de la pièce, de la plus loin vers la pièce ──
                     const PathsD obst = InflatePaths(morc, oEb.R + sLat - 0.01, JoinType::Round, EndType::Polygon, 2.0, 4);
