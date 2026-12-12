@@ -806,7 +806,24 @@ Usinage3DPlan Usinage3DGenerator::plan(const QJsonObject &d, const CadDocument &
         niv << qMakePair(zf, true);
     }
     std::sort(niv.begin(), niv.end(), [](const auto &a, const auto &b){ return a.first > b.first; });
-    pl.couches = Decoupe3D::couchesAuxNiveaux(doc.mesh, niv);
+    // Surépaisseur de FOND sur les surfaces courbes : la couche z est découpée
+    // à z - sFond (ombre de la pièce relevée de sFond). Avant, sFond ne valait
+    // que sur les fonds plats : sur un relief l'ébauche descendait au ras de la
+    // surface entre deux couches. (fonds plats : niveau déjà = face + sFond)
+    {
+        QVector<int> ordre(niv.size());
+        for (int k = 0; k < niv.size(); ++k) ordre[k] = k;
+        auto zDec = [&](int k) { return niv[k].second ? niv[k].first : niv[k].first - sFond; };
+        std::stable_sort(ordre.begin(), ordre.end(), [&](int a, int b) { return zDec(a) > zDec(b); });
+        QVector<QPair<double, bool>> nivC;
+        for (int k : ordre) nivC << qMakePair(zDec(k), niv[k].second);
+        const QVector<Couche3D> cc = Decoupe3D::couchesAuxNiveaux(doc.mesh, nivC);
+        pl.couches = QVector<Couche3D>(niv.size());
+        for (int i = 0; i < ordre.size() && i < cc.size(); ++i) {
+            pl.couches[ordre[i]] = cc[i];
+            pl.couches[ordre[i]].z = niv[ordre[i]].first;
+        }
+    }
     // cavités exclues : bouchées par la surface prolongée (peau tendue) ->
     // l'ébauche ne tourne plus autour, à aucune hauteur
     {
@@ -980,7 +997,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-74";   // 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-75";   // 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
