@@ -611,6 +611,22 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
             connect(m_pasFin, &QDoubleSpinBox::valueChanged, this, [this]{ majChampsFin(); });
             connect(m_outilFin, &QLineEdit::textChanged, this, [this]{ majChampsFin(); });
         }
+        {   // Reprise : seulement là où les opérations d'avant ont laissé de la matière
+            auto *w = new QWidget; auto *hp = new QHBoxLayout(w); hp->setContentsMargins(0, 0, 0, 0);
+            m_cbReprise = new QCheckBox(QString::fromUtf8("Seulement la matière restante, plus de"));
+            m_cbReprise->setStyleSheet("font-size:12pt;");
+            m_cbReprise->setToolTip(QString::fromUtf8("Reprise : la matière laissée par les opérations précédentes (blocs d'avant) est calculée ;\n"
+                                                      "cette finition ne passe que là où il en reste plus que le seuil\n"
+                                                      "(ex. : copier le bloc de la boule, mettre une fraise plus petite, cocher)."));
+            m_seuilReprise = champ(0.05, 0.005, 5.0, 3, " mm");
+            hp->addWidget(m_cbReprise); hp->addWidget(m_seuilReprise, 1);
+            f->addRow(QString::fromUtf8("Reprise"), w);
+            m_seuilReprise->setEnabled(false);
+            connect(m_cbReprise, &QCheckBox::toggled, this, [this](bool on){
+                m_seuilReprise->setEnabled(on);
+                if (!m_chargement) { majListeOps(); emit dataChanged(); }
+            });
+        }
         m_angleSep = champ(35.0, 5.0, 85.0, 0, QString::fromUtf8(" °"));
         m_angleSep->setToolTip(QString::fromUtf8("Pente au-dessus de laquelle on passe en Z constant (les deux finitions se recouvrent d'environ 1 mm)"));
         f->addRow(QString::fromUtf8("Angle de séparation"), m_angleSep);
@@ -1065,6 +1081,8 @@ QJsonObject Usinage3DEditor::opDepuisChamps(const QJsonObject &base) const
         o["sensBal"] = m_sensBal->currentIndex();
         o["angleBal"] = m_angleBal->value();
         o["departEsc"] = m_departEsc->currentIndex();
+        o["reprise"] = m_cbReprise->isChecked();
+        o["seuilReprise"] = m_seuilReprise->value();
     }
     o["s"] = c.s->value();             o["modeS"] = c.ms->currentIndex();
     o["avance"] = c.f->value();        o["modeAvance"] = c.mf->currentIndex();
@@ -1120,6 +1138,9 @@ void Usinage3DEditor::chargerOp(const QJsonObject &op)
         m_sensBal->setCurrentIndex(qBound(0, op["sensBal"].toInt(0), 2));
         m_angleBal->setValue(op["angleBal"].toDouble(-1.0));
         m_departEsc->setCurrentIndex(qBound(0, op["departEsc"].toInt(0), 1));
+        m_cbReprise->setChecked(op["reprise"].toBool(false));
+        m_seuilReprise->setValue(op["seuilReprise"].toDouble(0.05));
+        m_seuilReprise->setEnabled(m_cbReprise->isChecked());
         majParcours();
     }
     c.ms->setCurrentIndex(op["modeS"].toInt(0));

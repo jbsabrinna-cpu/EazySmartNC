@@ -1109,7 +1109,7 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 
 // Mémoire du résultat : le G-code du bloc est gardé sur disque ; s'il n'a
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
-static const char *U3D_VERSION = "u3d-81";   // 81 : zone « contour du relief » ; 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
+static const char *U3D_VERSION = "u3d-82";   // 82 : reprise de la matiere restante ; 81 : zone « contour du relief » ; 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
@@ -1187,7 +1187,8 @@ QJsonObject Usinage3DGenerator::pourOperation(const QJsonObject &d, const QJsonO
     for (const QString &k : aRetirer) r.remove(k);
     const QStringList deLOp = {QStringLiteral("facesZone"), QStringLiteral("contoursZone"), QStringLiteral("zBasModele"),
                                QStringLiteral("zBas"), QStringLiteral("decoupeSous"),
-                               QStringLiteral("zoneRelief"), QStringLiteral("debordRelief")};
+                               QStringLiteral("zoneRelief"), QStringLiteral("debordRelief"),
+                               QStringLiteral("reprise"), QStringLiteral("seuilReprise")};
     for (const QString &k : deLOp) if (op.contains(k)) r.insert(k, op.value(k));
     const QString t = op.value(QStringLiteral("type")).toString();
     const bool eb = estEbauche(op);
@@ -1466,7 +1467,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
     const int mode = m_d["modeUsin"].toInt(0);              // 0 éb+fin, 1 éb, 2 fin
     const Outil oEb = lireOutil(m_d["outilEb"].toString());
     const Outil oFin = lireOutil(m_d["outilFin"].toString());
-    const Usinage3DPlan pl = plan(m_d, doc, oEb.R);
+    Usinage3DPlan pl = plan(m_d, doc, oEb.R);
     if (!pl.erreur.isEmpty()) { out << comment("!! " + pl.erreur, blkId); return out; }
 
     const double ox = pl.origine[0], oy = pl.origine[1], oz = pl.origine[2];
@@ -1595,6 +1596,67 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
     bool matUtile = mat.modifiee;                // des opérations précédentes ont enlevé de la matière
     auto versModele = [&](PathsD p) { for (PathD &q : p) for (PointD &a : q) { a.x += ox; a.y += oy; } return p; };
     if (matUtile) out << comment("Matiere restante : calcul sur le brut deja usine par les operations precedentes", blkId);
+
+    // ─────────────── REPRISE : finition seulement où il reste de la matière ───────────────
+    //  Matière laissée par les opérations précédentes (carte « mat ») comparée à
+    //  la pièce : la zone de la finition devient les endroits où il reste plus que
+    //  le seuil (agrandis d'un peu), dans la zone choisie s'il y en a une.
+    if (mode == 2 && m_d["reprise"].toBool(false)) {
+        if (!matUtile) {
+            out << comment("!! Reprise : pas d'operation avant ce bloc, toute la zone est usinee", blkId);
+        } else {
+            const double seuil = qMax(0.001, m_d["seuilReprise"].toDouble(0.05));
+            const CarteH gp = carteHauteurs(doc, mat.g * 0.5, 1.0);
+            auto hPiece = [&](double xm, double ym) -> double {        // repère modèle
+                const int i = int(std::lround((xm - gp.x0) / gp.res)), j = int(std::lround((ym - gp.y0) / gp.res));
+                if (i < 0 || j < 0 || i >= gp.nx || j >= gp.ny) return VIDE_H;
+                return gp.h[j * gp.nx + i];
+            };
+            PathsD carres;
+            int nCel = 0;
+            for (int j = 0; j < mat.ny; ++j) {
+                int i = 0;
+                while (i < mat.nx) {
+                    auto reste = [&](int ii) {
+                        const double xm = mat.cx(ii) + ox, ym = mat.cy(j) + oy;
+                        // plus haut point de la pièce dans la maille (4 coins + centre)
+                        double hp = VIDE_H;
+                        for (double dx : {-0.5, 0.0, 0.5}) for (double dy : {-0.5, 0.0, 0.5})
+                            hp = qMax(hp, hPiece(xm + dx * mat.g, ym + dy * mat.g));
+                        if (hp <= VIDE_H / 2) return false;
+                        return mat.h[j * mat.nx + ii] - (hp - oz) > seuil;
+                    };
+                    if (!reste(i)) { ++i; continue; }
+                    const int a = i; while (i < mat.nx && reste(i)) ++i;
+                    nCel += i - a;
+                    const double x0 = mat.x0 + a * mat.g + ox, x1 = mat.x0 + i * mat.g + ox;
+                    const double y0 = mat.y0 + j * mat.g + oy, y1 = y0 + mat.g;
+                    carres.push_back(PathD{PointD(x0, y0), PointD(x1, y0), PointD(x1, y1), PointD(x0, y1)});
+                }
+            }
+            PathsD u = Union(carres, FillRule::NonZero, 4);
+            u = InflatePaths(u, 0.3, JoinType::Round, EndType::Polygon, 2.0, 4);     // marge de raccord
+            PathsD garde;
+            for (const PathD &q : u) if (Area(q) < 0 || std::fabs(Area(q)) >= 0.5) garde.push_back(q);
+            u = Union(garde, FillRule::Positive, 4);
+            u = SimplifyPaths(u, 0.05);
+            if (!pl.zone.isEmpty()) u = Intersect(u, versClip(pl.zone), FillRule::NonZero, 4);
+            Contours2D zr;
+            double aire = 0;
+            for (const PathD &q : u) {
+                Contour2D c; for (const PointD &a : q) c << QPointF(a.x, a.y);
+                if (c.size() >= 3) { zr << c; aire += Area(q); }
+            }
+            out << comment(QString("Reprise : matiere restante > %1 mm sur %2 mm2 (%3 zones)")
+                               .arg(seuil, 0, 'f', 3).arg(aire, 0, 'f', 0).arg(zr.size()), blkId);
+            qDebug() << "[U3D] reprise seuil" << seuil << "cellules" << nCel << "aire" << aire << "zones" << zr.size();
+            if (zr.isEmpty()) {
+                out << comment("Reprise : rien a reprendre", blkId);
+                return out;
+            }
+            pl.zone = zr;
+        }
+    }
 
     // ─────────────── ÉBAUCHE : une couche = un dessin = une passe ───────────────
     if (mode == 0 || mode == 1) {

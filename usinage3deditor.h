@@ -139,6 +139,7 @@ private:
     QLabel      *m_lblCrete = nullptr;
     QToolButton *m_btnAvFin = nullptr;
     QWidget     *m_lignePas = nullptr, *m_ligneProf = nullptr;
+    class QCheckBox *m_cbReprise = nullptr; QDoubleSpinBox *m_seuilReprise = nullptr;   // finition : reprise de la matière restante
     class QCheckBox *m_cbProf = nullptr; QDoubleSpinBox *m_passeProf = nullptr;   // balayage : passes en profondeur                    // finition mixte : pente de séparation
     class QCheckBox *m_cbEb = nullptr, *m_cbFin = nullptr, *m_cbPave = nullptr;   // « Afficher »
     class QCheckBox *m_cbG0 = nullptr;                                            // G0 du chemin outil
