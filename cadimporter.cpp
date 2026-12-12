@@ -1110,12 +1110,14 @@ CadDocument CadImporter::loadStl(const QString& filePath)
     // normales des triangles
     std::vector<float> NT(nT * 3);
     std::vector<char> ok(nT, 1);
+    std::vector<float> aire(nT, 0.f);
     for (size_t t = 0; t < nT; ++t) {
         const float *a = &V[T[t*3]*3], *b = &V[T[t*3+1]*3], *c = &V[T[t*3+2]*3];
         const double ux=b[0]-a[0], uy=b[1]-a[1], uz=b[2]-a[2], vx=c[0]-a[0], vy=c[1]-a[1], vz=c[2]-a[2];
         double nx=uy*vz-uz*vy, ny=uz*vx-ux*vz, nz=ux*vy-uy*vx;
         const double ln = std::sqrt(nx*nx+ny*ny+nz*nz);
         if (ln < 1e-12) { ok[t] = 0; continue; }
+        aire[t] = float(ln * 0.5);
         NT[t*3] = float(nx/ln); NT[t*3+1] = float(ny/ln); NT[t*3+2] = float(nz/ln);
     }
     // ── adjacence par arête ──
@@ -1161,6 +1163,8 @@ CadDocument CadImporter::loadStl(const QString& filePath)
     {
         std::vector<int> taille(nF, 0);
         for (size_t t = 0; t < nT; ++t) if (ok[t]) ++taille[face[t]];
+        std::vector<double> surf(nF, 0.0);
+        for (size_t t = 0; t < nT; ++t) if (ok[t]) surf[face[t]] += aire[t];
         const int MINI = 200;
         for (int passe = 0; passe < 30; ++passe) {
             bool change = false;
@@ -1171,10 +1175,11 @@ CadDocument CadImporter::loadStl(const QString& filePath)
                     const int o = voisin[t*3+k];
                     if (o < 0 || !ok[o] || face[o] == face[t]) continue;
                     // jamais à travers un vrai angle droit (dessous / flancs de la plaque)
-                    if (NT[t*3]*NT[o*3] + NT[t*3+1]*NT[o*3+1] + NT[t*3+2]*NT[o*3+2] < 0.035f) continue;
+                    // (sauf une miette de moins de 2 mm² : pointe isolée dans une paroi raide)
+                    if (surf[face[t]] > 2.0 && NT[t*3]*NT[o*3] + NT[t*3+1]*NT[o*3+1] + NT[t*3+2]*NT[o*3+2] < 0.035f) continue;
                     if (taille[face[o]] > tb) { tb = taille[face[o]]; best = face[o]; }
                 }
-                if (best >= 0) { --taille[face[t]]; ++taille[best]; face[t] = best; change = true; }
+                if (best >= 0) { --taille[face[t]]; ++taille[best]; surf[face[t]] -= aire[t]; surf[best] += aire[t]; face[t] = best; change = true; }
             }
             if (!change) break;
         }
