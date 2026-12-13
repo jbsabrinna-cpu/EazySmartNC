@@ -500,6 +500,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         // (mots français et anglais : les commentaires du G-code suivent la langue)
         auto a = [&u](const char *fr, const char *en) { return u.contains(QString::fromUtf8(fr)) || u.contains(QLatin1String(en)); };
         if (u.contains("BLK"))                       return blockIcon(BlockType::BlkForm);
+        if (a("INSERTION NC", "NC INSERT"))          return blockIcon(BlockType::InsertNc);
         if (a("USINAGE 3D", "3D MACHINING"))         return blockIcon(BlockType::Usinage3D);
         if (a("EBAUCHE", "ROUGHING") || u.contains(QString::fromUtf8("ÉBAUCHE"))) return QIcon(":/aide3d/ebauche.png");
         if (a("Z CONSTANT", "Z-LEVEL") && a("BALAYAGE", "RASTER")) return QIcon(":/aide3d/zbal.png");

@@ -43,6 +43,7 @@ SOURCES += \
     cycles/fraisagetrougenerator.cpp \
     cycles/usinage3dgenerator.cpp \
     blkmodele3d.cpp \
+    insertnceditor.cpp \
     executionpage.cpp \
     filebrowserpage.cpp \
     gcodeeditor.cpp \
@@ -95,6 +96,7 @@ HEADERS += \
     cycles/fraisagetrougenerator.h \
     cycles/usinage3dgenerator.h \
     blkmodele3d.h \
+    insertnceditor.h \
     filepreviewwidget.h \
     cadviewwidget.h \
     contoureditor.h \

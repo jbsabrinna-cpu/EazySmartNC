@@ -6,6 +6,7 @@
 #include <QDateTime>
 #include "cycles/usinage3dgenerator.h"
 #include "blkmodele3d.h"
+#include "insertnceditor.h"
 #include <algorithm>
 #pragma execution_character_set("utf-8")
 #include "programmepage.h"
@@ -923,6 +924,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             case BlockType::TenonRect:      t = "TENON RECT."; break;
             case BlockType::TenonCirc:      t = "TENON CIRC."; break;
             case BlockType::Usinage3D:      t = "USINAGE 3D"; break;
+            case BlockType::InsertNc:       t = "INSERTION NC"; break;
             default:                        t = "BLOC"; break;
             }
             GCodeLine c;
@@ -937,6 +939,19 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             if (!b.data.isEmpty()) {
                 lines << engine.generateBlkForm(b.data, b.id);
             }
+        } else if (b.type == BlockType::InsertNc) {
+            QString resume, err;
+            const QStringList ins = InsertNcEditor::lignes(b.data, &resume, &err);
+            if (!err.isEmpty() || ins.isEmpty()) { skipNote(b, err.isEmpty() ? QStringLiteral("fichier vide") : err); continue; }
+            auto ajoute = [&](const QString &code, GCodeLine::Type ty) {
+                GCodeLine l; l.type = ty; l.code = code; l.blockId = b.id; lines << l;
+            };
+            ajoute("( Insertion : " + QString(resume).replace("<br>", " - ").replace('(', '[').replace(')', ']') + " )", GCodeLine::Comment);
+            for (const QString &l : ins) ajoute(l, l.trimmed().startsWith('(') ? GCodeLine::Comment : GCodeLine::Other);
+            // état modal remis comme EazyNC l'attend pour les blocs suivants
+            ajoute("G90 G17 G40 G80 G94", GCodeLine::Other);
+            ajoute("( Fin de l'insertion )", GCodeLine::Comment);
+            continue;
         } else if (b.type == BlockType::Poche
                    || b.type == BlockType::PocheRect
                    || b.type == BlockType::PocheCirc
@@ -2439,6 +2454,16 @@ void ProgrammePage::setupUi()
         defil3d->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_rightStack->addWidget(defil3d);  // index 2
     }
+    {   // Insertion d'un programme .nc
+        m_insNc = new InsertNcEditor;
+        auto *defilNc = new QScrollArea;
+        defilNc->setWidget(m_insNc);
+        defilNc->setWidgetResizable(true);
+        defilNc->setFrameShape(QFrame::NoFrame);
+        defilNc->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        m_rightStack->addWidget(defilNc);  // index 3
+        connect(m_insNc, &InsertNcEditor::dataChanged, this, [this]{ m_saveTimer->start(); marquerModifie(); });
+    }
     m_rightStack->setCurrentIndex(0);
     // Signal UnitEditor → ouvrir l'éditeur de contour
     connect(m_editor, &UnitEditor::openContourEditor,
@@ -3390,6 +3415,12 @@ void ProgrammePage::saveCurrentBlock()
             TrouData td = m_editor->saveTrou();
             b.data = trouToJson(td);
         }
+    } else if (b.type == BlockType::InsertNc) {
+        if (m_insNc && m_rightStack && m_rightStack->currentIndex() == 3) {
+            b.data = m_insNc->donnees();
+            const QString f = QFileInfo(b.data["fichier"].toString()).completeBaseName();
+            b.name = f.isEmpty() ? QStringLiteral("Insertion .nc") : f;
+        }
     } else if (b.type == BlockType::Usinage3D) {
         if (m_u3d && m_rightStack && m_rightStack->currentIndex() == 2) {
             b.data = m_u3d->donnees();
@@ -3480,6 +3511,7 @@ void ProgrammePage::loadEncFile(const QString &filePath)
         else if (t=="TenonRect")     b.type=BlockType::TenonRect;
         else if (t=="TenonCirc")     b.type=BlockType::TenonCirc;
         else if (t=="Usinage3D")     b.type=BlockType::Usinage3D;
+        else if (t=="InsertNc")      b.type=BlockType::InsertNc;
         else                         { b.type=BlockType::BlkForm; hasBlkForm=true; }
         m_nextId = qMax(m_nextId, b.id+1);
         m_blocks.append(b);
@@ -3626,6 +3658,7 @@ bool ProgrammePage::saveEncFile(const QString &filePath)
         case BlockType::TenonRect:      obj["type"]="TenonRect";     break;
         case BlockType::TenonCirc:      obj["type"]="TenonCirc";     break;
         case BlockType::Usinage3D:      obj["type"]="Usinage3D";     break;
+        case BlockType::InsertNc:       obj["type"]="InsertNc";      break;
         }
         arr.append(obj);
     }
@@ -3923,6 +3956,9 @@ void ProgrammePage::showBlockInEditor(int index)
             m_brutPreview->setVisible(true);
             if (m_helpLabel) m_helpLabel->setVisible(false);
         }
+    } else if (b.type == BlockType::InsertNc) {
+        m_rightStack->setCurrentIndex(3);
+        m_insNc->charger(b.data);
     } else if (b.type == BlockType::Usinage3D) {
         m_rightStack->setCurrentIndex(2);
         {
@@ -4275,6 +4311,12 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         }
         return QString("%1  %2%3").arg(num).arg(Usinage3DGenerator::nomBloc(op), info);
     }
+    if (b.type == BlockType::InsertNc) {
+        const QString f = QFileInfo(b.data["fichier"].toString()).fileName();
+        return QString::fromUtf8("%1  Insertion .nc  %2%3").arg(num)
+            .arg(f.isEmpty() ? QString::fromUtf8("— choisir le fichier") : f,
+                 b.data["g1g0"].toBool(false) ? QString::fromUtf8("  G1→G0") : QString());
+    }
     return QString("%1  ?").arg(num);
 }
 
@@ -4459,6 +4501,8 @@ void ProgrammePage::insertPocheContour()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::PocheContour;   b.name="Poche contour";   addBlock(b); }
 void ProgrammePage::insertSurfacage()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Surfacage;      b.name="Surfacage";       addBlock(b); }
+void ProgrammePage::insertInsertNc()
+{ BlockData b; b.id=m_nextId++; b.type=BlockType::InsertNc;       b.name="Insertion .nc";   addBlock(b); }
 void ProgrammePage::insertRainure()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Rainure;        b.name="Rainure";         addBlock(b); }
 void ProgrammePage::insertRainureCirc()

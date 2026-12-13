@@ -137,7 +137,8 @@ enum class BlockType {
     Usinage3D,      // Usinage d'un modèle STEP (ébauche par couches + finition)
     // Utilitaires (rétrocompat)
     Poche,          // ancien alias → PocheRect
-    Trou            // ancien alias → Percage
+    Trou,           // ancien alias → Percage
+    InsertNc        // programme .nc externe inséré tel quel (Fusion, autre FAO…)
 };
 
 // ─── Icône Qt pour chaque type ───────────────────────────────
@@ -160,6 +161,7 @@ inline QIcon blockIcon(BlockType t) {
     case BlockType::TenonRect:     return QIcon(":/unit/tenon rectangulaire.png");
     case BlockType::TenonCirc:     return QIcon(":/unit/tenon circulaire.png");
     case BlockType::Usinage3D:     return QIcon(":/u3d/mixte.png");
+    case BlockType::InsertNc:      return QIcon(":/unit/insertion_nc.png");
     case BlockType::Poche:         return QIcon(":/unit/fraisage de poche rectangulaire.png");
     case BlockType::Trou:          return QIcon(":/unit/tous les cycle percage.png");
     }
@@ -186,6 +188,7 @@ inline QString blockLabel(BlockType t) {
     case BlockType::TenonRect:      return "Tenon rect.";
     case BlockType::TenonCirc:      return "Tenon circ.";
     case BlockType::Usinage3D:      return "Usinage 3D";
+    case BlockType::InsertNc:       return "Insertion .nc";
     case BlockType::Poche:          return "Poche";
     case BlockType::Trou:           return "Trou";
     }
@@ -240,6 +243,7 @@ public:
     // balayage, mixte ; motif 1 = escargot pour le balayage)
     void insertUsinage3D(const QString &type = QStringLiteral("ebauche"), int motif = -1);
     void insertSurfacage();
+    void insertInsertNc();
     void insertRainure();
     void insertRainureCirc();
     void insertTenonRect();
@@ -317,6 +321,7 @@ private:
     BlkFormWidget  *m_blkForm    = nullptr;
     UnitEditor     *m_editor     = nullptr;
     class Usinage3DEditor *m_u3d = nullptr;     // page du bloc Usinage 3D (pile index 2)
+    class InsertNcEditor *m_insNc = nullptr;    // page du bloc Insertion .nc (pile index 3)
     CadViewWidget  *m_cadView    = nullptr;
     QFrame         *m_helpFrame  = nullptr;
     QLabel         *m_helpLabel  = nullptr;
