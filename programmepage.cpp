@@ -871,8 +871,21 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     struct ContourFait { QString fichier; QString outil; double surep; };
     QVector<ContourFait> contoursFaits;
     auto normT = [](QString t) { t = t.trimmed().toUpper(); if (t.startsWith('T')) t = t.mid(1); return t; };
+    double zFace = 0.0;   // fond du dressage de face déjà fait (surfaçage plus haut)
     for (const BlockData &b : std::as_const(blocks)) {
         Progression::bloc = ++iBloc; Progression::typeBloc = int(b.type);
+        if (b.type == BlockType::Surfacage && !b.data.isEmpty()) {
+            const PocheData pd = pocheFromJson(b.data);
+            double z0 = 0.0;
+            switch (pd.positionMode) {
+            case 0: z0 = pd.posZ; break;
+            case 1: z0 = pd.ligneP2X; break;
+            case 2: z0 = pd.grilleOZ; break;
+            case 3: z0 = pd.cercleZ; break;
+            default: break;
+            }
+            zFace = qMin(zFace, z0 - std::fabs(pd.profondeur));
+        }
         Progression::phase = 0; Progression::etape = 0; Progression::nbEtapes = 0;
         if (Progression::annuler) break;
         // Repère de bloc : la page Exécution découpe le programme avec
@@ -1244,6 +1257,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 }
                 if (!cle.isEmpty() && (cd.modeUsin == 0 || cd.modeUsin == 1))
                     pocEbauchees.insert(cle, qMakePair(cd.toolRef, iBloc));
+                cd.zMatiere = zFace;
                 PocheContourGenerator gen(cd);
                 lines << gen.generate(b.id);
             } else {

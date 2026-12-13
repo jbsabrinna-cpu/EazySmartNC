@@ -285,6 +285,8 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     QVector<Entry> E;
     QStringList warn;
     double zFloorMin = 0;
+    // dessus de la matière : surfaçage déjà fait plus haut -> on commence là
+    const double zMat = qMin(0.0, d.zMatiere);
     for (const PocEntry &pe : d.pocList) {
         if (pe.file.trimmed().isEmpty()) continue;
         QString err;
@@ -297,6 +299,8 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             // Z depart 0 -> profondeur totale ; Z depart < 0 -> profondeur depuis ce Z
             e.zTop = qMin(0.0, pe.zDepart); e.zBot = e.zTop - pe.profondeur;
             zFloorMin = qMin(zFloorMin, e.zBot);
+            e.zTop = qMin(e.zTop, zMat);
+            if (e.zBot > e.zTop - 1e-4) { warn << "POCHE DEJA FAITE (au-dessus du surfacage) : " + e.name; continue; }
         } else {
             e.zTop = qMin(0.0, pe.zDepart);
             e.zBot = e.zTop - qMax(0.0, pe.profondeur);
@@ -320,11 +324,13 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     }
 
     // ── Tranches en Z : coupure a chaque cote de la liste ─────
-    QVector<double> cuts{0.0};
+    QVector<double> cuts{zMat};
     for (const Entry &e : E) {
-        if (!e.ilot) { cuts << e.zBot; if (e.zTop < -1e-6) cuts << e.zTop; }
-        else if (e.zTop < -1e-6 && e.zTop > zFloorMin) cuts << e.zTop;
+        if (!e.ilot) { cuts << e.zBot; if (e.zTop < zMat - 1e-6) cuts << e.zTop; }
+        else if (e.zTop < zMat - 1e-6 && e.zTop > zFloorMin) cuts << e.zTop;
     }
+    if (zMat < -1e-6)
+        warn << QString("Surfacage deja fait plus haut : poche commencee a Z%1 (dessus de la matiere)").arg(fc(zMat));
     std::sort(cuts.begin(), cuts.end(), std::greater<double>());
     cuts.erase(std::unique(cuts.begin(), cuts.end(), [](double a, double b){ return std::abs(a-b) < 1e-4; }), cuts.end());
 
@@ -350,7 +356,7 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
         // qu'elle est deja vide (poche avec Z depart < 0) -> descente en avance + alerte
         {
             const bool contigu = !bands.isEmpty() && std::abs(bands.last().bot - b.top) < 1e-4;
-            Paths2D neuf = (b.top > -1e-6) ? Paths2D{} : (contigu ? subtract(b.region, bands.last().region) : b.region);
+            Paths2D neuf = (b.top > zMat - 1e-6) ? Paths2D{} : (contigu ? subtract(b.region, bands.last().region) : b.region);
             double aire = 0; for (const Path2D &p : neuf) aire += Clipper2Utils::signedArea(p);
             if (std::abs(aire) > 1.0) {
                 b.presume = true;

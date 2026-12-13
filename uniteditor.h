@@ -205,6 +205,7 @@ struct ContourData {
     double  profPasse    = 3.0;
     double  surepLat     = 0.2;
     double  surepProf    = 0.0;      // défaut : rien en fond (la matière disparaît à la profondeur)
+    double  zMatiere     = 0.0;      // dessus de la matière (surfaçage fait avant) : pas de passes dans le vide au-dessus
     double  passeFinition= 0.0;
     double  approche     = 2.0;
     double  sautBride    = 50.0;
