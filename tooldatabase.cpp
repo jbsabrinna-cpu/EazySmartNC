@@ -12,6 +12,7 @@
 #include <QDebug>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 // ═══════════════════════════════════════════════════════════════
 //  ToolData — JSON + helpers
@@ -31,6 +32,11 @@ QJsonObject ToolData::toJson() const
     o["Routil2"]     = Routil2;
     o["REpaulement"] = REpaulement;
     o["rayonQueue"]  = rayonQueue;
+    if (!profil.isEmpty()) {
+        QJsonArray pa;
+        for (const QPointF &q : profil) pa.append(QJsonArray{q.x(), q.y()});
+        o["profil"] = pa;
+    }
     o["rayonGorge"]  = rayonGorge;
     o["AnglePointe"] = AnglePointe;
     o["rayonPointe"] = rayonPointe;
@@ -71,6 +77,10 @@ ToolData ToolData::fromJson(const QJsonObject &o)
     d.Routil2     = o["Routil2"].toDouble();
     d.REpaulement = o["REpaulement"].toDouble();
     d.rayonQueue  = o["rayonQueue"].toDouble();
+    for (const QJsonValue &v : o["profil"].toArray()) {
+        const QJsonArray a = v.toArray();
+        if (a.size() >= 2) d.profil << QPointF(a[0].toDouble(), a[1].toDouble());
+    }
     d.rayonGorge  = o["rayonGorge"].toDouble();
     d.AnglePointe = o["AnglePointe"].toDouble();
     d.rayonPointe = o["rayonPointe"].toDouble();
@@ -318,6 +328,11 @@ void ToolDatabase::mergeJson(const QJsonObject &root)
         td->Routil2     = o["Routil2"].toDouble(td->Routil2);
         td->REpaulement = o["REpaulement"].toDouble(td->REpaulement);
         td->rayonQueue  = o["rayonQueue"].toDouble(td->rayonQueue);
+        td->profil.clear();
+        for (const QJsonValue &v : o["profil"].toArray()) {
+            const QJsonArray a = v.toArray();
+            if (a.size() >= 2) td->profil << QPointF(a[0].toDouble(), a[1].toDouble());
+        }
         td->rayonGorge  = o["rayonGorge"].toDouble(td->rayonGorge);
         td->AnglePointe = o["AnglePointe"].toDouble(td->AnglePointe);
         td->rayonPointe = o["rayonPointe"].toDouble(td->rayonPointe);
@@ -469,4 +484,88 @@ int ToolDatabase::envoyerJauges()
     for (const ToolData &t : m_tools)
         if (envoyerJauge(t)) ++n;
     return n;
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  Profil d'outil depuis un STL
+// ═══════════════════════════════════════════════════════════════
+QVector<QPointF> profilOutilDepuisStl(const QString &chemin, QString *erreur)
+{
+    auto echec = [&](const QString &m) { if (erreur) *erreur = m; return QVector<QPointF>(); };
+    QFile f(chemin);
+    if (!f.open(QIODevice::ReadOnly)) return echec(QString::fromUtf8("Impossible d'ouvrir ") + chemin);
+    const QByteArray b = f.readAll();
+    QVector<double> v;   // x,y,z à la suite
+    bool binaire = false;
+    if (b.size() >= 84) {
+        quint32 n = 0; memcpy(&n, b.constData() + 80, 4);
+        if (qint64(84) + qint64(n) * 50 == b.size()) binaire = true;
+    }
+    if (binaire) {
+        quint32 n = 0; memcpy(&n, b.constData() + 80, 4);
+        v.reserve(int(n) * 9);
+        for (quint32 i = 0; i < n; ++i) {
+            const char *p = b.constData() + 84 + i * 50 + 12;
+            for (int k = 0; k < 9; ++k) { float x; memcpy(&x, p + 4 * k, 4); v << x; }
+        }
+    } else {
+        const QList<QByteArray> lignes = b.split('\n');
+        for (const QByteArray &l0 : lignes) {
+            const QByteArray l = l0.trimmed();
+            if (!l.startsWith("vertex")) continue;
+            const QList<QByteArray> t = l.simplified().split(' ');
+            if (t.size() >= 4) v << t[1].toDouble() << t[2].toDouble() << t[3].toDouble();
+        }
+    }
+    const int nv = v.size() / 3;
+    if (nv < 9) return echec(QString::fromUtf8("STL vide ou illisible"));
+    double mn[3] = {1e30, 1e30, 1e30}, mx[3] = {-1e30, -1e30, -1e30};
+    for (int i = 0; i < nv; ++i) for (int k = 0; k < 3; ++k) {
+        mn[k] = qMin(mn[k], v[3 * i + k]); mx[k] = qMax(mx[k], v[3 * i + k]);
+    }
+    int ax = 0;
+    for (int k = 1; k < 3; ++k) if (mx[k] - mn[k] > mx[ax] - mn[ax]) ax = k;
+    const int a1 = (ax + 1) % 3, a2 = (ax + 2) % 3;
+    const double c1 = 0.5 * (mn[a1] + mx[a1]), c2 = 0.5 * (mn[a2] + mx[a2]);
+    const double L = mx[ax] - mn[ax];
+    // rayon max par tranche de hauteur (0.01 mm)
+    const double pas = 0.01;
+    const int nb = int(L / pas) + 1;
+    QVector<double> rmax(nb + 1, -1.0);
+    for (int i = 0; i < nv; ++i) {
+        const double h = v[3 * i + ax] - mn[ax];
+        const double r = std::hypot(v[3 * i + a1] - c1, v[3 * i + a2] - c2);
+        const int k = qBound(0, int(std::lround(h / pas)), nb);
+        rmax[k] = qMax(rmax[k], r);
+    }
+    // pointe = bout le plus fin
+    double rBas = 0, rHaut = 0;
+    for (int k = 0; k <= nb && k * pas < 0.2; ++k) rBas = qMax(rBas, rmax[k]);
+    for (int k = nb; k >= 0 && (nb - k) * pas < 0.2; --k) rHaut = qMax(rHaut, rmax[k]);
+    const bool inverse = rBas > rHaut;
+    QVector<QPointF> pts;
+    for (int k = 0; k <= nb; ++k) {
+        const int kk = inverse ? nb - k : k;
+        if (rmax[kk] < 0) continue;
+        pts << QPointF(k * pas, rmax[kk]);
+    }
+    if (pts.size() < 2) return echec(QString::fromUtf8("Profil introuvable"));
+    // enveloppe : le rayon ne diminue jamais en montant (ce qui est plus haut
+    // et plus large protège ce qui est dessous : forme sûre)
+    double rc = 0;
+    for (QPointF &q : pts) { rc = qMax(rc, q.y()); q.setY(rc); }
+    // simplification : on garde les cassures
+    QVector<QPointF> s;
+    s << pts.first();
+    for (int i = 1; i + 1 < pts.size(); ++i) {
+        const QPointF &a = s.last(), &m = pts[i], &c = pts[i + 1];
+        const double dx = c.x() - a.x(), dy = c.y() - a.y();
+        const double ll = std::hypot(dx, dy);
+        const double ecart = ll > 1e-9 ? std::fabs((m.x() - a.x()) * dy - (m.y() - a.y()) * dx) / ll : 0.0;
+        if (ecart > 0.002) s << m;
+    }
+    s << pts.last();
+    if (erreur) erreur->clear();
+    return s;
 }

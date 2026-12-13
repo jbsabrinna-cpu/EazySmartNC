@@ -1,4 +1,6 @@
 #pragma once
+#include <QPointF>
+#include <QVector>
 #pragma execution_character_set("utf-8")
 
 #include <QString>
@@ -56,6 +58,8 @@ struct ToolData
     double  Routil2     = 0.0;   // rayon de bec / coin (mm) — torique, bull-nose
     double  REpaulement = 0.0;   // rayon d'épaulement (mm)
     double  rayonQueue  = 0.0;   // rayon de la queue cylindrique (mm)
+    QVector<QPointF> profil;     // forme réelle (importée d'un STL) : (h au-dessus de la pointe, rayon)
+                                 //   vide = forme calculée depuis les champs
                                  //   = rayon de l'attache porte-outil
     double  rayonGorge  = 0.0;   // rayon de gorge / dégagement (mm)
                                  //   = rayon réduit entre coupe et corps
@@ -113,6 +117,11 @@ struct ToolData
     static ToolType  toolTypeFromIndex(int i);
     static int       toolTypeToIndex(ToolType t);
 };
+
+// Forme réelle d'un outil depuis un STL (dessiné dans Fusion, etc.) :
+// profil (h au-dessus de la pointe, rayon), axe = plus grande longueur du
+// maillage, pointe = bout le plus fin. Vide + message si échec.
+QVector<QPointF> profilOutilDepuisStl(const QString &chemin, QString *erreur = nullptr);
 
 // ═══════════════════════════════════════════════════════════════
 //  ToolDatabase

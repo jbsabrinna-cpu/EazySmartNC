@@ -1,4 +1,6 @@
 #pragma once
+#include <QPointF>
+#include <QVector>
 #pragma execution_character_set("utf-8")
 
 #include <QDialog>
@@ -205,6 +207,11 @@ private:
     // Boutons
     QPushButton *m_fAnnuler   = nullptr;
     QPushButton *m_fValider   = nullptr;
+    QPushButton *m_fFormeStl  = nullptr;   // forme réelle depuis un STL
+    QPushButton *m_fFormeEff  = nullptr;
+    QLabel      *m_lblForme   = nullptr;
+    QVector<QPointF> m_profilForm;         // profil de l'outil en cours d'édition
+    void majLblForme();
 
     ToolData m_selectedTool;
     bool     m_hasSelection = false;

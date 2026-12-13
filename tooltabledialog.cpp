@@ -18,6 +18,7 @@
 #include <QScrollArea>
 #include <QItemSelectionModel>
 #include <QMessageBox>
+#include <QFileDialog>
 #include <QStyledItemDelegate>
 #include <QApplication>
 #include <QGuiApplication>
@@ -1043,9 +1044,55 @@ void ToolTableDialog::buildFormPanel()
     m_fAnnuler->setDefault(false);
     m_fValider->setAutoDefault(false);
     m_fValider->setDefault(false);
+    m_fFormeStl = new QPushButton(QString::fromUtf8("Forme depuis STL…"));
+    m_fFormeStl->setToolTip(QString::fromUtf8("Lire la forme réelle de l'outil dans un STL (dessiné dans Fusion :\n"
+                                              "clic droit sur le corps > Enregistrer en tant que maillage > STL).\n"
+                                              "L'usinage 3D tient alors compte du vrai cou, du cône et de l'épaulement."));
+    m_fFormeEff = new QPushButton(QString::fromUtf8("Effacer forme"));
+    m_lblForme = new QLabel;
+    m_lblForme->setStyleSheet("color:#2a7;font-size:10pt;");
+    for (QPushButton *b : {m_fFormeStl, m_fFormeEff}) { b->setAutoDefault(false); b->setDefault(false); }
+    btnRow->addWidget(m_fFormeStl);
+    btnRow->addWidget(m_fFormeEff);
+    btnRow->addWidget(m_lblForme, 1);
     btnRow->addWidget(m_fAnnuler);
     btnRow->addWidget(m_fValider);
     root->addLayout(btnRow);
+    connect(m_fFormeStl, &QPushButton::clicked, this, [this]{
+        if (m_lectureSeule) {
+            QMessageBox::information(this, QString::fromUtf8("Forme depuis STL"), QString::fromUtf8("Passe d'abord en mode Éditer."));
+            return;
+        }
+        const QString fic = QFileDialog::getOpenFileName(this, QString::fromUtf8("Forme de l'outil (STL)"),
+                                                         QStringLiteral("C:/cncm/ncfiles"), "STL (*.stl *.STL)");
+        if (fic.isEmpty()) return;
+        QString err;
+        const QVector<QPointF> p = profilOutilDepuisStl(fic, &err);
+        if (p.size() < 2) { QMessageBox::warning(this, QString::fromUtf8("Forme depuis STL"), err); return; }
+        m_profilForm = p;
+        // Champs remplis depuis la forme (modifiables avant Valider)
+        const double rPointe = p.first().y(), rMax = p.last().y();
+        double lc = 0;                                       // fin de la partie au rayon de la pointe
+        for (const QPointF &q : p) { if (q.y() <= rPointe + 1e-3) lc = q.x(); else break; }
+        double lu = p.last().x();                            // où le corps atteint la queue
+        for (const QPointF &q : p) if (q.y() >= rMax - 1e-3) { lu = q.x(); break; }
+        m_fR->setText(QString::number(rPointe, 'f', 3));
+        m_fLcoupe->setText(QString::number(lc, 'f', 2));
+        m_fLu->setText(QString::number(lu, 'f', 2));
+        m_fRayonQueue->setText(QString::number(rMax, 'f', 3));
+        if (m_fLong->text().toDouble() <= 0) m_fLong->setText(QString::number(p.last().x(), 'f', 2));
+        majLblForme();
+        QString detail;
+        for (const QPointF &q : p) detail += QString("  h %1  Ø %2\n").arg(q.x(), 0, 'f', 2).arg(2 * q.y(), 0, 'f', 3);
+        QMessageBox::information(this, QString::fromUtf8("Forme depuis STL"),
+            QString::fromUtf8("Forme lue (%1 points), de la pointe vers la queue :\n\n%2\nVérifie les champs puis Valider.")
+                .arg(p.size()).arg(detail));
+    });
+    connect(m_fFormeEff, &QPushButton::clicked, this, [this]{
+        if (m_lectureSeule) return;
+        m_profilForm.clear();
+        majLblForme();
+    });
 
     // Annuler : recharger les données de l'outil sélectionné
     connect(m_fAnnuler, &QPushButton::clicked, this, [this]{
@@ -1075,6 +1122,7 @@ void ToolTableDialog::buildFormPanel()
         d.Lu            = m_fLu->text().toDouble();
         d.Lcoupe        = m_fLcoupe->text().toDouble();
         d.rayonQueue    = m_fRayonQueue->text().toDouble();
+        d.profil        = m_profilForm;
         d.Routil2       = m_fR2->text().toDouble();
         d.REpaulement   = m_fREpaulement->text().toDouble();
         d.AnglePointe   = m_fAnglePointe->text().toDouble();
@@ -1173,6 +1221,8 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fLu->setText(numOrEmpty(t.Lu));
     m_fLcoupe->setText(numOrEmpty(t.Lcoupe));
     m_fRayonQueue->setText(numOrEmpty(t.rayonQueue));
+    m_profilForm = t.profil;
+    majLblForme();
     m_fR2->setText(numOrEmpty(t.Routil2));
     m_fREpaulement->setText(numOrEmpty(t.REpaulement));
 
@@ -1255,4 +1305,15 @@ bool ToolTableDialog::eventFilter(QObject *obj, QEvent *e)
         }
     }
     return false;  // ne JAMAIS consommer — laisser passer au QLineEdit
+}
+
+
+void ToolTableDialog::majLblForme()
+{
+    if (!m_lblForme) return;
+    if (m_profilForm.size() < 2) { m_lblForme->setText(QString()); return; }
+    m_lblForme->setText(QString::fromUtf8("Forme STL : pointe Ø%1, queue Ø%2, %3 points")
+                            .arg(2 * m_profilForm.first().y(), 0, 'f', 3)
+                            .arg(2 * m_profilForm.last().y(), 0, 'f', 2)
+                            .arg(m_profilForm.size()));
 }

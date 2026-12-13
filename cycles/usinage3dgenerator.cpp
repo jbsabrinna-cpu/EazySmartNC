@@ -80,11 +80,38 @@ double longueur(const PathD &p)
 // Forme du bout de l'outil : hauteur au-dessus de la pointe à la distance d de l'axe
 //  0 plate, 1 boule, 2 conique (chanfrein / gravure : cône, pointe plate de rayon rp),
 //  3 torique (rayon de coin rc)
+// Hauteur au-dessus de la pointe où le profil (h, r croissant) atteint le rayon d ; 1e30 si jamais
+static double hauteurProfil(const QVector<QPointF> &p, double d)
+{
+    if (p.isEmpty()) return 1e30;
+    if (d <= p.first().y()) return p.first().x();
+    for (int i = 1; i < p.size(); ++i) {
+        const QPointF &a = p[i - 1], &b = p[i];
+        if (d <= b.y() + 1e-12) {
+            if (b.y() - a.y() < 1e-12) return a.x();
+            return a.x() + (d - a.y()) * (b.x() - a.x()) / (b.y() - a.y());
+        }
+    }
+    return 1e30;
+}
+static double rayonProfil(const QVector<QPointF> &p, double h)
+{
+    if (p.isEmpty()) return 0.0;
+    if (h <= p.first().x()) return p.first().y();
+    for (int i = 1; i < p.size(); ++i) {
+        const QPointF &a = p[i - 1], &b = p[i];
+        if (h <= b.x()) return b.x() - a.x() < 1e-12 ? b.y() : a.y() + (h - a.x()) * (b.y() - a.y()) / (b.x() - a.x());
+    }
+    return p.last().y();
+}
+
 struct Forme {
     double R = 0; int type = 0; double ta = 1.0; double rp = 0.0;
+    QVector<QPointF> prof;    // type 4 : profil réel (h, r) importé d'un STL
     double dz(double d) const {
         if (d <= 0) return 0.0;
         switch (type) {
+        case 4: { const double h = hauteurProfil(prof, d); return h > 1e29 ? hauteurProfil(prof, R) : h; }
         case 1: { const double q = qMin(d, R); return R - std::sqrt(qMax(0.0, R * R - q * q)); }
         case 2: return d <= rp ? 0.0 : (d - rp) / qMax(1e-6, ta);
         case 3: { const double c = R - rp; if (d <= c) return 0.0;
@@ -92,10 +119,19 @@ struct Forme {
         default: return 0.0;
         }
     }
-    double rPlat() const { return type == 0 ? R : type == 2 ? rp : type == 3 ? R - rp : 0.0; }   // partie plate du bout
-    qint64 cle() const { return std::llround(R * 1000.0) * 1000003LL + qint64(type) * 7919LL + std::llround(rp * 1000.0) * 31LL
-                               + std::llround(ta * 1000.0) * 1000000007LL; }
-    Forme agrandie(double dr) const { Forme f = *this; f.R += dr; if (type == 3) f.rp = rp; if (type == 2) f.rp = rp + dr; return f; }
+    double rPlat() const { return type == 0 ? R : type == 2 ? rp : type == 3 ? R - rp
+                                  : type == 4 ? (prof.isEmpty() ? 0.0 : prof.first().y()) : 0.0; }   // partie plate du bout
+    qint64 cle() const {
+        qint64 k = std::llround(R * 1000.0) * 1000003LL + qint64(type) * 7919LL + std::llround(rp * 1000.0) * 31LL
+                 + std::llround(ta * 1000.0) * 1000000007LL;
+        for (const QPointF &q : prof) k = k * 131 + std::llround(q.x() * 1000.0) * 17 + std::llround(q.y() * 1000.0);
+        return k;
+    }
+    Forme agrandie(double dr) const {
+        Forme f = *this; f.R += dr; if (type == 3) f.rp = rp; if (type == 2) f.rp = rp + dr;
+        if (type == 4) for (QPointF &q : f.prof) q.setY(q.y() + dr);
+        return f;
+    }
 };
 
 struct Outil {
@@ -108,6 +144,7 @@ struct Outil {
     // Hauteur au-dessus de la pointe du corps de l'outil à la distance d
     // de l'axe (d > R). 1e30 : rien à cette distance (ou corps inconnu).
     double hCorps(double d) const {
+        if (f.type == 4) return d <= R ? 1e30 : hauteurProfil(f.prof, d);      // forme réelle (STL)
         if (Lc <= 0 || d <= R) return 1e30;
         const double q = qMax(rq, R), lu = qMax(Lu, Lc);
         if (d > q + 1e-9) return 1e30;
@@ -115,9 +152,13 @@ struct Outil {
         if (rg > R) return d <= rg ? Lc : lu;                           // gorge cylindrique
         return Lc + (d - R) * (lu - Lc) / (q - R);                      // cou conique
     }
-    double rCorps() const { return (Lc > 0) ? qMax(qMax(rq, rg), R) : R; }
+    double rCorps() const {
+        if (f.type == 4 && !f.prof.isEmpty()) return qMax(R, f.prof.last().y());
+        return (Lc > 0) ? qMax(qMax(rq, rg), R) : R;
+    }
     // Rayon du corps de l'outil à la hauteur h au-dessus de la pointe
     double rayonA(double h) const {
+        if (f.type == 4 && !f.prof.isEmpty()) return qMax(R, rayonProfil(f.prof, h));
         if (Lc <= 0 || h <= Lc) return R;
         const double q = qMax(rq, R), lu = qMax(Lu, Lc);
         if (h >= lu || lu <= Lc + 1e-9) return q;
@@ -141,6 +182,12 @@ Outil lireOutil(const QString &t)
             o.f.type = 2; o.f.ta = std::tan(td->AnglePointe * M_PI / 360.0); o.f.rp = qBound(0.0, td->rayonPointe, o.R);
         } else if (td->toolType == ToolData::Torique && td->Routil2 > 1e-3) {
             o.f.type = 3; o.f.rp = qMin(td->Routil2, o.R);
+        }
+        if (td->profil.size() >= 2) {          // forme réelle importée d'un STL : elle prime
+            o.f.type = 4; o.f.prof = td->profil;
+            if (o.R <= 1e-6) o.R = td->profil.first().y();
+            o.f.R = o.R;
+            o.boule = false;
         }
         if (td->angleRampe > 0.5) o.rampe = td->angleRampe;
         o.Lc = td->Lcoupe; o.Lu = td->Lu; o.rq = td->rayonQueue; o.rg = td->rayonGorge;
@@ -2212,7 +2259,7 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
             QVector<double> hs, rho;                             // profil de l'outil
             if (oFin.boule) {
                 for (int j = 0; j <= 8; ++j) { const double h = r * j / 8.0; hs << h; rho << std::sqrt(qMax(0.0, 2 * r * h - h * h)); }
-            } else if (oFin.f.type == 2 || oFin.f.type == 3) {          // conique / torique : profil échantillonné
+            } else if (oFin.f.type == 2 || oFin.f.type == 3 || oFin.f.type == 4) {   // conique / torique / STL : profil échantillonné
                 const double d0 = oFin.f.rPlat();
                 for (int j = 0; j <= 8; ++j) { const double d = d0 + (r - d0) * j / 8.0; hs << oFin.f.dz(d); rho << d; }
             } else { hs << 0.0; rho << r; }
@@ -2591,10 +2638,10 @@ QVector<GCodeLine> Usinage3DGenerator::calculer(int blkId)
 
             if (m_d["stratFin"].toInt(2) == 1)                // balayage seul : pas de couches en Z
                 out << comment(QString("FINITION  T%1 %2 (%3)  suit la surface, ecart %4 mm, chemin du centre calcule")
-                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : oFin.f.type == 2 ? "conique" : oFin.f.type == 3 ? "torique" : "plate").arg(fc(ecartMax)), blkId);
+                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : oFin.f.type == 2 ? "conique" : oFin.f.type == 3 ? "torique" : oFin.f.type == 4 ? "forme STL" : "plate").arg(fc(ecartMax)), blkId);
             else
                 out << comment(QString("FINITION  T%1 %2 (%3)  %4 couches : pas max %5 mm, ecart max %6 mm, chemin du centre calcule")
-                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : oFin.f.type == 2 ? "conique" : oFin.f.type == 3 ? "torique" : "plate")
+                               .arg(oFin.T).arg(oFin.nom, oFin.boule ? "boule" : oFin.f.type == 2 ? "conique" : oFin.f.type == 3 ? "torique" : oFin.f.type == 4 ? "forme STL" : "plate")
                                .arg(zf.size()).arg(fc(passeZ), fc(ecartMax)), blkId);
             if (hypo)
                 out << comment(QString("MIXTE : parois (> %1 deg) en Z constant pas %2 mm = ecart x sin %1 deg (hypotenuse <= %3 mm), dessus en ecart constant %3 mm")
