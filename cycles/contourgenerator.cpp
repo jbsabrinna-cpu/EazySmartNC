@@ -1569,7 +1569,7 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                     if (tdEb && tdEb->Routil > 0) rOutilPrec = tdEb->Routil;
                 }
             }
-            const bool restMach = (d.strategieFinition == 1)
+            const bool restMach = (d.strategieFinition == 1 || d.strategieFinition == 2)
                                 && (rOutilPrec > rOutil + 1e-3);
             if (restMach) {
                 double offsetMaxAng = rOutilPrec + d.DR + d.surepLat + stepOver;
@@ -1580,7 +1580,7 @@ QVector<GCodeLine> ContourGenerator::contourBody(int blkId) const
                                    .arg(d.toolRefEbauche)
                                    .arg(fc(rOutilPrec)).arg(fc(offsetMax)),
                                blkId);
-            } else if (d.strategieFinition == 1) {
+            } else if (d.strategieFinition == 1 || d.strategieFinition == 2) {
                 out << comment("Resmat ignore : toolRefEbauche invalide ou plus petit "
                                "que l'outil actuel", blkId);
             }

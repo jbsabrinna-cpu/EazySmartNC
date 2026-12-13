@@ -1190,11 +1190,16 @@ void UnitEditor::setupContourTab()
     finLay->setContentsMargins(0,0,0,0);
     m_cntRbFinitContour = new QRadioButton("Contour complet");
     m_cntRbFinitCoins   = new QRadioButton("Coins uniquement");
+    m_cntRbFinitCoinsCont = new QRadioButton("Coins + contour");
+    m_cntRbFinitCoinsCont->setObjectName("cnt_rbFinitCoinsCont");
+    m_cntRbFinitCoinsCont->setToolTip(QString::fromUtf8(
+        "Nettoie d'abord les coins que l'outil d'ébauche n'a pas pu faire,\npuis repasse tout le contour."));
     m_cntRbFinitContour->setChecked(true);
     m_cntRbFinitContour->setObjectName("cnt_rbFinitContour");
     m_cntRbFinitCoins->setObjectName("cnt_rbFinitCoins");
     finLay->addWidget(m_cntRbFinitContour);
     finLay->addWidget(m_cntRbFinitCoins);
+    finLay->addWidget(m_cntRbFinitCoinsCont);
     form->addRow("Stratégie", finBox);
 
     m_cntLblToolEbauche = new QLabel("Outil ébauche");
@@ -1205,7 +1210,8 @@ void UnitEditor::setupContourTab()
     form->addRow(m_cntLblToolEbauche, m_cntToolRefEbauche);
     // Active/desactive le champ outil selon strategie
     auto updFinitUi = [this]() {
-        bool coins = m_cntRbFinitCoins && m_cntRbFinitCoins->isChecked();
+        bool coins = (m_cntRbFinitCoins && m_cntRbFinitCoins->isChecked())
+                  || (m_cntRbFinitCoinsCont && m_cntRbFinitCoinsCont->isChecked());
         if (m_cntLblToolEbauche) m_cntLblToolEbauche->setEnabled(coins);
         if (m_cntToolRefEbauche) m_cntToolRefEbauche->setEnabled(coins);
     };
@@ -1213,6 +1219,8 @@ void UnitEditor::setupContourTab()
     connect(m_cntRbFinitContour, &QRadioButton::toggled,
             this, [this,updFinitUi](bool){ updFinitUi(); if(!m_syncing) emit dataChanged(); });
     connect(m_cntRbFinitCoins, &QRadioButton::toggled,
+            this, [this,updFinitUi](bool){ updFinitUi(); if(!m_syncing) emit dataChanged(); });
+    connect(m_cntRbFinitCoinsCont, &QRadioButton::toggled,
             this, [this,updFinitUi](bool){ updFinitUi(); if(!m_syncing) emit dataChanged(); });
     connect(m_cntToolRefEbauche, &QLineEdit::textChanged,
             this, [this](const QString&){ if(!m_syncing) emit dataChanged(); });
@@ -1337,6 +1345,11 @@ void UnitEditor::setupContourTab()
     btnLay->addWidget(btnOuvrir);
     btnLay->addWidget(btnDessiner);
     btnLay->addWidget(btnImporter);
+    m_cntBtn3D = makeBtn(QString::fromUtf8("🧊  Depuis le modèle 3D"), "");
+    m_cntBtn3D->setObjectName("cnt_btnModele3D");
+    m_cntBtn3D->setToolTip(QString::fromUtf8("Choisir le contour sur le modèle 3D (STEP ou STL) du BLK FORM"));
+    btnLay->addWidget(m_cntBtn3D);
+    connect(m_cntBtn3D, &QPushButton::clicked, this, &UnitEditor::contour3DDemande);
     connect(btnOuvrir, &QPushButton::clicked, this, &UnitEditor::openPointFile);
     form->addRow("", btnRow);
     m_cntBtnRow = btnRow;
@@ -3148,9 +3161,10 @@ void UnitEditor::load(const ContourData &d)
     // ── Stratégie finition + outil ébauche ────────────────
     if (m_cntRbFinitContour) m_cntRbFinitContour->setChecked(d.strategieFinition == 0);
     if (m_cntRbFinitCoins)   m_cntRbFinitCoins  ->setChecked(d.strategieFinition == 1);
+    if (m_cntRbFinitCoinsCont) m_cntRbFinitCoinsCont->setChecked(d.strategieFinition == 2);
     if (m_cntToolRefEbauche) m_cntToolRefEbauche->setText(d.toolRefEbauche);
-    if (m_cntLblToolEbauche) m_cntLblToolEbauche->setEnabled(d.strategieFinition == 1);
-    if (m_cntToolRefEbauche) m_cntToolRefEbauche->setEnabled(d.strategieFinition == 1);
+    if (m_cntLblToolEbauche) m_cntLblToolEbauche->setEnabled(d.strategieFinition >= 1);
+    if (m_cntToolRefEbauche) m_cntToolRefEbauche->setEnabled(d.strategieFinition >= 1);
 
     // (G40/G41/G42 supprimes de l'UI - voir saveContour qui force 40)
 
@@ -3263,14 +3277,15 @@ ContourData UnitEditor::saveContour() const
     if (m_cntPm.dist)  d.distAux       = m_cntPm.dist->text().replace(',', '.').toDouble();
 
     // ── Strategie finition + outil ebauche ─────────────────
-    if (m_cntRbFinitCoins && m_cntRbFinitCoins->isChecked()) d.strategieFinition = 1;
-    else                                                     d.strategieFinition = 0;
+    if (m_cntRbFinitCoins && m_cntRbFinitCoins->isChecked())              d.strategieFinition = 1;
+    else if (m_cntRbFinitCoinsCont && m_cntRbFinitCoinsCont->isChecked()) d.strategieFinition = 2;
+    else                                                                  d.strategieFinition = 0;
     if (m_cntToolRefEbauche) d.toolRefEbauche = m_cntToolRefEbauche->text().trimmed();
 
     // ── Bloc CONTOUR (tracé) ──────────────────────────────
     d.traceSimple = m_cntTrace && !m_pocMode;
     if (d.traceSimple) {
-        d.strategieFinition = m_cntStrat;
+        if (!m_cntRbFinitContour) d.strategieFinition = m_cntStrat;
         d.modeUsin = 1;                       // pas d'ébauche/finition séparées : tout dans le bloc
         auto val = [](QLineEdit *e) { return e ? e->text().replace(',', '.').toDouble() : 0.0; };
         d.surepFin   = qMax(0.0, val(m_somSurepFin));
@@ -3369,6 +3384,7 @@ void UnitEditor::setPocheContourMode(bool on)
     };
     for (auto *w : m_cntOnlyRows) show(w, !on);
     for (auto *w : m_pocOnlyRows) show(w, on);
+    if (m_cntBtn3D) m_cntBtn3D->setVisible(!on);      // la poche a son propre bouton
     if (m_contourTabIndex >= 0)
         ui->tabWidget->setTabText(m_contourTabIndex, on ? "PM Poche contour" : "PM Contour");
     majLignePendul();
@@ -4404,6 +4420,12 @@ void UnitEditor::setStepContour(const QJsonObject &step, double zDepart, double 
     emit dataChanged();
 }
 
+void UnitEditor::setZContour(double zDepart, double profondeur)
+{
+    if (m_cntZDepart)    m_cntZDepart->setText(QString::number(zDepart));
+    if (m_cntProfondeur) m_cntProfondeur->setText(QString::number(profondeur));
+    if (!m_syncing) emit dataChanged();
+}
 
 // ═══════════════════════ SURFAÇAGE (cycle 233) ═══════════════════════
 //  Même page que la poche rectangulaire : coin de départ (position) +

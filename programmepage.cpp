@@ -2839,6 +2839,61 @@ void ProgrammePage::setupUi()
         }
         saveCurrentBlock();
     });
+    // Contour / détourage : contour pris sur le modèle 3D, rangé en .cnt à côté du
+    // programme. Z départ = fond du dernier surfaçage placé avant (dressage de face),
+    // sinon le dessus du brut ; profondeur jusqu'au niveau du contour choisi.
+    connect(m_editor, &UnitEditor::contour3DDemande, this, [this]{
+        QJsonObject m3;
+        for (const BlockData &bb : std::as_const(m_blocks))
+            if (bb.type == BlockType::BlkForm) { m3 = bb.data["modele3d"].toObject(); break; }
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const Contour3D::Repere rep3 = Contour3D::repere(m3);
+        QApplication::restoreOverrideCursor();
+        const QString titre = QString::fromUtf8("Contour depuis le modèle 3D");
+        if (!rep3.ok) {
+            QMessageBox::warning(this, titre,
+                rep3.erreur + QString::fromUtf8("\n\nMettez d'abord le modèle (STEP ou STL) dans le BLK FORM (onglet Modèle 3D) et figez l'origine."));
+            return;
+        }
+        QJsonObject st; st["ferme"] = true;
+        if (!Contour3D::choisir(this, rep3, st)) return;
+        const QVector<QVector3D> pts = Contour3D::depuisJson(st["pts"].toArray());
+        double zDep = 0, prof = 0;
+        Contour3D::zParDefaut(rep3, pts, zDep, prof);
+        const double zBas = zDep - prof;
+        // dressage de face : fond du dernier surfaçage avant ce bloc
+        for (int i = 0; i < m_currentIndex && i < m_blocks.size(); ++i) {
+            const BlockData &bb = m_blocks[i];
+            if (bb.type != BlockType::Surfacage || bb.data.isEmpty()) continue;
+            const PocheData pd = pocheFromJson(bb.data);
+            double z0 = 0.0;
+            switch (pd.positionMode) {
+            case 0: z0 = pd.posZ; break;
+            case 1: z0 = pd.ligneP2X; break;
+            case 2: z0 = pd.grilleOZ; break;
+            case 3: z0 = pd.cercleZ; break;
+            default: break;
+            }
+            const double zf = z0 - std::fabs(pd.profondeur);
+            if (zf > zBas + 1e-3) zDep = zf;
+        }
+        zDep = std::round(zDep * 1e4) / 1e4;
+        prof = std::round((zDep - zBas) * 1e4) / 1e4;
+        QString err;
+        const QString tmp = Contour3D::ecrireCnt(rep3, st, "contour3d", &err);
+        if (tmp.isEmpty()) { QMessageBox::warning(this, titre, err); return; }
+        const QFileInfo fp(m_currentPath.isEmpty() ? QDir::homePath() + "/programme.enc" : m_currentPath);
+        const QString dos = fp.absolutePath() + "/" + fp.completeBaseName() + "_contours";
+        QDir().mkpath(dos);
+        QString nom = QString("CONT_Z%1").arg(zBas, 0, 'f', 2);
+        nom.replace('.', ',');
+        QString dest = dos + "/" + nom + ".cnt";
+        for (int k = 2; QFileInfo::exists(dest); ++k) dest = dos + "/" + nom + QString("_%1.cnt").arg(k);
+        QFile::copy(tmp, dest);
+        m_editor->setContourFile(dest, QFileInfo(dest).completeBaseName());
+        m_editor->setZContour(zDep, prof);
+        saveCurrentBlock();
+    });
     // Poche de contour : poche ouverte = rectangle du brut agrandi de la moitié de l'outil + 1 mm
     connect(m_editor, &UnitEditor::pocheBrutDemande, this, [this]{
         QJsonObject m3;

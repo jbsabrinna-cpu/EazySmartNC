@@ -418,6 +418,7 @@ public:
     ContourData  saveContour() const;
     // Contournage 3D : contour choisi sur le STEP + Z proposés
     void         setStepContour(const QJsonObject &step, double zDepart, double profondeur);
+    void         setZContour(double zDepart, double profondeur);
     void                 loadFraisageTrou(const FraisageTrouData &data);
     FraisageTrouData     saveFraisageTrou() const;
 
@@ -456,6 +457,7 @@ signals:
     void openDxfImport();
     void openStepContour();          // Contournage 3D : choisir le contour sur le STEP
     void openStepPoche();            // Poche de contour : ajouter un contour pris sur le modèle 3D
+    void contour3DDemande();         // Contour / détourage : contour pris sur le modèle 3D
     void pocheBrutDemande();         // Poche de contour : poche ouverte = rectangle du brut agrandi
     void openContourEditor(const QString &filePath, const QString &name);
     void dataChanged();
@@ -565,6 +567,8 @@ private:
     void          relierReglagesContour();
     void          majApprocheContour();
     QRadioButton  *m_cntRbFinitCoins    = nullptr;
+    QRadioButton  *m_cntRbFinitCoinsCont = nullptr;
+    QPushButton   *m_cntBtn3D           = nullptr;
     QLineEdit     *m_cntToolRefEbauche  = nullptr;
     QLabel        *m_cntLblToolEbauche  = nullptr;
 
