@@ -1118,6 +1118,7 @@ static int contoursNiveauxPlats(CadDocument &doc)
     size_t fondN = 0; float fondZ = 0; int fi0 = 0, fi1 = -1, fj0 = 0, fj1 = -1;
     std::vector<char> fpAll(size_t(nx) * ny, 0);          // empreintes posées sur les plans inclinés
     PathsD hullsPlans;                                     // plans inclinés (enveloppes agrandies)
+    PathsD hullsPres;                                      // ... agrandies de 3,5 mm (bord du fond près du plan)
     std::vector<float> niveaux;
     for (int s0 = 0; s0 < nx * ny; ++s0) {
         if (!plat[s0] || lab[s0]) continue;
@@ -1293,6 +1294,8 @@ static int contoursNiveauxPlats(CadDocument &doc)
             const PathsD hullG = InflatePaths(PathsD{hull}, 1.5, JoinType::Miter, EndType::Polygon, 2.0, 4);
             if (hullG.empty()) continue;
             hullsPlans.push_back(hullG.front());
+            { const PathsD hp = InflatePaths(PathsD{hull}, 3.5, JoinType::Miter, EndType::Polygon, 2.0, 4);
+              if (!hp.empty()) hullsPres.push_back(hp.front()); }
             // empreinte : au-dessus du plan, dans l'enveloppe agrandie de 1,5 mm
             // (recouvre la limite d'une zone qui passe au bord du plan)
             std::vector<char> fp(size_t(nx) * ny, 0);
@@ -1358,11 +1361,18 @@ static int contoursNiveauxPlats(CadDocument &doc)
         const int m = int(std::ceil(1.5 / res));
         const int a0 = fi0 + m, a1 = fi1 - m, b0 = fj0 + m, b1 = fj1 - m;
         std::vector<char> corps(size_t(nx) * ny, 0);
-        for (int j = qMax(0, b0); j <= qMin(ny - 1, b1); ++j) for (int i = qMax(0, a0); i <= qMin(nx - 1, a1); ++i) {
+        // fenêtre du fond, sauf près des plans inclinés : là le corps rejoint
+        // son empreinte posée sur le plan (sinon un coude est coupé au bord)
+        for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
             const size_t c = size_t(j) * nx + i;
             if (fpAll[c]) { corps[c] = 1; continue; }
             if (h[c] <= VIDE / 2 || h[c] <= fondZ + 0.1) continue;
             const PointD q(X0 + i * res, Y0 + j * res);
+            if (i < a0 || i > a1 || j < b0 || j > b1) {
+                bool pres = false;
+                for (const PathD &hp : hullsPres) if (PointInPolygon(q, hp) != PointInPolygonResult::IsOutside) { pres = true; break; }
+                if (!pres) continue;
+            }
             bool surPlan = false;
             for (const PathD &hp : hullsPlans) if (PointInPolygon(q, hp) != PointInPolygonResult::IsOutside) { surPlan = true; break; }
             if (!surPlan) corps[c] = 1;
