@@ -1158,7 +1158,7 @@ static int contoursNiveauxPlats(CadDocument &doc)
             ++nContours;
         }
         qDebug() << "[CAD] STL : plat a Z" << zp << "surface" << comp.size() * res * res << "mm2";
-        niveaux.push_back(zp);
+        if (comp.size() * res * res >= 300.0) niveaux.push_back(zp);   // coupes : seulement aux grands plats
         for (const PathD &p : u) if (p.size() >= 3 && std::fabs(Area(p)) >= 2.0) {
             double L = 0; PointD g(0, 0);
             for (size_t q = 0; q < p.size(); ++q) { const PointD &a = p[q], &b = p[(q + 1) % p.size()]; L += std::hypot(b.x - a.x, b.y - a.y); g.x += a.x; g.y += a.y; }
@@ -1192,7 +1192,7 @@ static int contoursNiveauxPlats(CadDocument &doc)
         for (const PathD &p : u) {
             if (p.size() < 3) continue;
             const double A = std::fabs(Area(p));
-            if (A < 2.0 || A > 0.9 * aireTot) continue;
+            if (A < 20.0 || A > 0.9 * aireTot) continue;
             double L = 0; PointD g(0, 0);
             for (size_t q = 0; q < p.size(); ++q) { const PointD &a = p[q], &b = p[(q + 1) % p.size()]; L += std::hypot(b.x - a.x, b.y - a.y); g.x += a.x; g.y += a.y; }
             g.x /= p.size(); g.y /= p.size();
