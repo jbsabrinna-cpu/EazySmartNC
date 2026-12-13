@@ -1113,6 +1113,9 @@ static int contoursNiveauxPlats(CadDocument &doc)
     std::vector<int> lab(size_t(nx) * ny, 0);
     int nl = 0, nContours = 0;
     const int minN = int(50.0 / (res * res));
+    struct Vue { float z; double L, gx, gy; };
+    std::vector<Vue> dejaVues;
+    std::vector<float> niveaux;
     for (int s0 = 0; s0 < nx * ny; ++s0) {
         if (!plat[s0] || lab[s0]) continue;
         ++nl;
@@ -1155,6 +1158,54 @@ static int contoursNiveauxPlats(CadDocument &doc)
             ++nContours;
         }
         qDebug() << "[CAD] STL : plat a Z" << zp << "surface" << comp.size() * res * res << "mm2";
+        niveaux.push_back(zp);
+        for (const PathD &p : u) if (p.size() >= 3 && std::fabs(Area(p)) >= 2.0) {
+            double L = 0; PointD g(0, 0);
+            for (size_t q = 0; q < p.size(); ++q) { const PointD &a = p[q], &b = p[(q + 1) % p.size()]; L += std::hypot(b.x - a.x, b.y - a.y); g.x += a.x; g.y += a.y; }
+            g.x /= p.size(); g.y /= p.size();
+            dejaVues.push_back({zp, L, g.x, g.y});
+        }
+    }
+    // Coupes aux niveaux des plats : ce qui dépasse au-dessus de chaque plat
+    // (ex. le corps au niveau du dessus du cadre) -> îlots pour une poche
+    // descendue jusqu'à ce plat. Agrandies de 0,08 mm (la poche ne les touche pas).
+    std::sort(niveaux.begin(), niveaux.end());
+    std::vector<float> uniques;
+    for (float z : niveaux) if (uniques.empty() || z - uniques.back() > 0.05f) uniques.push_back(z);
+    const double aireTot = LX * LY;
+    for (float zp : uniques) {
+        PathsD carres;
+        for (int j = 0; j < ny; ++j) {
+            int i = 0;
+            while (i < nx) {
+                const float v = h[size_t(j) * nx + i];
+                if (!(v > zp + 0.05f)) { ++i; continue; }
+                const int a = i;
+                while (i < nx && h[size_t(j) * nx + i] > zp + 0.05f) ++i;
+                carres.push_back(PathD{PointD(X0 + (a - 0.5) * res, Y0 + (j - 0.5) * res), PointD(X0 + (i - 0.5) * res, Y0 + (j - 0.5) * res),
+                                       PointD(X0 + (i - 0.5) * res, Y0 + (j + 0.5) * res), PointD(X0 + (a - 0.5) * res, Y0 + (j + 0.5) * res)});
+            }
+        }
+        PathsD u = Union(carres, FillRule::NonZero, 4);
+        u = InflatePaths(u, 0.08, JoinType::Round, EndType::Polygon, 2.0, 4);
+        u = SimplifyPaths(u, 0.6 * res);
+        for (const PathD &p : u) {
+            if (p.size() < 3) continue;
+            const double A = std::fabs(Area(p));
+            if (A < 2.0 || A > 0.9 * aireTot) continue;
+            double L = 0; PointD g(0, 0);
+            for (size_t q = 0; q < p.size(); ++q) { const PointD &a = p[q], &b = p[(q + 1) % p.size()]; L += std::hypot(b.x - a.x, b.y - a.y); g.x += a.x; g.y += a.y; }
+            g.x /= p.size(); g.y /= p.size();
+            bool doublon = false;
+            for (const auto &dv : dejaVues)
+                if (std::fabs(dv.z - zp) < 0.05f && std::fabs(dv.L - L) < 0.03 * L && std::hypot(dv.gx - g.x, dv.gy - g.y) < 1.0) { doublon = true; break; }
+            if (doublon) continue;
+            for (size_t q = 0; q < p.size(); ++q) {
+                const PointD &a = p[q], &b = p[(q + 1) % p.size()];
+                doc.edges3d << float(a.x) << float(a.y) << zp << float(b.x) << float(b.y) << zp;
+            }
+            ++nContours;
+        }
     }
     return nContours;
 }
