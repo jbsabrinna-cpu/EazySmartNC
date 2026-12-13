@@ -1367,10 +1367,14 @@ void ToolPreviewWidget::dessinerForme(QPainter &p)
     p.setPen(QColor(0x30, 0x30, 0x30));
     QFont f = p.font(); f.setPointSizeF(9); p.setFont(f);
     const double xT = cx + rMax * s + 8;
+    double yTexte = 1e9;                       // les textes ne se chevauchent pas
     for (const QPointF &q : m_forme) {
         if (q.x() > hVue + 1e-6) break;
-        p.drawLine(QPointF(cx + q.y() * s, yAt(q.x())), QPointF(xT - 2, yAt(q.x())));
-        p.drawText(QPointF(xT, yAt(q.x()) + 4), QString::fromUtf8("h%1 Ø%2").arg(q.x(), 0, 'f', 2).arg(2 * q.y(), 0, 'f', 2));
+        const double y = yAt(q.x());
+        const double yt = qMin(y + 4, yTexte - 12);
+        yTexte = yt;
+        p.drawLine(QPointF(cx + q.y() * s, y), QPointF(xT - 2, yt - 4));
+        p.drawText(QPointF(xT, yt), QString::fromUtf8("h%1 Ø%2").arg(q.x(), 0, 'f', 2).arg(2 * q.y(), 0, 'f', 2));
     }
     p.drawText(QPointF(margin / 2.0, margin - 6), QString::fromUtf8("Forme STL — L %1").arg(hFin, 0, 'f', 1));
 }
