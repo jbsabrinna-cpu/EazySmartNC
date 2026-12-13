@@ -1207,6 +1207,138 @@ static int contoursNiveauxPlats(CadDocument &doc)
             ++nContours;
         }
     }
+
+    // Plans INCLINÉS (ex. dessus d'une table en perspective) : ce qui est posé
+    // dessus (coudes...) -> empreinte au contact du plan, en boucle cliquable
+    // (Z de chaque point = le plan). Permet d'ajouter « le bas des coudes » à
+    // une zone dont la limite passe au bord du plan.
+    {
+        const double d2max = 0.004;
+        std::vector<char> pl(size_t(nx) * ny, 0);
+        for (int j = 2; j + 2 < ny; ++j) for (int i = 2; i + 2 < nx; ++i) {
+            const size_t c = size_t(j) * nx + i;
+            if (plat[c]) continue;                                 // déjà un plat horizontal
+            const double h0 = H(i, j), a = H(i - 2, j), b = H(i + 2, j), cc = H(i, j - 2), e = H(i, j + 2);
+            const double f1 = H(i - 2, j - 2), f2 = H(i + 2, j + 2), f3 = H(i - 2, j + 2), f4 = H(i + 2, j - 2);
+            if (h0 <= VIDE / 2 || a <= VIDE / 2 || b <= VIDE / 2 || cc <= VIDE / 2 || e <= VIDE / 2
+                || f1 <= VIDE / 2 || f2 <= VIDE / 2 || f3 <= VIDE / 2 || f4 <= VIDE / 2) continue;
+            if (std::fabs(a - 2 * h0 + b) < d2max && std::fabs(cc - 2 * h0 + e) < d2max
+                && std::fabs((f2 + f1 - f3 - f4) / 4.0) < d2max) pl[c] = 1;
+        }
+        std::vector<int> lb(size_t(nx) * ny, 0);
+        int nlb = 0;
+        const int minP = int(300.0 / (res * res));
+        for (int s0 = 0; s0 < nx * ny; ++s0) {
+            if (!pl[s0] || lb[s0]) continue;
+            ++nlb;
+            std::vector<int> pile{s0}, comp;
+            lb[s0] = nlb;
+            while (!pile.empty()) {
+                const int c = pile.back(); pile.pop_back(); comp.push_back(c);
+                const int ci = c % nx, cj = c / nx;
+                const int vs[4] = {ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, cj > 0 ? c - nx : -1, cj < ny - 1 ? c + nx : -1};
+                for (int v : vs) if (v >= 0 && pl[v] && !lb[v]) { lb[v] = nlb; pile.push_back(v); }
+            }
+            if (int(comp.size()) < minP) continue;
+            // plan moyen z = p0 + px x + py y (moindres carrés)
+            double S[3][3] = {{0}}, B[3] = {0};
+            for (int c : comp) {
+                const double x = X0 + (c % nx) * res, y = Y0 + (c / nx) * res, z = h[c];
+                const double v[3] = {1, x, y};
+                for (int r = 0; r < 3; ++r) { B[r] += v[r] * z; for (int q = 0; q < 3; ++q) S[r][q] += v[r] * v[q]; }
+            }
+            const double det = S[0][0] * (S[1][1] * S[2][2] - S[1][2] * S[2][1]) - S[0][1] * (S[1][0] * S[2][2] - S[1][2] * S[2][0])
+                             + S[0][2] * (S[1][0] * S[2][1] - S[1][1] * S[2][0]);
+            if (std::fabs(det) < 1e-12) continue;
+            auto detR = [&](int col) {
+                double M[3][3]; for (int r = 0; r < 3; ++r) for (int q = 0; q < 3; ++q) M[r][q] = (q == col) ? B[r] : S[r][q];
+                return M[0][0] * (M[1][1] * M[2][2] - M[1][2] * M[2][1]) - M[0][1] * (M[1][0] * M[2][2] - M[1][2] * M[2][0])
+                     + M[0][2] * (M[1][0] * M[2][1] - M[1][1] * M[2][0]);
+            };
+            const double p0 = detR(0) / det, px = detR(1) / det, py = detR(2) / det;
+            double rms = 0;
+            for (int c : comp) { const double dz = h[c] - (p0 + px * (X0 + (c % nx) * res) + py * (Y0 + (c / nx) * res)); rms += dz * dz; }
+            rms = std::sqrt(rms / comp.size());
+            if (rms > 0.03) continue;                               // pas un vrai plan
+            auto zPlan = [&](double x, double y) { return p0 + px * x + py * y; };
+            // enveloppe convexe du plan (les encoches = ce qui est posé dessus)
+            std::vector<PointD> pts;
+            for (int c : comp) {
+                const int ci = c % nx, cj = c / nx;
+                bool bord = false;
+                for (int v : {c - 1, c + 1, c - nx, c + nx}) if (v < 0 || v >= nx * ny || lb[v] != nlb) { bord = true; break; }
+                if (bord || ci == 0 || cj == 0) pts.push_back(PointD(X0 + ci * res, Y0 + cj * res));
+            }
+            std::sort(pts.begin(), pts.end(), [](const PointD &a, const PointD &b) { return a.x < b.x || (a.x == b.x && a.y < b.y); });
+            auto cr = [](const PointD &o, const PointD &a, const PointD &b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); };
+            PathD hull;
+            for (int pass = 0; pass < 2; ++pass) {
+                const size_t base = hull.size();
+                for (size_t q = 0; q < pts.size(); ++q) {
+                    const PointD &pt = pass == 0 ? pts[q] : pts[pts.size() - 1 - q];
+                    while (hull.size() >= base + 2 && cr(hull[hull.size() - 2], hull.back(), pt) <= 0) hull.pop_back();
+                    hull.push_back(pt);
+                }
+                hull.pop_back();
+            }
+            if (hull.size() < 3) continue;
+            const PathsD hullG = InflatePaths(PathsD{hull}, 1.5, JoinType::Miter, EndType::Polygon, 2.0, 4);
+            if (hullG.empty()) continue;
+            // empreinte : au-dessus du plan, dans l'enveloppe agrandie de 1,5 mm
+            // (recouvre la limite d'une zone qui passe au bord du plan)
+            std::vector<char> fp(size_t(nx) * ny, 0);
+            for (int j = 0; j < ny; ++j) for (int i = 0; i < nx; ++i) {
+                const size_t c = size_t(j) * nx + i;
+                if (h[c] <= VIDE / 2) continue;
+                const double x = X0 + i * res, y = Y0 + j * res;
+                if (h[c] <= zPlan(x, y) + 0.05) continue;
+                if (PointInPolygon(PointD(x, y), hullG.front()) == PointInPolygonResult::IsOutside) continue;
+                fp[c] = 1;
+            }
+            std::vector<int> lf(size_t(nx) * ny, 0);
+            int nlf = 0;
+            for (int t0 = 0; t0 < nx * ny; ++t0) {
+                if (!fp[t0] || lf[t0]) continue;
+                ++nlf;
+                std::vector<int> pile2{t0}, cf;
+                lf[t0] = nlf;
+                while (!pile2.empty()) {
+                    const int c = pile2.back(); pile2.pop_back(); cf.push_back(c);
+                    const int ci = c % nx, cj = c / nx;
+                    const int vs[4] = {ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, cj > 0 ? c - nx : -1, cj < ny - 1 ? c + nx : -1};
+                    for (int v : vs) if (v >= 0 && fp[v] && !lf[v]) { lf[v] = nlf; pile2.push_back(v); }
+                }
+                int dedans = 0;
+                for (int c : cf)
+                    if (PointInPolygon(PointD(X0 + (c % nx) * res, Y0 + (c / nx) * res), hull) != PointInPolygonResult::IsOutside) ++dedans;
+                if (dedans * res * res < 20.0) continue;                  // bords, bruit
+                std::sort(cf.begin(), cf.end());
+                PathsD carres;
+                size_t k = 0;
+                while (k < cf.size()) {
+                    const int c = cf[k], j = c / nx; int i = c % nx;
+                    const int a = i; size_t kk = k + 1;
+                    while (kk < cf.size() && cf[kk] == cf[kk - 1] + 1 && cf[kk] / nx == j) { ++kk; ++i; }
+                    carres.push_back(PathD{PointD(X0 + (a - 0.5) * res, Y0 + (j - 0.5) * res), PointD(X0 + (i + 0.5) * res, Y0 + (j - 0.5) * res),
+                                           PointD(X0 + (i + 0.5) * res, Y0 + (j + 0.5) * res), PointD(X0 + (a - 0.5) * res, Y0 + (j + 0.5) * res)});
+                    k = kk;
+                }
+                PathsD u = Union(carres, FillRule::NonZero, 4);
+                u = InflatePaths(u, 0.08, JoinType::Round, EndType::Polygon, 2.0, 4);
+                u = SimplifyPaths(u, 0.6 * res);
+                for (const PathD &p : u) {
+                    if (p.size() < 3 || std::fabs(Area(p)) < 5.0) continue;
+                    for (size_t q = 0; q < p.size(); ++q) {
+                        const PointD &a = p[q], &b = p[(q + 1) % p.size()];
+                        doc.edges3d << float(a.x) << float(a.y) << float(zPlan(a.x, a.y))
+                                    << float(b.x) << float(b.y) << float(zPlan(b.x, b.y));
+                    }
+                    ++nContours;
+                    qDebug() << "[CAD] STL : empreinte posee sur un plan incline, aire" << std::fabs(Area(p)) << "mm2";
+                }
+            }
+        }
+    }
     return nContours;
 }
 
