@@ -2747,8 +2747,39 @@ void ProgrammePage::setupUi()
         }
         // Poche : les autres bords plats du même Z à l'intérieur (mèches, détails
         // détachés du fond...) sont des îlots -> proposés tout de suite
-        if (!e.ilot && pts.size() > 3) {
+        if (pts.size() > 3) {
             const float zc = pts.first().z();
+            // matière au-dessus du niveau juste à l'intérieur de la boucle ? (rayon vertical sur le maillage)
+            auto zMaxEn = [&](double x, double y) {
+                double zm = -1e30;
+                const QVector<float> &M = rep3.doc.mesh;
+                for (int t = 0; t + 17 < M.size(); t += 18) {
+                    const float *m = M.constData() + t;
+                    const double ax = m[0], ay = m[1], bx = m[6], by = m[7], cx = m[12], cy = m[13];
+                    if (x < qMin(ax, qMin(bx, cx)) || x > qMax(ax, qMax(bx, cx)) || y < qMin(ay, qMin(by, cy)) || y > qMax(ay, qMax(by, cy))) continue;
+                    const double dd = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+                    if (std::fabs(dd) < 1e-14) continue;
+                    const double l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / dd;
+                    const double l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / dd;
+                    const double l3 = 1 - l1 - l2;
+                    if (l1 < 0 || l2 < 0 || l3 < 0) continue;
+                    zm = qMax(zm, l1 * m[2] + l2 * m[8] + l3 * m[14]);
+                }
+                return zm;
+            };
+            auto matiereDessus = [&](const QVector<QVector3D> &bl) {
+                double a = 0;
+                for (int k = 0; k + 1 < bl.size(); ++k) a += bl[k].x() * bl[k+1].y() - bl[k+1].x() * bl[k].y();
+                const double sg = a > 0 ? 1.0 : -1.0;                 // intérieur à gauche si trigo
+                int ok = 0, n = 0;
+                for (int k = 0; k + 1 < bl.size(); k += qMax(1, (bl.size() - 1) / 6)) {
+                    double dx = bl[k+1].x() - bl[k].x(), dy = bl[k+1].y() - bl[k].y(); const double L = std::hypot(dx, dy);
+                    if (L < 1e-6) continue; dx /= L; dy /= L;
+                    const double px = (bl[k].x() + bl[k+1].x()) / 2 - dy * 0.3 * sg, py = (bl[k].y() + bl[k+1].y()) / 2 + dx * 0.3 * sg;
+                    ++n; if (zMaxEn(px, py) > zc + 0.03) ++ok;
+                }
+                return n > 0 && ok * 2 > n;
+            };
             QPolygonF poly; for (const QVector3D &q : pts) poly << QPointF(q.x(), q.y());
             QVector<QVector<QVector3D>> boucles;
             const QVector<float> &E = rep3.doc.edges3d;
@@ -2772,8 +2803,9 @@ void ProgrammePage::setupUi()
                 if (!memeZ) continue;
                 // pas la boucle choisie elle-même
                 bool dedans = true;
-                for (int k = 0; k < bl.size(); k += qMax(1, bl.size() / 8))
-                    if (!poly.containsPoint(QPointF(bl[k].x(), bl[k].y()), Qt::OddEvenFill)) { dedans = false; break; }
+                if (!e.ilot)      // poche choisie : les îlots sont dedans ; îlot choisi : tous ceux du niveau
+                    for (int k = 0; k < bl.size(); k += qMax(1, bl.size() / 8))
+                        if (!poly.containsPoint(QPointF(bl[k].x(), bl[k].y()), Qt::OddEvenFill)) { dedans = false; break; }
                 auto mesure = [](const QVector<QVector3D> &v, double &L, QPointF &g) {
                     L = 0; double gx = 0, gy = 0;
                     for (int k = 1; k < v.size(); ++k) L += (v[k] - v[k - 1]).length();
@@ -2783,12 +2815,12 @@ void ProgrammePage::setupUi()
                 double L1, L2; QPointF g1, g2;
                 mesure(bl, L1, g1); mesure(pts, L2, g2);
                 const bool estLeChoix = std::fabs(L1 - L2) < 0.01 * L2 && QLineF(g1, g2).length() < 0.5;
-                if (dedans && !estLeChoix) ilots << bl;
+                if (dedans && !estLeChoix && matiereDessus(bl)) ilots << bl;
             }
             if (!ilots.isEmpty() &&
                 QMessageBox::question(this, QString::fromUtf8("Poche depuis le modèle 3D"),
-                    QString::fromUtf8("%1 contour(s) du même niveau à l'intérieur de la poche\n"
-                                      "(mèches, détails qui dépassent du fond...).\n\nLes ajouter comme îlots ?").arg(ilots.size()))
+                    QString::fromUtf8("%1 autre(s) contour(s) au même niveau avec de la matière au-dessus\n"
+                                      "(mèches, autres parties du relief...).\n\nLes ajouter comme îlots ?").arg(ilots.size()))
                     == QMessageBox::Yes) {
                 int m = m_editor->pocNombre() + 1;
                 for (const QVector<QVector3D> &bl : ilots) {
