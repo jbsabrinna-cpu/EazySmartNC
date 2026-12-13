@@ -1212,6 +1212,13 @@ void UnitEditor::setupContourTab()
     auto updFinitUi = [this]() {
         bool coins = (m_cntRbFinitCoins && m_cntRbFinitCoins->isChecked())
                   || (m_cntRbFinitCoinsCont && m_cntRbFinitCoinsCont->isChecked());
+        if (!m_syncing) {   // même choix dans le Sommaire
+            m_cntStrat = (m_cntRbFinitCoins && m_cntRbFinitCoins->isChecked()) ? 1
+                       : (m_cntRbFinitCoinsCont && m_cntRbFinitCoinsCont->isChecked()) ? 2 : 0;
+            if (m_somStrat) if (auto *b = m_somStrat->button(m_cntStrat)) {
+                const bool sv = m_somSync; m_somSync = true; b->setChecked(true); m_somSync = sv;
+            }
+        }
         if (m_cntLblToolEbauche) m_cntLblToolEbauche->setEnabled(coins);
         if (m_cntToolRefEbauche) m_cntToolRefEbauche->setEnabled(coins);
     };
@@ -3285,7 +3292,7 @@ ContourData UnitEditor::saveContour() const
     // ── Bloc CONTOUR (tracé) ──────────────────────────────
     d.traceSimple = m_cntTrace && !m_pocMode;
     if (d.traceSimple) {
-        if (!m_cntRbFinitContour) d.strategieFinition = m_cntStrat;
+        d.strategieFinition = m_cntStrat;
         d.modeUsin = 1;                       // pas d'ébauche/finition séparées : tout dans le bloc
         auto val = [](QLineEdit *e) { return e ? e->text().replace(',', '.').toDouble() : 0.0; };
         d.surepFin   = qMax(0.0, val(m_somSurepFin));

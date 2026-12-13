@@ -152,6 +152,13 @@ void UnitEditor::construireSommaireExtras()
     connect(m_somStrat, &QButtonGroup::idClicked, this, [this](int id) {
         if (m_somSync) return;
         m_cntStrat = id;
+        {   // même choix dans l'onglet PM Contour
+            const bool was = m_syncing; m_syncing = true;
+            if (m_cntRbFinitContour)   m_cntRbFinitContour->setChecked(id == 0);
+            if (m_cntRbFinitCoins)     m_cntRbFinitCoins->setChecked(id == 1);
+            if (m_cntRbFinitCoinsCont) m_cntRbFinitCoinsCont->setChecked(id == 2);
+            m_syncing = was;
+        }
         if (!m_syncing) emit dataChanged();
     });
     connect(m_somToolEb, &QLineEdit::textChanged, this, [this](const QString &) {

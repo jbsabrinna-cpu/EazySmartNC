@@ -2887,9 +2887,19 @@ void ProgrammePage::setupUi()
         QDir().mkpath(dos);
         QString nom = QString("CONT_Z%1").arg(zBas, 0, 'f', 2);
         nom.replace('.', ',');
-        QString dest = dos + "/" + nom + ".cnt";
-        for (int k = 2; QFileInfo::exists(dest); ++k) dest = dos + "/" + nom + QString("_%1.cnt").arg(k);
-        QFile::copy(tmp, dest);
+        // même boucle déjà rangée (autre bloc) -> même fichier : le contour de
+        // finition retrouve ainsi l'ébauche (pré-évidement) faite sur ce fichier
+        QByteArray neuf; { QFile f(tmp); if (f.open(QIODevice::ReadOnly)) neuf = f.readAll(); }
+        QString dest;
+        for (const QFileInfo &fi : QDir(dos).entryInfoList({nom + "*.cnt"}, QDir::Files)) {
+            QFile f(fi.absoluteFilePath());
+            if (!neuf.isEmpty() && f.open(QIODevice::ReadOnly) && f.readAll() == neuf) { dest = fi.absoluteFilePath(); break; }
+        }
+        if (dest.isEmpty()) {
+            dest = dos + "/" + nom + ".cnt";
+            for (int k = 2; QFileInfo::exists(dest); ++k) dest = dos + "/" + nom + QString("_%1.cnt").arg(k);
+            QFile::copy(tmp, dest);
+        }
         m_editor->setContourFile(dest, QFileInfo(dest).completeBaseName());
         m_editor->setZContour(zDep, prof);
         saveCurrentBlock();
