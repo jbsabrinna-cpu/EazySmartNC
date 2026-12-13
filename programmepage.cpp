@@ -2695,6 +2695,50 @@ void ProgrammePage::setupUi()
         m_editor->setStepContour(st, zDep, prof);
         saveCurrentBlock();
     });
+    // Poche de contour : contour pris sur le modèle 3D (STEP ou STL du BLK FORM)
+    connect(m_editor, &UnitEditor::openStepPoche, this, [this]{
+        QJsonObject m3;
+        for (const BlockData &bb : std::as_const(m_blocks))
+            if (bb.type == BlockType::BlkForm) { m3 = bb.data["modele3d"].toObject(); break; }
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const Contour3D::Repere rep3 = Contour3D::repere(m3);
+        QApplication::restoreOverrideCursor();
+        if (!rep3.ok) {
+            QMessageBox::warning(this, QString::fromUtf8("Poche depuis le modèle 3D"),
+                rep3.erreur + QString::fromUtf8("\n\nMettez d'abord le modèle (STEP ou STL) dans le BLK FORM (onglet Modèle 3D) et figez l'origine."));
+            return;
+        }
+        QJsonObject st; st["ferme"] = true;
+        if (!Contour3D::choisir(this, rep3, st)) return;
+        if (!st["ferme"].toBool(true)) {
+            QMessageBox::warning(this, QString::fromUtf8("Poche depuis le modèle 3D"),
+                                 QString::fromUtf8("Une poche demande un contour fermé."));
+            return;
+        }
+        double zDep = 0, prof = 0;
+        const QVector<QVector3D> pts = Contour3D::depuisJson(st["pts"].toArray());
+        Contour3D::zParDefaut(rep3, pts, zDep, prof);
+        // le contour est rangé à côté du programme (dossier <programme>_contours)
+        const int n = m_editor->pocNombre() + 1;
+        QString err;
+        const QString tmp = Contour3D::ecrireCnt(rep3, st, QString("poche3d_%1").arg(n), &err);
+        if (tmp.isEmpty()) { QMessageBox::warning(this, QString::fromUtf8("Poche depuis le modèle 3D"), err); return; }
+        const QFileInfo fp(m_currentPath.isEmpty() ? QDir::homePath() + "/programme.enc" : m_currentPath);
+        const QString dos = fp.absolutePath() + "/" + fp.completeBaseName() + "_contours";
+        QDir().mkpath(dos);
+        const double zBas = zDep - prof;
+        QString nom = QString("Z%1_%2").arg(zBas, 0, 'f', 2).arg(n);
+        nom.replace('.', ',');
+        QString dest = dos + "/" + nom + ".cnt";
+        for (int k = 2; QFileInfo::exists(dest); ++k) dest = dos + "/" + nom + QString("_%1.cnt").arg(k);
+        QFile::copy(tmp, dest);
+        PocEntry e; e.file = dest;
+        e.ilot = n > 1;                                // 1er = poche, suivants = îlots (modifiable)
+        if (e.ilot) { e.zDepart = zDep; e.profondeur = prof; }
+        else        { e.zDepart = 0.0;  e.profondeur = prof; }
+        m_editor->pocAjouter(e);
+        saveCurrentBlock();
+    });
     m_saveTimer = new QTimer(this);
     m_saveTimer->setSingleShot(true);
     m_saveTimer->setInterval(30);

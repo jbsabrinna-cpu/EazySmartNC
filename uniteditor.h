@@ -455,12 +455,16 @@ signals:
     void editPointFile(const QString &path);
     void openDxfImport();
     void openStepContour();          // Contournage 3D : choisir le contour sur le STEP
+    void openStepPoche();            // Poche de contour : ajouter un contour pris sur le modèle 3D
     void openContourEditor(const QString &filePath, const QString &name);
     void dataChanged();
     void saveRequested();
     void helpRequested(const QString &svgKey);   // ★ aide contextuelle SVG
 
 public slots:
+    // Poche de contour : ajoute une ligne (contour pris sur le modèle 3D)
+    void pocAjouter(const PocEntry &e) { pocAddRow(e); if (!m_syncing) emit dataChanged(); }
+    int  pocNombre() const { return pocEntries().size(); }
     void onSoftkeyPressed(int index);
     void setToolFromTable(const QString &ref, bool byName);
     void setPointFile(const QString &path);

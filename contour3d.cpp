@@ -129,7 +129,7 @@ QString ecrireCnt(const Repere &r, const QJsonObject &step, const QString &nom, 
 bool choisir(QWidget *parent, const Repere &r, QJsonObject &step)
 {
     QDialog dlg(parent);
-    dlg.setWindowTitle(QString::fromUtf8("Contournage 3D — choisir le contour sur le STEP"));
+    dlg.setWindowTitle(QString::fromUtf8("Choisir le contour sur le modèle 3D"));
     auto *lay = new QHBoxLayout(&dlg);
     lay->setContentsMargins(4, 4, 4, 4);
     auto *v = new CadView3D(&dlg);

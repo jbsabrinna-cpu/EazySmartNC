@@ -1397,7 +1397,14 @@ void UnitEditor::setupContourTab()
         for (auto *b : {bAdd, bDel, bUp, bDown})
             b->setStyleSheet("QPushButton{background:#E0E8FF;color:#0000FF;border:1px solid #2a3a6a;"
                              "border-radius:4px;padding:5px 12px;font-size:11px;}");
-        bl->addWidget(bAdd); bl->addWidget(bDel); bl->addWidget(bUp); bl->addWidget(bDown); bl->addStretch();
+        auto *bStep = new QPushButton(QString::fromUtf8("🧊  Depuis le modèle 3D"));
+        bStep->setToolTip(QString::fromUtf8("Cliquer un contour sur le modèle 3D du BLK FORM (STEP ou STL) :\n"
+                                            "sur un STL, les bords des surfaces planes (fond, dessus du cadre)\n"
+                                            "sont proposés. Z départ et profondeur sont remplis tout seuls."));
+        bStep->setStyleSheet("QPushButton{background:#E0E8FF;color:#0000FF;border:1px solid #2a3a6a;"
+                             "border-radius:4px;padding:5px 12px;font-size:11px;}");
+        connect(bStep, &QPushButton::clicked, this, &UnitEditor::openStepPoche);
+        bl->addWidget(bAdd); bl->addWidget(bStep); bl->addWidget(bDel); bl->addWidget(bUp); bl->addWidget(bDown); bl->addStretch();
         form->addRow("", bw);
         connect(bAdd, &QPushButton::clicked, this, [this]{
             QString dir = m_cntFilePath.isEmpty() ? QString() : QFileInfo(m_cntFilePath).absolutePath();

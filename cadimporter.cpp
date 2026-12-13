@@ -1053,6 +1053,112 @@ CadDocument CadImporter::loadIges(const QString& filePath)
 // ═══════════════════════════════════════════════════════════════
 #include <unordered_map>
 #include <cstring>
+
+// ── STL : contours des grandes surfaces planes (fond, dessus de cadre...) ──
+//  Un STL n'a pas d'arêtes B-rep : on repère les surfaces planes horizontales
+//  (pente < 3°, plus de 50 mm² d'un seul tenant) et on ajoute leurs bords, à
+//  leur Z, aux traits de la vue 3D. On peut alors les cliquer comme les arêtes
+//  d'un STEP (Contournage 3D, poche de contour depuis le modèle 3D).
+//  Les bords sont rentrés de 0,08 mm dans le plat : une poche qui les suit
+//  ne touche pas le pied des parois.
+#include "clipper2/clipper.h"
+static int contoursNiveauxPlats(CadDocument &doc)
+{
+    using namespace Clipper2Lib;
+    const double X0 = doc.bbMin[0], Y0 = doc.bbMin[1];
+    const double LX = doc.bbMax[0] - X0, LY = doc.bbMax[1] - Y0;
+    if (LX <= 0 || LY <= 0 || doc.mesh.size() < 18) return 0;
+    const double res = qMax(0.08, std::sqrt(LX * LY / 2.0e6));
+    const int nx = int(LX / res) + 1, ny = int(LY / res) + 1;
+    const float VIDE = -1e30f;
+    std::vector<float> h(size_t(nx) * ny, VIDE);
+    // carte de hauteur du dessus (triangles tournés vers le haut)
+    for (int t = 0; t + 17 < doc.mesh.size(); t += 18) {
+        const float *m = doc.mesh.constData() + t;
+        const double ax = m[0], ay = m[1], az = m[2], bx = m[6], by = m[7], bz = m[8], cx = m[12], cy = m[13], cz = m[14];
+        const double d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy);
+        if (std::fabs(d) < 1e-14) continue;
+        const double nzz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+        if (nzz <= 0) continue;                                     // dessous / flancs
+        const int i0 = qMax(0, int(std::floor((qMin(ax, qMin(bx, cx)) - X0) / res))), i1 = qMin(nx - 1, int(std::ceil((qMax(ax, qMax(bx, cx)) - X0) / res)));
+        const int j0 = qMax(0, int(std::floor((qMin(ay, qMin(by, cy)) - Y0) / res))), j1 = qMin(ny - 1, int(std::ceil((qMax(ay, qMax(by, cy)) - Y0) / res)));
+        for (int j = j0; j <= j1; ++j) for (int i = i0; i <= i1; ++i) {
+            const double px = X0 + i * res, py = Y0 + j * res;
+            const double l1 = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / d;
+            const double l2 = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / d;
+            const double l3 = 1 - l1 - l2;
+            if (l1 < -1e-9 || l2 < -1e-9 || l3 < -1e-9) continue;
+            const float z = float(l1 * az + l2 * bz + l3 * cz);
+            float &hh = h[size_t(j) * nx + i];
+            if (z > hh) hh = z;
+        }
+    }
+    auto H = [&](int i, int j) -> double {
+        double s = 0; int c = 0;
+        for (int dj = -1; dj <= 1; ++dj) for (int di = -1; di <= 1; ++di) {
+            const int a = i + di, b = j + dj;
+            if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+            const float v = h[size_t(b) * nx + a]; if (v <= VIDE / 2) continue;
+            s += v; ++c;
+        }
+        return c == 9 ? s / c : double(VIDE);
+    };
+    const double tmax = std::tan(3.0 * M_PI / 180.0);
+    std::vector<char> plat(size_t(nx) * ny, 0);
+    for (int j = 2; j + 2 < ny; ++j) for (int i = 2; i + 2 < nx; ++i) {
+        const double a = H(i - 2, j), b = H(i + 2, j), c = H(i, j - 2), e = H(i, j + 2);
+        if (a <= VIDE / 2 || b <= VIDE / 2 || c <= VIDE / 2 || e <= VIDE / 2) continue;
+        plat[size_t(j) * nx + i] = std::hypot((b - a) / (4 * res), (e - c) / (4 * res)) < tmax ? 1 : 0;
+    }
+    std::vector<int> lab(size_t(nx) * ny, 0);
+    int nl = 0, nContours = 0;
+    const int minN = int(50.0 / (res * res));
+    for (int s0 = 0; s0 < nx * ny; ++s0) {
+        if (!plat[s0] || lab[s0]) continue;
+        ++nl;
+        std::vector<int> pile{s0}, comp;
+        lab[s0] = nl;
+        while (!pile.empty()) {
+            const int c = pile.back(); pile.pop_back(); comp.push_back(c);
+            const int ci = c % nx, cj = c / nx;
+            const int vs[4] = {ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, cj > 0 ? c - nx : -1, cj < ny - 1 ? c + nx : -1};
+            for (int v : vs) if (v >= 0 && plat[v] && !lab[v]) { lab[v] = nl; pile.push_back(v); }
+        }
+        if (int(comp.size()) < minN) continue;
+        // Z du plat : médiane
+        std::vector<float> zs; zs.reserve(comp.size());
+        for (int c : comp) zs.push_back(h[c]);
+        std::nth_element(zs.begin(), zs.begin() + zs.size() / 2, zs.end());
+        const float zp = zs[zs.size() / 2];
+        // contour : union des segments de ligne de la composante
+        std::sort(comp.begin(), comp.end());
+        PathsD carres;
+        size_t k = 0;
+        while (k < comp.size()) {
+            const int c = comp[k], j = c / nx; int i = c % nx;
+            const int a = i; size_t kk = k + 1;
+            while (kk < comp.size() && comp[kk] == comp[kk - 1] + 1 && comp[kk] / nx == j) { ++kk; ++i; }
+            const double x0 = X0 + (a - 0.5) * res, x1 = X0 + (i + 0.5) * res;
+            const double y0 = Y0 + (j - 0.5) * res, y1 = Y0 + (j + 0.5) * res;
+            carres.push_back(PathD{PointD(x0, y0), PointD(x1, y0), PointD(x1, y1), PointD(x0, y1)});
+            k = kk;
+        }
+        PathsD u = Union(carres, FillRule::NonZero, 4);
+        u = InflatePaths(u, -(0.5 * res + 0.08), JoinType::Round, EndType::Polygon, 2.0, 4);
+        u = SimplifyPaths(u, 0.6 * res);
+        for (const PathD &p : u) {
+            if (p.size() < 3 || std::fabs(Area(p)) < 2.0) continue;
+            for (size_t q = 0; q < p.size(); ++q) {
+                const PointD &a = p[q], &b = p[(q + 1) % p.size()];
+                doc.edges3d << float(a.x) << float(a.y) << zp << float(b.x) << float(b.y) << zp;
+            }
+            ++nContours;
+        }
+        qDebug() << "[CAD] STL : plat a Z" << zp << "surface" << comp.size() * res * res << "mm2";
+    }
+    return nContours;
+}
+
 CadDocument CadImporter::loadStl(const QString& filePath)
 {
     CadDocument doc;
@@ -1252,6 +1358,10 @@ CadDocument CadImporter::loadStl(const QString& filePath)
     for (int k = 0; k < 3; ++k) { doc.bbMin[k] = 1e30f; doc.bbMax[k] = -1e30f; }
     for (int i = 0; i < nV; ++i)
         for (int k = 0; k < 3; ++k) { doc.bbMin[k] = qMin(doc.bbMin[k], V[i*3+k]); doc.bbMax[k] = qMax(doc.bbMax[k], V[i*3+k]); }
+    {
+        const int n = contoursNiveauxPlats(doc);
+        qDebug() << "[CAD] STL :" << n << "contours de surfaces planes ajoutes aux aretes";
+    }
 
     // Contour 2D : le rectangle d'encombrement (pas d'arêtes B-rep dans un STL)
     CadLayer defLayer; defLayer.name = "0"; defLayer.color = Qt::cyan;
