@@ -2720,6 +2720,7 @@ void ProgrammePage::setupUi()
         double zDep = 0, prof = 0;
         const QVector<QVector3D> pts = Contour3D::depuisJson(st["pts"].toArray());
         Contour3D::zParDefaut(rep3, pts, zDep, prof);
+        zDep = std::round(zDep * 1e4) / 1e4; prof = std::round(prof * 1e4) / 1e4;
         // le contour est rangé à côté du programme (dossier <programme>_contours)
         const int n = m_editor->pocNombre() + 1;
         QString err;
