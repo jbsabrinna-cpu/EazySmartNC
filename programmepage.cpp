@@ -44,6 +44,7 @@
 #include <QFileInfo>
 #include <QFileDialog>
 #include <QDir>
+#include <QPolygonF>
 #include <QTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -2737,6 +2738,60 @@ void ProgrammePage::setupUi()
         if (e.ilot) { e.zDepart = zDep; e.profondeur = prof; }
         else        { e.zDepart = 0.0;  e.profondeur = prof; }
         m_editor->pocAjouter(e);
+        // Poche : les autres bords plats du même Z à l'intérieur (mèches, détails
+        // détachés du fond...) sont des îlots -> proposés tout de suite
+        if (!e.ilot && pts.size() > 3) {
+            const float zc = pts.first().z();
+            QPolygonF poly; for (const QVector3D &q : pts) poly << QPointF(q.x(), q.y());
+            QVector<QVector<QVector3D>> boucles;
+            const QVector<float> &E = rep3.doc.edges3d;
+            QVector<QVector3D> cur;
+            auto finir = [&]{
+                if (cur.size() >= 4 && (cur.first() - cur.last()).length() < 1e-4f) boucles << cur;
+                cur.clear();
+            };
+            for (int i = 0; i + 5 < E.size(); i += 6) {
+                const QVector3D a(E[i], E[i+1], E[i+2]), b(E[i+3], E[i+4], E[i+5]);
+                if (!cur.isEmpty() && (cur.last() - a).length() > 1e-5f) finir();
+                if (cur.isEmpty()) cur << a;
+                cur << b;
+                if ((cur.first() - b).length() < 1e-5f && cur.size() > 3) finir();
+            }
+            finir();
+            QVector<QVector<QVector3D>> ilots;
+            for (const QVector<QVector3D> &bl : boucles) {
+                bool memeZ = true;
+                for (const QVector3D &q : bl) if (std::fabs(q.z() - zc) > 0.02f) { memeZ = false; break; }
+                if (!memeZ) continue;
+                // pas la boucle choisie elle-même
+                if (bl.size() == pts.size() && (bl.first() - pts.first()).length() < 1e-3f) continue;
+                bool dedans = true;
+                for (int k = 0; k < bl.size(); k += qMax(1, bl.size() / 8))
+                    if (!poly.containsPoint(QPointF(bl[k].x(), bl[k].y()), Qt::OddEvenFill)) { dedans = false; break; }
+                bool estLeChoix = false;
+                for (int k = 0; k < pts.size() && !estLeChoix; k += qMax(1, pts.size() / 16))
+                    estLeChoix = (pts[k] - bl[qMin(k, bl.size() - 1)]).length() < 1e-4f;
+                if (dedans && !estLeChoix) ilots << bl;
+            }
+            if (!ilots.isEmpty() &&
+                QMessageBox::question(this, QString::fromUtf8("Poche depuis le modèle 3D"),
+                    QString::fromUtf8("%1 contour(s) du même niveau à l'intérieur de la poche\n"
+                                      "(mèches, détails qui dépassent du fond...).\n\nLes ajouter comme îlots ?").arg(ilots.size()))
+                    == QMessageBox::Yes) {
+                int m = m_editor->pocNombre() + 1;
+                for (const QVector<QVector3D> &bl : ilots) {
+                    QJsonObject si; si["ferme"] = true; si["pts"] = Contour3D::versJson(bl);
+                    const QString t2 = Contour3D::ecrireCnt(rep3, si, QString("ilot3d_%1").arg(m), &err);
+                    if (t2.isEmpty()) continue;
+                    QString d2 = dos + "/" + nom + QString("_ilot%1.cnt").arg(m);
+                    QFile::remove(d2);
+                    QFile::copy(t2, d2);
+                    PocEntry ei; ei.file = d2; ei.ilot = true; ei.zDepart = zDep; ei.profondeur = prof;
+                    m_editor->pocAjouter(ei);
+                    ++m;
+                }
+            }
+        }
         saveCurrentBlock();
     });
     m_saveTimer = new QTimer(this);
