@@ -18,6 +18,7 @@
 #include <QDebug>
 #include <QRegularExpression>
 #include <cmath>
+#include <algorithm>
 
 using namespace Clipper2Lib;
 
@@ -147,6 +148,10 @@ bool choisir(QWidget *parent, const Repere &r, QJsonObject &step)
     auto *bDer = new QPushButton(QString::fromUtf8("Retirer la dernière"));
     auto *bVid = new QPushButton(QString::fromUtf8("Vider"));
     pl->addWidget(bExt); pl->addWidget(bInv); pl->addWidget(bDer); pl->addWidget(bVid);
+    // Contours fermés à Z constant (bords des plats et coupes d'un STL...) : choix par niveau
+    pl->addWidget(new QLabel(QString::fromUtf8("Contours par niveau (clic = choisir) :")));
+    auto *listeNiv = new QListWidget; listeNiv->setMaximumHeight(170);
+    pl->addWidget(listeNiv);
     pl->addWidget(new QLabel(QString::fromUtf8("Arêtes (décocher = la chaîne s'arrête avant) :")));
     auto *liste = new QListWidget; pl->addWidget(liste, 1);
     auto *info = new QLabel; info->setWordWrap(true); pl->addWidget(info);
@@ -232,6 +237,45 @@ bool choisir(QWidget *parent, const Repere &r, QJsonObject &step)
         bOk->setEnabled(true);
     };
     QObject::connect(v, &CadView3D::chaineChanged, &dlg, [&](const QString &){ orienterFerme(); majListe(); });
+    // boucles fermées à Z constant reconstruites depuis les arêtes
+    QVector<QVector<QVector3D>> boucles;
+    {
+        const QVector<float> &E = r.doc.edges3d;
+        QVector<QVector3D> cur;
+        auto finir = [&]{
+            if (cur.size() >= 4 && (cur.first() - cur.last()).length() < 1e-4f) {
+                bool plat = true;
+                for (const QVector3D &q : cur) if (std::fabs(q.z() - cur.first().z()) > 1e-3f) { plat = false; break; }
+                if (plat) boucles << cur;
+            }
+            cur.clear();
+        };
+        for (int i = 0; i + 5 < E.size(); i += 6) {
+            const QVector3D a(E[i], E[i+1], E[i+2]), b(E[i+3], E[i+4], E[i+5]);
+            if (!cur.isEmpty() && (cur.last() - a).length() > 1e-5f) finir();
+            if (cur.isEmpty()) cur << a;
+            cur << b;
+            if ((cur.first() - b).length() < 1e-5f && cur.size() > 3) finir();
+        }
+        finir();
+        auto longueur = [](const QVector<QVector3D> &c) { double L = 0; for (int k = 1; k < c.size(); ++k) L += (c[k] - c[k-1]).length(); return L; };
+        std::sort(boucles.begin(), boucles.end(), [&](const QVector<QVector3D> &a, const QVector<QVector3D> &b) {
+            const double za = versPiece(r, a.first()).z(), zb = versPiece(r, b.first()).z();
+            if (std::fabs(za - zb) > 1e-3) return za > zb;
+            return longueur(a) > longueur(b);
+        });
+        for (const QVector<QVector3D> &c : boucles)
+            listeNiv->addItem(QString::fromUtf8("Z %1   —   %2 mm").arg(versPiece(r, c.first()).z(), 0, 'f', 3).arg(longueur(c), 0, 'f', 1));
+        if (boucles.isEmpty()) listeNiv->addItem(QString::fromUtf8("(aucun)"));
+    }
+    QObject::connect(listeNiv, &QListWidget::currentRowChanged, &dlg, [&](int row){
+        if (row < 0 || row >= boucles.size()) return;
+        rbF->blockSignals(true); rbF->setChecked(true); rbF->blockSignals(false);
+        v->setModeChaine(true, true);
+        v->setChaine(boucles[row], true);
+        orienterFerme();
+        majListe();
+    });
     QObject::connect(liste, &QListWidget::itemChanged, &dlg, [&](QListWidgetItem *it){
         if (it->checkState() == Qt::Checked) return;
         v->chaineGarder(liste->row(it));
