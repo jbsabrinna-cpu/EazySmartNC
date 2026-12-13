@@ -87,6 +87,7 @@ struct ToolInfo {
     float rQueue  = 3.f;            // rayon de la queue (au-dessus de la partie coupante)
     float lCoupe  = 0.f;            // longueur de coupe LCUTS (0 = toute la longueur utile)
     float rCol    = 0.f;            // rayon du col entre LCUTS et Lu (0 = rayon outil)
+    QVector<QPointF> prof;          // forme réelle (STL) : (h au-dessus de la pointe, rayon) ; vide = forme simple
 };
 
 // ───────────────────────────────────────────────────────────────

@@ -442,6 +442,16 @@ void Heightmap::init(float x0,float x1,float y0,float y1,float zt,float zb)
 static inline float toolProfileZ(const ToolInfo &ti, float d)
 {
     const float r = ti.r;
+    if (!ti.prof.isEmpty()) {                  // forme réelle (STL) : hauteur où le profil atteint d
+        const QVector<QPointF> &p = ti.prof;
+        if (d <= p.first().y()) return float(p.first().x());
+        for (int i = 1; i < p.size(); ++i)
+            if (d <= p[i].y() + 1e-9) {
+                const QPointF &a = p[i - 1], &b = p[i];
+                return (b.y() - a.y() < 1e-9) ? float(a.x()) : float(a.x() + (d - a.y()) * (b.x() - a.x()) / (b.y() - a.y()));
+            }
+        return float(p.last().x());
+    }
     if (ti.r2 < -0.5f) {                       // pointe conique (foret, chanfrein)
         if (d <= ti.tipR) return 0.f;
         return (d - ti.tipR) / qMax(0.05f, ti.coneTan);
@@ -3339,7 +3349,27 @@ void Sim3DWidget::drawTool()
 
     glColor4f(pr,pg,pb,.90f);
 
-    if(r2 < -0.5f){
+    if (!ti.prof.isEmpty()) {
+        // ── Forme réelle (STL) : surface de révolution du profil, jusqu'à len ──
+        const int Nc = 40;
+        const QVector<QPointF> &pf = ti.prof;
+        if (pf.first().y() > 0.005) { glColor4f(pr*.85f,pg*.85f,pb*.85f,.95f); drawDisk(float(pf.first().y())); glColor4f(pr,pg,pb,.90f); }
+        for (int k = 1; k < pf.size(); ++k) {
+            const float h0 = float(pf[k-1].x()), r0 = float(pf[k-1].y());
+            float h1 = float(pf[k].x()), r1 = float(pf[k].y());
+            if (h0 >= len) break;
+            if (h1 > len) { r1 = r0 + (r1 - r0) * (len - h0) / qMax(1e-6f, h1 - h0); h1 = len; }
+            const float dh = h1 - h0, dr = r1 - r0, nl = qMax(1e-6f, sqrtf(dh*dh + dr*dr));
+            glBegin(GL_TRIANGLE_STRIP);
+            for (int i = 0; i <= Nc; ++i) {
+                const float a = float(i) / Nc * 2.f * float(M_PI), ca = cosf(a), sa = sinf(a);
+                glNormal3f(dh/nl*ca, dh/nl*sa, -dr/nl);
+                glVertex3f(r0*ca, r0*sa, h0);
+                glVertex3f(r1*ca, r1*sa, h1);
+            }
+            glEnd();
+        }
+    } else if(r2 < -0.5f){
         // ── Pointe conique (foret 118°, fraise à chanfreiner 90°...) ──
         //    rayon ti.tipR à Z=0, rayon r à Z=coneH, puis cylindre
         const float tipR  = qMin(ti.tipR, r);
@@ -3544,6 +3574,16 @@ ToolInfo Sim3DWidget::resolveToolInfo(int T) const
         ti.rQueue = td->rayonQueue > 0.01 ? float(td->rayonQueue) : ti.r;
         ti.lCoupe = (td->Lcoupe > 0.1 && td->Lcoupe < ti.len) ? float(td->Lcoupe) : 0.f;
         ti.rCol   = td->REpaulement > 0.01 ? float(td->REpaulement) : 0.f;
+        if (td->profil.size() >= 2) {          // forme réelle (STL) : elle prime sur le type
+            ti.prof = td->profil;
+            float rMax = 0.f; for (const QPointF &q : ti.prof) rMax = qMax(rMax, float(q.y()));
+            float hQ = float(ti.prof.last().x());
+            for (const QPointF &q : ti.prof) if (q.y() >= rMax - 1e-3) { hQ = float(q.x()); break; }
+            ti.r = rMax; ti.r2 = -2.f; ti.tipR = float(ti.prof.first().y());
+            ti.len = qMax(hQ, 0.1f); ti.lCoupe = 0.f; ti.rCol = 0.f; ti.rQueue = rMax;
+            ti.sortie = qMax(ti.sortie, ti.len);
+            return ti;
+        }
         // ── Géométrie de la pointe depuis toolType + Routil2 ──────────
         // Convention Routil2 dans le tableau outil EazyNC :
         //   Routil2 = 0            → fraise plane (fond plat)
