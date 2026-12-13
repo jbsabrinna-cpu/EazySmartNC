@@ -161,12 +161,29 @@ QStringList InsertNcEditor::lignes(const QJsonObject &d, QString *resume, QStrin
         if (!t.startsWith('(') && !t.isEmpty()) ++nMouv;
         out << l;
     }
+    // Fin du programme inséré : le retour XY machine (G28 X Y, G53 X Y) est retiré.
+    // Sinon l'outil finit au-dessus du point de référence (palpeur d'outil, poste
+    // de changement) et le bloc suivant redescend en Z avant de bouger en XY.
+    static const QRegularExpression reRetourXY("^\\s*(N\\d+\\s*)?[^(]*\\bG(28|53|30)\\b[^(]*[XY]", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reMouv("^\\s*(N\\d+\\s*)?[^(]*[XYZ]\\s*-?\\d", QRegularExpression::CaseInsensitiveOption);
+    int nRetire = 0;
+    for (int k = out.size() - 1; k >= 0; --k) {
+        const QString t = out[k].trimmed();
+        if (t.isEmpty() || t.startsWith('(')) continue;
+        if (reRetourXY.match(t).hasMatch()) {
+            out[k] = QString::fromUtf8("( retour XY machine retire : l'outil reste au-dessus de la piece )");
+            ++nRetire; continue;
+        }
+        if (t.contains(QRegularExpression("\\bG(28|53|30)\\b", QRegularExpression::CaseInsensitiveOption))) continue;   // G28 Z0 : garde
+        if (reMouv.match(t).hasMatch()) break;          // dernier mouvement de travail atteint
+    }
     if (resume) {
         QStringList u; for (const QString &o : outils) if (u.isEmpty() || u.last() != o) u << o;
         *resume = QString::fromUtf8("%1 — %2 lignes, outils : %3%4")
                       .arg(QFileInfo(chemin).fileName()).arg(nMouv)
                       .arg(u.isEmpty() ? QString::fromUtf8("aucun changement d'outil") : u.join(" → "))
-                      .arg(d["g1g0"].toBool(false) ? QString::fromUtf8("<br>%1 rapides repassés en G0").arg(convertis) : QString());
+                      .arg((d["g1g0"].toBool(false) ? QString::fromUtf8("<br>%1 rapides repassés en G0").arg(convertis) : QString())
+                           + (nRetire ? QString::fromUtf8("<br>retour XY machine de fin retiré (l'outil reste au-dessus de la pièce)") : QString()));
     }
     return out;
 }
