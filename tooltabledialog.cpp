@@ -732,6 +732,7 @@ void ToolPreviewWidget::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
+    if (m_forme.size() >= 2) { dessinerForme(p); return; }
 
     const int W = width();
     const int H = height();
@@ -1082,6 +1083,7 @@ void ToolTableDialog::buildFormPanel()
         m_fRayonQueue->setText(QString::number(rMax, 'f', 3));
         if (m_fLong->text().toDouble() <= 0) m_fLong->setText(QString::number(p.last().x(), 'f', 2));
         majLblForme();
+        if (m_fPreview) m_fPreview->setForme(m_profilForm);
         QString detail;
         for (const QPointF &q : p) detail += QString("  h %1  Ø %2\n").arg(q.x(), 0, 'f', 2).arg(2 * q.y(), 0, 'f', 3);
         QMessageBox::information(this, QString::fromUtf8("Forme depuis STL"),
@@ -1092,6 +1094,7 @@ void ToolTableDialog::buildFormPanel()
         if (m_lectureSeule) return;
         m_profilForm.clear();
         majLblForme();
+        if (m_fPreview) m_fPreview->setForme(m_profilForm);
     });
 
     // Annuler : recharger les données de l'outil sélectionné
@@ -1223,6 +1226,7 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fRayonQueue->setText(numOrEmpty(t.rayonQueue));
     m_profilForm = t.profil;
     majLblForme();
+    if (m_fPreview) m_fPreview->setForme(m_profilForm);
     m_fR2->setText(numOrEmpty(t.Routil2));
     m_fREpaulement->setText(numOrEmpty(t.REpaulement));
 
@@ -1316,4 +1320,57 @@ void ToolTableDialog::majLblForme()
                             .arg(2 * m_profilForm.first().y(), 0, 'f', 3)
                             .arg(2 * m_profilForm.last().y(), 0, 'f', 2)
                             .arg(m_profilForm.size()));
+}
+
+
+// Dessin de la forme réelle (STL) : silhouette de révolution, partie
+// coupante en foncé. La queue longue est raccourcie (coupure) pour que la
+// pointe reste lisible.
+void ToolPreviewWidget::dessinerForme(QPainter &p)
+{
+    const int W = width(), H = height();
+    const int margin = 30;
+    const double cx = W / 2.0;
+    const double hFin = m_forme.last().x();
+    double rMax = 0; for (const QPointF &q : m_forme) rMax = qMax(rMax, q.y());
+    // hauteur où le corps atteint la queue
+    double hQueue = hFin;
+    for (const QPointF &q : m_forme) if (q.y() >= rMax - 1e-3) { hQueue = q.x(); break; }
+    const double hVue = qMin(hFin, qMax(hQueue * 1.8, hQueue + 2.0));   // on montre la pointe + un peu de queue
+    const bool coupe = hVue < hFin - 1e-6;
+    double sx = (W - 2.0 * margin - 120) / (2.0 * rMax);
+    double sy = (H - 2.0 * margin - (coupe ? 16 : 0)) / hVue;
+    double s = qMin(sx, sy); if (s <= 0) s = 1.0;
+    const double yTip = margin + (coupe ? 16 : 0) + hVue * s;
+    auto yAt = [&](double h) { return yTip - qMin(h, hVue) * s; };
+    QPolygonF pol;
+    for (const QPointF &q : m_forme) { if (q.x() > hVue) break; pol << QPointF(cx + q.y() * s, yAt(q.x())); }
+    if (m_forme.last().x() > hVue) pol << QPointF(cx + rMax * s, yAt(hVue));
+    for (int i = pol.size() - 1; i >= 0; --i) pol << QPointF(2 * cx - pol[i].x(), pol[i].y());
+    p.setPen(QPen(QColor(0x2a, 0x2e, 0x34), 1.5));
+    p.setBrush(QColor(0xc8, 0xcc, 0xd2));
+    p.drawPolygon(pol);
+    // partie coupante (jusqu'à Lc) en foncé
+    const double lc = (m_Lcoupe > 0) ? qMin(m_Lcoupe, hVue) : 0.0;
+    if (lc > 0) {
+        p.save();
+        p.setClipRect(QRectF(0, yAt(lc), W, yTip - yAt(lc) + 2));
+        p.setBrush(QColor(0x2a, 0x2e, 0x34));
+        p.drawPolygon(pol);
+        p.restore();
+    }
+    if (coupe) {    // queue coupée
+        p.setPen(QPen(QColor(0x2a, 0x2e, 0x34), 1.0, Qt::DashLine));
+        p.drawLine(QPointF(cx - rMax * s - 6, yAt(hVue) - 4), QPointF(cx + rMax * s + 6, yAt(hVue) - 4));
+    }
+    // cotes
+    p.setPen(QColor(0x30, 0x30, 0x30));
+    QFont f = p.font(); f.setPointSizeF(9); p.setFont(f);
+    const double xT = cx + rMax * s + 8;
+    for (const QPointF &q : m_forme) {
+        if (q.x() > hVue + 1e-6) break;
+        p.drawLine(QPointF(cx + q.y() * s, yAt(q.x())), QPointF(xT - 2, yAt(q.x())));
+        p.drawText(QPointF(xT, yAt(q.x()) + 4), QString::fromUtf8("h%1 Ø%2").arg(q.x(), 0, 'f', 2).arg(2 * q.y(), 0, 'f', 2));
+    }
+    p.drawText(QPointF(margin / 2.0, margin - 6), QString::fromUtf8("Forme STL — L %1").arg(hFin, 0, 'f', 1));
 }

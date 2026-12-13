@@ -98,6 +98,8 @@ public:
     // Cotes complémentaires du profil : longueur totale, rayon de queue,
     // rayon d'épaulement (col), longueur sous pince. 0 = non renseigné.
     void setProfil(double L, double rQueue, double rEpaulement, double Lpince);
+    // Forme réelle (STL) : (h au-dessus de la pointe, rayon). Vide = dessin depuis les cotes.
+    void setForme(const QVector<QPointF> &f) { m_forme = f; update(); }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -115,6 +117,8 @@ private:
     double m_rQueue      = 0.0;
     double m_rEpaul      = 0.0;
     double m_Lpince      = 0.0;
+    QVector<QPointF> m_forme;
+    void dessinerForme(QPainter &p);
 };
 
 class ToolTableDialog : public QDialog
