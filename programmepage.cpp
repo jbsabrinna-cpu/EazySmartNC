@@ -1316,15 +1316,36 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     // pour rien ; le G43 H, la broche (S, M3) et les avances restent écrits.
     {
         static const QRegularExpression reTM6(R"(^\s*T(\d+)\s+M0*6\b)", QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression reX(R"(\bX\s*(-?\d*\.?\d+))", QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression reY(R"(\bY\s*(-?\d*\.?\d+))", QRegularExpression::CaseInsensitiveOption);
         QString enBroche;
-        for (GCodeLine &l : lines) {
+        for (int i = 0; i < lines.size(); ++i) {
+            GCodeLine &l = lines[i];
             if (l.type == GCodeLine::Comment || l.type == GCodeLine::Blank) continue;
             const QRegularExpressionMatch m = reTM6.match(l.code);
             if (!m.hasMatch()) continue;
             if (m.captured(1) == enBroche) {
+                const int bid = l.blockId;
                 l.type    = GCodeLine::Comment;
                 l.comment = QString("T%1 deja en broche : pas de changement d'outil").arg(enBroche);
                 l.code    = "( " + l.comment + " )";
+                // Sans le M6, rien ne garantit où est l'outil (un programme inséré
+                // peut finir au-dessus du palpeur) : Z en haut machine, puis XY du
+                // premier point du bloc, AVANT toute descente.
+                QString px, py;
+                for (int j = i + 1; j < lines.size() && j < i + 400; ++j) {
+                    const GCodeLine &n = lines[j];
+                    if (n.type == GCodeLine::Comment || n.type == GCodeLine::Blank) continue;
+                    const QString c = n.code.section('(', 0, 0);
+                    if (c.contains("G53", Qt::CaseInsensitive)) continue;
+                    const auto mx = reX.match(c), my = reY.match(c);
+                    if (mx.hasMatch() && my.hasMatch()) { px = mx.captured(1); py = my.captured(1); break; }
+                }
+                GCodeLine a; a.type = GCodeLine::Other; a.blockId = bid; a.code = "G53 G0 Z0";
+                QVector<GCodeLine> aj{a};
+                if (!px.isEmpty()) { GCodeLine b2 = a; b2.code = "G0 X" + px + " Y" + py; aj << b2; }
+                for (int k = 0; k < aj.size(); ++k) lines.insert(i + 1 + k, aj[k]);
+                i += aj.size();
             } else {
                 enBroche = m.captured(1);
             }
