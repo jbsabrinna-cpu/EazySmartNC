@@ -1259,6 +1259,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     pocEbauchees.insert(cle, qMakePair(cd.toolRef, iBloc));
                 cd.zMatiere = zFace;
                 PocheContourGenerator gen(cd);
+                gen.setAvant(&lines);        // matière déjà enlevée par les blocs d'avant
                 lines << gen.generate(b.id);
             } else {
                 ContourGenerator gen(cd);

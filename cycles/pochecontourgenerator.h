@@ -20,6 +20,9 @@ class PocheContourGenerator : public BlockGenerator
 public:
     explicit PocheContourGenerator(const ContourData &data) : m_d(data) {}
     QVector<GCodeLine> generate(int blkId) override;
+    // G-code des blocs d'avant : la poche ne coupe pas là où la matière est déjà enlevée
+    void setAvant(const QVector<GCodeLine> *avant) { m_avant = avant; }
 private:
     const ContourData m_d;
+    const QVector<GCodeLine> *m_avant = nullptr;
 };

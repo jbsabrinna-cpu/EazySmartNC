@@ -1286,6 +1286,18 @@ void ajouterMouvements(QVector<GCodeLine> &out, const QVector<GCodeLine> &cyc, d
 // rien de changé (bloc, fichier STEP, outils), il est repris tel quel.
 static const char *U3D_VERSION = "u3d-83";   // (84 : zones auto parties planes / non planes, sans changer le cache) 83 : fraises coniques (chanfrein) et toriques en finition ; 82 : reprise de la matiere restante ; 81 : zone « contour du relief » ; 80 : liaisons d ebauche au-dessus de la piece ; 79 : degrossissage par 1 mm ; 78 : degrossissage sur le chemin de finition ; 77 : ebauche, cou de l outil ; 76 : tours d ebauche de proche en proche ; 75 : surep. de fond sur surfaces courbes ; 74 : ebauche, seuls les tours utiles (carte de la matiere) ; 73 : ebauche dans les trous de l ombre (poches) ; 72 : STL faces dessus/dessous/flancs ; 71 : finition sans entaille sur parois raides (grille fine, outil grossi), cou et queue de l outil ; 70 : escargot en dessin (contour exact), rayons concentriques, remplissage des pointes ; 68 : écart constant, remplissage des coutures ; 67 : écart constant bord lissé, hypoténuse sur parois du mixte ; 66 : écart constant, entrées en rampe ; 65 : finition à écart constant (distance le long de la surface) ;   // 56 : matière restante (opérations précédentes, talon) ;   // 55 : escargot depuis la zone utile, approche, rampe au centre ;   // 53 : surfaçage escargot en avalant (horaire) ; 52 : ébauche par couches fraise dehors (RR + trigo) ; 51 : escargot, morceaux < 1 mm ignorés ; 44 : surfacage, jamais de G0 sous le dessus du brut
 
+bool Usinage3DGenerator::carteMatiere(const QVector<GCodeLine> &avant, double xa, double ya, double xb, double yb,
+                                      double zt, double zb, QVector<float> &h, double &x0, double &y0, double &g, int &nx, int &ny)
+{
+    if (avant.isEmpty() || xb <= xa || yb <= ya) return false;
+    Matiere M;
+    M.init(xa, ya, xb, yb, zt, zb);
+    M.simuler(avant);
+    if (!M.ok() || !M.modifiee) return false;
+    h = M.h; x0 = M.x0; y0 = M.y0; g = M.g; nx = M.nx; ny = M.ny;
+    return true;
+}
+
 // ── Opérations du bloc ─────────────────────────────────────────
 QString Usinage3DGenerator::nomCycle(const QString &t)
 {

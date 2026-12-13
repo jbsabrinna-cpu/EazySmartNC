@@ -17,6 +17,7 @@
 #include "../tooldatabase.h"
 #include "../clipper2utils.h"
 #include "../clipper2/clipper.h"
+#include "usinage3dgenerator.h"
 #include <QtMath>
 #include <QFileInfo>
 #include <algorithm>
@@ -367,6 +368,59 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
         bands << b;
     }
     if (bands.isEmpty()) return skip(QString("poche trop etroite pour l'outil D%1").arg(fc(2*rOutil)));
+
+    // ── Matière déjà enlevée par les blocs d'avant (surfaçage, contournage,
+    //    autre poche...) : chaque tranche commence au plus haut de la matière
+    //    qui reste dedans ; tranche déjà vide -> sautée.
+    if (m_avant && !m_avant->isEmpty()) {
+        double xa = 1e30, ya = 1e30, xb = -1e30, yb = -1e30;
+        for (const Entry &e : E) if (!e.ilot) for (const QPointF &q : e.pts) {
+            xa = qMin(xa, q.x()); ya = qMin(ya, q.y()); xb = qMax(xb, q.x()); yb = qMax(yb, q.y());
+        }
+        QVector<float> hm; double mx0 = 0, my0 = 0, mg = 0; int mnx = 0, mny = 0;
+        if (xb > xa && Usinage3DGenerator::carteMatiere(*m_avant, xa - 1, ya - 1, xb + 1, yb + 1, zMat, zFloorMin - 1.0,
+                                                         hm, mx0, my0, mg, mnx, mny)) {
+            QVector<Band> gardees;
+            for (Band b : bands) {
+                // cellules de la tranche, un peu en retrait des parois (la fraise
+                // d'avant laisse le coin) : plus haute matière
+                const Paths2D dedans = Clipper2Utils::offset(b.region, -qMax(0.3, rEff), 0, 0.01);
+                const Paths2D &zoneT = dedans.isEmpty() ? b.region : dedans;
+                double hTop = -1e30;
+                // balayage par lignes (pair-impair) : cellules dans la zone
+                QVector<double> xs;
+                for (int j = 0; j < mny; ++j) {
+                    const double yc = my0 + (j + 0.5) * mg;
+                    xs.clear();
+                    for (const Path2D &pth : zoneT) for (int k = 0, n = pth.size(); k < n; ++k) {
+                        const QPointF &a = pth[k], &c = pth[(k + 1) % n];
+                        if ((a.y() <= yc) == (c.y() <= yc)) continue;
+                        xs << a.x() + (yc - a.y()) * (c.x() - a.x()) / (c.y() - a.y());
+                    }
+                    std::sort(xs.begin(), xs.end());
+                    for (int k = 0; k + 1 < xs.size(); k += 2) {
+                        const int i0 = qMax(0, int(std::ceil((xs[k] - mx0) / mg - 0.5)));
+                        const int i1 = qMin(mnx - 1, int(std::floor((xs[k + 1] - mx0) / mg - 0.5)));
+                        for (int i = i0; i <= i1; ++i) hTop = qMax(hTop, double(hm[j * mnx + i]));
+                    }
+                }
+                if (hTop < -1e29) { gardees << b; continue; }
+                if (hTop <= b.bot + 0.02) {
+                    warn << QString("Tranche Z%1 a Z%2 deja videe par les blocs d'avant : sautee").arg(fc(b.top), fc(b.bot));
+                    continue;
+                }
+                if (hTop < b.top - 0.02) {
+                    warn << QString("Matiere deja enlevee au-dessus de Z%1 (blocs d'avant) : tranche commencee a Z%1")
+                                .arg(fc(hTop));
+                    b.top = hTop;
+                    b.presume = false;
+                }
+                gardees << b;
+            }
+            bands = gardees;
+            if (bands.isEmpty()) return skip("poche deja videe par les blocs d'avant");
+        }
+    }
 
     // ── Outil d'ebauche (facon Q18 du cycle 22 TNC) ───────────
     //    Un outil plus gros a deja ebauche la poche en laissant les

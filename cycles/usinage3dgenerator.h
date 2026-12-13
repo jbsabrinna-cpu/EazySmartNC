@@ -86,6 +86,10 @@ public:
     static bool estEbauche(const QJsonObject &op) { return op["type"].toString() == "ebauche"; }
     static bool estContour(const QJsonObject &op) { return op["type"].toString() == "contour"; }   // contournage (fraise plate)
     static QString nomCycle(const QString &type);
+    // Matière restante après des lignes de G-code (repère pièce), sur un
+    // rectangle : carte des hauteurs (zt = dessus du brut). Pour les cycles 2D.
+    static bool carteMatiere(const QVector<GCodeLine> &avant, double xa, double ya, double xb, double yb,
+                             double zt, double zb, QVector<float> &h, double &x0, double &y0, double &g, int &nx, int &ny);
     // Nom court d'un bloc 3D (une opération) : « Ébauche 3D », « Finition escargot »...
     static QString nomBloc(const QJsonObject &op);
     // Zone d'une opération dans le plan XY (contours + empreinte des faces) ; vide = toute la pièce
