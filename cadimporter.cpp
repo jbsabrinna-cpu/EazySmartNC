@@ -1115,6 +1115,9 @@ static int contoursNiveauxPlats(CadDocument &doc)
     const int minN = int(50.0 / (res * res));
     struct Vue { float z; double L, gx, gy; };
     std::vector<Vue> dejaVues;
+    size_t fondN = 0; float fondZ = 0; int fi0 = 0, fi1 = -1, fj0 = 0, fj1 = -1;
+    std::vector<char> fpAll(size_t(nx) * ny, 0);          // empreintes posées sur les plans inclinés
+    PathsD hullsPlans;                                     // plans inclinés (enveloppes agrandies)
     std::vector<float> niveaux;
     for (int s0 = 0; s0 < nx * ny; ++s0) {
         if (!plat[s0] || lab[s0]) continue;
@@ -1133,6 +1136,11 @@ static int contoursNiveauxPlats(CadDocument &doc)
         for (int c : comp) zs.push_back(h[c]);
         std::nth_element(zs.begin(), zs.begin() + zs.size() / 2, zs.end());
         const float zp = zs[zs.size() / 2];
+        if (comp.size() > fondN) {                       // le plus grand plat = le fond (relief)
+            fondN = comp.size(); fondZ = zp;
+            fi0 = nx; fi1 = -1; fj0 = ny; fj1 = -1;
+            for (int c : comp) { fi0 = qMin(fi0, c % nx); fi1 = qMax(fi1, c % nx); fj0 = qMin(fj0, c / nx); fj1 = qMax(fj1, c / nx); }
+        }
         // contour : union des segments de ligne de la composante
         std::sort(comp.begin(), comp.end());
         PathsD carres;
@@ -1284,6 +1292,7 @@ static int contoursNiveauxPlats(CadDocument &doc)
             if (hull.size() < 3) continue;
             const PathsD hullG = InflatePaths(PathsD{hull}, 1.5, JoinType::Miter, EndType::Polygon, 2.0, 4);
             if (hullG.empty()) continue;
+            hullsPlans.push_back(hullG.front());
             // empreinte : au-dessus du plan, dans l'enveloppe agrandie de 1,5 mm
             // (recouvre la limite d'une zone qui passe au bord du plan)
             std::vector<char> fp(size_t(nx) * ny, 0);
@@ -1312,6 +1321,7 @@ static int contoursNiveauxPlats(CadDocument &doc)
                 for (int c : cf)
                     if (PointInPolygon(PointD(X0 + (c % nx) * res, Y0 + (c / nx) * res), hull) != PointInPolygonResult::IsOutside) ++dedans;
                 if (dedans * res * res < 20.0) continue;                  // bords, bruit
+                for (int c : cf) fpAll[c] = 1;
                 std::sort(cf.begin(), cf.end());
                 PathsD carres;
                 size_t k = 0;
@@ -1336,6 +1346,75 @@ static int contoursNiveauxPlats(CadDocument &doc)
                     ++nContours;
                     qDebug() << "[CAD] STL : empreinte posee sur un plan incline, aire" << std::fabs(Area(p)) << "mm2";
                 }
+            }
+        }
+    }
+
+    // Contour du CORPS (relief posé sur le fond et sur les plans inclinés) :
+    // ce qui dépasse du fond dans la fenêtre du fond (hors plans inclinés et
+    // bord du cadre), plus les empreintes sur les plans -> une seule boucle,
+    // cliquable comme un îlot (zone « que le corps »).
+    if (fondN > 0 && fi1 > fi0 && fj1 > fj0) {
+        const int m = int(std::ceil(1.5 / res));
+        const int a0 = fi0 + m, a1 = fi1 - m, b0 = fj0 + m, b1 = fj1 - m;
+        std::vector<char> corps(size_t(nx) * ny, 0);
+        for (int j = qMax(0, b0); j <= qMin(ny - 1, b1); ++j) for (int i = qMax(0, a0); i <= qMin(nx - 1, a1); ++i) {
+            const size_t c = size_t(j) * nx + i;
+            if (fpAll[c]) { corps[c] = 1; continue; }
+            if (h[c] <= VIDE / 2 || h[c] <= fondZ + 0.1) continue;
+            const PointD q(X0 + i * res, Y0 + j * res);
+            bool surPlan = false;
+            for (const PathD &hp : hullsPlans) if (PointInPolygon(q, hp) != PointInPolygonResult::IsOutside) { surPlan = true; break; }
+            if (!surPlan) corps[c] = 1;
+        }
+        for (size_t c = 0; c < fpAll.size(); ++c) if (fpAll[c]) corps[c] = 1;
+        // plus grande composante
+        std::vector<int> lc(size_t(nx) * ny, 0);
+        int nlc = 0; std::vector<int> best;
+        for (int t0 = 0; t0 < nx * ny; ++t0) {
+            if (!corps[t0] || lc[t0]) continue;
+            ++nlc;
+            std::vector<int> pile3{t0}, cc;
+            lc[t0] = nlc;
+            while (!pile3.empty()) {
+                const int c = pile3.back(); pile3.pop_back(); cc.push_back(c);
+                const int ci = c % nx, cj = c / nx;
+                const int vs[4] = {ci > 0 ? c - 1 : -1, ci < nx - 1 ? c + 1 : -1, cj > 0 ? c - nx : -1, cj < ny - 1 ? c + nx : -1};
+                for (int v : vs) if (v >= 0 && corps[v] && !lc[v]) { lc[v] = nlc; pile3.push_back(v); }
+            }
+            if (cc.size() > best.size()) best.swap(cc);
+        }
+        if (best.size() * res * res >= 300.0) {
+            std::sort(best.begin(), best.end());
+            PathsD carres;
+            size_t k = 0;
+            while (k < best.size()) {
+                const int c = best[k], j = c / nx; int i = c % nx;
+                const int a = i; size_t kk = k + 1;
+                while (kk < best.size() && best[kk] == best[kk - 1] + 1 && best[kk] / nx == j) { ++kk; ++i; }
+                carres.push_back(PathD{PointD(X0 + (a - 0.5) * res, Y0 + (j - 0.5) * res), PointD(X0 + (i + 0.5) * res, Y0 + (j - 0.5) * res),
+                                       PointD(X0 + (i + 0.5) * res, Y0 + (j + 0.5) * res), PointD(X0 + (a - 0.5) * res, Y0 + (j + 0.5) * res)});
+                k = kk;
+            }
+            PathsD u = Union(carres, FillRule::NonZero, 4);
+            u = InflatePaths(u, 0.1, JoinType::Round, EndType::Polygon, 2.0, 4);
+            u = SimplifyPaths(u, 0.6 * res);
+            auto zEn = [&](double x, double y) {           // Z de la pièce au point (le pied du corps)
+                const int i = qBound(0, int(std::lround((x - X0) / res)), nx - 1), j = qBound(0, int(std::lround((y - Y0) / res)), ny - 1);
+                float z = h[size_t(j) * nx + i];
+                if (z <= VIDE / 2) z = fondZ;
+                return z;
+            };
+            double aMax = 0; const PathD *ext = nullptr;
+            for (const PathD &p : u) if (std::fabs(Area(p)) > aMax) { aMax = std::fabs(Area(p)); ext = &p; }
+            if (ext && ext->size() >= 3) {
+                const PathD &p = *ext;                          // le tour extérieur seulement (pas les trous des mèches)
+                for (size_t q = 0; q < p.size(); ++q) {
+                    const PointD &a = p[q], &b = p[(q + 1) % p.size()];
+                    doc.edges3d << float(a.x) << float(a.y) << zEn(a.x, a.y) << float(b.x) << float(b.y) << zEn(b.x, b.y);
+                }
+                ++nContours;
+                qDebug() << "[CAD] STL : contour du corps (fond + plans inclines), aire" << aMax << "mm2";
             }
         }
     }
