@@ -456,6 +456,7 @@ signals:
     void openDxfImport();
     void openStepContour();          // Contournage 3D : choisir le contour sur le STEP
     void openStepPoche();            // Poche de contour : ajouter un contour pris sur le modèle 3D
+    void pocheBrutDemande();         // Poche de contour : poche ouverte = rectangle du brut agrandi
     void openContourEditor(const QString &filePath, const QString &name);
     void dataChanged();
     void saveRequested();
@@ -465,6 +466,8 @@ public slots:
     // Poche de contour : ajoute une ligne (contour pris sur le modèle 3D)
     void pocAjouter(const PocEntry &e) { pocAddRow(e); if (!m_syncing) emit dataChanged(); }
     int  pocNombre() const { return pocEntries().size(); }
+    QVector<PocEntry> pocListe() const { return pocEntries(); }
+    void pocRemplacer(const QVector<PocEntry> &l) { pocSetList(l); if (!m_syncing) emit dataChanged(); }
     void onSoftkeyPressed(int index);
     void setToolFromTable(const QString &ref, bool byName);
     void setPointFile(const QString &path);

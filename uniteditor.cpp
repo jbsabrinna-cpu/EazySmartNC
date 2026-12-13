@@ -1404,7 +1404,13 @@ void UnitEditor::setupContourTab()
         bStep->setStyleSheet("QPushButton{background:#E0E8FF;color:#0000FF;border:1px solid #2a3a6a;"
                              "border-radius:4px;padding:5px 12px;font-size:11px;}");
         connect(bStep, &QPushButton::clicked, this, &UnitEditor::openStepPoche);
-        bl->addWidget(bAdd); bl->addWidget(bStep); bl->addWidget(bDel); bl->addWidget(bUp); bl->addWidget(bDown); bl->addStretch();
+        auto *bBrut = new QPushButton(QString::fromUtf8("▭  Brut (poche ouverte)"));
+        bBrut->setToolTip(QString::fromUtf8("Poche ouverte : le rectangle du brut agrandi (la fraise sort du brut).\n"
+                                            "Ajoutez ensuite l'îlot (ex. bord intérieur du cadre) depuis le modèle 3D :\n"
+                                            "la profondeur de la poche prend celle de l'îlot."));
+        bBrut->setStyleSheet(bStep->styleSheet());
+        connect(bBrut, &QPushButton::clicked, this, &UnitEditor::pocheBrutDemande);
+        bl->addWidget(bAdd); bl->addWidget(bStep); bl->addWidget(bBrut); bl->addWidget(bDel); bl->addWidget(bUp); bl->addWidget(bDown); bl->addStretch();
         form->addRow("", bw);
         connect(bAdd, &QPushButton::clicked, this, [this]{
             QString dir = m_cntFilePath.isEmpty() ? QString() : QFileInfo(m_cntFilePath).absolutePath();

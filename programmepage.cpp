@@ -2739,6 +2739,12 @@ void ProgrammePage::setupUi()
         if (e.ilot) { e.zDepart = zDep; e.profondeur = prof; }
         else        { e.zDepart = 0.0;  e.profondeur = prof; }
         m_editor->pocAjouter(e);
+        if (e.ilot) {   // poche ouverte (brut) sans profondeur : elle prend celle de l'îlot
+            QVector<PocEntry> l = m_editor->pocListe();
+            if (!l.isEmpty() && !l.first().ilot && l.first().profondeur < 1e-6) {
+                l.first().profondeur = prof; m_editor->pocRemplacer(l);
+            }
+        }
         // Poche : les autres bords plats du même Z à l'intérieur (mèches, détails
         // détachés du fond...) sont des îlots -> proposés tout de suite
         if (!e.ilot && pts.size() > 3) {
@@ -2798,6 +2804,45 @@ void ProgrammePage::setupUi()
                 }
             }
         }
+        saveCurrentBlock();
+    });
+    // Poche de contour : poche ouverte = rectangle du brut agrandi de la moitié de l'outil + 1 mm
+    connect(m_editor, &UnitEditor::pocheBrutDemande, this, [this]{
+        QJsonObject m3;
+        for (const BlockData &bb : std::as_const(m_blocks))
+            if (bb.type == BlockType::BlkForm) { m3 = bb.data["modele3d"].toObject(); break; }
+        QApplication::setOverrideCursor(Qt::WaitCursor);
+        const Contour3D::Repere rep3 = Contour3D::repere(m3);
+        QApplication::restoreOverrideCursor();
+        if (!rep3.ok) { QMessageBox::warning(this, QString::fromUtf8("Poche ouverte"), rep3.erreur); return; }
+        double rOutil = 4.0;
+        {
+            const ContourData cd = m_editor->saveContour();
+            bool okT = false; const int t = cd.toolRef.trimmed().remove('T').toInt(&okT);
+            if (okT) if (const ToolData *td = ToolDatabase::instance().toolByT(t)) if (td->Routil > 0) rOutil = td->Routil;
+        }
+        const double m = rOutil + 1.0;
+        const double x0 = rep3.bMin[0] - m, x1 = rep3.bMax[0] + m, y0 = rep3.bMin[1] - m, y1 = rep3.bMax[1] + m, z = rep3.bMax[2];
+        QVector<QVector3D> pts;
+        for (const QPointF &q : {QPointF(x0, y0), QPointF(x1, y0), QPointF(x1, y1), QPointF(x0, y1), QPointF(x0, y0)})
+            pts << rep3.orient.versModele(QVector3D(float(q.x()), float(q.y()), float(z)));
+        QJsonObject st; st["ferme"] = true; st["pts"] = Contour3D::versJson(pts);
+        QString err;
+        const QString tmp = Contour3D::ecrireCnt(rep3, st, "brut", &err);
+        if (tmp.isEmpty()) { QMessageBox::warning(this, QString::fromUtf8("Poche ouverte"), err); return; }
+        const QFileInfo fp(m_currentPath.isEmpty() ? QDir::homePath() + "/programme.enc" : m_currentPath);
+        const QString dos = fp.absolutePath() + "/" + fp.completeBaseName() + "_contours";
+        QDir().mkpath(dos);
+        const QString dest = dos + "/BRUT_ouvert.cnt";
+        QFile::remove(dest); QFile::copy(tmp, dest);
+        QVector<PocEntry> l = m_editor->pocListe();
+        PocEntry e; e.file = dest; e.ilot = false; e.zDepart = 0.0; e.profondeur = 0.0;
+        // la poche ouverte passe en tête (les îlots suivent)
+        l.prepend(e);
+        for (int i = 1; i < l.size(); ++i) l[i].ilot = true;
+        double pMax = 0; for (int i = 1; i < l.size(); ++i) pMax = qMax(pMax, l[i].profondeur);
+        l.first().profondeur = pMax;
+        m_editor->pocRemplacer(l);
         saveCurrentBlock();
     });
     m_saveTimer = new QTimer(this);
