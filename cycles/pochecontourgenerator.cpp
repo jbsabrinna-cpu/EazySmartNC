@@ -620,7 +620,8 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
             };
             for (int i = 0, essais = 0; i < cand.size() && essais < 60; i += qMax(1, cand.size() / 200), ++essais) {
                 if (!dansEnv(cand[i].second, to)) continue;
-                G0z(zSafe); G0xy(cand[i].second); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
+                // point deja coupe a cette profondeur : vide jusqu'a zCut -> rapide jusqu'a 0,5 au-dessus
+                G0z(zSafe); G0xy(cand[i].second); G0z(zCut + 0.5); G1z(zCut, fDesc);
                 G1(to, f);
                 return;
             }
@@ -633,6 +634,7 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
     // l'air (deja vide par l'outil d'ebauche) -> on n'y passe pas.
     // matiere : la matiere restante, pour ne chercher les « restes entre
     // passes » que la ou il y en a vraiment.
+    const bool doFinPoche = (d.modeUsin == 0 || d.modeUsin == 2);
     auto passZ = [&](const Tree &T, double zFrom, double zCut, const QString &f,
                      const Paths2D *masque = nullptr, const Paths2D *matiere = nullptr) {
         QPointF cur(1e9, 1e9); bool manualUsed = false;
@@ -739,12 +741,30 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                 return best;
             };
             int nR = 0;
+            // restes trop petits : la finition (ou la surepaisseur) les prend -> on ne va pas les chercher
+            const double aireMin = doFinPoche ? 0.5 : 0.05;
+            QVector<QPointF> centres;
             for (const Paths2D &zone : groupAreas(restes)) {
-                if (zone.isEmpty() || std::abs(Clipper2Utils::signedArea(zone.first())) < 0.02) continue;
+                if (zone.isEmpty() || std::abs(Clipper2Utils::signedArea(zone.first())) < aireMin) continue;
                 QPointF c(0, 0);
                 for (const QPointF &pt : zone.first()) c += pt;
                 c /= double(zone.first().size());
                 if (!pointInArea(allowed, c) || distToLoops(allowed, c) < 0.01) c = plusProche(c);
+                centres << c;
+            }
+            // ordre : toujours le reste le plus proche (avant : ordre quelconque, allers-retours)
+            QVector<QPointF> ordre;
+            {
+                QPointF pos = cur.x() < 1e8 ? cur : (centres.isEmpty() ? QPointF() : centres.first());
+                QVector<bool> pris(centres.size(), false);
+                for (int n = 0; n < centres.size(); ++n) {
+                    int bi = -1; double bd = 1e30;
+                    for (int i = 0; i < centres.size(); ++i)
+                        if (!pris[i]) { const double dd = std::hypot(centres[i].x()-pos.x(), centres[i].y()-pos.y()); if (dd < bd) { bd = dd; bi = i; } }
+                    pris[bi] = true; ordre << centres[bi]; pos = centres[bi];
+                }
+            }
+            for (const QPointF &c : ordre) {
                 if (nR++ == 0) out << comment("Reprise des restes entre passes", blkId);
                 // Jamais de plongee sur le reste : on y entre par le cote, a la
                 // profondeur de la passe, depuis une zone deja videe.
@@ -769,15 +789,24 @@ QVector<GCodeLine> PocheContourGenerator::generate(int blkId)
                                 cand.push_back({std::hypot(pt.x()-c.x(), pt.y()-c.y()), pt});
                     std::sort(cand.begin(), cand.end(),
                               [](const auto &x1, const auto &x2){ return x1.first < x2.first; });
-                    QPointF entree; bool ok = false;
-                    for (int i = 0; i < cand.size() && i < 80; ++i)
-                        if (cand[i].first > 0.05 && dedans(cand[i].second, c)) { entree = cand[i].second; ok = true; break; }
-                    G0z(zSafe);
-                    if (ok) {
-                        G0xy(entree); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
+                    QPointF entree; bool ok = false, sansMonter = false;
+                    // d'abord une entree qu'on rejoint aussi depuis la position actuelle
+                    // sans quitter la poche : on reste en bas, pas de remontee
+                    if (cur.x() < 1e8)
+                        for (int i = 0; i < cand.size() && i < 200; ++i)
+                            if (cand[i].first > 0.05 && dedans(cand[i].second, c) && dedans(cur, cand[i].second)) {
+                                entree = cand[i].second; ok = true; sansMonter = true; break; }
+                    if (!ok)
+                        for (int i = 0; i < cand.size() && i < 80; ++i)
+                            if (cand[i].first > 0.05 && dedans(cand[i].second, c)) { entree = cand[i].second; ok = true; break; }
+                    if (sansMonter) {
+                        G1(entree, f); G1(c, f);
+                    } else if (ok) {
+                        // l'entree est sur une passe de cette profondeur : vide jusqu'en bas
+                        G0z(zSafe); G0xy(entree); G0z(zCut + 0.5); G1z(zCut, fDesc);
                         G1(c, f);
                     } else {
-                        G0xy(c); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
+                        G0z(zSafe); G0xy(c); descendTo(zFrom + d.approche); G1z(zCut, fDesc);
                     }
                 }
                 cur = c;
