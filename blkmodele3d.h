@@ -61,6 +61,7 @@ private:
     QJsonObject m_d;
 
     QLineEdit *m_fichier = nullptr;
+    QLineEdit *m_avantNc = nullptr;     // programme .nc fait avant (autre logiciel)
     QLabel *m_info = nullptr, *m_resume = nullptr, *m_resultat = nullptr, *m_etat = nullptr;
     QPushButton *m_btnChoisir = nullptr, *m_btnMep = nullptr, *m_btnFiger = nullptr, *m_btnDebloquer = nullptr;
 };

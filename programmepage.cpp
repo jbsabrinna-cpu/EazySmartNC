@@ -796,6 +796,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     bool    gM25RetourOrigine = true;
     // ── Dimensions du brut BLK FORM (utilisees par l'ebauche contour) ──
     QJsonObject gModele3D;                       // modèle 3D + origine figée du BLK FORM
+    QVector<GCodeLine> avantExt;                 // programme .nc fait avant (autre logiciel)
     bool    gBlkValid       = false;
     double  gBlkXmin        = 0, gBlkXmax = 0;
     double  gMartyr         = 0.3;       // plateau martyr : descente sous le brut
@@ -825,6 +826,20 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             gAvanceLiaison  = b.data["avanceLiaison"].toDouble(0.0);
             gM25RetourOrigine = b.data["m25RetourOrigine"].toBool(true);
             gModele3D       = b.data["modele3d"].toObject();
+            {   // usinage fait avant par un autre logiciel : rejoué pour la matière restante
+                avantExt.clear();
+                const QString fa = gModele3D["avantNc"].toString();
+                QFile f(fa);
+                if (!fa.isEmpty() && f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                    QTextStream ts(&f);
+                    while (!ts.atEnd()) {
+                        GCodeLine l; l.type = GCodeLine::Other; l.code = ts.readLine();
+                        const QString u = l.code.trimmed().toUpper();
+                        if (u.startsWith("M30") || u.startsWith("M2 ") || u == "M2" || u.startsWith("%")) continue;
+                        avantExt << l;
+                    }
+                }
+            }
             gMartyr         = qMax(0.0, b.data["martyr"].toDouble(0.3));
             gBlkZmin        = b.data["zMinus"].toDouble(-1e9);
             gBlkXmin        = b.data["xMinus"].toDouble(0);
@@ -1153,7 +1168,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     dd[QString::fromLatin1(k)] = gModele3D[QString::fromLatin1(k)];
             }
             Usinage3DGenerator gen(dd, gZApproche, gZSautBride);
-            gen.setAvant(lines);           // matière restante : tout ce qui est usiné avant
+            gen.setAvant(avantExt.isEmpty() ? lines : avantExt + lines);   // matière restante : tout ce qui est usiné avant
             lines << gen.generate(b.id);
             continue;
         } else if (b.type == BlockType::Contour || b.type == BlockType::PocheContour) {
@@ -1259,7 +1274,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     pocEbauchees.insert(cle, qMakePair(cd.toolRef, iBloc));
                 cd.zMatiere = zFace;
                 PocheContourGenerator gen(cd);
-                gen.setAvant(&lines);        // matière déjà enlevée par les blocs d'avant
+                const QVector<GCodeLine> avantPoc = avantExt.isEmpty() ? QVector<GCodeLine>() : avantExt + lines;
+                gen.setAvant(avantExt.isEmpty() ? &lines : &avantPoc);   // matière déjà enlevée avant
                 lines << gen.generate(b.id);
             } else {
                 ContourGenerator gen(cd);

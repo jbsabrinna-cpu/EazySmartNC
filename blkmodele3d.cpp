@@ -114,6 +114,33 @@ BlkModele3DWidget::BlkModele3DWidget(QWidget *parent) : QWidget(parent)
     m_info = new QLabel; m_info->setStyleSheet("color:#505050;font-size:10pt;");
     vl->addWidget(m_info);
 
+    vl->addWidget(titre("USINAGE DÉJÀ FAIT AVANT (AUTRE LOGICIEL)"));
+    vl->addWidget(aide("Programme .nc passé avant celui-ci (ex. ébauche Fusion) : il est rejoué pour "
+                       "connaître la matière restante (reprise, entrées dans le vide, poches)."));
+    {
+        auto *h = new QHBoxLayout;
+        m_avantNc = new QLineEdit; m_avantNc->setReadOnly(true);
+        m_avantNc->setPlaceholderText(QString::fromUtf8("aucun — le brut est entier"));
+        m_avantNc->setStyleSheet("font-size:12pt;background:#FFFFFF;color:#0000CC;padding:3px;");
+        auto *bCh = new QPushButton("Choisir…");
+        auto *bEf = new QPushButton("Effacer");
+        h->addWidget(m_avantNc, 1); h->addWidget(bCh); h->addWidget(bEf);
+        vl->addLayout(h);
+        connect(bCh, &QPushButton::clicked, this, [this]{
+            const QString dep = m_avantNc->text().isEmpty()
+                ? (m_fichier->text().isEmpty() ? QStringLiteral("C:/cncm/ncfiles") : QFileInfo(m_fichier->text()).absolutePath())
+                : QFileInfo(m_avantNc->text()).absolutePath();
+            const QString f = EazyFileDialog::ouvrir(this, QString::fromUtf8("Usinage fait avant"), dep, {"nc", "tap", "txt"}, "NC");
+            if (f.isEmpty()) return;
+            m_avantNc->setText(f);
+            if (!m_chargement) emit dataChanged();
+        });
+        connect(bEf, &QPushButton::clicked, this, [this]{
+            m_avantNc->clear();
+            if (!m_chargement) emit dataChanged();
+        });
+    }
+
     vl->addWidget(titre("RÉGLAGES"));
     m_resume = new QLabel; m_resume->setWordWrap(true);
     m_resume->setStyleSheet("color:#303030;font-size:11pt;");
@@ -683,6 +710,7 @@ void BlkModele3DWidget::charger(const QJsonObject &d)
     m_chargement = true;
     m_d = d;
     m_fichier->setText(d["fichier"].toString());
+    if (m_avantNc) m_avantNc->setText(d["avantNc"].toString());
     const Orientation3D or_ = Orientation3D::depuis(m_d["orient"].toArray());
     if (!m_d.contains("origSrc")) {
         const QJsonArray p = m_d["origPoint"].toArray();
@@ -714,5 +742,6 @@ QJsonObject BlkModele3DWidget::donnees() const
     QJsonObject d = m_d;
     d["fichier"] = m_fichier->text();
     d["verrou"]  = m_verrou;
+    if (m_avantNc && !m_avantNc->text().isEmpty()) d["avantNc"] = m_avantNc->text(); else d.remove("avantNc");
     return d;
 }
