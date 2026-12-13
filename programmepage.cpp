@@ -45,6 +45,7 @@
 #include <QFileDialog>
 #include <QDir>
 #include <QPolygonF>
+#include <QLineF>
 #include <QTimer>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -2764,13 +2765,18 @@ void ProgrammePage::setupUi()
                 for (const QVector3D &q : bl) if (std::fabs(q.z() - zc) > 0.02f) { memeZ = false; break; }
                 if (!memeZ) continue;
                 // pas la boucle choisie elle-même
-                if (bl.size() == pts.size() && (bl.first() - pts.first()).length() < 1e-3f) continue;
                 bool dedans = true;
                 for (int k = 0; k < bl.size(); k += qMax(1, bl.size() / 8))
                     if (!poly.containsPoint(QPointF(bl[k].x(), bl[k].y()), Qt::OddEvenFill)) { dedans = false; break; }
-                bool estLeChoix = false;
-                for (int k = 0; k < pts.size() && !estLeChoix; k += qMax(1, pts.size() / 16))
-                    estLeChoix = (pts[k] - bl[qMin(k, bl.size() - 1)]).length() < 1e-4f;
+                auto mesure = [](const QVector<QVector3D> &v, double &L, QPointF &g) {
+                    L = 0; double gx = 0, gy = 0;
+                    for (int k = 1; k < v.size(); ++k) L += (v[k] - v[k - 1]).length();
+                    for (const QVector3D &q : v) { gx += q.x(); gy += q.y(); }
+                    g = QPointF(gx / v.size(), gy / v.size());
+                };
+                double L1, L2; QPointF g1, g2;
+                mesure(bl, L1, g1); mesure(pts, L2, g2);
+                const bool estLeChoix = std::fabs(L1 - L2) < 0.01 * L2 && QLineF(g1, g2).length() < 0.5;
                 if (dedans && !estLeChoix) ilots << bl;
             }
             if (!ilots.isEmpty() &&
