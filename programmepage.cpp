@@ -944,7 +944,14 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             const QStringList ins = InsertNcEditor::lignes(b.data, &resume, &err);
             if (!err.isEmpty() || ins.isEmpty()) { skipNote(b, err.isEmpty() ? QStringLiteral("fichier vide") : err); continue; }
             auto ajoute = [&](const QString &code, GCodeLine::Type ty) {
-                GCodeLine l; l.type = ty; l.code = code; l.blockId = b.id; lines << l;
+                GCodeLine l; l.type = ty; l.code = code; l.blockId = b.id;
+                if (ty == GCodeLine::Comment) {          // la sortie écrit « ( comment ) »
+                    QString t = code.trimmed();
+                    if (t.startsWith('(')) t.remove(0, 1);
+                    if (t.endsWith(')')) t.chop(1);
+                    l.comment = t.trimmed();
+                }
+                lines << l;
             };
             ajoute("( Insertion : " + QString(resume).replace("<br>", " - ").replace('(', '[').replace(')', ']') + " )", GCodeLine::Comment);
             for (const QString &l : ins) ajoute(l, l.trimmed().startsWith('(') ? GCodeLine::Comment : GCodeLine::Other);
