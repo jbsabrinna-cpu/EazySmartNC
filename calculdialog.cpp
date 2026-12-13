@@ -180,14 +180,15 @@ void CalculDialog::majTexte()
         d = QString("Bloc %1/%2").arg(bl).arg(nb);
         const QString nom = m_noms.value(bl - 1);
         if (!nom.isEmpty()) d += QString::fromUtf8(" – ") + nom;
-        static const char *phases[] = {"", "ébauche couche", "finition couche", "balayage ligne"};
-        if (ph >= 1 && ph <= 3 && ne > 0)
+        static const char *phases[] = {"", "ébauche couche", "finition couche", "balayage ligne", "matière restante : ligne"};
+        if (ph >= 1 && ph <= 4 && ne > 0)
             d += QString::fromUtf8(" · %1 %2/%3").arg(QString::fromUtf8(phases[ph])).arg(et).arg(ne);
     }
     m_detail->setText(d);
     double frac = 0;
-    if (ne > 0 && ph >= 1 && ph <= 3) {
-        static const double base[] = {0, 0.0, 0.4, 0.7}, poids[] = {0, 0.4, 0.3, 0.3};
+    if (ne > 0 && ph >= 1 && ph <= 4) {
+        // 4 = matière restante (rejoue tout le G-code d'avant) : début du bloc
+        static const double base[] = {0, 0.0, 0.4, 0.7, 0.0}, poids[] = {0, 0.4, 0.3, 0.3, 0.15};
         frac = base[ph] + poids[ph] * qBound(0.0, double(et) / ne, 1.0);
     }
     double total = 0, fait = 0;
@@ -215,5 +216,7 @@ void CalculDialog::terminer()
 {
     m_fini = true;
     m_timer->stop();
+    m_barre->setValue(1000);
+    m_pct->setText("100 %");
     QDialog::accept();
 }

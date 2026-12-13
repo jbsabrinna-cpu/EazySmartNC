@@ -843,7 +843,14 @@ struct Matiere {
         int T = 0; Forme F = sF; double R = F.R;
         const Disque *dq = (aOutil && R > 0) ? &disque(F) : nullptr;
         QHash<int, Forme> outils;
+        const int nLignes = int(lignes.size());
+        const bool suivi = nLignes > 20000;            // gros programme d'avant : on montre l'avancement
+        int iLigne = 0;
         for (const GCodeLine &l : lignes) {
+            if (suivi && (++iLigne % 4000) == 0) {
+                Progression::phase = 4; Progression::nbEtapes = nLignes; Progression::etape = iLigne;
+                if (Progression::annuler) break;
+            }
             QString c = l.code;
             const int p = c.indexOf('(');
             if (p >= 0) c.truncate(p);
