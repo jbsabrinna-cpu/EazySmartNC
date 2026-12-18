@@ -356,6 +356,15 @@ protected:
         connect(m_view,&Sim3DWidget::playingChanged,this,[this](bool p){
             m_btnPlay->setVisible(!p); m_btnPause->setVisible(p);
         });
+        // Parcours prêt : on lance le bloc cliqué pendant la préparation
+        connect(m_view,&Sim3DWidget::parcoursPret,this,[this]{
+            m_parcoursPret = true;
+            if (m_partieEnAttente >= 0) {
+                const int k = m_partieEnAttente;
+                m_partieEnAttente = -1;
+                QTimer::singleShot(0, this, [this, k]{ simulerPartie(k); });
+            }
+        });
         // Suivi ligne + position outil dans les vues 2D
         connect(m_view,&Sim3DWidget::currentLineChanged,this,[this](int li){
             highlightLine(li);
@@ -405,6 +414,7 @@ protected:
             updateLegend(m_pendingGcode);
             m_view->fitAll();
             m_lblInfo->setText(QString::fromUtf8("Préparation de la vue 3D…"));
+            m_parcoursPret = false; m_partieEnAttente = -1;
             m_view->buildMovesOnlyAsync(m_pendingGcode,extractRTool(m_pendingGcode));
             // Plan 2D : calculé seulement quand il est affiché (sinon au passage en Plan 2D)
             if(m_plan2D && m_viewStack && m_viewStack->currentIndex()==1) m_plan2D->loadFromGCode(m_pendingGcode);
@@ -524,6 +534,8 @@ private:
     int           m_stopLine   =-1;      // ligne de fin de la partie simulée (-1 = tout)
     int           m_secActive  =-1;
     bool          m_aPartirDe  =false;   // false : seulement la partie ; true : de la partie jusqu'à la fin
+    bool          m_parcoursPret = true;  // false pendant la préparation du parcours (lecture en tâche de fond)
+    int           m_partieEnAttente = -1; // partie cliquée pendant la préparation
 
     // ── Vue BLOCS / G-CODE (comme la page Exécution) ──
     QStackedWidget *m_pileVue  =nullptr;
@@ -737,6 +749,11 @@ private:
     void simulerPartie(int k)
     {
         if (!m_view || k < 0 || k >= m_secs.size()) return;
+        if (!m_parcoursPret) {               // pas encore prêt : on le fera dès que possible
+            m_partieEnAttente = k;
+            if (m_lblInfo) m_lblInfo->setText(TRF("Préparation du parcours… « %1 » sera simulé dès que c'est prêt").arg(m_secs[k].nom));
+            return;
+        }
         m_view->pause();
         m_view->seekToLine(m_secs[k].debut);
         highlightLine(m_secs[k].debut);
@@ -846,6 +863,7 @@ private:
 
             m_view->fitAll();
             m_lblInfo->setText(QString::fromUtf8("Préparation de la vue 3D…"));
+            m_parcoursPret = false; m_partieEnAttente = -1;
             m_view->buildMovesOnlyAsync(gcode, extractRTool(gcode));   // lecture dans un autre fil : l'écran reste libre
 
             qDebug() << "[SIM] brut + lancement lecture" << chronoVue.elapsed() << "ms";
