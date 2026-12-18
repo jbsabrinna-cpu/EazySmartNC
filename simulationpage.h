@@ -354,6 +354,12 @@ protected:
         // Suivi ligne + position outil dans les vues 2D
         connect(m_view,&Sim3DWidget::currentLineChanged,this,[this](int li){
             highlightLine(li);
+            majSommaire(li);
+            if (m_stopLine >= 0 && li > m_stopLine) {     // fin de la partie simulée
+                m_stopLine = -1;
+                if (m_view) m_view->pause();
+                if (m_lblInfo) m_lblInfo->setText(TRF("Partie simulée jusqu'au bout."));
+            }
             // Synchroniser position outil dans plan 2D
             if(m_plan2D && m_view){
                 QVector3D pos = m_view->property("toolPos").value<QVector3D>();
@@ -401,7 +407,7 @@ protected:
     }
 
 private slots:
-    void onPlay()  { if(m_view) m_view->play(); }
+    void onPlay()  { if(m_view) m_view->play(); }   // garde l'arrêt de fin de partie s'il y en a un
     void onTogglePlanView() {
         if(!m_viewStack) return;
         bool goingTo2D = (m_viewStack->currentIndex() == 0);
@@ -416,6 +422,7 @@ private slots:
         }
     }
     void onPause() { if(m_view) m_view->pause(); }
+    void toutSimuler() { m_stopLine = -1; }
     void onReset() {
         if(!m_view) return;
         m_view->resetSim();
@@ -504,6 +511,94 @@ private:
     QLabel       *m_lblFace    =nullptr;   // overlay analyse face
     QLabel       *m_lblLegend  =nullptr;   // légende couleurs chemin outil
 
+    // ── Sommaire (chapitres, blocs) : clic = simuler seulement cette partie ──
+    struct SimSec { QString nom, note; int debut = 0, fin = 0, niv = 0; };
+    QListWidget  *m_sommaire   =nullptr;
+    QVector<SimSec> m_secs;
+    int           m_stopLine   =-1;      // ligne de fin de la partie simulée (-1 = tout)
+    int           m_secActive  =-1;
+
+    void remplirSommaire(const QVector<GCodeLine> &gcode)
+    {
+        if (!m_sommaire) return;
+        static const QRegularExpression reChap(R"(==\s*CHAPITRE\s*:\s*(.*?)\s*==)");
+        static const QRegularExpression reBloc(R"(==\s*BLOC\s+\d+\s*:\s*([^:]+?)\s*(?::\s*(.*?))?\s*==)");
+        m_secs.clear();
+        m_secActive = -1;
+        for (int i = 0; i < gcode.size(); ++i) {
+            QString c = gcode[i].comment.trimmed();
+            if (c.isEmpty()) {
+                const QString code = gcode[i].code.trimmed();
+                if (code.startsWith('(')) c = code.mid(1).chopped(code.endsWith(')') ? 1 : 0).trimmed();
+            }
+            if (c.isEmpty()) continue;
+            if (c.startsWith("Note :", Qt::CaseInsensitive)) {
+                if (!m_secs.isEmpty()) m_secs.last().note = c.mid(6).trimmed();
+                continue;
+            }
+            QRegularExpressionMatch m = reChap.match(c);
+            SimSec x; x.debut = i;
+            if (m.hasMatch()) { x.nom = m.captured(1); x.niv = 0; }
+            else if ((m = reBloc.match(c)).hasMatch()) {
+                x.nom = m.captured(2).trimmed().isEmpty() ? m.captured(1).trimmed() : m.captured(2).trimmed();
+                x.niv = 1;
+            } else continue;
+            m_secs << x;
+        }
+        // Fin d'une partie : juste avant la partie suivante de même niveau ou au-dessus
+        for (int k = 0; k < m_secs.size(); ++k) {
+            m_secs[k].fin = gcode.size() - 1;
+            for (int j = k + 1; j < m_secs.size(); ++j)
+                if (m_secs[j].niv <= m_secs[k].niv) { m_secs[k].fin = m_secs[j].debut - 1; break; }
+        }
+        m_sommaire->clear();
+        bool chapitre = false;
+        for (int k = 0; k < m_secs.size(); ++k) {
+            const SimSec &x = m_secs[k];
+            if (x.niv == 0) chapitre = true;
+            QString t = x.niv == 0 ? x.nom.toUpper() : ((chapitre ? QStringLiteral("      ") : QString()) + x.nom);
+            if (!x.note.isEmpty()) t += QString::fromUtf8("\n      ✎ ") + x.note;
+            auto *it = new QListWidgetItem(t, m_sommaire);
+            it->setData(Qt::UserRole, k);
+            it->setData(Qt::UserRole + 1, t);
+            QFont f = it->font(); f.setBold(x.niv == 0); f.setPointSizeF(x.niv == 0 ? 10 : 9); it->setFont(f);
+            it->setForeground(QColor(x.niv == 0 ? "#1E3D1A" : "#202020"));
+        }
+        if (m_secs.isEmpty())
+            new QListWidgetItem(TRF("Pas de chapitre ni de bloc (programme sans repères EazySmartNC)"), m_sommaire);
+    }
+
+    // Partie en cours surlignée en vert (le chapitre et son bloc)
+    void majSommaire(int li)
+    {
+        if (!m_sommaire || m_secs.isEmpty()) return;
+        for (int j = 0; j < m_sommaire->count(); ++j) {
+            QListWidgetItem *it = m_sommaire->item(j);
+            const int k = it->data(Qt::UserRole).toInt();
+            if (k < 0 || k >= m_secs.size()) continue;
+            const bool dedans = li >= m_secs[k].debut && li <= m_secs[k].fin;
+            const bool deja = it->background().style() != Qt::NoBrush;
+            if (dedans == deja) continue;
+            it->setBackground(dedans ? QBrush(QColor("#B9E3A3")) : QBrush(Qt::NoBrush));
+            it->setText((dedans ? QString::fromUtf8("▶ ") : QString()) + it->data(Qt::UserRole + 1).toString());
+            if (dedans && m_secs[k].niv == 1) m_sommaire->scrollToItem(it);
+        }
+    }
+
+    // Simuler seulement une partie : la matière d'avant est calculée d'un coup,
+    // puis la partie se joue et la simu s'arrête à sa fin
+    void simulerPartie(int k)
+    {
+        if (!m_view || k < 0 || k >= m_secs.size()) return;
+        m_view->pause();
+        m_view->seekToLine(m_secs[k].debut);
+        highlightLine(m_secs[k].debut);
+        m_stopLine = m_secs[k].fin;
+        if (m_lblInfo) m_lblInfo->setText(TRF("Simulation de : %1 (lignes %2 à %3)")
+                                              .arg(m_secs[k].nom).arg(m_secs[k].debut + 1).arg(m_secs[k].fin + 1));
+        m_view->play();
+    }
+
     // ── Peupler la liste avec les lignes G-code ──────────────────
     void populateGcodeList(const QVector<GCodeLine> &gcode)
     {
@@ -531,6 +626,7 @@ private:
         m_highlightedRow=-1;
         m_gcodeList->addItems(lignes);
         m_gcodeList->setUpdatesEnabled(true);
+        remplirSommaire(gcode);
         qDebug() << "[SIM] liste G-code :" << gcode.size() << "lignes en" << chrono.elapsed() << "ms";
     }
 
@@ -871,7 +967,30 @@ private:
 
         auto *lblCode=new QLabel("G-code programme");
         lblCode->setStyleSheet("font-size:10px;font-weight:700;color:#00AA00;");
-        lv->addWidget(lblCode);
+
+        // Sommaire au-dessus du G-code (séparation réglable)
+        auto *splSom = new QSplitter(Qt::Vertical);
+        splSom->setChildrenCollapsible(false);
+        auto *haut = new QWidget; auto *vh = new QVBoxLayout(haut);
+        vh->setContentsMargins(0,0,0,0); vh->setSpacing(2);
+        auto *lblSom = new QLabel(TRF("Sommaire — clic : simuler seulement cette partie"));
+        lblSom->setStyleSheet("font-size:10px;font-weight:700;color:#00AA00;");
+        vh->addWidget(lblSom);
+        m_sommaire = new QListWidget;
+        m_sommaire->setFocusPolicy(Qt::NoFocus);
+        m_sommaire->setSelectionMode(QAbstractItemView::NoSelection);
+        m_sommaire->setWordWrap(true);
+        m_sommaire->setSpacing(1);
+        m_sommaire->setStyleSheet("QListWidget{background:#FFFFFF;border:1px solid #808080;}");
+        m_sommaire->setToolTip(TRF("Clic sur un chapitre ou un bloc : la matière d'avant est calculée, puis seule cette partie est simulée"));
+        connect(m_sommaire, &QListWidget::itemClicked, this, [this](QListWidgetItem *it){
+            simulerPartie(it->data(Qt::UserRole).toInt());
+        });
+        vh->addWidget(m_sommaire, 1);
+        splSom->addWidget(haut);
+        auto *bas = new QWidget; auto *vb = new QVBoxLayout(bas);
+        vb->setContentsMargins(0,0,0,0); vb->setSpacing(2);
+        vb->addWidget(lblCode);
 
         m_gcodeList=new QListWidget;
         m_gcodeList->setSelectionMode(QAbstractItemView::SingleSelection);
@@ -887,7 +1006,11 @@ private:
             "QListWidget::item:selected{background:#eafaea;color:#111122;"
             "border:2px solid #1f9e1f;}");   // cadre vert rectangulaire
         m_gcodeList->addItem(TRF("(aucun programme chargé)"));
-        lv->addWidget(m_gcodeList, 1);
+        vb->addWidget(m_gcodeList, 1);
+        splSom->addWidget(bas);
+        splSom->setStretchFactor(0, 1);
+        splSom->setStretchFactor(1, 2);
+        lv->addWidget(splSom, 1);
 
         // ── Checkboxes cachées (pilotées via softkeys du bas) ──
         m_chkPath   = new QCheckBox("Chemin",     this); m_chkPath->setChecked(false);   m_chkPath->setVisible(false);  // masqué au démarrage
@@ -947,6 +1070,7 @@ private:
         // btnClearMesure connecté depuis MainWindow via skClearMesure()
         connect(m_gcodeList, &QListWidget::itemClicked, this, [this](QListWidgetItem *item){
             int row = m_gcodeList->row(item);
+            m_stopLine = -1;                       // on reprend la simulation normale
             highlightLine(row);
             if (m_view) m_view->seekToLine(row);   // la simu se place sur cette ligne
             emit gotoLineRequested(row+1);
