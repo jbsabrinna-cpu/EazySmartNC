@@ -945,6 +945,13 @@ void MainWindow::construirePageManuel()
         t->start(250);
     }
     // Palpage coin : angle + origine X/Y (coin en coordonnées machine) en une seule écriture
+    // Coin sans ROT : X / Y du coin seulement, la rotation de l'origine ne change pas
+    m_zoneImd->ecrireCoin = [this](int no, double x, double y) {
+        if (!bridge || !bridge->connecte()) return -1;
+        const int rc = bridge->ecrireOrigines({ { no, 0, x }, { no, 1, y } });
+        OriginesStore::instance().relireUne(bridge, no);
+        return rc;
+    };
     m_zoneImd->ecrireRotationCoin = [this](int no, double angle, double x, double y) {
         if (!bridge || !bridge->connecte()) return -1;
         const int rc = bridge->ecrireOrigines({ { no, 0, x }, { no, 1, y }, { no, 3, angle } });

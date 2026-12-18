@@ -694,7 +694,8 @@ void ZoneImd::construirePalpage()
     vc->addWidget(q);
     auto *aideChoix = new QLabel(TRF("Choisis la fonction dans les softkeys en bas :\n"
                                      "  ROT : angle de la pièce posée de travers (2 points sur un côté)\n"
-                                     "  Coin : ROT + origine X/Y sur le coin (3e point sur l'autre côté)\n"
+                                     "  Coin ROT : ROT + origine X/Y sur le coin (2 points par côté)\n"
+                                     "  Coin sans ROT : X/Y à l'intersection de 2 côtés quelconques (pentes), rotation non touchée\n"
                                      "  Face : origine sur une face (X, Y ou Z), avec le rayon de l'outil\n"
                                      "  Milieu X / Milieu Y : milieu entre deux faces opposées\n"
                                      "  Centre : X puis Y, centre d'une poche, d'un alésage ou d'un îlot"), choix);
@@ -776,9 +777,11 @@ void ZoneImd::construirePalpage()
 
 void ZoneImd::choisirTache(int tache, bool coin)
 {
-    if (tache == TRot) {
+    if (tache == TRot || tache == TCoinSansRot) {
+        m_sansRot = tache == TCoinSansRot;
         m_tache = TRot; m_ptsRot.clear();
-        m_coinRot = coin; m_dirCoin.clear(); m_ptCoinPris = false;
+        m_coinRot = coin || m_sansRot; m_dirCoin.clear(); m_ptsCoin.clear();
+        m_lblRotTitre->setText(m_sansRot ? TRF("Coin sans ROT") : m_coinRot ? TRF("Coin ROT") : TRF("Palpage rotation"));
         const int act = wcsActif ? wcsActif() : 0;
         m_spinRotNo->setValue(act >= 1 ? act : 1);
         const double d = diametreOutil ? diametreOutil() : 0.0;
@@ -1031,6 +1034,7 @@ void RotationWidget::paintEvent(QPaintEvent *)
     p.drawText(QPointF(160, 125), "X");
     p.drawText(QPointF(-185, -110), "Y");
     // Pièce de travers (angle mesuré, sinon 8° pour l'exemple)
+    if (m_pentes) { dessinPentes(p); return; }
     const double a = m_mesure ? qBound(-25.0, m_angle, 25.0) : 8.0;
     p.save();
     p.rotate(-a);                                       // Y vers le haut : angle positif = sens trigo
@@ -1061,24 +1065,27 @@ void RotationWidget::paintEvent(QPaintEvent *)
     const QPointF fl = flecheEcran(m_dir);
     point(p1, fl, "1", m_nb >= 1, m_nb == 0);
     point(p2, fl, "2", m_nb >= 2, m_nb == 1);
-    // Coin : point 3 sur le côté perpendiculaire, coin à l'intersection
+    // Coin : points 3 et 4 sur le côté perpendiculaire, coin à l'intersection
     if (m_coin && !m_dirCoin.isEmpty()) {
         const QPointF f3 = flecheEcran(m_dirCoin);
-        QPointF p3, coin;
-        if (m_dir.startsWith('Y')) {                    // côté 1 horizontal, côté 3 vertical
+        QPointF p3, p4, coin;
+        if (m_dir.startsWith('Y')) {                    // côté 1 horizontal, côté 2 vertical
             const double x = m_dirCoin == "X+" ? -110 : 110;
             const double y1 = p1.y();
-            p3 = { x, y1 / 2.0 };
+            p3 = { x, y1 * 0.45 };
+            p4 = { x, -y1 * 0.45 };
             coin = { x, y1 };
         } else {
             const double y = m_dirCoin == "Y+" ? 70 : -70;
             const double x1 = p1.x();
-            p3 = { x1 / 2.0, y };
+            p3 = { x1 * 0.45, y };
+            p4 = { -x1 * 0.45, y };
             coin = { x1, y };
         }
         p.setPen(QPen(QColor("#E24B4A"), 3));
-        p.drawLine(coin, p3 + (p3 - coin) * 0.6);
-        point(p3, f3, "3", m_coinPris, m_nb >= 2 && !m_coinPris);
+        p.drawLine(coin, p4 + (p4 - coin) * 0.15);
+        point(p3, f3, "3", m_nbCoin >= 1, m_nb >= 2 && m_nbCoin == 0);
+        point(p4, f3, "4", m_nbCoin >= 2, m_nb >= 2 && m_nbCoin == 1);
         p.setPen(QPen(QColor("#A32D2D"), 2));
         p.setBrush(QColor("#E24B4A"));
         p.drawEllipse(coin, 6, 6);
@@ -1092,6 +1099,50 @@ void RotationWidget::paintEvent(QPaintEvent *)
     }
 }
 
+// « Coin sans ROT » : deux pentes (forme en V, sommet cassé), points 1-2
+// sur la 1re, 3-4 sur la 2e, prolongements en pointillé jusqu'au coin calculé
+void RotationWidget::dessinPentes(QPainter &p)
+{
+    const QPointF C(0, -95);                            // coin calculé (intersection)
+    const QPointF g(-150, 95), d(150, 95);              // bas des pentes
+    auto sur = [](QPointF a, QPointF b, double t) { return a + (b - a) * t; };
+    const QPointF g1 = sur(C, g, 0.22), d1 = sur(C, d, 0.22);   // sommet cassé (chanfrein)
+    QPolygonF piece{ g, g1, d1, d, QPointF(150, 120), QPointF(-150, 120) };
+    p.setPen(QPen(QColor("#3E6E9E"), 2));
+    p.setBrush(QColor("#D5E3F2"));
+    p.drawPolygon(piece);
+    p.setPen(QPen(QColor("#E24B4A"), 3));
+    p.drawLine(g1, sur(C, g, 0.95));
+    p.drawLine(d1, sur(C, d, 0.95));
+    p.setPen(QPen(QColor("#606060"), 1.5, Qt::DashLine));
+    p.drawLine(C, g1);
+    p.drawLine(C, d1);
+    auto point = [&](const QPointF &c, const QPointF &n, const QString &t, bool fait, bool suivant) {
+        const QPointF o = c + n * 16;                   // centre de l'outil devant la pente
+        p.setPen(QPen(fait ? QColor("#3B6D11") : QColor("#A32D2D"), 2));
+        p.setBrush(fait ? QColor("#97C459") : (suivant ? QColor("#F7C1C1") : QColor("#FFFFFF")));
+        p.drawEllipse(o, 10, 10);
+        p.setPen(QColor("#202020"));
+        p.drawText(o + QPointF(-4, 5), t);
+    };
+    auto normale = [](QPointF a, QPointF b) {           // vers l'extérieur (au-dessus de la pente)
+        const QPointF u = (b - a) / std::hypot(b.x() - a.x(), b.y() - a.y());
+        QPointF n(-u.y(), u.x());
+        if (n.y() > 0) n = -n;
+        return n;
+    };
+    const QPointF ng = normale(C, g), nd = normale(C, d);
+    point(sur(C, g, 0.45), ng, "1", m_nb >= 1, m_nb == 0);
+    point(sur(C, g, 0.80), ng, "2", m_nb >= 2, m_nb == 1);
+    point(sur(C, d, 0.45), nd, "3", m_nbCoin >= 1, m_nb >= 2 && m_nbCoin == 0);
+    point(sur(C, d, 0.80), nd, "4", m_nbCoin >= 2, m_nb >= 2 && m_nbCoin == 1);
+    p.setPen(QPen(QColor("#A32D2D"), 2));
+    p.setBrush(QColor("#E24B4A"));
+    p.drawEllipse(C, 6, 6);
+    p.setPen(QColor("#0C447C"));
+    p.drawText(C + QPointF(12, 4), QString::fromUtf8("coin X / Y"));
+}
+
 QWidget *ZoneImd::construireRotation(QWidget *parent)
 {
     auto *w = new QWidget(parent);
@@ -1100,8 +1151,8 @@ QWidget *ZoneImd::construireRotation(QWidget *parent)
     ht->addWidget(m_rotDessin, 6);
     auto *vd = new QVBoxLayout; vd->setSpacing(5);
 
-    auto *lt = new QLabel(TRF("Palpage rotation"), w); lt->setStyleSheet(STYLE_TITRE);
-    vd->addWidget(lt);
+    m_lblRotTitre = new QLabel(TRF("Palpage rotation"), w); m_lblRotTitre->setStyleSheet(STYLE_TITRE);
+    vd->addWidget(m_lblRotTitre);
     const QString mono = "QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;color:#202020;"
                          "background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;padding:3px 6px;}";
 
@@ -1165,36 +1216,55 @@ double ZoneImd::angleRot(bool *ok) const
 // pièce (sens d'approche), pour passer par les points de contact.
 QPointF ZoneImd::coinRot(bool *ok) const
 {
+    // Coin = intersection des deux faces : chaque côté est la droite des
+    // centres outil (2 points), décalée du rayon vers la face touchée
+    // (sens d'approche). Marche pour un coin d'équerre ou deux pentes.
     if (ok) *ok = false;
-    bool okA = false;
-    angleRot(&okA);
-    if (!okA || !m_coinRot || !m_ptCoinPris || m_dirCoin.isEmpty()) return {};
+    if (!m_coinRot || m_ptsRot.size() < 2 || m_ptsCoin.size() < 2 || m_dirCoin.isEmpty()) return {};
     const double r = lire(m_editRayonRot);
-    const QPointF A = m_ptsRot[0], B = m_ptsRot[1];
-    const double L = std::hypot(B.x() - A.x(), B.y() - A.y());
-    QPointF u((B.x() - A.x()) / L, (B.y() - A.y()) / L);      // direction du côté 1
-    QPointF n(-u.y(), u.x());                                 // normale au côté 1
-    const QPointF d1 = flecheMachine(m_dirRot);
-    if (n.x() * d1.x() + n.y() * d1.y() < 0) n = -n;          // normale vers la pièce
-    const QPointF C1 = A + n * r;                             // point de contact sur le côté 1
-    // Côté 3 : direction n, normale ±u vers la pièce
-    QPointF n3 = u;
-    const QPointF d3 = flecheMachine(m_dirCoin);
-    if (n3.x() * d3.x() + n3.y() * d3.y() < 0) n3 = -n3;
-    const QPointF C3 = m_ptCoin + n3 * r;                     // point de contact sur le côté 3
-    // Intersection : C1 + u·t, avec (C1 + u·t − C3)·u = 0
-    const QPointF dC = C3 - C1;
-    const double t = dC.x() * u.x() + dC.y() * u.y();
+    auto face = [r](QPointF A, QPointF B, const QString &dir, QPointF &P, QPointF &u) {
+        const double L = std::hypot(B.x() - A.x(), B.y() - A.y());
+        if (L < 5.0) return false;                            // points trop proches
+        u = QPointF((B.x() - A.x()) / L, (B.y() - A.y()) / L);
+        QPointF n(-u.y(), u.x());
+        const QPointF d = flecheMachine(dir);
+        if (n.x() * d.x() + n.y() * d.y() < 0) n = -n;        // vers la face touchée
+        P = A + n * r;
+        return true;
+    };
+    QPointF P1, u1, P2, u2;
+    if (!face(m_ptsRot[0], m_ptsRot[1], m_dirRot, P1, u1)) return {};
+    if (!face(m_ptsCoin[0], m_ptsCoin[1], m_dirCoin, P2, u2)) return {};
+    const double den = u1.x() * u2.y() - u1.y() * u2.x();    // sinus de l'angle entre les côtés
+    if (std::fabs(den) < std::sin(qDegreesToRadians(5.0))) return {};   // presque parallèles
+    const QPointF w = P2 - P1;
+    const double t = (w.x() * u2.y() - w.y() * u2.x()) / den;
     if (ok) *ok = true;
-    return C1 + u * t;
+    return P1 + u1 * t;
+}
+
+double ZoneImd::angleCotes(bool *ok) const
+{
+    // Angle du coin, entre les deux côtés pris depuis le coin vers leurs points
+    if (ok) *ok = false;
+    bool okC = false;
+    const QPointF c = coinRot(&okC);
+    if (!okC) return 0.0;
+    const QPointF v1 = (m_ptsRot[0] + m_ptsRot[1]) / 2.0 - c;
+    const QPointF v2 = (m_ptsCoin[0] + m_ptsCoin[1]) / 2.0 - c;
+    const double n1 = std::hypot(v1.x(), v1.y()), n2 = std::hypot(v2.x(), v2.y());
+    if (n1 < 1e-6 || n2 < 1e-6) return 0.0;
+    const double cs = qBound(-1.0, (v1.x() * v2.x() + v1.y() * v2.y()) / (n1 * n2), 1.0);
+    if (ok) *ok = true;
+    return qRadiansToDegrees(std::acos(cs));
 }
 
 void ZoneImd::sensRot(const QString &dir)
 {
-    if (m_ptsRot.size() < 2) {                               // points 1 et 2 : côté palpé
+    if (m_ptsRot.size() < 2) {                               // points 1 et 2 : 1er côté
         if (m_dirRot != dir) { m_dirRot = dir; m_ptsRot.clear(); m_lblRotMsg->clear(); }
-    } else if (m_coinRot && dir[0] != m_dirRot[0]) {         // point 3 : côté perpendiculaire
-        if (m_dirCoin != dir) { m_dirCoin = dir; m_ptCoinPris = false; m_lblRotMsg->clear(); }
+    } else if (m_coinRot && (m_sansRot || dir[0] != m_dirRot[0])) {   // points 3 et 4 : 2e côté
+        if (m_dirCoin != dir) { m_dirCoin = dir; m_ptsCoin.clear(); m_lblRotMsg->clear(); }
     }
     majRotation();
 }
@@ -1205,9 +1275,8 @@ void ZoneImd::memoriserRot()
     const QPointF pos(posMachine(0), posMachine(1));
     if (m_ptsRot.size() < 2) {
         m_ptsRot.append(pos);
-    } else if (m_coinRot && !m_dirCoin.isEmpty() && !m_ptCoinPris) {
-        m_ptCoin = pos;
-        m_ptCoinPris = true;
+    } else if (m_coinRot && !m_dirCoin.isEmpty() && m_ptsCoin.size() < 2) {
+        m_ptsCoin.append(pos);
     } else {
         return;
     }
@@ -1223,10 +1292,13 @@ void ZoneImd::majRotation()
     bool okCoin = false;
     const QPointF coin = coinRot(&okCoin);
     m_rotDessin->setEtat(m_dirRot, m_ptsRot.size(), a, ok);
-    m_rotDessin->setCoin(m_coinRot, m_dirCoin, m_ptCoinPris);
+    m_rotDessin->setCoin(m_coinRot, m_dirCoin, m_ptsCoin.size(), m_sansRot);
 
     const QString d = signe(m_dirRot);
-    const QString cote = m_dirRot.startsWith('X') ? TRF("un côté le long de Y") : TRF("un côté le long de X");
+    const QString cote = m_sansRot ? TRF("la 1re pente")
+                       : m_dirRot.startsWith('X') ? TRF("un côté le long de Y") : TRF("un côté le long de X");
+    bool okAng = false;
+    const double angC = angleCotes(&okAng);
     QString c;
     if (m_ptsRot.isEmpty())
         c = TRF("Point 1 : choisis le sens dans les softkeys (%1), viens tangenter %2, puis « Mémoriser ».").arg(d, cote);
@@ -1235,10 +1307,17 @@ void ZoneImd::majRotation()
     else if (!ok)
         c = TRF("Points trop proches (moins de 5 mm) : recommence en les écartant.");
     else if (m_coinRot && m_dirCoin.isEmpty())
-        c = m_dirRot.startsWith('Y') ? TRF("Point 3 (coin) : choisis X+ ou X− selon le côté à palper.")
+        c = m_sansRot ? TRF("Point 3 : choisis le sens (X+ X− Y+ Y−) pour palper la 2e pente.")
+          : m_dirRot.startsWith('Y') ? TRF("Point 3 (coin) : choisis X+ ou X− selon le côté à palper.")
                                      : TRF("Point 3 (coin) : choisis Y+ ou Y− selon le côté à palper.");
-    else if (m_coinRot && !m_ptCoinPris)
+    else if (m_coinRot && m_ptsCoin.isEmpty())
         c = TRF("Point 3 : viens tangenter l'autre côté en %1, puis « Mémoriser ».").arg(signe(m_dirCoin));
+    else if (m_coinRot && m_ptsCoin.size() == 1)
+        c = TRF("Point 4 : sur ce même côté, le plus loin possible du point 3, toujours en %1, puis « Mémoriser ».").arg(signe(m_dirCoin));
+    else if (m_coinRot && !okCoin)
+        c = TRF("Coin impossible : points 3–4 trop proches ou côtés presque parallèles. « Recommencer ».");
+    else if (m_sansRot)
+        c = TRF("Coin mesuré : « Écrire origine actuelle » ou « Écrire dans » le n° choisi (X + Y, la rotation n'est pas touchée).");
     else if (m_coinRot)
         c = TRF("Angle et coin mesurés : « Écrire origine actuelle » ou « Écrire dans » le n° choisi (angle + X + Y).");
     else
@@ -1248,14 +1327,20 @@ void ZoneImd::majRotation()
     QStringList pts;
     for (int i = 0; i < m_ptsRot.size(); ++i)
         pts << QString("P%1  X %2  Y %3").arg(i + 1).arg(nombre(m_ptsRot[i].x(), 3), 10).arg(nombre(m_ptsRot[i].y(), 3), 10);
-    if (m_ptCoinPris)
-        pts << QString("P3  X %1  Y %2").arg(nombre(m_ptCoin.x(), 3), 10).arg(nombre(m_ptCoin.y(), 3), 10);
+    for (int i = 0; i < m_ptsCoin.size(); ++i)
+        pts << QString("P%1  X %2  Y %3").arg(i + 3).arg(nombre(m_ptsCoin[i].x(), 3), 10).arg(nombre(m_ptsCoin[i].y(), 3), 10);
     if (m_ptsRot.size() == 2)
         pts << TRF("Écart P1–P2 : %1").arg(nombre(std::hypot(m_ptsRot[1].x() - m_ptsRot[0].x(),
                                                               m_ptsRot[1].y() - m_ptsRot[0].y()), 3));
     m_lblRotPts->setText(pts.join("\n"));
     m_lblRotPts->setVisible(!pts.isEmpty());
-    m_lblRotAngle->setText(ok ? TRF("Angle de rotation basique : %1").arg(deg(a)) : TRF("Angle de rotation basique : —"));
+    if (m_sansRot)
+        m_lblRotAngle->setText(okAng ? TRF("Angle entre les côtés : %1").arg(deg(angC)) : TRF("Angle entre les côtés : —"));
+    else {
+        QString t = ok ? TRF("Angle de rotation basique : %1").arg(deg(a)) : TRF("Angle de rotation basique : —");
+        if (m_coinRot && okAng) t += TRF("\nÉquerrage du coin : %1").arg(deg(angC));
+        m_lblRotAngle->setText(t);
+    }
     m_lblRotCoin->setVisible(m_coinRot);
     m_lblRotCoin->setText(okCoin ? TRF("Coin (machine) : X %1  Y %2").arg(nombre(coin.x(), 3), nombre(coin.y(), 3))
                                  : TRF("Coin (machine) : —"));
@@ -1276,6 +1361,7 @@ void ZoneImd::ecrireRotCible(int no)
     if (!ok) return;
     bool okCoin = false;
     coinRot(&okCoin);
+    if (m_sansRot && !okCoin) return;
     ecrireRot(a, m_coinRot && okCoin, no);
 }
 
@@ -1293,7 +1379,12 @@ void ZoneImd::ecrireRot(double angle, bool avecCoin, int no)
     }
     int rc = -1;
     QPointF coin;
-    if (avecCoin) {
+    if (avecCoin && m_sansRot) {                      // Coin sans ROT : X / Y seulement
+        bool ok = false;
+        coin = coinRot(&ok);
+        if (!ok || !ecrireCoin) return;
+        rc = ecrireCoin(no, coin.x(), coin.y());
+    } else if (avecCoin) {
         bool ok = false;
         coin = coinRot(&ok);
         if (!ok || !ecrireRotationCoin) return;
@@ -1305,7 +1396,12 @@ void ZoneImd::ecrireRot(double angle, bool avecCoin, int no)
     QString msg;
     const QString lib = libelleOrigine ? libelleOrigine(no) : QString::number(no);
     if (rc == 0) {
-        if (avecCoin) {
+        if (avecCoin && m_sansRot) {
+            msg = TRF("✓  Coin X %1 Y %2 écrit dans l'origine %3 (rotation non modifiée)")
+                      .arg(nombre(coin.x(), 3), nombre(coin.y(), 3), lib);
+            ajouterHistorique(TRF("Palpage coin sans ROT origine %1 : X %2, Y %3")
+                                  .arg(no).arg(nombre(coin.x(), 3), nombre(coin.y(), 3)));
+        } else if (avecCoin) {
             msg = TRF("✓  Rotation %1 + coin X %2 Y %3 écrits dans l'origine %4")
                       .arg(deg(angle), nombre(coin.x(), 3), nombre(coin.y(), 3), lib);
             ajouterHistorique(TRF("Palpage coin origine %1 : %2, X %3, Y %4")
@@ -1314,7 +1410,7 @@ void ZoneImd::ecrireRot(double angle, bool avecCoin, int no)
             msg = TRF("✓  Rotation %1 écrite dans l'origine %2").arg(deg(angle)).arg(lib);
             ajouterHistorique(TRF("Rotation de base origine %1 = %2").arg(no).arg(deg(angle)));
         }
-        if (wcsActif && wcsActif() == no && qAbs(angle) > 1e-9)
+        if (!m_sansRot && wcsActif && wcsActif() == no && qAbs(angle) > 1e-9)
             msg += TRF("\nOrigine active : la rotation s'applique tout de suite (programmes et DRO).");
     } else if (rc == 7) msg = TRF("⚠  CNC12 refuse : programme ou IMD en cours");
     else if (rc == -1)  msg = TRF("⚠  CNC12 n'est pas connecté");
@@ -1326,8 +1422,8 @@ void ZoneImd::ecrireRot(double angle, bool avecCoin, int no)
 
 // ═════════════════════════════════════════════════════════════
 //  Softkeys du palpage, avec icônes (façon TNC)
-//   Barre 0 : ROT | Coin | Face | Milieu X | Milieu Y | Centre | … | Fin
-//   Barre 1 : X+ | X− | Y+ | Y− | Mémoriser | Coin | Recommencer | Initial. ROT | Écrire | Retour
+//   Barre 0 : ROT | Coin ROT | Coin sans ROT | Face | Milieu X | Milieu Y | Centre | … | Fin
+//   Barre 1 : X+ | X− | Y+ | Y− | Mémoriser | Recommencer | Initial. ROT | Écrire act. | Écrire dans | Retour
 //   Barre 2 : (Face, Milieu, Centre : les flèches sont sur le dessin) … | Retour
 // ═════════════════════════════════════════════════════════════
 namespace {
@@ -1353,10 +1449,22 @@ QIcon iconePalpage(const QString &t)
         p.setPen(QPen(QColor("#EF9F27"), 2)); p.setBrush(Qt::NoBrush);
         p.drawArc(QRectF(-4, 22, 40, 40), 0, 14 * 16);
         p.setPen(QPen(noir, 1.5)); p.drawLine(QPointF(8, 46), QPointF(52, 46));
-    } else if (t == "COIN") {
-        p.setPen(QPen(noir, 2.5)); p.drawLine(QPointF(14, 8), QPointF(14, 44)); p.drawLine(QPointF(14, 44), QPointF(50, 44));
-        p.setPen(Qt::NoPen); p.setBrush(rouge); p.drawEllipse(QPointF(14, 44), 5, 5);
-        fleche(QPointF(30, 20), QPointF(18, 32), bleu, 1.6);
+    } else if (t == "COIN") {                                  // coin ROT : équerre machine en pointillé,
+        p.setPen(QPen(noir, 1.4, Qt::DashLine));                // pièce de travers en trait fort
+        p.drawLine(QPointF(10, 8), QPointF(10, 46)); p.drawLine(QPointF(10, 46), QPointF(50, 46));
+        const QPointF c(10, 46), a1(22, 6), a2(50, 34);         // côtés à ~18° (équerre tournée)
+        p.setPen(QPen(noir, 2.8)); p.drawLine(c, a1); p.drawLine(c, a2);
+        p.setPen(Qt::NoPen); p.setBrush(rouge);
+        for (double k : { 0.45, 0.8 }) { p.drawEllipse(c + (a1 - c) * k, 3, 3); p.drawEllipse(c + (a2 - c) * k, 3, 3); }
+        p.setPen(QPen(bleu, 1.6)); p.setBrush(Qt::NoBrush); p.drawEllipse(c, 4.5, 4.5);
+    } else if (t == "COINP") {                                 // coin sans ROT : deux pentes, coin prolongé
+        const QPointF c(28, 8), g(6, 50), d(50, 50);
+        const QPointF g1 = c + (g - c) * 0.3, d1 = c + (d - c) * 0.3;
+        p.setPen(QPen(noir, 1.4, Qt::DashLine)); p.drawLine(c, g1); p.drawLine(c, d1);
+        p.setPen(QPen(noir, 2.8)); p.drawLine(g1, g); p.drawLine(d1, d); p.drawLine(g1, d1);
+        p.setPen(Qt::NoPen); p.setBrush(rouge);
+        for (double k : { 0.5, 0.82 }) { p.drawEllipse(c + (g - c) * k, 3, 3); p.drawEllipse(c + (d - c) * k, 3, 3); }
+        p.setPen(QPen(bleu, 1.6)); p.setBrush(Qt::NoBrush); p.drawEllipse(c, 4.5, 4.5);
     } else if (t == "FACE") {
         p.setPen(QPen(noir, 3)); p.drawLine(QPointF(38, 8), QPointF(38, 48));
         fleche(QPointF(8, 28), QPointF(32, 28), bleu);
@@ -1449,12 +1557,12 @@ void ZoneImd::construireSoftkeys()
     // Barre 0 : fonctions
     QHBoxLayout *h0 = barre();
     sk(h0, "ROT", TRF("ROT"), [this]{ choisirTache(TRot, false); });
-    sk(h0, "COIN", TRF("Coin"), [this]{ choisirTache(TRot, true); });
+    sk(h0, "COIN", TRF("Coin ROT"), [this]{ choisirTache(TRot, true); });
+    sk(h0, "COINP", TRF("Coin sans ROT"), [this]{ choisirTache(TCoinSansRot, true); });
     sk(h0, "FACE", TRF("Face"), [this]{ choisirTache(TFace, false); });
     sk(h0, "MILX", TRF("Milieu X"), [this]{ choisirTache(TMilieuX, false); });
     sk(h0, "MILY", TRF("Milieu Y"), [this]{ choisirTache(TMilieuY, false); });
     sk(h0, "CENTRE", TRF("Centre"), [this]{ choisirTache(TCentreXY, false); });
-    sk(h0, QString(), QString(), nullptr);
     sk(h0, QString(), QString(), nullptr);
     sk(h0, QString(), QString(), nullptr);
     sk(h0, "FIN", TRF("Fin"), [this]{ accueil(); });
@@ -1466,7 +1574,7 @@ void ZoneImd::construireSoftkeys()
     }
     m_skMemo = sk(h1, "MEMO", TRF("Mémoriser"), [this]{ memoriserRot(); });
     sk(h1, "REC", TRF("Recommencer"), [this]{
-        m_ptsRot.clear(); m_dirCoin.clear(); m_ptCoinPris = false; m_lblRotMsg->clear(); majRotation(); });
+        m_ptsRot.clear(); m_dirCoin.clear(); m_ptsCoin.clear(); m_lblRotMsg->clear(); majRotation(); });
     sk(h1, "INIT", TRF("Initial. ROT"), [this]{ ecrireRot(0.0, false, m_spinRotNo->value()); });
     m_skEcrAct[0] = sk(h1, "ECRIRE", TRF("Écrire origine\nactuelle"), [this]{ ecrireRotCible(wcsActif ? wcsActif() : 0); });
     m_skEcrNo[0]  = sk(h1, "ECRIRE", TRF("Écrire dans"), [this]{ ecrireRotCible(m_spinRotNo->value()); });
@@ -1531,14 +1639,14 @@ void ZoneImd::majSoftkeys()
         const QString d = it.key();
         bool actif, coche;
         if (!phaseCoin) { actif = true; coche = d == m_dirRot; }
-        else if (m_coinRot) { actif = d[0] != m_dirRot[0] && !m_ptCoinPris; coche = d == m_dirCoin; }
+        else if (m_coinRot) { actif = (m_sansRot || d[0] != m_dirRot[0]) && m_ptsCoin.size() < 2; coche = d == m_dirCoin; }
         else { actif = false; coche = d == m_dirRot; }
         it.value()->setEnabled(actif);
         it.value()->setChecked(coche);
     }
     bool ok = false;
     angleRot(&ok);
-    const bool memoPossible = m_ptsRot.size() < 2 || (m_coinRot && !m_dirCoin.isEmpty() && !m_ptCoinPris);
+    const bool memoPossible = m_ptsRot.size() < 2 || (m_coinRot && !m_dirCoin.isEmpty() && m_ptsCoin.size() < 2);
     m_skMemo->setEnabled(memoPossible && posMachine);
     bool okCoin = false;
     coinRot(&okCoin);

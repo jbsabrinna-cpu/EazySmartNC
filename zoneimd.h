@@ -58,9 +58,10 @@ public:
     explicit RotationWidget(QWidget *parent = nullptr) : QWidget(parent) { setMinimumSize(300, 220); }
     void setEtat(const QString &dir, int nbPris, double angleDeg, bool angleMesure)
     { m_dir = dir; m_nb = nbPris; m_angle = angleDeg; m_mesure = angleMesure; update(); }
-    // Coin : point 3 sur le côté perpendiculaire (dirCoin vide = pas encore choisi)
-    void setCoin(bool actif, const QString &dirCoin, bool pris)
-    { m_coin = actif; m_dirCoin = dirCoin; m_coinPris = pris; update(); }
+    // Coin : points 3 et 4 sur le 2e côté (dirCoin vide = pas encore choisi)
+    // pentes = « Coin sans ROT » : deux côtés quelconques (dessin en V)
+    void setCoin(bool actif, const QString &dirCoin, int nbCoin, bool pentes)
+    { m_coin = actif; m_dirCoin = dirCoin; m_nbCoin = nbCoin; m_pentes = pentes; update(); }
     QSize sizeHint() const override { return QSize(380, 270); }
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -71,7 +72,9 @@ private:
     bool    m_mesure = false;
     bool    m_coin = false;
     QString m_dirCoin;
-    bool    m_coinPris = false;
+    int     m_nbCoin = 0;
+    bool    m_pentes = false;
+    void    dessinPentes(QPainter &p);
 };
 
 class ZoneImd : public QFrame
@@ -90,6 +93,8 @@ public:
     std::function<int(int, double)> ecrireRotation;      // n° d'origine, angle -> 0 = OK
     // n° d'origine, angle, X, Y (coordonnées machine du coin) -> 0 = OK
     std::function<int(int, double, double, double)> ecrireRotationCoin;
+    // n° d'origine, X, Y (coordonnées machine du coin) sans toucher la rotation -> 0 = OK
+    std::function<int(int, double, double)> ecrireCoin;
     std::function<QString(int)>     libelleOrigine;      // « G55 · Bride plaque »
     std::function<bool(int)>        origineVerrouillee;
 
@@ -134,7 +139,7 @@ private:
     bool m_palpage = false;
 
     // ── Palpage manuel guidé ────────────────────────────────
-    enum Tache { TFace, TMilieuX, TMilieuY, TCentreXY, TRot };
+    enum Tache { TFace, TMilieuX, TMilieuY, TCentreXY, TRot, TCoinSansRot };
     int  m_tache = TFace;
     bool m_interieur = false;
     QString m_dirFace;                         // flèche choisie en mode Face
@@ -167,8 +172,10 @@ private:
     QList<QPointF> m_ptsRot;                   // positions machine X/Y des 2 points
     bool    m_coinRot = false;                 // softkey « Coin » : point 3 + origine X/Y
     QString m_dirCoin;                         // sens du point 3 (perpendiculaire)
-    bool    m_ptCoinPris = false;
-    QPointF m_ptCoin;                          // position machine du point 3
+    QList<QPointF> m_ptsCoin;                  // positions machine des points 3 et 4 (2e côté)
+    bool    m_sansRot = false;                 // « Coin sans ROT » : 2 côtés quelconques, X/Y seulement
+    QLabel *m_lblRotTitre = nullptr;
+    double  angleCotes(bool *ok) const;        // angle entre les 2 côtés au coin (degrés)
     RotationWidget *m_rotDessin = nullptr;
     QLabel *m_lblRotConsigne = nullptr, *m_lblRotPts = nullptr, *m_lblRotAngle = nullptr, *m_lblRotOrig = nullptr,
            *m_lblRotMsg = nullptr, *m_lblRotCoin = nullptr, *m_lblRotOutil = nullptr;
