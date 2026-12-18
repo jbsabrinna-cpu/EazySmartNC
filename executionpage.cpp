@@ -212,7 +212,31 @@ void ExecutionPage::construire()
         v->addWidget(raz);
         g->addWidget(c);
     }
-    g->addStretch(1);
+    {   // Sommaire : chapitres, blocs et annotations ; la partie en cours est surlignée en vert
+        auto *c = carte();
+        auto *v = new QVBoxLayout(c);
+        v->setContentsMargins(12, 10, 12, 10);
+        v->setSpacing(6);
+        v->addWidget(titre("SOMMAIRE"));
+        m_sommaire = new QListWidget;
+        m_sommaire->setFrameShape(QFrame::NoFrame);
+        m_sommaire->setSelectionMode(QAbstractItemView::NoSelection);
+        m_sommaire->setFocusPolicy(Qt::NoFocus);
+        m_sommaire->setWordWrap(true);
+        m_sommaire->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        m_sommaire->setStyleSheet("QListWidget{background:transparent;}"
+                                  "QListWidget::item{padding:3px 4px;border-radius:4px;}");
+        m_sommaire->setToolTip(QString::fromUtf8("Clic : choisir cette partie pour « Exécuter ce bloc » / « Exécuter à partir du bloc »"));
+        // Un clic = même choix qu'un clic dans la liste des blocs
+        connect(m_sommaire, &QListWidget::itemClicked, this, [this](QListWidgetItem *it){
+            const int k = it->data(Qt::UserRole).toInt();
+            if (k < 0 || k >= m_listeBlocs->count()) return;
+            emit m_listeBlocs->itemClicked(m_listeBlocs->item(k));
+            m_listeBlocs->scrollToItem(m_listeBlocs->item(k));
+        });
+        v->addWidget(m_sommaire, 1);
+        g->addWidget(c, 1);
+    }
     racine->addWidget(m_colG);
 
     // ════ Colonne centrale : programme ═════════════════════════════
@@ -528,6 +552,10 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         const GCodeLine &l = lignes[i];
         if (l.type != GCodeLine::Comment) continue;
         const QString c = l.comment.trimmed();
+        if (c.startsWith("Note :", Qt::CaseInsensitive)) {       // annotation du bloc précédent
+            if (!m_sections.isEmpty()) m_sections.last().note = c.mid(6).trimmed();
+            continue;
+        }
         Section s;
         s.debut = i;
         int niv = 0;
@@ -695,6 +723,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         it->setForeground(QColor("#6B746B"));
     }
 
+    remplirSommaire();
     qDebug() << "[EXEC] listes" << chrono.elapsed() << "ms";
     setInfoCnc12(m_infoCnc);
     majBlocs();
@@ -730,6 +759,33 @@ void ExecutionPage::showEvent(QShowEvent *e)
         QTimer::singleShot(0, this, [this]{ construire3D(); });
 }
 
+// ── Sommaire : chapitres, blocs (décalés) et annotations ──────
+void ExecutionPage::remplirSommaire()
+{
+    if (!m_sommaire) return;
+    m_sommaire->clear();
+    m_sommaireEtat = QVector<int>(m_sections.size(), -1);
+    bool chapitre = false;
+    for (int k = 0; k < m_sections.size(); ++k) {
+        const Section &s = m_sections[k];
+        if (s.op || s.nom == "BLK FORM") continue;        // opérations : seulement dans la liste des blocs
+        if (s.titre) chapitre = true;
+        QString t = s.titre ? s.nom.toUpper() : ((chapitre ? QStringLiteral("      ") : QString()) + s.nom);
+        if (!s.note.isEmpty())
+            t += QString::fromUtf8("\n%1      ✎ %2").arg(chapitre && !s.titre ? QStringLiteral("      ") : QString(), s.note);
+        auto *it = new QListWidgetItem(t, m_sommaire);
+        it->setData(Qt::UserRole, k);
+        it->setData(Qt::UserRole + 1, t);
+        QFont f = it->font();
+        f.setPointSizeF(s.titre ? 10.5 : 9.5);
+        f.setBold(s.titre);
+        it->setFont(f);
+        it->setForeground(QColor(s.titre ? "#1E3D1A" : "#202020"));
+    }
+    if (m_sommaire->count() == 0)
+        new QListWidgetItem(QString::fromUtf8("Pas de chapitre ni de bloc"), m_sommaire);
+}
+
 // ── État des blocs selon la ligne exécutée ─────────────────────
 void ExecutionPage::majBlocs()
 {
@@ -743,6 +799,20 @@ void ExecutionPage::majBlocs()
         if (etat == 1) {
             const int n = qMax(1, s.fin - s.debut);
             r.pb->setValue(qBound(0, (cur - s.debut) * 1000 / n, 1000));
+        }
+        if (m_sommaire && k < m_sommaireEtat.size() && m_sommaireEtat[k] != etat) {
+            m_sommaireEtat[k] = etat;
+            for (int j = 0; j < m_sommaire->count(); ++j) {
+                QListWidgetItem *it = m_sommaire->item(j);
+                if (it->data(Qt::UserRole).toInt() != k) continue;
+                it->setBackground(etat == 1 ? QColor("#B9E3A3") : QBrush(Qt::NoBrush));
+                it->setForeground(etat == 2 ? QColor("#7A857A") : QColor(s.titre ? "#1E3D1A" : "#202020"));
+                QString t = it->data(Qt::UserRole + 1).toString();
+                if (etat == 2) t = QString::fromUtf8("✓ ") + t;
+                else if (etat == 1) t = QString::fromUtf8("▶ ") + t;
+                it->setText(t);
+                if (etat == 1 && !s.titre) m_sommaire->scrollToItem(it);
+            }
         }
         if (etat == r.etat) continue;
         r.etat = etat;

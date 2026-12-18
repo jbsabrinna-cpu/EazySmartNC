@@ -109,6 +109,9 @@ private:
     QString m_perime;                                    // non vide : le .nc ne correspond pas au programme ouvert
     QStackedWidget *m_pile = nullptr;
     QListWidget *m_listeBlocs = nullptr;
+    QListWidget *m_sommaire = nullptr;      // sommaire (chapitres, blocs, annotations) sous le pupitre
+    QVector<int> m_sommaireEtat;            // état affiché par section (-1 = jamais dessiné)
+    void remplirSommaire();
     QListView *m_listeGcode = nullptr;
     QStringListModel *m_modeleGcode = nullptr;
     struct Ligne { QFrame *f = nullptr; QLabel *st = nullptr; QProgressBar *pb = nullptr; int etat = -1; };
@@ -127,7 +130,7 @@ protected:
     void showEvent(QShowEvent *e) override;
 private:
 
-    struct Section { QString nom, detail; QIcon icone; int debut = 0, fin = 0; bool ebauche = false, op = false, titre = false; };
+    struct Section { QString nom, detail; QIcon icone; int debut = 0, fin = 0; bool ebauche = false, op = false, titre = false; QString note; };
     QVector<Section> m_sections;                          // blocs (et opérations 3D) avec leurs lignes
     QVector<BlockData> m_blocks;
     QVector<GCodeLine> m_lignes;
