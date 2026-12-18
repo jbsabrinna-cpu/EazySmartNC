@@ -517,6 +517,7 @@ private:
     QVector<SimSec> m_secs;
     int           m_stopLine   =-1;      // ligne de fin de la partie simulée (-1 = tout)
     int           m_secActive  =-1;
+    bool          m_aPartirDe  =false;   // false : seulement la partie ; true : de la partie jusqu'à la fin
 
     void remplirSommaire(const QVector<GCodeLine> &gcode)
     {
@@ -593,9 +594,10 @@ private:
         m_view->pause();
         m_view->seekToLine(m_secs[k].debut);
         highlightLine(m_secs[k].debut);
-        m_stopLine = m_secs[k].fin;
-        if (m_lblInfo) m_lblInfo->setText(TRF("Simulation de : %1 (lignes %2 à %3)")
-                                              .arg(m_secs[k].nom).arg(m_secs[k].debut + 1).arg(m_secs[k].fin + 1));
+        m_stopLine = m_aPartirDe ? -1 : m_secs[k].fin;
+        if (m_lblInfo) m_lblInfo->setText(m_aPartirDe
+            ? TRF("Simulation à partir de : %1 (ligne %2)").arg(m_secs[k].nom).arg(m_secs[k].debut + 1)
+            : TRF("Simulation de : %1 (lignes %2 à %3)").arg(m_secs[k].nom).arg(m_secs[k].debut + 1).arg(m_secs[k].fin + 1));
         m_view->play();
     }
 
@@ -973,9 +975,25 @@ private:
         splSom->setChildrenCollapsible(false);
         auto *haut = new QWidget; auto *vh = new QVBoxLayout(haut);
         vh->setContentsMargins(0,0,0,0); vh->setSpacing(2);
-        auto *lblSom = new QLabel(TRF("Sommaire — clic : simuler seulement cette partie"));
+        auto *lblSom = new QLabel(TRF("Sommaire — clic : simuler"));
         lblSom->setStyleSheet("font-size:10px;font-weight:700;color:#00AA00;");
-        vh->addWidget(lblSom);
+        // Mode du clic : seulement la partie, ou de la partie jusqu'à la fin
+        auto *hMode = new QHBoxLayout; hMode->setSpacing(4);
+        hMode->addWidget(lblSom, 1);
+        auto bModeSim = [](const QString &t, const QString &tip) {
+            auto *b = new QPushButton(t);
+            b->setCheckable(true); b->setAutoExclusive(true); b->setFocusPolicy(Qt::NoFocus);
+            b->setToolTip(tip);
+            b->setStyleSheet("QPushButton{font-size:9px;padding:2px 8px;background:#fff;border:1px solid #808080;border-radius:3px;}"
+                             "QPushButton:checked{background:#00AA00;color:#fff;border:1px solid #007A00;font-weight:bold;}");
+            return b;
+        };
+        auto *bSeul = bModeSim(TRF("Seulement"), TRF("Clic : simuler seulement ce chapitre ou ce bloc"));
+        auto *bApres = bModeSim(TRF("À partir de"), TRF("Clic : simuler de ce chapitre ou ce bloc jusqu'à la fin du programme"));
+        bSeul->setChecked(true);
+        connect(bApres, &QPushButton::toggled, this, [this](bool on){ m_aPartirDe = on; });
+        hMode->addWidget(bSeul); hMode->addWidget(bApres);
+        vh->addLayout(hMode);
         m_sommaire = new QListWidget;
         m_sommaire->setFocusPolicy(Qt::NoFocus);
         m_sommaire->setSelectionMode(QAbstractItemView::NoSelection);
