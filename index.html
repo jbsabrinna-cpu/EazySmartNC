@@ -180,6 +180,57 @@
         <li>Contour exact, passes concentriques, remplissage des pointes</li>
         <li>Calcul annulable</li></ul></div>
     </div>
+
+    <h3 style="margin:40px 0 20px;color:var(--green);font-size:22px">En images : origines et palpage (18 décembre)</h3>
+    <div class="feature">
+      <div class="txt">
+        <h3>Tout le palpage dans les softkeys</h3>
+        <p>Comme sur une TNC : on choisit la fonction dans la barre du bas (ROT, Coin ROT, Coin sans ROT, Face, Milieu X, Milieu Y, Centre), puis le sens, on vient toucher la pièce et on mémorise le point avec la croix.</p>
+      </div>
+      <figure><img src="images/palpage-fonctions.jpg" alt="Fonctions de palpage d'EazySmartNC dans les softkeys" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Coin ROT</h3>
+        <p>Deux points sur chaque côté. EazySmartNC calcule la rotation de la pièce, l'origine X/Y sur le coin (rayon du palpeur compris) et affiche l'équerrage mesuré du coin.</p>
+      </div>
+      <figure><img src="images/palpage-coin-rot.jpg" alt="Palpage Coin ROT : pièce de travers, points 1 et 2 sur un côté" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Coin sans ROT</h3>
+        <p>Pour un coin qui n'est pas d'équerre : deux pentes, un chanfrein, un sommet cassé. Deux points sur chaque côté, le coin est pris à l'intersection et seuls X et Y sont écrits, la rotation n'est pas touchée.</p>
+      </div>
+      <figure><img src="images/palpage-coin-sans-rot.jpg" alt="Palpage Coin sans ROT : intersection de deux pentes" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Face, avec Z− et Z+</h3>
+        <p>Sens X+, X−, Y+, Y−, Z− et Z+ dans les softkeys, avec le rayon de l'outil et l'épaisseur de la cale. Le résultat s'écrit dans l'origine active ou dans le numéro choisi du tableau.</p>
+      </div>
+      <figure><img src="images/palpage-face-z.jpg" alt="Palpage d'une face en Z+ avec cale" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Écrire origine actuelle ou Écrire dans…</h3>
+        <p>Même en tapant la valeur directement (clic sur X, Y ou Z du DRO), on choisit d'écrire dans l'origine active ou dans une autre origine du tableau (G55, G56…). Une origine verrouillée n'est jamais modifiée.</p>
+      </div>
+      <figure><img src="images/origine-ecrire-dans.jpg" alt="Saisie d'origine avec les softkeys Écrire origine actuelle et Écrire dans" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Saut de bride en Z max machine</h3>
+        <p>Le bouton M à côté du I : le saut de bride se fait en haut de la course Z, quelle que soit l'origine pièce. Pratique quand la course est courte. Dans le BLK FORM pour tout le programme, ou bloc par bloc.</p>
+      </div>
+      <figure><img src="images/saut-bride-z-machine.jpg" alt="BLK FORM avec le bouton M du saut de bride" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>G53 G0 Z0 dans le G-code</h3>
+        <p>Le plan de saut de bride sort en G53 G0 Z0 et la simulation le suit.</p>
+      </div>
+      <figure><img src="images/gcode-g53-z0.jpg" alt="G-code avec G53 G0 Z0 pour le saut de bride" loading="lazy"></figure>
+    </div>
   </div>
 </section>
 
