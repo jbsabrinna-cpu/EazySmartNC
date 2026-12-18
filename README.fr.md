@@ -59,9 +59,37 @@ EazyNC fonctionne maintenant en **anglais** : menus, softkeys, champs de saisie,
 <img src="docs/images/gcode-g53-z0.jpg" alt="G53 G0 Z0 dans le G-code" width="48%">
 </p>
 
-### Insertion d'un programme .nc
+### Insertion d'un programme .nc : la matière restante recalculée
 
-Nouveau cycle **Insertion .nc** : un programme fait avec un autre logiciel (Fusion 360…) se place entre deux blocs EazySmartNC et se voit dans la même simulation. Option G1 → G0 pour les programmes de Fusion Personal (rapides écrits en avance), retour XY de fin retiré, et enchaînement sûr (remontée Z machine puis XY) quand le bloc suivant garde le même outil. Le BLK FORM peut aussi rejouer cet usinage fait ailleurs pour calculer la matière restante.
+Nouveau cycle **Insertion .nc** : un programme fait avec un autre logiciel (Fusion 360, autre FAO, programme fait main…) se place entre deux blocs EazySmartNC. Ce n'est pas un simple copier-coller : EazySmartNC **relit tout le chemin d'outil** du programme inséré, avec la forme des outils, et **recalcule la matière enlevée**. Les blocs qui suivent (finition 3D, reprise, poches) partent donc de la matière qui reste vraiment, que la pièce vienne d'un **STEP** ou d'un **STL**. Tout se voit dans la même simulation.
+
+- Option G1 → G0 pour les programmes de Fusion Personal (rapides écrits en avance de coupe).
+- Retour XY de fin retiré et enchaînement sûr (remontée Z machine puis XY) quand le bloc suivant garde le même outil.
+- Même principe dans le BLK FORM (**Usinage déjà fait avant**) pour un programme passé à part sur la machine.
+
+<p align="center">
+<img src="docs/images/insertion-nc.jpg" alt="Bloc Insertion .nc" width="56%">
+<img src="docs/images/insertion-matiere-restante.jpg" alt="Ébauche d'un autre logiciel (orange) puis finition EazySmartNC sur la matière restante (bleu)" width="100%">
+</p>
+
+### Les STL comme les STEP
+
+EazySmartNC lit maintenant les **STL** (maillages : reliefs, pièces sculptées, exports de Fusion ou d'un logiciel de modelage) avec les mêmes fonctions que les STEP :
+
+- **mise en place** : sens des axes, origine, brut, puis origine figée ;
+- **sélection de la zone** à usiner directement dans la vue 3D : clic sur une **arête** (toute la boucle du contour est prise) ou sur des **faces** ; les faces planes sont reconnues, même inclinées ;
+- **contours pris sur le modèle** pour les blocs Contour et Détourage.
+
+<p align="center">
+<img src="docs/images/stl-mise-en-place.jpg" alt="Mise en place d'un STL" width="100%"><br>
+<img src="docs/images/stl-selection-zone.jpg" alt="Sélection d'un contour et d'une face sur un STL" width="100%">
+</p>
+
+### Forme réelle des outils depuis un STL
+
+Dans le **tableau des outils**, le bouton **Forme depuis STL…** lit la forme réelle d'un outil dessiné dans Fusion (corps exporté en STL) : pointe, cou conique, queue. Cette forme sert à la simulation et au calcul 3D (matière restante, cou qui frotte), à la place de la forme standard du type d'outil.
+
+<p align="center"><img src="docs/images/outil-forme-stl.jpg" alt="Tableau des outils : forme d'une micro-fraise à cou conique lue dans un STL" width="100%"></p>
 
 ### Contours depuis le modèle 3D
 

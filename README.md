@@ -61,9 +61,39 @@ Next to the **I** of the clearance height, an **M** button: clearance moves go t
 <img src="docs/images/gcode-g53-z0.jpg" alt="G53 G0 Z0 in the G-code" width="48%">
 </p>
 
-### Insert an .nc program
+### Insert an .nc program: remaining material recomputed
 
-New **Insert .nc** cycle: a program made with other software (Fusion 360…) goes between two EazySmartNC blocks and shows in the same simulation. G1 → G0 option for Fusion Personal programs (rapids written as feeds), the final XY return is removed, and a safe link (machine Z up, then XY) when the next block keeps the same tool. The BLK FORM can also replay this machining done elsewhere to compute the remaining material.
+New **Insert .nc** cycle: a program made with other software (Fusion 360, another CAM, hand-written…) goes between two EazySmartNC blocks. It is not a plain copy-paste: EazySmartNC **reads back the whole toolpath** of the inserted program, with the tool shapes, and **recomputes the removed material**. The following blocks (3D finishing, rest machining, pockets) start from the material that is really left, whether the part comes from a **STEP** or an **STL**. Everything shows in the same simulation.
+
+- G1 → G0 option for Fusion Personal programs (rapids written as feeds).
+- Final XY return removed and a safe link (machine Z up, then XY) when the next block keeps the same tool.
+- Same principle in the BLK FORM (**Machining already done**) for a program run separately on the machine.
+
+<p align="center">
+<img src="docs/images/insertion-nc.jpg" alt="Insert .nc block" width="56%">
+<img src="docs/images/insertion-matiere-restante.jpg" alt="Roughing from other software (orange) then EazySmartNC finishing on the remaining material (blue)" width="100%">
+</p>
+
+### STL files like STEP files
+
+EazySmartNC now reads **STL** files (meshes: reliefs, sculpted parts, exports from Fusion or a modelling program) with the same functions as STEP files:
+
+- **setup**: axis directions, origin, stock, then a frozen origin;
+- **selection of the area** to machine right in the 3D view: click an **edge** (the whole loop is taken) or **faces**; flat faces are recognised, even tilted ones;
+- **profiles taken from the model** for the Profile and Trimming blocks.
+
+<p align="center">
+<img src="docs/images/stl-mise-en-place.jpg" alt="STL setup" width="100%"><br>
+<img src="docs/images/stl-selection-zone.jpg" alt="Selecting a loop and a face on an STL" width="100%">
+</p>
+
+### Real tool shape from an STL
+
+In the **tool table**, the **Shape from STL…** button reads the real shape of a tool drawn in Fusion (body exported as STL): tip, tapered neck, shank. This shape is used by the simulation and the 3D computation (remaining material, rubbing neck) instead of the standard shape of the tool type.
+
+<p align="center"><img src="docs/images/outil-forme-stl.jpg" alt="Tool table: shape of a tapered-neck micro end mill read from an STL" width="100%"></p>
+
+<sub>Screenshots in French; the interface is also available in English.</sub>
 
 ### Profiles from the 3D model
 
