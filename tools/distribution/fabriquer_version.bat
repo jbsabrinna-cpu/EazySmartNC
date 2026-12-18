@@ -45,8 +45,10 @@ copy /Y "%ROOT%\eazync.msg" "%PKG%\lang\" >nul
 copy /Y "%ROOT%\LICENSE" "%PKG%\LICENSE.txt" >nul
 mkdir "%PKG%\machines\Exemple-routeur"
 copy /Y "%ROOT%\machines\Exemple-routeur\machine.json" "%PKG%\machines\Exemple-routeur\" >nul
-if exist "%ROOT%\build\Desktop_Qt_6_8_3_MSVC2022_64bit-Debug\debug\tools.json" copy /Y "%ROOT%\build\Desktop_Qt_6_8_3_MSVC2022_64bit-Debug\debug\tools.json" "%PKG%\" >nul
+rem Pas de tools.json : la table d'outils du developpeur reste chez lui
 if exist "%ROOT%\dist\fichiers_version\*.*" copy /Y "%ROOT%\dist\fichiers_version\*.*" "%PKG%\" >nul
+rem Securite : jamais la police Heidenhain ni les reglages perso dans le paquet
+for %%f in (TNC640Global.ttf tools.json origines.json) do if exist "%PKG%\%%f" del /q "%PKG%\%%f"
 
 echo === 5/5  Archive %PKG%.zip
 if exist "%PKG%.zip" del /q "%PKG%.zip"
