@@ -645,11 +645,17 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
     // Liste des blocs
     m_listeBlocs->clear();
     m_rangs.clear();
+    bool dansChapitre = false;                 // blocs d'un chapitre : décalés comme des paragraphes
     for (const Section &s : std::as_const(m_sections)) {
+        if (s.titre) dansChapitre = true;
         auto *f = new QFrame;
         auto *h = new QHBoxLayout(f);
-        h->setContentsMargins(s.op ? 28 : 10, 6, 10, 6);
-        if (s.titre) f->setStyleSheet("QFrame{background:#E3EFDA;border-radius:5px;}");
+        const int retrait = (dansChapitre && !s.titre && s.nom != "BLK FORM") ? 22 : 0;
+        h->setContentsMargins((s.op ? 28 : 10) + retrait, 6, 10, 6);
+        if (s.titre) {
+            f->setObjectName("chapitre");
+            f->setStyleSheet("QFrame#chapitre{background:#E3EFDA;border:1px solid #A9CF8E;border-radius:5px;}");
+        }
         h->setSpacing(10);
         auto *ic = new QLabel;
         const int cote = s.op ? 34 : 42;
