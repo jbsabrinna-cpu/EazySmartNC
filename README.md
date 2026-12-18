@@ -67,7 +67,7 @@ New **Insert .nc** cycle: a program made with other software (Fusion 360, anothe
 
 - G1 → G0 option for Fusion Personal programs (rapids written as feeds).
 - Final XY return removed and a safe link (machine Z up, then XY) when the next block keeps the same tool.
-- Same principle in the BLK FORM (**Machining already done**) for a program run separately on the machine.
+- Same principle in the BLK FORM (**Usinage déjà fait avant**, machining already done — not translated yet) for a program run separately on the machine.
 
 <p align="center">
 <img src="docs/images/insertion-nc.jpg" alt="Insert .nc block" width="56%">
@@ -89,7 +89,7 @@ EazySmartNC now reads **STL** files (meshes: reliefs, sculpted parts, exports fr
 
 ### Real tool shape from an STL
 
-In the **tool table**, the **Shape from STL…** button reads the real shape of a tool drawn in Fusion (body exported as STL): tip, tapered neck, shank. This shape is used by the simulation and the 3D computation (remaining material, rubbing neck) instead of the standard shape of the tool type.
+In the **tool table**, the **Forme depuis STL…** button (shape from STL — not translated yet) reads the real shape of a tool drawn in Fusion (body exported as STL): tip, tapered neck, shank. This shape is used by the simulation and the 3D computation (remaining material, rubbing neck) instead of the standard shape of the tool type.
 
 <p align="center"><img src="docs/images/outil-forme-stl.jpg" alt="Tool table: shape of a tapered-neck micro end mill read from an STL" width="100%"></p>
 
