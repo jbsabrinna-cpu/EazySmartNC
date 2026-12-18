@@ -133,7 +133,9 @@ QWidget *ZoneImd::ligneNumero(QWidget *parent, QSpinBox *&spin, QLabel *&lbl)
     auto *h = new QHBoxLayout(w); h->setContentsMargins(0, 0, 0, 0);
     auto *l = new QLabel(TRF("Numéro dans tableau ?"), w); l->setStyleSheet(STYLE_GRIS);
     spin = new QSpinBox(w); spin->setRange(1, 18); spin->setFixedWidth(70);
-    lbl = new QLabel(w); lbl->setStyleSheet(STYLE_MONO);
+    lbl = new QLabel(w);
+    lbl->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;color:#202020;"
+                       "background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;padding:2px 6px;}");
     h->addWidget(l); h->addWidget(spin); h->addWidget(lbl, 1);
     QSpinBox *sp = spin; QLabel *lb = lbl;
     connect(spin, qOverload<int>(&QSpinBox::valueChanged), this, [this, sp, lb]{ majNumero(sp, lb); majSoftkeys(); });
