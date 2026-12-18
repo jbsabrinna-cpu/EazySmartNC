@@ -42,9 +42,22 @@ EazyNC fonctionne maintenant en **anglais** : menus, softkeys, champs de saisie,
 - **Écrire origine actuelle** ou **Écrire dans** une autre origine du tableau (G55, G56…), pour toutes les fonctions, y compris la saisie directe par clic sur X / Y / Z du DRO. Une origine verrouillée n'est jamais modifiée.
 - **3D ROT** façon TNC : une fois la rotation palpée, le jog à l'écran se déplace selon les axes de la pièce (par pas ou en continu, avec les fins de course).
 
+<p align="center">
+<img src="docs/images/palpage-fonctions.jpg" alt="Fonctions de palpage dans les softkeys" width="100%"><br>
+<img src="docs/images/palpage-coin-rot.jpg" alt="Coin ROT" width="100%"><br>
+<img src="docs/images/palpage-coin-sans-rot.jpg" alt="Coin sans ROT : intersection de deux pentes" width="100%"><br>
+<img src="docs/images/palpage-face-z.jpg" alt="Face en Z+ avec cale" width="100%"><br>
+<img src="docs/images/origine-ecrire-dans.jpg" alt="Écrire origine actuelle / Écrire dans" width="100%">
+</p>
+
 ### Saut de bride en Z max machine
 
 À côté du **I** du saut de bride, un bouton **M** : le saut de bride se fait en **`G53 G0 Z0`**, en haut de la course Z, quelle que soit l'origine pièce. Pratique quand la course en Z est courte. Réglable dans le BLK FORM (hérité par tous les blocs) ou bloc par bloc.
+
+<p align="center">
+<img src="docs/images/saut-bride-z-machine.jpg" alt="Bouton M du saut de bride dans le BLK FORM" width="48%">
+<img src="docs/images/gcode-g53-z0.jpg" alt="G53 G0 Z0 dans le G-code" width="48%">
+</p>
 
 ### Insertion d'un programme .nc
 

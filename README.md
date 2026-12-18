@@ -42,9 +42,24 @@ EazyNC now runs in **English**: menus, softkeys, input fields, messages, G-code 
 - **Write to the active offset** or **Write to** another offset of the table (G55, G56…), for every function, including direct entry by clicking X / Y / Z on the DRO. A locked offset is never changed.
 - **3D ROT**, TNC-style: once the rotation is probed, the on-screen jog moves along the part's axes (step or continuous jog, with travel limits).
 
+<p align="center">
+<img src="docs/images/palpage-fonctions.jpg" alt="Probing functions in the softkeys" width="100%"><br>
+<img src="docs/images/palpage-coin-rot.jpg" alt="Corner ROT" width="100%"><br>
+<img src="docs/images/palpage-coin-sans-rot.jpg" alt="Corner without ROT: intersection of two slopes" width="100%"><br>
+<img src="docs/images/palpage-face-z.jpg" alt="Face in Z+ with a gauge block" width="100%"><br>
+<img src="docs/images/origine-ecrire-dans.jpg" alt="Write to the active offset / Write to" width="100%">
+</p>
+
+<sub>Screenshots in French; the interface is also available in English.</sub>
+
 ### Clearance height at machine Z top
 
 Next to the **I** of the clearance height, an **M** button: clearance moves go to **`G53 G0 Z0`**, the top of the Z travel, whatever the work offset. Handy when the Z travel is short. Set it in the BLK FORM (inherited by every block) or block by block.
+
+<p align="center">
+<img src="docs/images/saut-bride-z-machine.jpg" alt="M button of the clearance height in the BLK FORM" width="48%">
+<img src="docs/images/gcode-g53-z0.jpg" alt="G53 G0 Z0 in the G-code" width="48%">
+</p>
 
 ### Insert an .nc program
 
