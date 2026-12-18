@@ -224,8 +224,8 @@ void ExecutionPage::construire()
         m_sommaire->setFocusPolicy(Qt::NoFocus);
         m_sommaire->setWordWrap(true);
         m_sommaire->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
-        m_sommaire->setStyleSheet("QListWidget{background:transparent;}"
-                                  "QListWidget::item{padding:3px 4px;border-radius:4px;}");
+        m_sommaire->setStyleSheet("QListWidget{background:transparent;}");   // pas de ::item : le fond vert doit passer
+        m_sommaire->setSpacing(2);
         m_sommaire->setToolTip(QString::fromUtf8("Clic : choisir cette partie pour « Exécuter ce bloc » / « Exécuter à partir du bloc »"));
         // Un clic = même choix qu'un clic dans la liste des blocs
         connect(m_sommaire, &QListWidget::itemClicked, this, [this](QListWidgetItem *it){
