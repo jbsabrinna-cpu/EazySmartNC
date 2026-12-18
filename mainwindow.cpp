@@ -995,18 +995,50 @@ void MainWindow::construirePageManuel()
         m_demande = "start";
         majCouleursPupitre(true);
     });
-    connect(m_zoneImd, &ZoneImd::definirOrigine, this, [this](int axe, double pos, const QString &resume) {
+    connect(m_zoneImd, &ZoneImd::definirOrigine, this, [this](int axe, double pos, const QString &resume, int wcs) {
         if (!bridge || !bridge->isLoaded()) { m_zoneImd->ajouterHistorique(QString::fromUtf8("CNC12 non connecté")); return; }
-        const int rc = bridge->setWorkOffset(axe, pos);
-        if (rc == 0) { m_zoneImd->ajouterHistorique(resume); return; }
         const QString a = QString(QChar("XYZ"[qBound(0, axe, 2)]));
+        const int act = bridge->wcsActif();
+        const int no = wcs > 0 ? wcs : act;
+        auto erreur = [this](const QString &msg) {
+            m_zoneImd->ajouterHistorique(QString::fromUtf8("⚠ ") + msg);
+            ajouterMessageCnc(msg);
+        };
+        if (no >= 1 && no <= 18 && OriginesStore::instance().at(no).locked) {
+            erreur(QString::fromUtf8("Origine %1 : %2 est verrouillée (Gestion pt origine)")
+                       .arg(a, OriginesStore::instance().libelle(no)));
+            return;
+        }
+        int rc;
+        if (wcs <= 0 || wcs == act) {
+            // Origine active : G92 (CNC12 l'enregistre dans le tableau)
+            rc = bridge->setWorkOffset(axe, pos);
+        } else {
+            // Autre origine du tableau : valeur = position machine du zéro pièce
+            //   X/Y : machine − pos   Z : (machine − longueur outil) − pos
+            double ang = 0.0;
+            if (axe < 2 && bridge->lireAngleCsr(wcs, ang) && qAbs(ang) > 1e-6) {
+                erreur(QString::fromUtf8("Origine %1 : %2 a une rotation (%3°) — écris dans l'origine active, "
+                                         "ou active %2 avant de palper")
+                           .arg(a, OriginesStore::instance().libelle(wcs)).arg(ang, 0, 'f', 4));
+                return;
+            }
+            double v = 0.0;
+            if (!bridge->positionPourOrigine(axe, v)) rc = -1;
+            else rc = bridge->ecrireOrigine(wcs, axe, v - pos);
+            OriginesStore::instance().relireUne(bridge, wcs);
+        }
+        if (rc == 0) {
+            m_zoneImd->ajouterHistorique(resume + QString::fromUtf8("  → ") +
+                                         (no >= 1 ? OriginesStore::instance().libelle(no) : QString::fromUtf8("origine active")));
+            return;
+        }
         const QString msg = rc == 7
             ? QString::fromUtf8("Origine %1 refusée : CNC12 est en mode IMD ou un programme tourne — "
                                 "fais Échap dans CNC12 puis recommence").arg(a)
-            : rc == -99 ? QString::fromUtf8("Origine %1 : le DRO n'affiche pas la valeur voulue, vérifie dans CNC12").arg(a)
+            : rc == -99 ? QString::fromUtf8("Origine %1 : la valeur relue n'est pas celle voulue, vérifie dans CNC12").arg(a)
                         : QString::fromUtf8("Origine %1 refusée par CNC12 (code %2)").arg(a).arg(rc);
-        m_zoneImd->ajouterHistorique(QString::fromUtf8("⚠ ") + msg);
-        ajouterMessageCnc(msg);
+        erreur(msg);
     });
     grille->addWidget(m_zoneImd, 1, 1);
     connect(m_zoneImd, &ZoneImd::origineActive, this, [this](int axe){ m_axeOrigine = axe; majBoutonsAxes(); });

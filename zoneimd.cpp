@@ -66,7 +66,10 @@ ZoneImd::ZoneImd(QWidget *parent) : QFrame(parent)
     construireOrigine();
     construirePalpage();
     construireSoftkeys();
-    connect(m_pile, &QStackedWidget::currentChanged, this, [this](int i){ emit barrePalpage(i == 3); });
+    connect(m_pile, &QStackedWidget::currentChanged, this, [this](int i){
+        emit barrePalpage(i == 2 || i == 3);        // Origine (clic DRO) et palpage : softkeys
+        majSoftkeys();
+    });
     accueil();
 }
 
@@ -111,6 +114,55 @@ void ZoneImd::construireAccueil()
 }
 
 void ZoneImd::accueil() { m_pile->setCurrentIndex(0); }
+
+// ─── Origine cible : active (G92) ou n° du tableau ───────────
+void ZoneImd::emettreOrigine(int axe, double pos, const QString &resume)
+{
+    emit definirOrigine(axe, pos, resume, m_cible);
+}
+
+int ZoneImd::noActif() const
+{
+    const int a = wcsActif ? wcsActif() : 0;
+    return a >= 1 && a <= 18 ? a : 1;
+}
+
+QWidget *ZoneImd::ligneNumero(QWidget *parent, QSpinBox *&spin, QLabel *&lbl)
+{
+    auto *w = new QWidget(parent);
+    auto *h = new QHBoxLayout(w); h->setContentsMargins(0, 0, 0, 0);
+    auto *l = new QLabel(TRF("Numéro dans tableau ?"), w); l->setStyleSheet(STYLE_GRIS);
+    spin = new QSpinBox(w); spin->setRange(1, 18); spin->setFixedWidth(70);
+    lbl = new QLabel(w); lbl->setStyleSheet(STYLE_MONO);
+    h->addWidget(l); h->addWidget(spin); h->addWidget(lbl, 1);
+    QSpinBox *sp = spin; QLabel *lb = lbl;
+    connect(spin, qOverload<int>(&QSpinBox::valueChanged), this, [this, sp, lb]{ majNumero(sp, lb); majSoftkeys(); });
+    return w;
+}
+
+void ZoneImd::majNumero(QSpinBox *spin, QLabel *lbl)
+{
+    if (!spin || !lbl) return;
+    const int no = spin->value();
+    QString lib = libelleOrigine ? libelleOrigine(no) : QString();
+    if (origineVerrouillee && origineVerrouillee(no)) lib += TRF("  (verrouillée)");
+    if (wcsActif && wcsActif() == no) lib += TRF("  · active");
+    lbl->setText(lib);
+}
+
+void ZoneImd::ecrirePalpage(int cible)
+{
+    m_cible = cible;
+    validerPalpage();
+    m_cible = 0;
+}
+
+void ZoneImd::ecrireOrigineDro(int cible)
+{
+    m_cible = cible;
+    valider();
+    m_cible = 0;
+}
 
 void ZoneImd::setValeursActives(const QString &m, const QString &s, const QString &f)
 {
@@ -294,6 +346,8 @@ void ZoneImd::construireOrigine()
     vc->addWidget(m_lblPoints);
     v->addWidget(m_blocCentrage);
 
+    v->addWidget(ligneNumero(w, m_spinNoO, m_lblNoO));
+
     m_lblResultat = new QLabel(w);
     m_lblResultat->setWordWrap(true);
     m_lblResultat->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;font-weight:bold;"
@@ -335,6 +389,8 @@ void ZoneImd::origine(int axe)
     m_points.clear();
     m_editValeur->setText("0");
     if (m_btnInc) m_btnInc->setChecked(false);
+    if (m_spinNoO) { const QSignalBlocker b(m_spinNoO); m_spinNoO->setValue(noActif()); }
+    majNumero(m_spinNoO, m_lblNoO);
     m_pile->setCurrentIndex(2);
     emit origineActive(m_axe);
     majOrigine();
@@ -442,6 +498,7 @@ void ZoneImd::majOrigine()
     }
     m_lblResultat->setText(res);
     m_btnValider->setEnabled(valide);
+    majSoftkeys();
 }
 
 void ZoneImd::valider()
@@ -454,18 +511,18 @@ void ZoneImd::valider()
         if (m_btnInc && m_btnInc->isChecked()) {
             // Décalage incrémental : l'origine avance de val, la cote actuelle diminue d'autant
             const double actuelle = posPiece ? posPiece(m_axe) : 0.0;
-            emit definirOrigine(m_axe, actuelle - val,
+            emettreOrigine(m_axe, actuelle - val,
                                 QString::fromUtf8("Origine %1 décalée de %2").arg(a).arg(nombre(val, 4)));
         } else
-            emit definirOrigine(m_axe, val, QString("Origine %1 = %2").arg(a).arg(nombre(val, 4)));
+            emettreOrigine(m_axe, val, QString("Origine %1 = %2").arg(a).arg(nombre(val, 4)));
     } else if (m_mode == Tangence) {
         if (m_axe == 2) {
             const double cale = lire(m_editCale);
-            emit definirOrigine(2, val + cale, QString::fromUtf8("Tangence Z : face %1, cale %2").arg(nombre(val), nombre(cale)));
+            emettreOrigine(2, val + cale, QString::fromUtf8("Tangence Z : face %1, cale %2").arg(nombre(val), nombre(cale)));
         } else {
             const int sens = m_grpCote->checkedId();
             const double r = lire(m_editRayon);
-            emit definirOrigine(m_axe, val - sens * r,
+            emettreOrigine(m_axe, val - sens * r,
                                 QString::fromUtf8("Palpage %1%2 : face %3, R %4").arg(a)
                                     .arg(sens > 0 ? "+" : sens < 0 ? QString::fromUtf8("−") : QString::fromUtf8(" sans rayon"))
                                     .arg(nombre(val), nombre(r)));
@@ -480,7 +537,7 @@ void ZoneImd::valider()
             const double milieu = (p1 + p2) / 2.0;
             const double ecart = qAbs(p2 - p1);
             const double longueur = cavite ? ecart + d : ecart - d;
-            emit definirOrigine(axe, val + (posPiece(axe) - milieu),
+            emettreOrigine(axe, val + (posPiece(axe) - milieu),
                                 QString::fromUtf8("Centrage %1 %2 : milieu = %3, longueur %4")
                                     .arg(cavite ? QString::fromUtf8("cavité") : QString::fromUtf8("îlot"))
                                     .arg(QChar(AXES[axe])).arg(nombre(val)).arg(nombre(longueur)));
@@ -505,7 +562,7 @@ PrismeWidget::PrismeWidget(QWidget *parent) : QWidget(parent)
 
 void PrismeWidget::toutEtat(Etat e)
 {
-    for (const char *d : { "X+", "X-", "Y+", "Y-", "Z-" }) m_etat[d] = e;
+    for (const char *d : { "X+", "X-", "Y+", "Y-", "Z-", "Z+" }) m_etat[d] = e;
     update();
 }
 
@@ -544,7 +601,8 @@ void PrismeWidget::paintEvent(QPaintEvent *)
                { "X-", {392,170}, {312,170}, {370,157,48,26} },
                { "Y+", {150,268}, {196,222}, {100,262,48,26} },
                { "Y-", {300,62},  {258,104}, {300,36,48,26} },
-               { "Z-", {210,52},  {210,128}, {186,20,48,26} } };
+               { "Z-", {210,52},  {210,128}, {186,20,48,26} },
+               { "Z+", {230,296}, {230,238}, {252,266,48,26} } };
     } else {
         poly({{40,260},{320,260},{320,200},{40,200}}, QColor("#F2F2F2"), trait);
         poly({{40,200},{320,200},{390,130},{110,130}}, QColor("#E2E2E2"), trait);
@@ -558,7 +616,8 @@ void PrismeWidget::paintEvent(QPaintEvent *)
                { "X+", {240,175}, {312,175}, {218,162,44,26} },
                { "Y+", {246,150}, {272,145}, {272,124,44,24} },
                { "Y-", {196,194}, {176,216}, {128,214,44,24} },
-               { "Z-", {356,62},  {300,152}, {332,36,48,26} } };
+               { "Z-", {356,62},  {300,152}, {332,36,48,26} },
+               { "Z+", {64,298},  {64,266},  {80,270,44,24} } };
     }
     m_boutons.clear();
     const QColor bleu("#378ADD");
@@ -673,6 +732,7 @@ void ZoneImd::construirePalpage()
     m_editCaleP = new QLineEdit("0", trav); m_editCaleP->setStyleSheet(STYLE_PETIT_EDIT); m_editCaleP->setFixedWidth(80);
     hz->addWidget(m_lblCaleP, 1); hz->addWidget(m_editCaleP);
     vd->addLayout(hz);
+    vd->addWidget(ligneNumero(trav, m_spinNoP, m_lblNoP));
     m_lblResultatP = new QLabel(trav); m_lblResultatP->setWordWrap(true);
     m_lblResultatP->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:10pt;font-weight:bold;"
                                   "color:#27500A;background:#EAF3DE;border-radius:4px;padding:3px 6px;}");
@@ -728,6 +788,8 @@ void ZoneImd::choisirTache(int tache, bool coin)
         return;
     }
     m_tache = tache; m_pris.clear(); m_dirFace.clear();
+    if (m_spinNoP) { const QSignalBlocker b(m_spinNoP); m_spinNoP->setValue(noActif()); }
+    majNumero(m_spinNoP, m_lblNoP);
     m_editValP->setText("0");
     m_pilePalp->setCurrentIndex(1);
     majPalpage();
@@ -753,7 +815,7 @@ QStringList ZoneImd::flechesAttendues() const
         return l;
     };
     switch (m_tache) {
-    case TFace:     return { "X+", "X-", "Y+", "Y-", "Z-" };
+    case TFace:     return { "X+", "X-", "Y+", "Y-", "Z-", "Z+" };
     case TMilieuX:  return paire("X+", "X-");
     case TMilieuY:  return paire("Y+", "Y-");
     case TCentreXY: { QStringList l = paire("X+", "X-"); return l.isEmpty() ? paire("Y+", "Y-") : l; }
@@ -765,7 +827,25 @@ void ZoneImd::clicFleche(const QString &dir)
 {
     if (!flechesAttendues().contains(dir)) return;
     if (m_tache == TFace) m_dirFace = dir;
-    else if (posPiece) m_pris[dir] = posPiece(dir[0] == 'X' ? 0 : 1);
+    else if (posPiece) { m_pris[dir] = posPiece(dir[0] == 'X' ? 0 : 1); m_dirFace.clear(); }
+    majPalpage();
+}
+
+// Softkey de sens (X+ … Z+) : Face = sens de la face touchée ;
+// Milieu / Centre = côté à prendre, enregistré ensuite par « Mémoriser »
+void ZoneImd::sensPalpage(const QString &dir)
+{
+    if (!flechesAttendues().contains(dir)) { majPalpage(); return; }
+    m_dirFace = dir;
+    majPalpage();
+}
+
+void ZoneImd::memoriserPalpage()
+{
+    if (m_tache == TFace || !posPiece) return;
+    if (m_dirFace.isEmpty() || !flechesAttendues().contains(m_dirFace)) return;
+    m_pris[m_dirFace] = posPiece(m_dirFace[0] == 'X' ? 0 : 1);
+    m_dirFace.clear();
     majPalpage();
 }
 
@@ -774,11 +854,11 @@ void ZoneImd::majPalpage()
     if (!m_prisme) return;
     m_prisme->setInterieur(m_interieur);
     const QStringList att = flechesAttendues();
-    for (const char *d : { "X+", "X-", "Y+", "Y-", "Z-" }) {
+    for (const char *d : { "X+", "X-", "Y+", "Y-", "Z-", "Z+" }) {
         PrismeWidget::Etat e = PrismeWidget::Inactif;
         if (m_pris.contains(d)) e = PrismeWidget::Fait;
         else if (m_tache == TFace) e = (m_dirFace == d) ? PrismeWidget::Choisi : PrismeWidget::Normal;
-        else if (att.contains(d)) e = PrismeWidget::Attendu;
+        else if (att.contains(d)) e = (m_dirFace == d) ? PrismeWidget::Choisi : PrismeWidget::Attendu;
         m_prisme->setEtat(d, e);
     }
     const double r = lire(m_editRayonP);
@@ -789,12 +869,14 @@ void ZoneImd::majPalpage()
     auto paroi = [&](const QString &d) {
         const bool plus = d.endsWith('+');
         if (d == "Z-") return m_interieur ? QString::fromUtf8("le fond") : QString::fromUtf8("le dessus");
+        if (d == "Z+") return QString::fromUtf8("le dessous");
         const QString axe = d.left(1);
         if (m_interieur) return QString::fromUtf8("la paroi côté %1%2").arg(axe).arg(plus ? "+" : QString::fromUtf8("−"));
         return QString::fromUtf8("la face côté %1%2").arg(axe).arg(plus ? QString::fromUtf8("−") : "+");
     };
 
-    const bool z = m_dirFace == "Z-";
+    const bool z = m_dirFace.startsWith('Z');
+    const bool zPlus = m_dirFace == "Z+";
     m_lblCaleP->setVisible(m_tache == TFace && z);
     m_editCaleP->setVisible(m_tache == TFace && z);
     QString consigne, resultat, pris;
@@ -803,7 +885,12 @@ void ZoneImd::majPalpage()
     if (m_tache == TFace) {
         m_lblValP->setText(z ? "Face Z =" : m_dirFace.isEmpty() ? "Face =" : QString("Face %1 =").arg(m_dirFace.left(1)));
         if (m_dirFace.isEmpty()) {
-            consigne = QString::fromUtf8("Tangente une face, puis clique la flèche du sens dans lequel tu es venu.");
+            consigne = QString::fromUtf8("Tangente une face, puis choisis dans les softkeys le sens dans lequel tu es venu.");
+        } else if (zPlus) {
+            consigne = QString::fromUtf8("Palpage Z+ : tu es monté sous %1.").arg(paroi("Z+"));
+            const double cale = lire(m_editCaleP);
+            resultat = QString::fromUtf8("Outil : Z = %1 − cale %2 = %3").arg(nombre(val), nombre(cale), nombre(val - cale, 4));
+            valide = ok;
         } else if (z) {
             consigne = QString::fromUtf8("Palpage Z− : tu es descendu sur %1.").arg(paroi("Z-"));
             const double cale = lire(m_editCaleP);
@@ -831,12 +918,15 @@ void ZoneImd::majPalpage()
             res << QString::fromUtf8("Longueur Y mesurée : %1").arg(nombre(longueur("Y+", "Y-")));
         resultat = res.join("\n");
         if (att.isEmpty()) {
-            consigne = QString::fromUtf8("Mesure terminée : tape la valeur du milieu et valide.");
+            consigne = QString::fromUtf8("Mesure terminée : tape la valeur du milieu, puis « Écrire ».");
             valide = ok;
+        } else if (!m_dirFace.isEmpty() && att.contains(m_dirFace)) {
+            consigne = QString::fromUtf8("Tangente %1 en %2, puis « Mémoriser ».").arg(paroi(m_dirFace), txt(m_dirFace));
         } else if (att.size() == 2) {
-            consigne = QString::fromUtf8("Tangente %1 ou %2, puis clique sa flèche bleue.").arg(paroi(att[0]), paroi(att[1]));
+            consigne = QString::fromUtf8("Choisis le sens %1 ou %2 dans les softkeys (%3 ou %4).")
+                           .arg(txt(att[0]), txt(att[1]), paroi(att[0]), paroi(att[1]));
         } else {
-            consigne = QString::fromUtf8("Tangente %1, puis clique %2.").arg(paroi(att[0]), txt(att[0]));
+            consigne = QString::fromUtf8("Choisis le sens %1 dans les softkeys, tangente %2, puis « Mémoriser ».").arg(txt(att[0]), paroi(att[0]));
         }
     }
     m_lblConsigne->setText(consigne);
@@ -845,6 +935,8 @@ void ZoneImd::majPalpage()
     m_lblResultatP->setText(resultat);
     m_lblResultatP->setVisible(!resultat.isEmpty());
     m_btnValiderP->setEnabled(valide);
+    majNumero(m_spinNoP, m_lblNoP);
+    majSoftkeys();
 }
 
 void ZoneImd::validerPalpage()
@@ -856,13 +948,16 @@ void ZoneImd::validerPalpage()
         if (m_dirFace.isEmpty()) return;
         if (m_dirFace == "Z-") {
             const double cale = lire(m_editCaleP);
-            emit definirOrigine(2, val + cale, QString::fromUtf8("Palpage Z− : face %1, cale %2").arg(nombre(val), nombre(cale)));
+            emettreOrigine(2, val + cale, QString::fromUtf8("Palpage Z− : face %1, cale %2").arg(nombre(val), nombre(cale)));
+        } else if (m_dirFace == "Z+") {
+            const double cale = lire(m_editCaleP);
+            emettreOrigine(2, val - cale, QString::fromUtf8("Palpage Z+ : face %1, cale %2").arg(nombre(val), nombre(cale)));
         } else {
             const int axe = m_dirFace[0] == 'X' ? 0 : 1;
             const int sens = m_dirFace.endsWith('+') ? 1 : -1;
             const double r = lire(m_editRayonP);
             QString d = m_dirFace; d.replace('-', QString::fromUtf8("−"));
-            emit definirOrigine(axe, val - sens * r, QString::fromUtf8("Palpage %1 : face %2, R %3").arg(d, nombre(val), nombre(r)));
+            emettreOrigine(axe, val - sens * r, QString::fromUtf8("Palpage %1 : face %2, R %3").arg(d, nombre(val), nombre(r)));
         }
     } else {
         if (!flechesAttendues().isEmpty() || !posPiece) return;
@@ -872,7 +967,7 @@ void ZoneImd::validerPalpage()
             const double milieu = (p1 + p2) / 2.0;
             const double ecart = qAbs(p2 - p1);
             const double longueur = m_interieur ? ecart + dOutil : ecart - dOutil;
-            emit definirOrigine(axe, val + (posPiece(axe) - milieu),
+            emettreOrigine(axe, val + (posPiece(axe) - milieu),
                                 QString::fromUtf8("Milieu %1 %2 = %3 · longueur %4")
                                     .arg(m_interieur ? QString::fromUtf8("intérieur") : QString::fromUtf8("extérieur"))
                                     .arg(axe == 0 ? 'X' : 'Y').arg(nombre(val)).arg(nombre(longueur)));
@@ -1143,9 +1238,9 @@ void ZoneImd::majRotation()
     else if (m_coinRot && !m_ptCoinPris)
         c = TRF("Point 3 : viens tangenter l'autre côté en %1, puis « Mémoriser ».").arg(signe(m_dirCoin));
     else if (m_coinRot)
-        c = TRF("Angle et coin mesurés. Choisis l'origine et « Écrire » : angle + X + Y dans le tableau.");
+        c = TRF("Angle et coin mesurés : « Écrire origine actuelle » ou « Écrire dans » le n° choisi (angle + X + Y).");
     else
-        c = TRF("Angle mesuré. Choisis l'origine et « Écrire » dans le tableau.");
+        c = TRF("Angle mesuré : « Écrire origine actuelle » ou « Écrire dans » le n° choisi.");
     m_lblRotConsigne->setText(c);
 
     QStringList pts;
@@ -1172,9 +1267,23 @@ void ZoneImd::majRotation()
     majSoftkeys();
 }
 
-void ZoneImd::ecrireRot(double angle, bool avecCoin)
+void ZoneImd::ecrireRotCible(int no)
 {
-    const int no = m_spinRotNo->value();
+    bool ok = false;
+    const double a = angleRot(&ok);
+    if (!ok) return;
+    bool okCoin = false;
+    coinRot(&okCoin);
+    ecrireRot(a, m_coinRot && okCoin, no);
+}
+
+void ZoneImd::ecrireRot(double angle, bool avecCoin, int no)
+{
+    if (no < 1 || no > 18) {
+        m_lblRotMsg->setText(TRF("⚠  Origine active inconnue (CNC12 non connecté ?)"));
+        majRotation();
+        return;
+    }
     if (origineVerrouillee && origineVerrouillee(no)) {
         m_lblRotMsg->setText(TRF("⚠  Origine %1 verrouillée (Gestion pt origine)").arg(no));
         majRotation();
@@ -1259,6 +1368,11 @@ QIcon iconePalpage(const QString &t)
     } else if (t == "CENTRE") {
         p.setPen(QPen(noir, 2.5)); p.setBrush(Qt::NoBrush); p.drawEllipse(QPointF(28, 28), 20, 20);
         p.setPen(QPen(rouge, 2)); p.drawLine(QPointF(22, 28), QPointF(34, 28)); p.drawLine(QPointF(28, 22), QPointF(28, 34));
+    } else if (t == "Z-" || t == "Z+") {                       // Z : face horizontale + flèche verticale
+        const bool bas = t == "Z-";
+        const double yf = bas ? 46 : 10;
+        p.setPen(QPen(noir, 3.5)); p.drawLine(QPointF(12, yf), QPointF(44, yf));
+        fleche(QPointF(28, bas ? 8 : 48), QPointF(28, bas ? 38 : 18), bleu, 2.6);
     } else if (t.startsWith('X') || t.startsWith('Y')) {        // sens de palpage : face + flèche
         const QPointF f = flecheEcran(t);
         const QPointF c(28, 28);
@@ -1349,32 +1463,65 @@ void ZoneImd::construireSoftkeys()
         m_skDir[dir] = sk(h1, dir, signe(dir), [this, dir]{ sensRot(dir); }, true);
     }
     m_skMemo = sk(h1, "MEMO", TRF("Mémoriser"), [this]{ memoriserRot(); });
-    m_skCoin = sk(h1, "COIN", TRF("Coin"), [this]{
-        m_coinRot = !m_coinRot; m_dirCoin.clear(); m_ptCoinPris = false; m_lblRotMsg->clear(); majRotation(); }, true);
     sk(h1, "REC", TRF("Recommencer"), [this]{
         m_ptsRot.clear(); m_dirCoin.clear(); m_ptCoinPris = false; m_lblRotMsg->clear(); majRotation(); });
-    sk(h1, "INIT", TRF("Initial. ROT"), [this]{ ecrireRot(0.0, false); });
-    m_skEcrire = sk(h1, "ECRIRE", TRF("Écrire"), [this]{
-        bool ok = false;
-        const double a = angleRot(&ok);
-        if (!ok) return;
-        bool okCoin = false;
-        coinRot(&okCoin);
-        ecrireRot(a, m_coinRot && okCoin);
-    });
+    sk(h1, "INIT", TRF("Initial. ROT"), [this]{ ecrireRot(0.0, false, m_spinRotNo->value()); });
+    m_skEcrAct[0] = sk(h1, "ECRIRE", TRF("Écrire origine\nactuelle"), [this]{ ecrireRotCible(wcsActif ? wcsActif() : 0); });
+    m_skEcrNo[0]  = sk(h1, "ECRIRE", TRF("Écrire dans"), [this]{ ecrireRotCible(m_spinRotNo->value()); });
     sk(h1, "RET", TRF("Retour"), [this]{ m_pilePalp->setCurrentIndex(0); });
-    // Barre 2 : Face / Milieu / Centre (les flèches restent sur le dessin)
+    // Barre 2 : Face / Milieu / Centre
     QHBoxLayout *h2 = barre();
-    sk(h2, "REC", TRF("Recommencer"), [this]{ m_pris.clear(); m_dirFace.clear(); majPalpage(); });
-    for (int k = 0; k < 8; ++k) sk(h2, QString(), QString(), nullptr);
-    sk(h2, "RET", TRF("Retour"), [this]{ m_pilePalp->setCurrentIndex(0); });
+    for (const char *d : { "X+", "X-", "Y+", "Y-", "Z-", "Z+" }) {
+        const QString dir = d;
+        m_skDirP[dir] = sk(h2, dir, signe(dir), [this, dir]{ sensPalpage(dir); }, true);
+    }
+    m_skMemoP = sk(h2, "MEMO", TRF("Mémoriser"), [this]{ memoriserPalpage(); });
+    m_skEcrAct[1] = sk(h2, "ECRIRE", TRF("Écrire origine\nactuelle"), [this]{ ecrirePalpage(0); });
+    m_skEcrNo[1]  = sk(h2, "ECRIRE", TRF("Écrire dans"), [this]{ ecrirePalpage(m_spinNoP->value()); });
+    sk(h2, "RET", TRF("Retour"), [this]{ m_pris.clear(); m_dirFace.clear(); m_pilePalp->setCurrentIndex(0); });
+    // Barre 3 : Origine (clic sur X / Y / Z du DRO)
+    QHBoxLayout *h3 = barre();
+    m_skEcrAct[2] = sk(h3, "ECRIRE", TRF("Écrire origine\nactuelle"), [this]{ ecrireOrigineDro(0); });
+    m_skEcrNo[2]  = sk(h3, "ECRIRE", TRF("Écrire dans"), [this]{ ecrireOrigineDro(m_spinNoO->value()); });
+    for (int k = 0; k < 7; ++k) sk(h3, QString(), QString(), nullptr);
+    sk(h3, "RET", TRF("Annuler"), [this]{ accueil(); });
 }
 
 void ZoneImd::majSoftkeys()
 {
     if (!m_skPalp || !m_pilePalp) return;
+    auto code = [this](int no) {
+        const QString l = libelleOrigine ? libelleOrigine(no) : QString();
+        return l.isEmpty() ? QString::number(no) : l.section(QString::fromUtf8(" · "), 0, 0);
+    };
+    auto libNo = [&](QToolButton *b, QSpinBox *sp) {
+        if (b && sp) b->setText(TRF("Écrire dans\n%1").arg(code(sp->value())));
+    };
+    libNo(m_skEcrNo[0], m_spinRotNo);
+    libNo(m_skEcrNo[1], m_spinNoP);
+    libNo(m_skEcrNo[2], m_spinNoO);
+    if (m_pile && m_pile->currentIndex() == 2) {               // page Origine (clic DRO)
+        m_skPalp->setCurrentIndex(3);
+        const bool ok = m_btnValider && m_btnValider->isEnabled();
+        m_skEcrAct[2]->setEnabled(ok);
+        m_skEcrNo[2]->setEnabled(ok);
+        return;
+    }
     const int page = m_pilePalp->currentIndex();
     m_skPalp->setCurrentIndex(page == 2 ? 1 : page == 1 ? 2 : 0);
+    if (page == 1) {                                           // Face / Milieu / Centre
+        const QStringList att = flechesAttendues();
+        for (auto it = m_skDirP.cbegin(); it != m_skDirP.cend(); ++it) {
+            const QString d = it.key();
+            it.value()->setEnabled(att.contains(d));
+            it.value()->setChecked(d == m_dirFace);
+        }
+        m_skMemoP->setEnabled(m_tache != TFace && !m_dirFace.isEmpty() && att.contains(m_dirFace) && posPiece);
+        const bool ok = m_btnValiderP && m_btnValiderP->isEnabled();
+        m_skEcrAct[1]->setEnabled(ok);
+        m_skEcrNo[1]->setEnabled(ok);
+        return;
+    }
     if (page != 2) return;
     // Sens : côté 1 tant que les 2 points ne sont pas pris, puis côté perpendiculaire (coin)
     const bool phaseCoin = m_ptsRot.size() >= 2;
@@ -1391,10 +1538,11 @@ void ZoneImd::majSoftkeys()
     angleRot(&ok);
     const bool memoPossible = m_ptsRot.size() < 2 || (m_coinRot && !m_dirCoin.isEmpty() && !m_ptCoinPris);
     m_skMemo->setEnabled(memoPossible && posMachine);
-    m_skCoin->setChecked(m_coinRot);
     bool okCoin = false;
     coinRot(&okCoin);
-    m_skEcrire->setEnabled(ok && (!m_coinRot || okCoin));
+    const bool ecr = ok && (!m_coinRot || okCoin);
+    m_skEcrAct[0]->setEnabled(ecr);
+    m_skEcrNo[0]->setEnabled(ecr);
 }
 
 QWidget *ZoneImd::barreSoftkeys() const { return m_skPalp; }

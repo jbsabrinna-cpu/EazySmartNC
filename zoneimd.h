@@ -104,7 +104,8 @@ public:
 
 signals:
     void commande(const QString &cmd);                                // ex. « S1000 »
-    void definirOrigine(int axe, double positionActuelle, const QString &resume);
+    // wcs : 0 = origine active (G92), 1..18 = écrire dans cette origine du tableau
+    void definirOrigine(int axe, double positionActuelle, const QString &resume, int wcs);
     void origineActive(int axe);          // axe dont l'origine est en cours de saisie (-1 = aucun)
     void barrePalpage(bool visible);      // softkeys du palpage à afficher / à cacher
 
@@ -144,6 +145,18 @@ private:
     QLabel *m_lblConsigne = nullptr, *m_lblPris = nullptr, *m_lblValP = nullptr, *m_lblOutilP = nullptr,
            *m_lblResultatP = nullptr, *m_lblCaleP = nullptr;
     QLineEdit *m_editValP = nullptr, *m_editRayonP = nullptr, *m_editCaleP = nullptr;
+    // Origine cible (« Écrire dans origine n° ») : palpage et page Origine
+    QSpinBox *m_spinNoP = nullptr, *m_spinNoO = nullptr;
+    QLabel   *m_lblNoP = nullptr, *m_lblNoO = nullptr;
+    int  m_cible = 0;                          // 0 = active, sinon n° d'origine (pendant l'écriture)
+    void emettreOrigine(int axe, double pos, const QString &resume);
+    QWidget *ligneNumero(QWidget *parent, QSpinBox *&spin, QLabel *&lbl);
+    void majNumero(QSpinBox *spin, QLabel *lbl);
+    int  noActif() const;
+    void ecrirePalpage(int cible);
+    void ecrireOrigineDro(int cible);
+    void sensPalpage(const QString &dir);     // softkey X+ … Z+ (Face / Milieu / Centre)
+    void memoriserPalpage();                  // softkey « Mémoriser » (Milieu / Centre)
     void construirePalpage();
     void majPalpage();
     void clicFleche(const QString &dir);
@@ -166,14 +179,18 @@ private:
     void majRotation();
     double angleRot(bool *ok) const;
     QPointF coinRot(bool *ok) const;           // coin en coordonnées machine
-    void ecrireRot(double angle, bool avecCoin);
+    void ecrireRot(double angle, bool avecCoin, int no);
+    void ecrireRotCible(int no);
     void choisirTache(int tache, bool coin);
     void sensRot(const QString &dir);
     void memoriserRot();
     // ── Softkeys du palpage ──
-    QStackedWidget *m_skPalp = nullptr;        // 0 : fonctions  1 : ROT  2 : autres
+    QStackedWidget *m_skPalp = nullptr;        // 0 : fonctions  1 : ROT  2 : Face/Milieu/Centre  3 : Origine
     QHash<QString, QToolButton*> m_skDir;      // X+ X- Y+ Y- (barre ROT)
-    QToolButton *m_skMemo = nullptr, *m_skCoin = nullptr, *m_skEcrire = nullptr;
+    QHash<QString, QToolButton*> m_skDirP;     // X+ X- Y+ Y- Z- Z+ (barre Face / Milieu / Centre)
+    QToolButton *m_skMemo = nullptr, *m_skMemoP = nullptr;
+    QToolButton *m_skEcrAct[3] = { nullptr, nullptr, nullptr };   // ROT, palpage, origine
+    QToolButton *m_skEcrNo[3]  = { nullptr, nullptr, nullptr };
     void construireSoftkeys();
     void majSoftkeys();
     QPushButton *m_btnPoint = nullptr, *m_btnValider = nullptr;

@@ -56,6 +56,8 @@ public:
     double zSautBride()    const;
     bool   zSautBrideInc() const;              // I : au-dessus du Z départ
     void   setZSautBrideInc(bool inc);
+    bool   zSautBrideMachine() const;          // M : Z max machine (G53 Z0)
+    void   setZSautBrideMachine(bool m);
     bool   incPlus(int axe) const;             // I : valeur max = dimension (depuis le min)
     void   setIncPlus(int axe, bool inc);
     double zLiaison()      const;
@@ -98,6 +100,7 @@ private:
     QComboBox      *m_cbOrigine      = nullptr;  // G54-G59
     QDoubleSpinBox *m_spZSautBride   = nullptr;
     QPushButton    *m_iSautBride     = nullptr;
+    QPushButton    *m_mSautBride     = nullptr;   // M : Z max machine
     QPushButton    *m_incPlus[3]     = {nullptr, nullptr, nullptr};
     QDoubleSpinBox* spPlus(int axe) const;
     QDoubleSpinBox* spMinus(int axe) const;

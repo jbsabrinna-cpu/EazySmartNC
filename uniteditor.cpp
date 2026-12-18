@@ -65,11 +65,11 @@ public:
         QString tip  = on ? QStringLiteral("Valeur héritée du BLK FORM")
                           : QStringLiteral("Valeur modifiée localement\nCliquer pour restaurer la valeur du BLK FORM");
         setToolTip(tip);
-        setStyleSheet(QString(
-            "QPushButton{background:%1;color:#FFFFFF;"
-            "  font-weight:bold;font-size:10pt;"
-            "  border-radius:11px;border:none;}"
-            "QPushButton:hover{background:%2;}").arg(col, on?"#00CC00":"#EE3333"));
+        // Dessin fait à la main (paintEvent) : le style général des boutons
+        // (marges intérieures, largeur mini) cachait le « G » -> rond vert plein.
+        setStyleSheet("QPushButton{background:transparent;border:none;padding:0px;margin:0px;min-width:0px;min-height:0px;}");
+        m_col = QColor(col);
+        update();
     }
     // Callback à appeler quand le badge rouge est cliqué
     std::function<void()> onReset;
@@ -78,8 +78,26 @@ protected:
         if (!m_inherit && onReset) onReset();
         QPushButton::mousePressEvent(e);
     }
+    void paintEvent(QPaintEvent *) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        QColor c = m_col;
+        if (underMouse()) c = c.lighter(115);
+        const double d = qMin(width(), height()) - 1.0;
+        const QRectF r((width() - d) / 2.0, (height() - d) / 2.0, d, d);
+        p.setPen(Qt::NoPen);
+        p.setBrush(c);
+        p.drawEllipse(r);
+        QFont f = font();
+        f.setBold(true);
+        f.setPixelSize(qMax(9, int(d * 0.62)));
+        p.setFont(f);
+        p.setPen(Qt::white);
+        p.drawText(r, Qt::AlignCenter, "G");
+    }
 private:
     bool m_inherit = true;
+    QColor m_col = QColor("#00AA00");
 };
 
 UnitEditor::UnitEditor(QWidget *parent)
@@ -412,6 +430,47 @@ QPushButton* UnitEditor::ajouterBoutonI(QLineEdit *f, BadgeG *badge)
     } else {
         b->setParent(parent); b->show();
     }
+    connect(b, &QPushButton::clicked, this, [this, badge]{
+        if (badge) badge->setHeritance(false);
+        if (!m_syncing) emit dataChanged();
+    });
+    return b;
+}
+
+// Bouton « M » à côté d'un saut de bride : Z max machine (G53 Z0).
+// Exclusif avec « I » ; la cote tapée est alors ignorée (champ grisé).
+QPushButton* UnitEditor::ajouterBoutonM(QLineEdit *f, BadgeG *badge, QPushButton *boutonI)
+{
+    if (!f) return nullptr;
+    auto *b = new QPushButton("M");
+    b->setCheckable(true);
+    b->setFixedSize(34, 30);
+    b->setFocusPolicy(Qt::NoFocus);
+    b->setToolTip(QString::fromUtf8("M : saut de bride en Z max machine (G53 Z0)\n"
+                                    "en haut de la course Z, quelle que soit l'origine pièce"));
+    b->setStyleSheet("QPushButton{background:#FFFFFF;color:#555555;border:1px solid #808080;border-radius:4px;font-weight:bold;}"
+                     "QPushButton:checked{background:#185FA5;color:#FFFFFF;border:1px solid #0C447C;}");
+    QWidget *parent = f->parentWidget();
+    QLayout *pl = parent ? parent->layout() : nullptr;
+    QWidget *apres = boutonI ? static_cast<QWidget*>(boutonI) : static_cast<QWidget*>(f);
+    if (auto *bl = qobject_cast<QBoxLayout*>(pl)) {
+        bl->insertWidget(bl->indexOf(apres) + 1, b);
+    } else if (auto *gl = qobject_cast<QGridLayout*>(pl)) {
+        int r, col, rs, cs;
+        gl->getItemPosition(gl->indexOf(apres), &r, &col, &rs, &cs);
+        gl->addWidget(b, r, col + cs + (apres == f ? 1 : 0));
+    } else {
+        b->setParent(parent); b->show();
+    }
+    connect(b, &QPushButton::toggled, this, [b, f, boutonI](bool on) {
+        if (on && boutonI) { const QSignalBlocker s(boutonI); boutonI->setChecked(false); }
+        f->setEnabled(!on);
+        (void)b;
+    });
+    if (boutonI)
+        connect(boutonI, &QPushButton::toggled, this, [b](bool on) {
+            if (on && b->isChecked()) b->setChecked(false);
+        });
     connect(b, &QPushButton::clicked, this, [this, badge]{
         if (badge) badge->setHeritance(false);
         if (!m_syncing) emit dataChanged();
@@ -1059,8 +1118,10 @@ void UnitEditor::setupTrouTab()
     m_bgTrouSautBride = installBadgeG(m_trouSautBride,
         QStringLiteral("Z saut de bride — hérité du BLK FORM"),
         [this]{ if (m_trouSautBride) m_trouSautBride->setText(QString::number(m_heritedSautBride));
-                if (m_iTrouSB) m_iTrouSB->setChecked(m_heritedSautBrideInc); });
+                if (m_iTrouSB) m_iTrouSB->setChecked(m_heritedSautBrideInc);
+                if (m_mTrouSB) m_mTrouSB->setChecked(m_heritedSautBrideMachine); });
     m_iTrouSB = ajouterBoutonI(m_trouSautBride, m_bgTrouSautBride);
+    m_mTrouSB = ajouterBoutonM(m_trouSautBride, m_bgTrouSautBride, m_iTrouSB);
     m_bgTrouZLiaison = installBadgeG(m_trouZLiaison,
         QStringLiteral("Z liaison — hérité du BLK FORM"),
         [this]{ if (m_trouZLiaison) m_trouZLiaison->setText(QString::number(m_heritedZLiaison)); });
@@ -1290,8 +1351,10 @@ void UnitEditor::setupContourTab()
     m_bgCntSautBride = installBadgeG(m_cntSautBride,
         QStringLiteral("Z saut de bride — hérité du BLK FORM"),
         [this]{ if (m_cntSautBride) m_cntSautBride->setText(QString::number(m_heritedSautBride));
-                if (m_iCntSB) m_iCntSB->setChecked(m_heritedSautBrideInc); });
+                if (m_iCntSB) m_iCntSB->setChecked(m_heritedSautBrideInc);
+                if (m_mCntSB) m_mCntSB->setChecked(m_heritedSautBrideMachine); });
     m_iCntSB = ajouterBoutonI(m_cntSautBride, m_bgCntSautBride);
+    m_mCntSB = ajouterBoutonM(m_cntSautBride, m_bgCntSautBride, m_iCntSB);
     m_bgCntZLiaison = installBadgeG(m_cntZLiaison,
         QStringLiteral("Z liaison — hérité du BLK FORM"),
         [this]{ if (m_cntZLiaison) m_cntZLiaison->setText(QString::number(m_heritedZLiaison)); });
@@ -1733,8 +1796,10 @@ void UnitEditor::setupBlkFormHeritedFields()
     m_bgSautBride = installBadgeG(ui->editGlobSautBride,
         QStringLiteral("Z saut de bride — hérité du BLK FORM"),
         [this]{ ui->editGlobSautBride->setText(QString::number(m_heritedSautBride));
-                if (m_iGlobSB) m_iGlobSB->setChecked(m_heritedSautBrideInc); });
+                if (m_iGlobSB) m_iGlobSB->setChecked(m_heritedSautBrideInc);
+                if (m_mGlobSB) m_mGlobSB->setChecked(m_heritedSautBrideMachine); });
     m_iGlobSB = ajouterBoutonI(ui->editGlobSautBride, m_bgSautBride);
+    m_mGlobSB = ajouterBoutonM(ui->editGlobSautBride, m_bgSautBride, m_iGlobSB);
     m_bgZLiaison = installBadgeG(m_editGlobZLiaison,
         QStringLiteral("Z liaison — hérité du BLK FORM"),
         [this]{ m_editGlobZLiaison->setText(QString::number(m_heritedZLiaison)); });
@@ -2702,6 +2767,7 @@ void UnitEditor::load(const PocheData &d)
     if (m_bgApproche)      m_bgApproche->setHeritance(!d.approcheLocal);
     if (m_bgSautBride)     m_bgSautBride->setHeritance(!d.sautBrideLocal);
     if (m_iGlobSB) m_iGlobSB->setChecked(d.sautBrideLocal ? d.sautBrideInc : m_heritedSautBrideInc);
+    if (m_mGlobSB) m_mGlobSB->setChecked(d.sautBrideLocal ? d.sautBrideMachine : m_heritedSautBrideMachine);
     if (m_bgZLiaison)      m_bgZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgAvanceLiaison) m_bgAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgOrigine)       m_bgOrigine->setHeritance(!d.origineLocal);
@@ -2836,6 +2902,7 @@ PocheData UnitEditor::save() const
     d.approcheLocal       = m_bgApproche      ? !m_bgApproche->heritance()      : false;
     d.sautBrideLocal      = m_bgSautBride     ? !m_bgSautBride->heritance()     : false;
     d.sautBrideInc        = m_iGlobSB && m_iGlobSB->isChecked();
+    d.sautBrideMachine   = m_mGlobSB && m_mGlobSB->isChecked();
     d.zLiaisonLocal       = m_bgZLiaison      ? !m_bgZLiaison->heritance()      : false;
     d.avanceLiaisonLocal  = m_bgAvanceLiaison ? !m_bgAvanceLiaison->heritance() : false;
     d.origineLocal        = m_bgOrigine       ? !m_bgOrigine->heritance()       : false;
@@ -2897,6 +2964,7 @@ void UnitEditor::load(const TrouData &d)
     if (m_bgTrouApproche)      m_bgTrouApproche->setHeritance(!d.approcheLocal);
     if (m_bgTrouSautBride)     m_bgTrouSautBride->setHeritance(!d.sautBrideLocal);
     if (m_iTrouSB) m_iTrouSB->setChecked(d.sautBrideLocal ? d.sautBrideInc : m_heritedSautBrideInc);
+    if (m_mTrouSB) m_mTrouSB->setChecked(d.sautBrideLocal ? d.sautBrideMachine : m_heritedSautBrideMachine);
     if (m_bgTrouZLiaison)      m_bgTrouZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgTrouAvanceLiaison) m_bgTrouAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgTrouOrigine)       m_bgTrouOrigine->setHeritance(!d.origineLocal);
@@ -2968,6 +3036,7 @@ TrouData UnitEditor::saveTrou() const
     d.approcheLocal      = m_bgTrouApproche      ? !m_bgTrouApproche->heritance()      : false;
     d.sautBrideLocal     = m_bgTrouSautBride     ? !m_bgTrouSautBride->heritance()     : false;
     d.sautBrideInc       = m_iTrouSB && m_iTrouSB->isChecked();
+    d.sautBrideMachine   = m_mTrouSB && m_mTrouSB->isChecked();
     d.zLiaisonLocal      = m_bgTrouZLiaison      ? !m_bgTrouZLiaison->heritance()      : false;
     d.avanceLiaisonLocal = m_bgTrouAvanceLiaison ? !m_bgTrouAvanceLiaison->heritance() : false;
     d.origineLocal       = m_bgTrouOrigine       ? !m_bgTrouOrigine->heritance()       : false;
@@ -3128,6 +3197,7 @@ void UnitEditor::load(const ContourData &d)
     if (m_bgCntApproche)      m_bgCntApproche->setHeritance(!d.approcheLocal);
     if (m_bgCntSautBride)     m_bgCntSautBride->setHeritance(!d.sautBrideLocal);
     if (m_iCntSB) m_iCntSB->setChecked(d.sautBrideLocal ? d.sautBrideInc : m_heritedSautBrideInc);
+    if (m_mCntSB) m_mCntSB->setChecked(d.sautBrideLocal ? d.sautBrideMachine : m_heritedSautBrideMachine);
     if (m_bgCntZLiaison)      m_bgCntZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgCntAvanceLiaison) m_bgCntAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgCntOrigine)       m_bgCntOrigine->setHeritance(!d.origineLocal);
@@ -3264,6 +3334,7 @@ ContourData UnitEditor::saveContour() const
     d.approcheLocal      = m_bgCntApproche      ? !m_bgCntApproche->heritance()      : false;
     d.sautBrideLocal     = m_bgCntSautBride     ? !m_bgCntSautBride->heritance()     : false;
     d.sautBrideInc       = m_iCntSB && m_iCntSB->isChecked();
+    d.sautBrideMachine   = m_mCntSB && m_mCntSB->isChecked();
     d.zLiaisonLocal      = m_bgCntZLiaison      ? !m_bgCntZLiaison->heritance()      : false;
     d.avanceLiaisonLocal = m_bgCntAvanceLiaison ? !m_bgCntAvanceLiaison->heritance() : false;
     d.origineLocal       = m_bgCntOrigine       ? !m_bgCntOrigine->heritance()       : false;
@@ -3955,8 +4026,10 @@ void UnitEditor::setupFraisageTrouTab()
     m_bgFtSautBride = installBadgeG(m_ftSautBride,
         "Z saut de bride hérité BLK FORM",
         [this]{ if (m_ftSautBride) m_ftSautBride->setText(QString::number(m_heritedSautBride));
-                if (m_iFtSB) m_iFtSB->setChecked(m_heritedSautBrideInc); });
+                if (m_iFtSB) m_iFtSB->setChecked(m_heritedSautBrideInc);
+                if (m_mFtSB) m_mFtSB->setChecked(m_heritedSautBrideMachine); });
     m_iFtSB = ajouterBoutonI(m_ftSautBride, m_bgFtSautBride);
+    m_mFtSB = ajouterBoutonM(m_ftSautBride, m_bgFtSautBride, m_iFtSB);
     m_bgFtZLiaison = installBadgeG(m_ftZLiaison,
         "Z liaison hérité BLK FORM",
         [this]{ if (m_ftZLiaison) m_ftZLiaison->setText(QString::number(m_heritedZLiaison)); });
@@ -4286,6 +4359,7 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
     if (m_bgFtApproche)      m_bgFtApproche->setHeritance(!d.approcheLocal);
     if (m_bgFtSautBride)     m_bgFtSautBride->setHeritance(!d.sautBrideLocal);
     if (m_iFtSB) m_iFtSB->setChecked(d.sautBrideLocal ? d.sautBrideInc : m_heritedSautBrideInc);
+    if (m_mFtSB) m_mFtSB->setChecked(d.sautBrideLocal ? d.sautBrideMachine : m_heritedSautBrideMachine);
     if (m_bgFtZLiaison)      m_bgFtZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgFtAvanceLiaison) m_bgFtAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgFtOrigine)       m_bgFtOrigine->setHeritance(!d.origineLocal);
@@ -4389,6 +4463,7 @@ FraisageTrouData UnitEditor::saveFraisageTrou() const
     d.approcheLocal      = m_bgFtApproche      ? !m_bgFtApproche->heritance()      : false;
     d.sautBrideLocal     = m_bgFtSautBride     ? !m_bgFtSautBride->heritance()     : false;
     d.sautBrideInc       = m_iFtSB && m_iFtSB->isChecked();
+    d.sautBrideMachine   = m_mFtSB && m_mFtSB->isChecked();
     d.zLiaisonLocal      = m_bgFtZLiaison      ? !m_bgFtZLiaison->heritance()      : false;
     d.avanceLiaisonLocal = m_bgFtAvanceLiaison ? !m_bgFtAvanceLiaison->heritance() : false;
     d.origineLocal       = m_bgFtOrigine       ? !m_bgFtOrigine->heritance()       : false;

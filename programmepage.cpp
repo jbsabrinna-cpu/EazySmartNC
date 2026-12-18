@@ -77,6 +77,51 @@
 //  Sérialisation JSON PocheData / TrouData
 // ═══════════════════════════════════════════════════════════════
 // ─────────────────────────────────────────────────────────────
+//  Saut de bride « M » : Z max machine. Pendant la génération, le plan
+//  de saut de bride vaut Z_MACHINE (cote repère) ; à la fin, chaque
+//  mouvement vers cette cote devient « G53 G0 Z0 » (en haut de la course,
+//  quelle que soit l'origine pièce). X/Y/F éventuels sur la même ligne
+//  passent sur la ligne suivante, après la remontée.
+// ─────────────────────────────────────────────────────────────
+static constexpr double Z_MACHINE = 9999.0;
+static void zMaxMachine(QVector<GCodeLine> &lines)
+{
+    static const QRegularExpression reZ(R"(\bZ\s*9999(?:\.0*)?(?![\d.]))");
+    static const QRegularExpression reMot(R"(\b([A-FH-Z])\s*-?\d)", QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression reG01(R"(\bG0?[01]\b)", QRegularExpression::CaseInsensitiveOption);
+    QVector<GCodeLine> out;
+    out.reserve(lines.size() + 16);
+    auto dernierCode = [&]() -> QString {
+        for (int k = out.size() - 1; k >= 0; --k)
+            if (out[k].type != GCodeLine::Comment && out[k].type != GCodeLine::Blank && !out[k].code.trimmed().isEmpty())
+                return out[k].code.section('(', 0, 0).trimmed();
+        return QString();
+    };
+    for (const GCodeLine &l : std::as_const(lines)) {
+        if (l.type == GCodeLine::Comment || l.type == GCodeLine::Blank) { out << l; continue; }
+        const QString code = l.code.section('(', 0, 0);
+        if (!code.contains(reZ) || code.contains("G53", Qt::CaseInsensitive)) { out << l; continue; }
+        QString reste = code;
+        reste.remove(reZ);
+        GCodeLine h = l;
+        h.type = GCodeLine::Rapid;
+        h.code = "G53 G0 Z0";
+        if (h.comment.isEmpty()) h.comment = "Saut de bride : Z max machine";
+        if (dernierCode() != "G53 G0 Z0") out << h;           // pas deux remontées de suite
+        if (reste.contains(reMot)) {                         // X, Y, F... : ligne suivante
+            GCodeLine r = l;
+            reste = reste.simplified();
+            if (!reste.contains(reG01) && reste.contains(QRegularExpression(R"(\b[XY]\s*-?\d)", QRegularExpression::CaseInsensitiveOption)))
+                reste = "G0 " + reste;
+            r.code = reste;
+            r.comment.clear();
+            out << r;
+        }
+    }
+    lines = out;
+}
+
+// ─────────────────────────────────────────────────────────────
 //  decalerZ — Z départ d'un bloc (surface ≠ 0) : tous les Z du bloc
 //  sont décalés de dz (approche, passes, fond…), sauf le plan de saut
 //  de bride qui reste absolu (sécurité). Pour les cycles de perçage
@@ -163,6 +208,7 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["approcheLocal"]      = d.approcheLocal;
     o["sautBrideLocal"]     = d.sautBrideLocal;
     o["sautBrideInc"]       = d.sautBrideInc;
+    o["sautBrideMachine"]   = d.sautBrideMachine;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
@@ -258,6 +304,7 @@ static PocheData pocheFromJson(const QJsonObject &o)
     d.approcheLocal      = o["approcheLocal"].toBool(false);
     d.sautBrideLocal     = o["sautBrideLocal"].toBool(false);
     d.sautBrideInc       = o["sautBrideInc"].toBool(false);
+    d.sautBrideMachine   = o["sautBrideMachine"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
@@ -349,6 +396,7 @@ static QJsonObject trouToJson(const TrouData &d)
     o["approcheLocal"]      = d.approcheLocal;
     o["sautBrideLocal"]     = d.sautBrideLocal;
     o["sautBrideInc"]       = d.sautBrideInc;
+    o["sautBrideMachine"]   = d.sautBrideMachine;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
@@ -410,6 +458,7 @@ static TrouData trouFromJson(const QJsonObject &o)
     d.approcheLocal      = o["approcheLocal"].toBool(false);
     d.sautBrideLocal     = o["sautBrideLocal"].toBool(false);
     d.sautBrideInc       = o["sautBrideInc"].toBool(false);
+    d.sautBrideMachine   = o["sautBrideMachine"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
@@ -477,6 +526,7 @@ static QJsonObject contourToJson(const ContourData &d)
     o["approcheLocal"]      = d.approcheLocal;
     o["sautBrideLocal"]     = d.sautBrideLocal;
     o["sautBrideInc"]       = d.sautBrideInc;
+    o["sautBrideMachine"]   = d.sautBrideMachine;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
@@ -563,6 +613,7 @@ static ContourData contourFromJson(const QJsonObject &o)
     d.approcheLocal      = o["approcheLocal"].toBool(false);
     d.sautBrideLocal     = o["sautBrideLocal"].toBool(false);
     d.sautBrideInc       = o["sautBrideInc"].toBool(false);
+    d.sautBrideMachine   = o["sautBrideMachine"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
@@ -655,7 +706,7 @@ static QJsonObject fraisageTrouToJson(const FraisageTrouData &d)
     }
     o["approche"]=d.approche; o["sautBride"]=d.sautBride;
     o["zLiaison"]=d.zLiaison; o["avanceLiaison"]=d.avanceLiaison;
-    o["approcheLocal"]=d.approcheLocal; o["sautBrideLocal"]=d.sautBrideLocal; o["sautBrideInc"]=d.sautBrideInc;
+    o["approcheLocal"]=d.approcheLocal; o["sautBrideLocal"]=d.sautBrideLocal; o["sautBrideInc"]=d.sautBrideInc; o["sautBrideMachine"]=d.sautBrideMachine;
     o["zLiaisonLocal"]=d.zLiaisonLocal; o["avanceLiaisonLocal"]=d.avanceLiaisonLocal;
     o["origine"]=d.origine; o["origineDefinie"]=d.origineDefinie;
     o["origineLocal"]=d.origineLocal;
@@ -701,7 +752,7 @@ static FraisageTrouData fraisageTrouFromJson(const QJsonObject &o)
     }
     d.approche=o["approche"].toDouble(2.0); d.sautBride=o["sautBride"].toDouble(50.0);
     d.zLiaison=o["zLiaison"].toDouble(5.0); d.avanceLiaison=o["avanceLiaison"].toDouble();
-    d.approcheLocal=o["approcheLocal"].toBool(); d.sautBrideLocal=o["sautBrideLocal"].toBool(); d.sautBrideInc=o["sautBrideInc"].toBool();
+    d.approcheLocal=o["approcheLocal"].toBool(); d.sautBrideLocal=o["sautBrideLocal"].toBool(); d.sautBrideInc=o["sautBrideInc"].toBool(); d.sautBrideMachine=o["sautBrideMachine"].toBool();
     d.zLiaisonLocal=o["zLiaisonLocal"].toBool(); d.avanceLiaisonLocal=o["avanceLiaisonLocal"].toBool();
     d.origine=o["origine"].toInt(); d.origineDefinie=o["origineDefinie"].toBool();
     d.origineLocal=o["origineLocal"].toBool();
@@ -791,6 +842,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     int     gOrigine        = 0;
     double  gZSautBride     = 50.0;
     bool    gZSautBrideInc  = false;   // I : au-dessus du Z départ de chaque bloc
+    bool    gZSautBrideMachine = false;  // M : saut de bride en Z max machine (G53 Z0)
     double  gZLiaison       = 5.0;
     double  gZApproche      = 2.0;
     double  gAvanceLiaison  = 0.0;
@@ -822,6 +874,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             gOrigine        = b.data["origine"].toInt(0);
             gZSautBride     = b.data["zSautBride"].toDouble(50.0);
             gZSautBrideInc  = b.data["zSautBrideInc"].toBool(false);
+            gZSautBrideMachine = b.data["zSautBrideMachine"].toBool(false);
             gZLiaison       = b.data["zLiaison"].toDouble(5.0);
             gZApproche      = b.data["zApproche"].toDouble(2.0);
             gAvanceLiaison  = b.data["avanceLiaison"].toDouble(0.0);
@@ -878,7 +931,10 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
         lines << c;
     };
     // Saut de bride en I : cote absolue = Z départ du bloc + valeur
-    auto sautBrideAbs = [](double val, bool inc, double zDep){ return inc ? zDep + val : val; };
+    // Saut de bride en M : Z max machine. Cote repère Z_MACHINE pendant la
+    // génération, remplacée à la fin par « G53 G0 Z0 » (voir zMaxMachine()).
+    auto sautBrideAbs = [](double val, bool inc, bool machine, double zDep){
+        return machine ? Z_MACHINE : (inc ? zDep + val : val); };
     Progression::nbBlocs = int(blocks.size());
     int iBloc = 0;
     // Poches contour deja ebauchees plus haut : liste de contours -> outil
@@ -972,7 +1028,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 PocheData d = pocheFromJson(b.data);
                 if (d.profondeur <= 0 || d.profPasse <= 0) { skipNote(b, "profondeur ou passe nulle"); continue; }
                 if (!d.approcheLocal)      d.approche      = gZApproche;
-                if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; }
+                if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; d.sautBrideMachine = gZSautBrideMachine; }
                 {
                     double zDep = 0.0;
                     switch (d.positionMode) {
@@ -983,7 +1039,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     case 4: { bool p = true; for (const auto &tp : d.tableauPts) { zDep = p ? tp.z : qMax(zDep, tp.z); p = false; } break; }
                     default: break;
                     }
-                    d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, zDep);
+                    d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, d.sautBrideMachine, zDep);
                 }
                 if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
                 if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
@@ -995,7 +1051,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 PocheData d = pocheFromJson(b.data);
                 if (d.profondeur <= 0 || d.profPasse <= 0) { skipNote(b, "profondeur ou passe nulle"); continue; }
                 if (!d.approcheLocal)      d.approche      = gZApproche;
-                if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; }
+                if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; d.sautBrideMachine = gZSautBrideMachine; }
                 {
                     double zDep = 0.0;
                     switch (d.positionMode) {
@@ -1006,7 +1062,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     case 4: { bool p = true; for (const auto &tp : d.tableauPts) { zDep = p ? tp.z : qMax(zDep, tp.z); p = false; } break; }
                     default: break;
                     }
-                    d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, zDep);
+                    d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, d.sautBrideMachine, zDep);
                 }
                 if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
                 if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
@@ -1030,7 +1086,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             }
             // Héritage BLK FORM : injecter les valeurs globales si non modifiées localement
             if (!d.approcheLocal)      d.approche      = gZApproche;
-            if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; }
+            if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; d.sautBrideMachine = gZSautBrideMachine; }
             {
                 double zDep = 0.0;   // Z départ selon le mode de position
                 switch (d.positionMode) {
@@ -1041,7 +1097,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 case 4: { bool p = true; for (const auto &tp : d.tableauPts) { zDep = p ? tp.z : qMax(zDep, tp.z); p = false; } break; }
                 default: break;
                 }
-                d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, zDep);
+                d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, d.sautBrideMachine, zDep);
                 d.profondeur = avecMartyr(zDep, d.profondeur, lines, b.id);
             }
             if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
@@ -1071,7 +1127,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             TrouData td = trouFromJson(b.data);
             // Héritage BLK FORM : injecter les valeurs globales si non modifiées localement
             if (!td.approcheLocal)      td.approche      = gZApproche;
-            if (!td.sautBrideLocal)   { td.sautBride     = gZSautBride; td.sautBrideInc = gZSautBrideInc; }
+            if (!td.sautBrideLocal)   { td.sautBride     = gZSautBride; td.sautBrideInc = gZSautBrideInc; td.sautBrideMachine = gZSautBrideMachine; }
             if (!td.zLiaisonLocal)      td.zLiaison      = gZLiaison;
             if (!td.avanceLiaisonLocal) td.avanceLiaison = gAvanceLiaison;
             qDebug() << "[buildGCode] Trou id=" << b.id
@@ -1119,7 +1175,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 case 3: zDep = td.cercleZ; break;
                 default: break;
                 }
-                d.sautBride    = sautBrideAbs(td.sautBride, td.sautBrideInc, zDep);
+                d.sautBride    = sautBrideAbs(td.sautBride, td.sautBrideInc, td.sautBrideMachine, zDep);
                 d.profondeur   = avecMartyr(zDep, d.profondeur, lines, b.id);
             }
             d.positionnementG0 = td.positionnementG0;
@@ -1167,8 +1223,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             if (b.data.isEmpty()) { skipNote(b, "aucune donnee"); continue; }
             FraisageTrouData ftd = fraisageTrouFromJson(b.data);
             if (!ftd.approcheLocal)      ftd.approche      = gZApproche;
-            if (!ftd.sautBrideLocal)   { ftd.sautBride     = gZSautBride; ftd.sautBrideInc = gZSautBrideInc; }
-            ftd.sautBride = sautBrideAbs(ftd.sautBride, ftd.sautBrideInc, ftd.zSurface);
+            if (!ftd.sautBrideLocal)   { ftd.sautBride     = gZSautBride; ftd.sautBrideInc = gZSautBrideInc; ftd.sautBrideMachine = gZSautBrideMachine; }
+            ftd.sautBride = sautBrideAbs(ftd.sautBride, ftd.sautBrideInc, ftd.sautBrideMachine, ftd.zSurface);
             if (ftd.profondeur > 0) ftd.profondeur = avecMartyr(ftd.zSurface, ftd.profondeur, lines, b.id);
             if (!ftd.zLiaisonLocal)      ftd.zLiaison      = gZLiaison;
             if (!ftd.avanceLiaisonLocal) ftd.avanceLiaison = gAvanceLiaison;
@@ -1189,7 +1245,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                     if (gModele3D.contains(QString::fromLatin1(k)))
                     dd[QString::fromLatin1(k)] = gModele3D[QString::fromLatin1(k)];
             }
-            Usinage3DGenerator gen(dd, gZApproche, gZSautBride);
+            Usinage3DGenerator gen(dd, gZApproche, gZSautBrideMachine ? Z_MACHINE : gZSautBride);
             gen.setAvant(avantExt.isEmpty() ? lines : avantExt + lines);   // matière restante : tout ce qui est usiné avant
             lines << gen.generate(b.id);
             continue;
@@ -1213,8 +1269,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             }
             // Héritage BLK FORM
             if (!cd.approcheLocal)      cd.approche      = gZApproche;
-            if (!cd.sautBrideLocal)   { cd.sautBride     = gZSautBride; cd.sautBrideInc = gZSautBrideInc; }
-            cd.sautBride = sautBrideAbs(cd.sautBride, cd.sautBrideInc, cd.origineZ);
+            if (!cd.sautBrideLocal)   { cd.sautBride     = gZSautBride; cd.sautBrideInc = gZSautBrideInc; cd.sautBrideMachine = gZSautBrideMachine; }
+            cd.sautBride = sautBrideAbs(cd.sautBride, cd.sautBrideInc, cd.sautBrideMachine, cd.origineZ);
             if (!cd.zLiaisonLocal)      cd.zLiaison      = gZLiaison;
             if (!cd.avanceLiaisonLocal) cd.avanceLiaison = gAvanceLiaison;
             // ── Brut BLK FORM (necessaire pour l'ebauche adaptative) ──
@@ -1363,6 +1419,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             if (const ToolData *td = db.toolByT(m.captured(1).toInt())) db.envoyerJauge(*td);
         }
     }
+    zMaxMachine(lines);
     traduireGCode(lines);
     return lines;
 }
@@ -2161,10 +2218,22 @@ QWidget* BlkFormWidget::buildParamsTab()
             this, [this](double){ emit dataChanged(); });
 
     m_iSautBride = boutonI(QString::fromUtf8("I : saut de bride au-dessus du Z départ de chaque bloc\n(sinon : cote Z absolue)"));
-    connect(m_iSautBride, &QPushButton::toggled, this, [this](bool){ emit dataChanged(); });
+    connect(m_iSautBride, &QPushButton::toggled, this, [this](bool on){
+        if (on && m_mSautBride) { const QSignalBlocker b(m_mSautBride); m_mSautBride->setChecked(false); }
+        if (m_spZSautBride) m_spZSautBride->setEnabled(!zSautBrideMachine());
+        emit dataChanged(); });
+    // M : saut de bride en Z max machine (G53 Z0), pour une course Z courte :
+    // la cote tapée est ignorée, l'outil monte en haut de la course.
+    m_mSautBride = boutonI(QString::fromUtf8("M : saut de bride en Z max machine (G53 Z0)\n"
+                                             "en haut de la course Z, quelle que soit l'origine pièce"));
+    m_mSautBride->setText("M");
+    connect(m_mSautBride, &QPushButton::toggled, this, [this](bool on){
+        if (on && m_iSautBride) { const QSignalBlocker b(m_iSautBride); m_iSautBride->setChecked(false); }
+        if (m_spZSautBride) m_spZSautBride->setEnabled(!on);
+        emit dataChanged(); });
     auto *sbWrap = new QWidget;
     auto *sbLay  = new QHBoxLayout(sbWrap); sbLay->setContentsMargins(0,0,0,0); sbLay->setSpacing(8);
-    sbLay->addWidget(m_spZSautBride, 1); sbLay->addWidget(m_iSautBride);
+    sbLay->addWidget(m_spZSautBride, 1); sbLay->addWidget(m_iSautBride); sbLay->addWidget(m_mSautBride);
     grid->addWidget(makeLabel("Z saut de bride"), 1, 0);
     grid->addWidget(sbWrap,                       1, 1);
     grid->addWidget(makeBadgeG("Z haut pour déplacements sécurisés au-dessus des brides"), 1, 2);
@@ -2349,6 +2418,12 @@ void BlkFormWidget::setIncPlus(int k, bool inc)
 bool BlkFormWidget::zSautBrideInc() const { return m_iSautBride && m_iSautBride->isChecked(); }
 void BlkFormWidget::setZSautBrideInc(bool inc)
 { if (m_iSautBride) { const QSignalBlocker b(m_iSautBride); m_iSautBride->setChecked(inc); } }
+bool BlkFormWidget::zSautBrideMachine() const { return m_mSautBride && m_mSautBride->isChecked(); }
+void BlkFormWidget::setZSautBrideMachine(bool m)
+{
+    if (m_mSautBride) { const QSignalBlocker b(m_mSautBride); m_mSautBride->setChecked(m); }
+    if (m_spZSautBride) m_spZSautBride->setEnabled(!m);
+}
 
 // ── Accesseurs Dimensions (valeurs absolues, même si saisies en I) ──
 double BlkFormWidget::xMinus() const { return m_xMinus->value(); }
@@ -3421,6 +3496,7 @@ void ProgrammePage::saveCurrentBlock()
             o["origine"]       = m_blkForm->origine();
             o["zSautBride"]    = m_blkForm->zSautBride();
             o["zSautBrideInc"] = m_blkForm->zSautBrideInc();
+            o["zSautBrideMachine"] = m_blkForm->zSautBrideMachine();
             o["xPlusInc"] = m_blkForm->incPlus(0);
             o["yPlusInc"] = m_blkForm->incPlus(1);
             o["zPlusInc"] = m_blkForm->incPlus(2);
@@ -3941,6 +4017,7 @@ void ProgrammePage::showBlockInEditor(int index)
             m_blkForm->zApproche(),
             m_blkForm->avanceLiaison());
         m_editor->setHeritedSautBrideInc(m_blkForm->zSautBrideInc());
+        m_editor->setHeritedSautBrideMachine(m_blkForm->zSautBrideMachine());
     }
 
     if (b.type == BlockType::BlkForm) {
@@ -3958,6 +4035,7 @@ void ProgrammePage::showBlockInEditor(int index)
             m_blkForm->setIncPlus(1, bd["yPlusInc"].toBool(false));
             m_blkForm->setIncPlus(2, bd["zPlusInc"].toBool(false));
             m_blkForm->setZSautBrideInc(bd["zSautBrideInc"].toBool(false));
+            m_blkForm->setZSautBrideMachine(bd["zSautBrideMachine"].toBool(false));
             m_blkForm->setValues(
                 bd["xMinus"].toDouble(-5),  bd["xPlus"].toDouble(200),
                 bd["yMinus"].toDouble(-5),  bd["yPlus"].toDouble(150),

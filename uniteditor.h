@@ -75,6 +75,7 @@ struct PocheData {
     bool    approcheLocal    = false;
     bool    sautBrideLocal   = false;
     bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
+    bool    sautBrideMachine = false;   // M : saut de bride en Z max machine (G53 Z0)
     bool    zLiaisonLocal    = false;
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
@@ -152,6 +153,7 @@ struct TrouData {
     bool    approcheLocal    = false;
     bool    sautBrideLocal   = false;
     bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
+    bool    sautBrideMachine = false;   // M : saut de bride en Z max machine (G53 Z0)
     bool    zLiaisonLocal    = false;
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
@@ -216,6 +218,7 @@ struct ContourData {
     bool    approcheLocal    = false;
     bool    sautBrideLocal   = false;
     bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
+    bool    sautBrideMachine = false;   // M : saut de bride en Z max machine (G53 Z0)
     bool    zLiaisonLocal    = false;
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
@@ -360,6 +363,7 @@ struct FraisageTrouData {
     bool    approcheLocal       = false;
     bool    sautBrideLocal      = false;
     bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
+    bool    sautBrideMachine = false;   // M : saut de bride en Z max machine (G53 Z0)
     bool    zLiaisonLocal       = false;
     bool    avanceLiaisonLocal  = false;
     int     origine         = 0;     // 0=G54..5=G59
@@ -431,6 +435,7 @@ public:
                                 double zSautBride, double zLiaison,
                                 double zApproche,  double avanceLiaison);
     void      setHeritedSautBrideInc(bool inc) { m_heritedSautBrideInc = inc; }
+    void      setHeritedSautBrideMachine(bool m) { m_heritedSautBrideMachine = m; }
     bool      isReadOnly() const { return m_readOnly; }
     void      goToPositionMode(int stackIndex);
     QWidget*  posModeToWidget(int mode) const;
@@ -638,8 +643,11 @@ private:
     double m_heritedApproche     = 2.0;
     double m_heritedSautBride    = 50.0;
     bool   m_heritedSautBrideInc = false;
+    bool   m_heritedSautBrideMachine = false;
     QPushButton *m_iGlobSB = nullptr, *m_iTrouSB = nullptr, *m_iCntSB = nullptr, *m_iFtSB = nullptr;
+    QPushButton *m_mGlobSB = nullptr, *m_mTrouSB = nullptr, *m_mCntSB = nullptr, *m_mFtSB = nullptr;
     QPushButton* ajouterBoutonI(QLineEdit *f, BadgeG *badge);
+    QPushButton* ajouterBoutonM(QLineEdit *f, BadgeG *badge, QPushButton *boutonI);
     double m_heritedZLiaison     = 5.0;
     double m_heritedAvanceLiaison= 0.0;
     int    m_heritedOrigine      = 0;
