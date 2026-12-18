@@ -38,6 +38,8 @@
 #include <QFont>
 
 #include "sim3dwidget.h"
+#include "iconesection.h"
+#include <QMenu>
 #include "sim2dviews.h"
 #include "gcodeengine.h"
 #include "programmepage.h"
@@ -209,6 +211,7 @@ public:
         lines = inlineSubFiles(lines, m_ncDir);
         m_lastGcode = lines;
         m_lastBlocks.clear();
+        setNomProgramme(QFileInfo(path).completeBaseName());
         StockData stock = inferStock(lines);
         populateGcodeList(lines);
         QElapsedTimer c2; c2.start();
@@ -219,6 +222,8 @@ public:
 
     // Permet de définir le dossier où chercher les sous-fichiers (depuis mainwindow)
     void setNcDir(const QString &dir) { m_ncDir = dir; }
+    // Nom affiché au-dessus des blocs
+    void setNomProgramme(const QString &n) { if (m_lblProg) m_lblProg->setText(n.isEmpty() ? TRF("Programme") : n); }
     // Brut et rayon d'outil déduits du G-code (aussi pour la vue 3D de la page Exécution)
     static StockData stockDepuisGcode(const QVector<GCodeLine> &l) { return inferStock(l); }
     static double    rayonOutil(const QVector<GCodeLine> &l)       { return extractRTool(l); }
@@ -355,6 +360,7 @@ protected:
         connect(m_view,&Sim3DWidget::currentLineChanged,this,[this](int li){
             highlightLine(li);
             majSommaire(li);
+            majBlocs(li);
             if (m_stopLine >= 0 && li > m_stopLine) {     // fin de la partie simulée
                 m_stopLine = -1;
                 if (m_view) m_view->pause();
@@ -512,18 +518,41 @@ private:
     QLabel       *m_lblLegend  =nullptr;   // légende couleurs chemin outil
 
     // ── Sommaire (chapitres, blocs) : clic = simuler seulement cette partie ──
-    struct SimSec { QString nom, note; int debut = 0, fin = 0, niv = 0; };
+    struct SimSec { QString nom, note, detail; QIcon icone; int debut = 0, fin = 0, niv = 0; bool blk = false; };
     QListWidget  *m_sommaire   =nullptr;
     QVector<SimSec> m_secs;
     int           m_stopLine   =-1;      // ligne de fin de la partie simulée (-1 = tout)
     int           m_secActive  =-1;
     bool          m_aPartirDe  =false;   // false : seulement la partie ; true : de la partie jusqu'à la fin
 
+    // ── Vue BLOCS / G-CODE (comme la page Exécution) ──
+    QStackedWidget *m_pileVue  =nullptr;
+    QPushButton  *m_bVueBlocs  =nullptr, *m_bVueGcode = nullptr;
+    QLabel       *m_lblProg    =nullptr;
+    QListWidget  *m_listeBlocs =nullptr;
+    struct RangBloc { QFrame *f = nullptr; QLabel *st = nullptr; QProgressBar *pb = nullptr; int etat = -1; };
+    QVector<RangBloc> m_rangs;           // une ligne par partie (m_secs)
+
+    void choisirVue(int v)
+    {
+        if (!m_pileVue) return;
+        m_pileVue->setCurrentIndex(v);
+        m_bVueBlocs->setChecked(v == 0);
+        m_bVueGcode->setChecked(v == 1);
+        if (v == 1 && m_highlightedRow >= 0 && m_highlightedRow < m_gcodeList->count())
+            m_gcodeList->scrollToItem(m_gcodeList->item(m_highlightedRow), QAbstractItemView::PositionAtCenter);
+    }
+
+    // Découpe le G-code d'après les repères EazySmartNC :
+    //   ( == CHAPITRE : titre == )   ( == BLOC n : TYPE : nom == )
+    //   ( --- Operation i/N : cycle --- )   ( --- Material Size --- )   ( Note : ... )
     void remplirSommaire(const QVector<GCodeLine> &gcode)
     {
         if (!m_sommaire) return;
         static const QRegularExpression reChap(R"(==\s*CHAPITRE\s*:\s*(.*?)\s*==)");
-        static const QRegularExpression reBloc(R"(==\s*BLOC\s+\d+\s*:\s*([^:]+?)\s*(?::\s*(.*?))?\s*==)");
+        static const QRegularExpression reBloc(R"(==\s*BLOC(?:K)?\s+\d+\s*:\s*([^:]+?)\s*(?::\s*(.*?))?\s*==)");
+        static const QRegularExpression reOp(R"(^---\s*Operation\s+(\d+)/(\d+)\s*:\s*(.*?)\s*---$)", QRegularExpression::CaseInsensitiveOption);
+        static const QRegularExpression reT(R"(\bT(\d+)\b)");
         m_secs.clear();
         m_secActive = -1;
         for (int i = 0; i < gcode.size(); ++i) {
@@ -539,10 +568,20 @@ private:
             }
             QRegularExpressionMatch m = reChap.match(c);
             SimSec x; x.debut = i;
-            if (m.hasMatch()) { x.nom = m.captured(1); x.niv = 0; }
-            else if ((m = reBloc.match(c)).hasMatch()) {
-                x.nom = m.captured(2).trimmed().isEmpty() ? m.captured(1).trimmed() : m.captured(2).trimmed();
+            if (c.startsWith("--- Material Size", Qt::CaseInsensitive)) {
+                x.nom = "BLK FORM"; x.niv = 1; x.blk = true; x.icone = iconeSection("BLK");
+            } else if (m.hasMatch()) {
+                x.nom = m.captured(1); x.niv = 0; x.icone = blockIcon(BlockType::Titre);
+            } else if ((m = reBloc.match(c)).hasMatch()) {
+                const QString type = m.captured(1).trimmed();
+                x.nom = m.captured(2).trimmed().isEmpty() ? type : m.captured(2).trimmed();
+                if (x.nom.compare(type, Qt::CaseInsensitive) != 0) x.detail = type;
+                x.icone = iconeSection(type);
                 x.niv = 1;
+            } else if ((m = reOp.match(c)).hasMatch()) {
+                x.nom = m.captured(1) + ". " + m.captured(3);
+                x.icone = iconeSection(m.captured(3));
+                x.niv = 2;
             } else continue;
             m_secs << x;
         }
@@ -551,11 +590,26 @@ private:
             m_secs[k].fin = gcode.size() - 1;
             for (int j = k + 1; j < m_secs.size(); ++j)
                 if (m_secs[j].niv <= m_secs[k].niv) { m_secs[k].fin = m_secs[j].debut - 1; break; }
+            // Outil du bloc (pas pour un bloc 3D : ses opérations ont chacune le leur)
+            const bool aDesOps = k + 1 < m_secs.size() && m_secs[k + 1].niv > m_secs[k].niv && m_secs[k].niv == 1;
+            if (m_secs[k].niv >= 1 && !m_secs[k].blk && !aDesOps) {
+                for (int i = m_secs[k].debut; i <= qMin(m_secs[k].fin, m_secs[k].debut + 400); ++i) {
+                    if (gcode[i].type == GCodeLine::Comment) continue;
+                    QRegularExpressionMatch mt = reT.match(gcode[i].code.toUpper());
+                    if (mt.hasMatch()) {
+                        const QString t = "T" + mt.captured(1);
+                        m_secs[k].detail = m_secs[k].detail.isEmpty() ? t : m_secs[k].detail + QString::fromUtf8(" · ") + t;
+                        break;
+                    }
+                }
+            }
         }
+        // Sommaire : chapitres et blocs
         m_sommaire->clear();
         bool chapitre = false;
         for (int k = 0; k < m_secs.size(); ++k) {
             const SimSec &x = m_secs[k];
+            if (x.niv == 2 || x.blk) continue;
             if (x.niv == 0) chapitre = true;
             QString t = x.niv == 0 ? x.nom.toUpper() : ((chapitre ? QStringLiteral("      ") : QString()) + x.nom);
             if (!x.note.isEmpty()) t += QString::fromUtf8("\n      ✎ ") + x.note;
@@ -565,8 +619,100 @@ private:
             QFont f = it->font(); f.setBold(x.niv == 0); f.setPointSizeF(x.niv == 0 ? 10 : 9); it->setFont(f);
             it->setForeground(QColor(x.niv == 0 ? "#1E3D1A" : "#202020"));
         }
-        if (m_secs.isEmpty())
+        if (m_sommaire->count() == 0)
             new QListWidgetItem(TRF("Pas de chapitre ni de bloc (programme sans repères EazySmartNC)"), m_sommaire);
+        remplirBlocs();
+    }
+
+    // Liste des blocs (icône, nom, outil, annotation, fait / en cours / à venir)
+    void remplirBlocs()
+    {
+        if (!m_listeBlocs) return;
+        m_listeBlocs->clear();
+        m_rangs.clear();
+        bool dansChapitre = false;
+        for (const SimSec &x : std::as_const(m_secs)) {
+            if (x.niv == 0) dansChapitre = true;
+            auto *f = new QFrame;
+            auto *h = new QHBoxLayout(f);
+            const int retrait = (dansChapitre && x.niv > 0 && !x.blk) ? 22 : 0;
+            h->setContentsMargins((x.niv == 2 ? 28 : 10) + retrait, 5, 10, 5);
+            h->setSpacing(10);
+            auto *ic = new QLabel;
+            const int cote = x.niv == 2 ? 32 : 40;
+            ic->setFixedSize(cote, cote);
+            ic->setAlignment(Qt::AlignCenter);
+            ic->setStyleSheet("background:#fff;border:1px solid #C9CEC9;border-radius:5px;");
+            if (!x.icone.isNull()) ic->setPixmap(x.icone.pixmap(cote - 6, cote - 6));
+            h->addWidget(ic);
+            auto *col = new QVBoxLayout;
+            col->setSpacing(1);
+            auto *n = new QLabel(x.nom);
+            n->setStyleSheet(x.niv == 0 ? "font-weight:bold;font-size:12pt;color:#1E3D1A;background:transparent;border:none;"
+                                        : "font-weight:bold;font-size:10pt;color:#1E241E;background:transparent;border:none;");
+            col->addWidget(n);
+            QString det = x.detail;
+            if (!x.note.isEmpty()) det += (det.isEmpty() ? QString() : QStringLiteral("   ")) + QString::fromUtf8("✎ ") + x.note;
+            if (!det.isEmpty()) {
+                auto *d = new QLabel(det);
+                d->setStyleSheet("font-size:9pt;color:#6B746B;background:transparent;border:none;");
+                col->addWidget(d);
+            }
+            RangBloc r;
+            r.f = f;
+            r.pb = new QProgressBar;
+            r.pb->setRange(0, 1000);
+            r.pb->setTextVisible(false);
+            r.pb->setStyleSheet("QProgressBar{background:#DDE1DD;border:none;border-radius:2px;max-height:4px;min-height:4px;}"
+                                "QProgressBar::chunk{background:#00AA00;border-radius:2px;}");
+            r.pb->hide();
+            col->addWidget(r.pb);
+            h->addLayout(col, 1);
+            r.st = new QLabel;
+            r.st->setStyleSheet("font-size:9pt;font-weight:bold;color:#007A00;background:transparent;border:none;");
+            h->addWidget(r.st);
+            auto *it = new QListWidgetItem(m_listeBlocs);
+            it->setSizeHint(QSize(0, x.niv == 2 ? 46 : (det.isEmpty() ? 52 : 58)));
+            m_listeBlocs->setItemWidget(it, f);
+            m_rangs << r;
+        }
+        if (m_secs.isEmpty()) {
+            auto *it = new QListWidgetItem(TRF("  Programme sans découpage en blocs — voir G-CODE"), m_listeBlocs);
+            it->setForeground(QColor("#6B746B"));
+        }
+        majBlocs(-1);
+    }
+
+    // État des blocs selon la ligne simulée
+    void majBlocs(int li)
+    {
+        for (int k = 0; k < m_secs.size() && k < m_rangs.size(); ++k) {
+            const SimSec &x = m_secs[k];
+            RangBloc &r = m_rangs[k];
+            int etat = 0;                             // 0 à venir, 1 en cours, 2 fait
+            if (li >= 0 && li > x.fin) etat = 2;
+            else if (li >= x.debut && li <= x.fin) etat = 1;
+            if (etat == 1) {
+                const int n = qMax(1, x.fin - x.debut);
+                r.pb->setValue(qBound(0, (li - x.debut) * 1000 / n, 1000));
+            }
+            if (etat == r.etat) continue;
+            r.etat = etat;
+            QString st;
+            if (etat == 2)
+                st = "QFrame{background:#F2F4F2;border:1px solid #C9CEC9;border-left:4px solid #00AA00;border-radius:6px;}";
+            else if (etat == 1)
+                st = "QFrame{background:#DFF2D2;border:2px solid #00AA00;border-left:5px solid #007A00;border-radius:6px;}";
+            else
+                st = "QFrame{background:#FFFFFF;border:1px solid #C9CEC9;border-left:4px solid #C9CEC9;border-radius:6px;}";
+            if (x.niv == 0 && etat != 1)              // titre de chapitre : fond vert clair
+                st.replace("background:#FFFFFF", "background:#E3EFDA").replace("background:#F2F4F2", "background:#E3EFDA");
+            r.f->setStyleSheet(st + "QLabel{border:none;}");
+            r.st->setText(etat == 2 ? QString::fromUtf8("✓") : etat == 1 ? QString::fromUtf8("▶ en cours") : QString());
+            r.pb->setVisible(etat == 1);
+            if (etat == 1 && x.niv > 0 && m_pileVue && m_pileVue->currentIndex() == 0)
+                m_listeBlocs->scrollToItem(m_listeBlocs->item(k));
+        }
     }
 
     // Partie en cours surlignée en vert (le chapitre et son bloc)
@@ -977,9 +1123,7 @@ private:
         vh->setContentsMargins(0,0,0,0); vh->setSpacing(2);
         auto *lblSom = new QLabel(TRF("Sommaire — clic : simuler"));
         lblSom->setStyleSheet("font-size:10px;font-weight:700;color:#00AA00;");
-        // Mode du clic : seulement la partie, ou de la partie jusqu'à la fin
-        auto *hMode = new QHBoxLayout; hMode->setSpacing(4);
-        hMode->addWidget(lblSom, 1);
+        vh->addWidget(lblSom);
         auto bModeSim = [](const QString &t, const QString &tip) {
             auto *b = new QPushButton(t);
             b->setCheckable(true); b->setAutoExclusive(true); b->setFocusPolicy(Qt::NoFocus);
@@ -992,8 +1136,6 @@ private:
         auto *bApres = bModeSim(TRF("À partir de"), TRF("Clic : simuler de ce chapitre ou ce bloc jusqu'à la fin du programme"));
         bSeul->setChecked(true);
         connect(bApres, &QPushButton::toggled, this, [this](bool on){ m_aPartirDe = on; });
-        hMode->addWidget(bSeul); hMode->addWidget(bApres);
-        vh->addLayout(hMode);
         m_sommaire = new QListWidget;
         m_sommaire->setFocusPolicy(Qt::NoFocus);
         m_sommaire->setSelectionMode(QAbstractItemView::NoSelection);
@@ -1028,7 +1170,61 @@ private:
         splSom->addWidget(bas);
         splSom->setStretchFactor(0, 1);
         splSom->setStretchFactor(1, 2);
-        lv->addWidget(splSom, 1);
+
+        // ── Haut : BLOCS / G-CODE + Charger (comme la page Exécution) ──
+        {
+            auto *h = new QHBoxLayout; h->setSpacing(6);
+            const QString st =
+                "QPushButton{background:#fff;border:1px solid #00AA00;border-radius:6px;padding:6px 0;font-weight:bold;font-size:10pt;color:#1E241E;}"
+                "QPushButton:checked{background:#00AA00;color:#000;}";
+            m_bVueBlocs = new QPushButton(QString::fromUtf8("▦  BLOCS"));
+            m_bVueGcode = new QPushButton(QString::fromUtf8("≡  G-CODE"));
+            for (QPushButton *b : {m_bVueBlocs, m_bVueGcode}) {
+                b->setCheckable(true); b->setFocusPolicy(Qt::NoFocus); b->setStyleSheet(st);
+                h->addWidget(b, 2);
+            }
+            connect(m_bVueBlocs, &QPushButton::clicked, this, [this]{ choisirVue(0); });
+            connect(m_bVueGcode, &QPushButton::clicked, this, [this]{ choisirVue(1); });
+            auto *bCharger = new QPushButton(QString::fromUtf8("Charger  ▾"));
+            bCharger->setFocusPolicy(Qt::NoFocus);
+            bCharger->setToolTip(TRF("Charger un programme .enc ou un fichier .nc dans la simulation"));
+            bCharger->setStyleSheet("QPushButton{background:#fff;border:1px solid #808080;border-radius:6px;padding:6px 10px;font-weight:bold;font-size:10pt;color:#1E241E;}"
+                                    "QPushButton:pressed{background:#00AA00;}QPushButton::menu-indicator{width:0;}");
+            auto *menu = new QMenu(bCharger);
+            menu->setStyleSheet("QMenu{font-size:11pt;}QMenu::item{padding:8px 24px;}QMenu::item:selected{background:#00AA00;color:#000;}");
+            menu->addAction(TRF("Programme EazyNC (.enc)"), this, [this]{ emit loadEncRequested(); });
+            menu->addAction(TRF("Fichier G-code (.nc)"),    this, [this]{ onChargerNc(); });
+            bCharger->setMenu(menu);
+            h->addWidget(bCharger, 1);
+            lv->addLayout(h);
+        }
+        m_lblProg = new QLabel(TRF("Aucun programme — bouton « Charger »"));
+        m_lblProg->setStyleSheet("font-size:10pt;font-weight:bold;color:#303830;");
+        lv->addWidget(m_lblProg);
+        {   // Clic sur un bloc : seulement ce bloc, ou de ce bloc jusqu'à la fin
+            auto *hMode = new QHBoxLayout; hMode->setSpacing(4);
+            auto *l = new QLabel(TRF("Clic sur un bloc : simuler"));
+            l->setStyleSheet("font-size:9pt;color:#404040;");
+            hMode->addWidget(l, 1);
+            hMode->addWidget(bSeul); hMode->addWidget(bApres);
+            lv->addLayout(hMode);
+        }
+        m_listeBlocs = new QListWidget;
+        m_listeBlocs->setFrameShape(QFrame::NoFrame);
+        m_listeBlocs->setSelectionMode(QAbstractItemView::NoSelection);
+        m_listeBlocs->setFocusPolicy(Qt::NoFocus);
+        m_listeBlocs->setSpacing(3);
+        m_listeBlocs->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+        m_listeBlocs->setStyleSheet("QListWidget{background:transparent;border:none;}");
+        m_listeBlocs->setToolTip(TRF("Clic sur un bloc : la matière d'avant est calculée, puis le bloc est simulé"));
+        connect(m_listeBlocs, &QListWidget::itemClicked, this, [this](QListWidgetItem *it){
+            simulerPartie(m_listeBlocs->row(it));
+        });
+        m_pileVue = new QStackedWidget;
+        m_pileVue->addWidget(m_listeBlocs);     // 0 : blocs
+        m_pileVue->addWidget(splSom);           // 1 : sommaire + G-code
+        lv->addWidget(m_pileVue, 1);
+        choisirVue(0);
 
         // ── Checkboxes cachées (pilotées via softkeys du bas) ──
         m_chkPath   = new QCheckBox("Chemin",     this); m_chkPath->setChecked(false);   m_chkPath->setVisible(false);  // masqué au démarrage

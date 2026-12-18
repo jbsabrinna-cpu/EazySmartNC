@@ -364,6 +364,7 @@ MainWindow::MainWindow(QWidget *parent)
                 if (!m_simPage) return;
                 QString encPath = m_programmePage->currentEncPath();
                 QString ncDir = encPath.isEmpty() ? QString() : QFileInfo(encPath).absolutePath();
+                m_simPage->setNomProgramme(QFileInfo(encPath).completeBaseName());
                 m_simPage->load(blocks, gcode, ncDir);
             });
 
@@ -2020,6 +2021,7 @@ void MainWindow::onGCodeReady(const QVector<BlockData>  &blocks,
         // Le dossier où chercher les sous-fichiers .cnc = dossier du .enc
         QString encPath = m_programmePage ? m_programmePage->currentEncPath() : QString();
         QString ncDir = encPath.isEmpty() ? QString() : QFileInfo(encPath).absolutePath();
+        m_simPage->setNomProgramme(QFileInfo(encPath).completeBaseName());
         m_simPage->load(blocks, gcode, ncDir);
     }
 }
