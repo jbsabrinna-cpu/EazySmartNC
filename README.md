@@ -34,8 +34,27 @@ EazyNC now runs in **English**: menus, softkeys, input fields, messages, G-code 
 ### Work offsets and TNC-style probing
 
 - **Work offset table** (G54…): written directly into CNC12 through its system variables.
-- **Probing in softkeys with icons**, as on a TNC: choose the direction (X+, X−, Y+, Y−), touch the part, then press the **Memorize** cross. Available cycles: **ROT** (part rotation from two points on an edge) and **Corner** (X/Y origin on a corner, with the rotation), the probe radius being taken into account.
+- **All probing in softkeys with icons**, as on a TNC: choose the function, then the direction (X+, X−, Y+, Y−, Z−, Z+), touch the part and press the **Memorize** cross. The tool or probe radius is taken into account.
+  - **ROT**: part rotation from two points on an edge.
+  - **Corner ROT**: two points on each side; writes the rotation and the X/Y origin on the corner, and shows the measured squareness of the corner.
+  - **Corner without ROT**: two points on each side, even when the sides are not square (two slopes, broken corner); writes only X/Y at the intersection, the rotation is left untouched.
+  - **Face** (X, Y, Z− and Z+, with a gauge block), **Middle X**, **Middle Y**, **Center** (pocket, bore or boss).
+- **Write to the active offset** or **Write to** another offset of the table (G55, G56…), for every function, including direct entry by clicking X / Y / Z on the DRO. A locked offset is never changed.
 - **3D ROT**, TNC-style: once the rotation is probed, the on-screen jog moves along the part's axes (step or continuous jog, with travel limits).
+
+### Clearance height at machine Z top
+
+Next to the **I** of the clearance height, an **M** button: clearance moves go to **`G53 G0 Z0`**, the top of the Z travel, whatever the work offset. Handy when the Z travel is short. Set it in the BLK FORM (inherited by every block) or block by block.
+
+### Insert an .nc program
+
+New **Insert .nc** cycle: a program made with other software (Fusion 360…) goes between two EazySmartNC blocks and shows in the same simulation. G1 → G0 option for Fusion Personal programs (rapids written as feeds), the final XY return is removed, and a safe link (machine Z up, then XY) when the next block keeps the same tool. The BLK FORM can also replay this machining done elsewhere to compute the remaining material.
+
+### Profiles from the 3D model
+
+- **From the 3D model** button in the Profile and Trimming blocks: the profile is taken at the top height (after facing), and the area can be limited to one shape (e.g. a boss).
+- New **Corners + profile** finishing strategy.
+- The **profile pocket** now takes into account what has already been machined in Z (facing, profiling, other pockets): no more cutting air.
 
 ### Rotated handwheel (experimental)
 

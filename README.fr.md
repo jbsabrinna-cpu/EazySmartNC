@@ -34,8 +34,27 @@ EazyNC fonctionne maintenant en **anglais** : menus, softkeys, champs de saisie,
 ### Points d'origine et palpage façon TNC
 
 - **Tableau des points d'origine** (G54…) : écrits directement dans CNC12 par ses variables système.
-- **Palpage en softkeys avec icônes**, comme sur une TNC : on choisit le sens (X+, X−, Y+, Y−), on vient toucher la pièce, puis on appuie sur la croix **Mémoriser**. Cycles disponibles : **ROT** (rotation de la pièce par deux points sur une arête) et **Coin** (origine X/Y sur un coin, avec la rotation), en tenant compte du rayon du palpeur.
+- **Tout le palpage en softkeys avec icônes**, comme sur une TNC : on choisit la fonction, puis le sens (X+, X−, Y+, Y−, Z−, Z+), on vient toucher la pièce et on appuie sur la croix **Mémoriser**. Le rayon de l'outil ou du palpeur est pris en compte.
+  - **ROT** : rotation de la pièce par deux points sur une arête.
+  - **Coin ROT** : deux points sur chaque côté ; écrit la rotation et l'origine X/Y sur le coin, et affiche l'équerrage mesuré du coin.
+  - **Coin sans ROT** : deux points sur chaque côté, même si les côtés ne sont pas d'équerre (deux pentes, coin cassé) ; écrit seulement X/Y à l'intersection, la rotation n'est pas touchée.
+  - **Face** (X, Y, Z− et Z+, avec cale), **Milieu X**, **Milieu Y**, **Centre** (poche, alésage ou îlot).
+- **Écrire origine actuelle** ou **Écrire dans** une autre origine du tableau (G55, G56…), pour toutes les fonctions, y compris la saisie directe par clic sur X / Y / Z du DRO. Une origine verrouillée n'est jamais modifiée.
 - **3D ROT** façon TNC : une fois la rotation palpée, le jog à l'écran se déplace selon les axes de la pièce (par pas ou en continu, avec les fins de course).
+
+### Saut de bride en Z max machine
+
+À côté du **I** du saut de bride, un bouton **M** : le saut de bride se fait en **`G53 G0 Z0`**, en haut de la course Z, quelle que soit l'origine pièce. Pratique quand la course en Z est courte. Réglable dans le BLK FORM (hérité par tous les blocs) ou bloc par bloc.
+
+### Insertion d'un programme .nc
+
+Nouveau cycle **Insertion .nc** : un programme fait avec un autre logiciel (Fusion 360…) se place entre deux blocs EazySmartNC et se voit dans la même simulation. Option G1 → G0 pour les programmes de Fusion Personal (rapides écrits en avance), retour XY de fin retiré, et enchaînement sûr (remontée Z machine puis XY) quand le bloc suivant garde le même outil. Le BLK FORM peut aussi rejouer cet usinage fait ailleurs pour calculer la matière restante.
+
+### Contours depuis le modèle 3D
+
+- Bouton **Depuis le modèle 3D** dans les blocs Contour et Détourage : le contour est pris à la hauteur du dessus (après surfaçage), et la zone peut se limiter à une forme (ex. un îlot).
+- Nouvelle stratégie de finition **Coins + contour**.
+- La **poche contour** tient compte de ce qui a déjà été usiné en Z (surfaçage, contournage, autres poches) : elle ne coupe plus dans le vide.
 
 ### Manivelle tournée (expérimental)
 
