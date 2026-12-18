@@ -18,6 +18,7 @@
         <file alias="appel outil.png">icons/unit/appel outil.png</file>
         <file alias="blk_form.png">icons/eazy/png/blk_form.png</file>
         <file alias="insertion_nc.png">icons/eazy/png/insertion_nc.png</file>
+        <file alias="titre_chapitre.png">icons/eazy/png/titre_chapitre.png</file>
         <file alias="deplacement g1 g0.png">icons/unit/deplacement g1 g0.png</file>
         <file alias="fichier contour.png">icons/unit/fichier contour.png</file>
         <file alias="fin de programme.png">icons/unit/fin de programme.png</file>

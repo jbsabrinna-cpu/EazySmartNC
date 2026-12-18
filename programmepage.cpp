@@ -38,6 +38,7 @@
 #include <QTabWidget>
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QFrame>
 #include <QScrollArea>
 #include <QFile>
@@ -946,6 +947,16 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     double zFace = 0.0;   // fond du dressage de face déjà fait (surfaçage plus haut)
     for (const BlockData &b : std::as_const(blocks)) {
         Progression::bloc = ++iBloc; Progression::typeBloc = int(b.type);
+        if (b.type == BlockType::Titre) {        // titre de chapitre : un repère, aucun usinage
+            QString t = b.data["titre"].toString(b.name).trimmed();
+            t.replace(':', ' ').replace('(', '[').replace(')', ']');
+            GCodeLine bl; bl.type = GCodeLine::Blank; lines << bl;
+            GCodeLine c; c.type = GCodeLine::Comment; c.blockId = b.id;
+            c.comment = QString("== CHAPITRE : %1 ==").arg(t.isEmpty() ? QStringLiteral("SANS TITRE") : t.toUpper());
+            c.code = "( " + c.comment + " )";
+            lines << c;
+            continue;
+        }
         if (b.type == BlockType::Surfacage && !b.data.isEmpty()) {
             const PocheData pd = pocheFromJson(b.data);
             double z0 = 0.0;
@@ -988,6 +999,13 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             c.comment = QString("== BLOC %1 : %2 : %3 ==").arg(b.id).arg(t, QString(b.name).replace(':', ' ').replace('(', '[').replace(')', ']'));
             c.code    = "( " + c.comment + " )";
             lines << c;
+            const QString note = b.data["note"].toString().trimmed();
+            if (!note.isEmpty()) {                // annotation du bloc
+                GCodeLine n; n.type = GCodeLine::Comment; n.blockId = b.id;
+                n.comment = QString("Note : %1").arg(QString(note).replace('(', '[').replace(')', ']'));
+                n.code = "( " + n.comment + " )";
+                lines << n;
+            }
         }
         qDebug() << "[buildGCode] bloc id=" << b.id << "name=" << b.name
                  << "type=" << (int)b.type << "data.isEmpty=" << b.data.isEmpty();
@@ -2515,6 +2533,9 @@ void ProgrammePage::setupUi()
     m_list->setIconSize(QSize(96, 59));
     leftLay->addWidget(m_list, 1);
     connect(m_list, &QListWidget::currentRowChanged, this, &ProgrammePage::onBlockSelected);
+    connect(m_list, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem *it){
+        basculerChapitre(m_list->row(it));
+    });
     connect(m_list, &QListWidget::itemClicked, this, [this](QListWidgetItem*){
         if (m_selectionMode) QTimer::singleShot(0, this, [this]{ updateSelectionHighlight(); });
     });
@@ -2566,6 +2587,29 @@ void ProgrammePage::setupUi()
         defilNc->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
         m_rightStack->addWidget(defilNc);  // index 3
         connect(m_insNc, &InsertNcEditor::dataChanged, this, [this]{ m_saveTimer->start(); marquerModifie(); });
+    }
+    {   // Titre de chapitre (articulation) : un texte, aucun usinage
+        auto *pg = new QWidget;
+        auto *v = new QVBoxLayout(pg);
+        v->setContentsMargins(24, 20, 24, 20); v->setSpacing(10);
+        auto *t = new QLabel(QString::fromUtf8("TITRE DE CHAPITRE"));
+        t->setStyleSheet("QLabel{font-size:13pt;font-weight:bold;color:#1E241E;}");
+        v->addWidget(t);
+        auto *aide = new QLabel(QString::fromUtf8(
+            "Le titre regroupe les blocs qui le suivent, jusqu'au titre suivant : comme un chapitre et ses "
+            "paragraphes. Double-clic sur le titre dans la liste pour replier ou déplier le chapitre.\n"
+            "Dans le G-code il sort en commentaire ( == CHAPITRE : … == ) et la page Exécution "
+            "l'affiche pour retrouver ou relancer tout le chapitre."));
+        aide->setWordWrap(true);
+        aide->setStyleSheet("QLabel{font-size:9pt;color:#555;}");
+        v->addWidget(aide);
+        m_editTitre = new QLineEdit;
+        m_editTitre->setPlaceholderText(QString::fromUtf8("ex. USINAGE DES M12"));
+        m_editTitre->setStyleSheet("QLineEdit{font-size:14pt;font-weight:bold;padding:6px 8px;}");
+        v->addWidget(m_editTitre);
+        v->addStretch(1);
+        connect(m_editTitre, &QLineEdit::textEdited, this, [this]{ m_saveTimer->start(); marquerModifie(); });
+        m_rightStack->addWidget(pg);       // index 4
     }
     m_rightStack->setCurrentIndex(0);
     // Signal UnitEditor → ouvrir l'éditeur de contour
@@ -3240,7 +3284,26 @@ void ProgrammePage::setupUi()
     m_split3d->setChildrenCollapsible(false);
     m_split3d->setHandleWidth(6);
     m_split3d->setStyleSheet("QSplitter::handle{background:#B8B8B8;} QSplitter::handle:hover{background:#3070E0;}");
-    m_split3d->addWidget(m_rightStack);
+    m_colEdit = new QWidget;
+    {
+        auto *v = new QVBoxLayout(m_colEdit);
+        v->setContentsMargins(0, 0, 0, 0); v->setSpacing(0);
+        m_ligneNote = new QWidget;
+        m_ligneNote->setObjectName("ligneNote");
+        m_ligneNote->setStyleSheet("QWidget#ligneNote{background:#FFF8D8;border-bottom:1px solid #D8CC8C;}");
+        auto *h = new QHBoxLayout(m_ligneNote);
+        h->setContentsMargins(10, 4, 10, 4); h->setSpacing(8);
+        auto *l = new QLabel(QString::fromUtf8("Annotation"));
+        l->setStyleSheet("QLabel{font-size:9pt;font-weight:bold;color:#7A6A10;background:transparent;}");
+        m_editNote = new QLineEdit;
+        m_editNote->setPlaceholderText(QString::fromUtf8("note libre sur ce bloc (bridage, outil à vérifier…) — sort en commentaire dans le G-code"));
+        m_editNote->setStyleSheet("QLineEdit{font-size:10pt;background:#FFFFFF;border:1px solid #D8CC8C;border-radius:3px;padding:2px 6px;}");
+        h->addWidget(l); h->addWidget(m_editNote, 1);
+        connect(m_editNote, &QLineEdit::textEdited, this, [this]{ m_saveTimer->start(); marquerModifie(); });
+        v->addWidget(m_ligneNote);
+        v->addWidget(m_rightStack, 1);
+    }
+    m_split3d->addWidget(m_colEdit);
     m_split3d->addWidget(m_col3);
     m_split3d->setStretchFactor(0, 5);
     m_split3d->setStretchFactor(1, 4);
@@ -3519,6 +3582,12 @@ void ProgrammePage::saveCurrentBlock()
             TrouData td = m_editor->saveTrou();
             b.data = trouToJson(td);
         }
+    } else if (b.type == BlockType::Titre) {
+        if (m_editTitre && m_rightStack && m_rightStack->currentIndex() == 4) {
+            const QString t = m_editTitre->text().trimmed();
+            b.data["titre"] = t;
+            b.name = t.isEmpty() ? QStringLiteral("Titre") : t;
+        }
     } else if (b.type == BlockType::InsertNc) {
         if (m_insNc && m_rightStack && m_rightStack->currentIndex() == 3) {
             b.data = m_insNc->donnees();
@@ -3549,6 +3618,12 @@ void ProgrammePage::saveCurrentBlock()
             PocheData pd = m_editor->save();
             b.data = pocheToJson(pd);
         }
+    }
+
+    // Annotation du bloc (gardée dans ses données, quel que soit l'éditeur)
+    if (m_editNote && b.type != BlockType::BlkForm && b.type != BlockType::Titre) {
+        const QString n = m_editNote->text().trimmed();
+        if (n.isEmpty()) b.data.remove("note"); else b.data["note"] = n;
     }
 
     // Mettre à jour le label (dimensions) — toujours, même si data inchangé
@@ -3616,6 +3691,7 @@ void ProgrammePage::loadEncFile(const QString &filePath)
         else if (t=="TenonCirc")     b.type=BlockType::TenonCirc;
         else if (t=="Usinage3D")     b.type=BlockType::Usinage3D;
         else if (t=="InsertNc")      b.type=BlockType::InsertNc;
+        else if (t=="Titre")         b.type=BlockType::Titre;
         else                         { b.type=BlockType::BlkForm; hasBlkForm=true; }
         m_nextId = qMax(m_nextId, b.id+1);
         m_blocks.append(b);
@@ -3763,6 +3839,7 @@ bool ProgrammePage::saveEncFile(const QString &filePath)
         case BlockType::TenonCirc:      obj["type"]="TenonCirc";     break;
         case BlockType::Usinage3D:      obj["type"]="Usinage3D";     break;
         case BlockType::InsertNc:       obj["type"]="InsertNc";      break;
+        case BlockType::Titre:          obj["type"]="Titre";         break;
         }
         arr.append(obj);
     }
@@ -3998,6 +4075,12 @@ void ProgrammePage::showBlockInEditor(int index)
     // softkeys du bas : on ne garde pas celles du bloc précédent
     if (m_editor) QTimer::singleShot(0, m_editor, [ed = m_editor]{ ed->actualiserSoftkeys(); });
 
+    // Annotation : pour tous les blocs d'usinage
+    if (m_ligneNote) {
+        const bool note = b.type != BlockType::BlkForm && b.type != BlockType::Titre;
+        m_ligneNote->setVisible(note);
+        if (m_editNote) m_editNote->setText(note ? b.data["note"].toString() : QString());
+    }
     // Colonne de droite : vue 3D pour les blocs 3D, aide pour tous les autres
     modeVue3D(b.type == BlockType::Usinage3D);
     // Par défaut : cacher le schéma 3D (réaffiché seulement pour BlkForm)
@@ -4062,6 +4145,10 @@ void ProgrammePage::showBlockInEditor(int index)
             m_brutPreview->setVisible(true);
             if (m_helpLabel) m_helpLabel->setVisible(false);
         }
+    } else if (b.type == BlockType::Titre) {
+        m_rightStack->setCurrentIndex(4);
+        m_editTitre->setText(b.data["titre"].toString(b.name == "Titre" ? QString() : b.name));
+        QTimer::singleShot(0, m_editTitre, [e = m_editTitre]{ e->setFocus(); e->selectAll(); });
     } else if (b.type == BlockType::InsertNc) {
         m_rightStack->setCurrentIndex(3);
         m_insNc->charger(b.data);
@@ -4417,6 +4504,11 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         }
         return QString("%1  %2%3").arg(num).arg(Usinage3DGenerator::nomBloc(op), info);
     }
+    if (b.type == BlockType::Titre) {
+        QString t = b.data["titre"].toString().trimmed();
+        if (t.isEmpty()) t = QString::fromUtf8("(titre à saisir)");
+        return QString("%1 %2").arg(b.data["replie"].toBool(false) ? QString::fromUtf8("▶") : QString::fromUtf8("▼"), t.toUpper());
+    }
     if (b.type == BlockType::InsertNc) {
         const QString f = QFileInfo(b.data["fichier"].toString()).fileName();
         return QString::fromUtf8("%1  Insertion .nc  %2%3").arg(num)
@@ -4430,6 +4522,7 @@ void ProgrammePage::refreshList()
 {
     const int savedRow = m_list->currentRow();
     m_list->blockSignals(true); m_list->clear();
+    bool chapitre = false, replie = false;          // titres de chapitre (articulations)
     for (int i = 0; i < m_blocks.size(); ++i) {
         QIcon ic = blockIcon(m_blocks[i].type);
         if (m_blocks[i].type == BlockType::Usinage3D) {          // icône du cycle 3D du bloc
@@ -4446,9 +4539,31 @@ void ProgrammePage::refreshList()
             ic = QIcon(":/unit/trace de contour.png");
         if (m_blocks[i].type == BlockType::Contour && m_blocks[i].data.contains("step"))
             ic = QIcon(":/u3d/contour.png");
+        const bool titre = m_blocks[i].type == BlockType::Titre;
+        if (titre) { chapitre = true; replie = m_blocks[i].data["replie"].toBool(false); }
+        else if (chapitre && m_blocks[i].type != BlockType::BlkForm) {
+            // paragraphe du chapitre : icône décalée vers la droite
+            const QSize is = m_list->iconSize();
+            QPixmap px(is); px.fill(Qt::transparent);
+            {
+                QPainter p(&px);
+                const int dec = 26;
+                p.setPen(QPen(QColor("#3A8F34"), 3));
+                p.drawLine(QPointF(8, 0), QPointF(8, is.height()));
+                ic.paint(&p, QRect(dec, 4, is.width() - dec, is.height() - 8));
+            }
+            ic = QIcon(px);
+        }
         auto *item = new QListWidgetItem(ic, labelForBlock(m_blocks[i], i + 1));
-        item->setSizeHint(QSize(0,72));
+        item->setSizeHint(QSize(0, titre ? 56 : 72));
+        if (titre) {
+            QFont f = item->font(); f.setBold(true); f.setPointSizeF(12); item->setFont(f);
+            item->setBackground(QColor("#E3EFDA"));
+            item->setForeground(QColor("#1E3D1A"));
+            item->setToolTip(QString::fromUtf8("Double-clic : replier / déplier le chapitre"));
+        }
         m_list->addItem(item);
+        m_list->setRowHidden(i, !titre && chapitre && replie && m_blocks[i].type != BlockType::BlkForm);
     }
     m_list->blockSignals(false);
     if (m_list->count()>0) m_list->setCurrentRow(qBound(0,savedRow,m_list->count()-1));
@@ -4609,6 +4724,20 @@ void ProgrammePage::insertSurfacage()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Surfacage;      b.name="Surfacage";       addBlock(b); }
 void ProgrammePage::insertInsertNc()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::InsertNc;       b.name="Insertion .nc";   addBlock(b); }
+void ProgrammePage::insertTitre()
+{ BlockData b; b.id=m_nextId++; b.type=BlockType::Titre;          b.name="Titre";           addBlock(b); }
+
+// Replier / déplier un chapitre : les blocs jusqu'au titre suivant sont cachés
+void ProgrammePage::basculerChapitre(int index)
+{
+    if (index < 0 || index >= m_blocks.size() || m_blocks[index].type != BlockType::Titre) return;
+    saveCurrentBlock();
+    BlockData &t = m_blocks[index];
+    t.data["replie"] = !t.data["replie"].toBool(false);
+    marquerModifie();
+    refreshList();
+    m_list->setCurrentRow(index);
+}
 void ProgrammePage::insertRainure()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Rainure;        b.name="Rainure";         addBlock(b); }
 void ProgrammePage::insertRainureCirc()
@@ -4750,7 +4879,7 @@ void ProgrammePage::pleinEcran3D(bool on)
 {
     m_plein3D = on && m_en3D;
     if (m_leftPanel)  m_leftPanel->setVisible(!m_plein3D);
-    if (m_rightStack) m_rightStack->setVisible(!m_plein3D);
+    if (m_colEdit) m_colEdit->setVisible(!m_plein3D);
     if (m_btnPlein) {
         const QSignalBlocker sb(m_btnPlein);
         m_btnPlein->setChecked(m_plein3D);

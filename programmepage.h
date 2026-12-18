@@ -141,7 +141,8 @@ enum class BlockType {
     // Utilitaires (rétrocompat)
     Poche,          // ancien alias → PocheRect
     Trou,           // ancien alias → Percage
-    InsertNc        // programme .nc externe inséré tel quel (Fusion, autre FAO…)
+    InsertNc,       // programme .nc externe inséré tel quel (Fusion, autre FAO…)
+    Titre           // titre de chapitre entre les blocs (aucun usinage)
 };
 
 // ─── Icône Qt pour chaque type ───────────────────────────────
@@ -165,6 +166,7 @@ inline QIcon blockIcon(BlockType t) {
     case BlockType::TenonCirc:     return QIcon(":/unit/tenon circulaire.png");
     case BlockType::Usinage3D:     return QIcon(":/u3d/mixte.png");
     case BlockType::InsertNc:      return QIcon(":/unit/insertion_nc.png");
+    case BlockType::Titre:         return QIcon(":/unit/titre_chapitre.png");
     case BlockType::Poche:         return QIcon(":/unit/fraisage de poche rectangulaire.png");
     case BlockType::Trou:          return QIcon(":/unit/tous les cycle percage.png");
     }
@@ -192,6 +194,7 @@ inline QString blockLabel(BlockType t) {
     case BlockType::TenonCirc:      return "Tenon circ.";
     case BlockType::Usinage3D:      return "Usinage 3D";
     case BlockType::InsertNc:       return "Insertion .nc";
+    case BlockType::Titre:          return "Titre";
     case BlockType::Poche:          return "Poche";
     case BlockType::Trou:           return "Trou";
     }
@@ -247,6 +250,7 @@ public:
     void insertUsinage3D(const QString &type = QStringLiteral("ebauche"), int motif = -1);
     void insertSurfacage();
     void insertInsertNc();
+    void insertTitre();                 // titre de chapitre (articulation)
     void insertRainure();
     void insertRainureCirc();
     void insertTenonRect();
@@ -325,6 +329,11 @@ private:
     UnitEditor     *m_editor     = nullptr;
     class Usinage3DEditor *m_u3d = nullptr;     // page du bloc Usinage 3D (pile index 2)
     class InsertNcEditor *m_insNc = nullptr;    // page du bloc Insertion .nc (pile index 3)
+    class QLineEdit *m_editTitre = nullptr;     // page du bloc Titre (pile index 4)
+    class QLineEdit *m_editNote  = nullptr;     // annotation du bloc (au-dessus de l'éditeur)
+    QWidget *m_ligneNote = nullptr;
+    QWidget *m_colEdit   = nullptr;             // annotation + éditeur du bloc
+    void basculerChapitre(int index);           // replier / déplier un titre
     CadViewWidget  *m_cadView    = nullptr;
     QFrame         *m_helpFrame  = nullptr;
     QLabel         *m_helpLabel  = nullptr;

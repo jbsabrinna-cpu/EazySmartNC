@@ -127,7 +127,7 @@ protected:
     void showEvent(QShowEvent *e) override;
 private:
 
-    struct Section { QString nom, detail; QIcon icone; int debut = 0, fin = 0; bool ebauche = false, op = false; };
+    struct Section { QString nom, detail; QIcon icone; int debut = 0, fin = 0; bool ebauche = false, op = false, titre = false; };
     QVector<Section> m_sections;                          // blocs (et opérations 3D) avec leurs lignes
     QVector<BlockData> m_blocks;
     QVector<GCodeLine> m_lignes;

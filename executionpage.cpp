@@ -485,6 +485,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
     m_simCharge = false;
 
     static const QRegularExpression reBloc(R"(^==\s*BLOC(?:K)?\s+\d+\s*:\s*([^:]*?)\s*:\s*(.*?)\s*==$)");
+    static const QRegularExpression reChap(R"(^==\s*CHAPITRE\s*:\s*(.*?)\s*==$)");
     static const QRegularExpression reOp(R"(^---\s*Operation\s+(\d+)/(\d+)\s*:\s*(.*?)\s*---$)", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression reOutil(R"((?:Appel outil|Tool call)\s+T(\d+))", QRegularExpression::CaseInsensitiveOption);
     static const QRegularExpression reT(R"(\bT(\d+)\b)");
@@ -534,7 +535,13 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
             s.nom = "BLK FORM"; s.icone = icone("BLK");
         } else if (reperes) {
             QRegularExpressionMatch m = reBloc.match(c);
-            if (m.hasMatch()) {
+            QRegularExpressionMatch mc = reChap.match(c);
+            if (mc.hasMatch()) {                       // titre de chapitre : regroupe les blocs qui suivent
+                s.nom = mc.captured(1);
+                s.titre = true;
+                s.icone = blockIcon(BlockType::Titre);
+                niv = -1;
+            } else if (m.hasMatch()) {
                 s.nom = m.captured(2).isEmpty() ? m.captured(1) : m.captured(2);
                 if (s.nom.compare(m.captured(1), Qt::CaseInsensitive) != 0) s.detail = m.captured(1);
                 s.icone = icone(m.captured(1));
@@ -560,7 +567,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         m_sections[k].fin = fin;
         const bool aDesOps = k + 1 < m_sections.size() && niveaux[k + 1] > niveaux[k];
         // Outil utilisé dans le bloc
-        if (m_sections[k].nom != "BLK FORM" && !m_sections[k].nom.startsWith("Outil T") && !aDesOps) {
+        if (!m_sections[k].titre && m_sections[k].nom != "BLK FORM" && !m_sections[k].nom.startsWith("Outil T") && !aDesOps) {
             for (int i = m_sections[k].debut; i <= qMin(fin, m_sections[k].debut + 400); ++i) {
                 const GCodeLine &l = lignes[i];
                 if (l.type == GCodeLine::Comment) continue;
@@ -642,6 +649,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         auto *f = new QFrame;
         auto *h = new QHBoxLayout(f);
         h->setContentsMargins(s.op ? 28 : 10, 6, 10, 6);
+        if (s.titre) f->setStyleSheet("QFrame{background:#E3EFDA;border-radius:5px;}");
         h->setSpacing(10);
         auto *ic = new QLabel;
         const int cote = s.op ? 34 : 42;
@@ -653,7 +661,8 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         auto *col = new QVBoxLayout;
         col->setSpacing(1);
         auto *n = new QLabel(s.nom);
-        n->setStyleSheet("font-weight:bold;font-size:10pt;background:transparent;border:none;");
+        n->setStyleSheet(s.titre ? "font-weight:bold;font-size:12pt;color:#1E3D1A;background:transparent;border:none;"
+                                 : "font-weight:bold;font-size:10pt;background:transparent;border:none;");
         col->addWidget(n);
         if (!s.detail.isEmpty()) {
             auto *d = new QLabel(s.detail);

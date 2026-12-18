@@ -2869,12 +2869,18 @@ void MainWindow::setupProgSoftkeys()
                                      {":/unit/tous les cycle de contour.png",      "Contour"},
                                      {":/u3d/mixte.png",                           "Usinage 3D"},
                                      {":/unit/insertion_nc.png",                   QString::fromUtf8("Insérer .nc")},
+                                     {":/unit/titre_chapitre.png",                 QString::fromUtf8("Titre")},
                                      }, btns, m_programmePage);
     m_skIdx_familles = stack->indexOf(pgFam);
     connect(btns[5], &QToolButton::clicked, this, [this]{
         // Insertion d'un programme .nc externe (Fusion, autre FAO…)
         m_navHistory.clear(); showProgPage(0);
         m_programmePage->insertInsertNc();
+    });
+    connect(btns[6], &QToolButton::clicked, this, [this]{
+        // Titre de chapitre (articulation) entre les blocs
+        m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertTitre();
     });
     btns[4]->setStyleSheet(btns[4]->styleSheet().replace("font-size:7pt;", "font-size:12pt;font-weight:bold;"));
     addBack(pgFam, false);
