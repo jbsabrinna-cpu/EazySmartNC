@@ -1650,8 +1650,10 @@ protected:
         const double ang = 30.0 * M_PI / 180.0;
         const double cx = std::cos(ang), sy = std::sin(ang);
         auto proj = [&](double x, double y, double z) -> QPointF {
-            return QPointF( x * cx - y * cx,
-                           -z      + (x * sy + y * sy));
+            // X vers la droite-bas, Y+ vers la droite-haut (vers le fond de la machine) :
+            // vue de l'avant-droite, comme les faces dessinées plus bas (avant = Y−)
+            return QPointF( x * cx + y * cx,
+                           -z      + (x * sy - y * sy));
         };
 
         // ══════════════════════════════════════════════════════
@@ -1890,7 +1892,7 @@ protected:
         };
         drawAxis(origin, toScreen(proj(oxOri + axisLen, oyOri, m_zp)),
                  QColor(204, 51, 51), "X+");
-        drawAxis(origin, toScreen(proj(oxOri, oyOri - axisLen, m_zp)),
+        drawAxis(origin, toScreen(proj(oxOri, oyOri + axisLen, m_zp)),
                  QColor(46, 154, 46), "Y+");
         drawAxis(origin, toScreen(proj(oxOri, oyOri, m_zp + axisLen)),
                  QColor(51, 102, 204), "Z+");
