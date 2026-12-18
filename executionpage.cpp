@@ -652,10 +652,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         auto *h = new QHBoxLayout(f);
         const int retrait = (dansChapitre && !s.titre && s.nom != "BLK FORM") ? 22 : 0;
         h->setContentsMargins((s.op ? 28 : 10) + retrait, 6, 10, 6);
-        if (s.titre) {
-            f->setObjectName("chapitre");
-            f->setStyleSheet("QFrame#chapitre{background:#E3EFDA;border:1px solid #A9CF8E;border-radius:5px;}");
-        }
+
         h->setSpacing(10);
         auto *ic = new QLabel;
         const int cote = s.op ? 34 : 42;
@@ -756,6 +753,8 @@ void ExecutionPage::majBlocs()
             st = QString("QFrame{background:#fff;border:2px solid %1;border-left:5px solid %2;border-radius:6px;}").arg(VERT, VERT2);
         else
             st = "QFrame{background:#F7F8F7;border:1px solid #C9CEC9;border-left:4px solid #C9CEC9;border-radius:6px;}";
+        if (s.titre && k != m_choix)              // titre de chapitre : fond vert
+            st.replace("background:#F7F8F7", "background:#E3EFDA").replace("background:#fff", "background:#EEF6E6");
         if (k == m_choix)                         // bloc choisi pour « Exécuter… »
             st = "QFrame{background:#E8F1FF;border:2px solid #1E5FD0;border-left:5px solid #1E5FD0;border-radius:6px;}";
         r.f->setStyleSheet(st + "QLabel{border:none;}");
