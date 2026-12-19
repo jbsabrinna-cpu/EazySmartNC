@@ -18,6 +18,10 @@ Requirements
 Start
 -----
 Unzip anywhere, then run "Start EazyNC.bat".
+The first time, Windows SmartScreen may say "Windows protected your PC":
+click "More info", then "Run anyway" (EazyNC is not signed by a publisher).
+Without CNC12 on the PC: programs go to Documents\EazyNC and EazyNC starts
+with an example tool table (tools-exemple.json) that you can edit.
 It copies C:\cncm\CentroidAPI.dll next to EazyNC.exe before starting, so
 EazyNC always talks to the API of the CNC12 installed on this PC (a
 CentroidAPI.dll from another CNC12 version shifts the return codes).

@@ -23,6 +23,14 @@ Written in C++ / Qt 6 by a machinist, for machinists.
 
 ![Stepped pocket with islands, 3D simulation](docs/images/simulation-poche-etagee.gif)
 
+### Download and run
+
+Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/jbsabrinna-cpu/EazySmartNC/releases): unzip, then run `Start EazyNC.bat`. Nothing to install.
+
+- **SmartScreen:** the first time, Windows may show "Windows protected your PC" (EazyNC is not signed by a publisher). Click **More info**, then **Run anyway**.
+- **Without CNC12:** EazyNC is used to program, simulate and write the `.nc`. Programs go to `Documents\EazyNC`, and an example tool table (8 tools) is offered on first start.
+- **Tested without CNC12** on a PC with AMD graphics: start-up, tool creation, pocket, profile from a DXF, DXF → `.cnt` / `.pnt`, STEP opening and OpenGL simulation.
+
 ---
 
 ## What's new (December 2026)

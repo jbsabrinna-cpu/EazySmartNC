@@ -110,8 +110,8 @@ s += [P("1. Installer et lancer", "h1"),
         "Pour changer : <b>Configuration &gt; Langue</b>, puis relancez EazyNC."),
       P("Où vont les fichiers", "h2"),
       *L(["Les programmes EazyNC (<b>.enc</b>) et le G-code (<b>.nc</b>, enregistré à côté du .enc) : "
-          "par défaut dans C:\\cncm\\ncfiles.",
-          "La table d'outils d'EazyNC : le fichier <b>tools.json</b>, à côté d'EazyNC.exe.",
+          "par défaut dans C:\\cncm\\ncfiles, ou dans Documents\\EazyNC si CNC12 n'est pas installé.",
+          "La table d'outils d'EazyNC : le fichier <b>tools.json</b>, à côté d'EazyNC.exe. Sur un PC sans CNC12, elle part d'une table d'exemple (8 outils : fraises, forets, taraud, boule, torique) à modifier.",
           "Les modèles de machine pour la 3D : le dossier <b>machines</b> (Configuration &gt; Machine)."]),
       img("configuration-machine.jpg", "Configuration : une rubrique par réglage (Machine, Langue, Affichage, Liaison CNC12, Unités, Dossiers)", W * 0.85),
       PageBreak()]

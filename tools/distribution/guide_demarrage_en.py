@@ -110,8 +110,8 @@ s += [P("1. Install and start", "h1"),
         "To change it: <b>Settings &gt; Language</b>, then restart EazyNC."),
       P("Where the files go", "h2"),
       *L(["EazyNC programs (<b>.enc</b>) and G-code (<b>.nc</b>, saved next to the .enc): "
-          "C:\\cncm\\ncfiles by default.",
-          "EazyNC's tool table: the <b>tools.json</b> file, next to EazyNC.exe.",
+          "C:\\cncm\\ncfiles by default, or Documents\\EazyNC when CNC12 is not installed.",
+          "EazyNC's tool table: the <b>tools.json</b> file, next to EazyNC.exe. On a PC without CNC12 it starts from an example table (8 tools: end mills, drills, tap, ball, bull-nose) to edit.",
           "Machine models for the 3D view: the <b>machines</b> folder (Settings &gt; Machine)."]),
       img("configuration-machine.jpg", "Settings: one section per topic (Machine, Language, Display, CNC12 link, Units, Folders)", W * 0.85),
       PageBreak()]

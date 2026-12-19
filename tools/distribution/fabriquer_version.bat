@@ -49,6 +49,8 @@ rem Pas de tools.json : la table d'outils du developpeur reste chez lui
 rem Table d'outils d'exemple : copiee en tools.json au 1er lancement, seulement sans CNC12
 copy /Y "%ROOT%\tools\distribution\tools-exemple.json" "%PKG%\" >nul
 if exist "%ROOT%\dist\fichiers_version\*.*" copy /Y "%ROOT%\dist\fichiers_version\*.*" "%PKG%\" >nul
+rem Guides PDF, lanceur et notice du depot (tenus a jour) : ils remplacent ceux de dist\fichiers_version
+copy /Y "%ROOT%\tools\distribution\fichiers_version\*.*" "%PKG%\" >nul
 rem Securite : jamais la police Heidenhain ni les reglages perso dans le paquet
 for %%f in (TNC640Global.ttf tools.json origines.json) do if exist "%PKG%\%%f" del /q "%PKG%\%%f"
 

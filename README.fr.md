@@ -23,6 +23,14 @@ EazySmartNC (application *EazyNC*) permet de programmer une fraiseuse CNC **sans
 
 ![Simulation d'une poche étagée avec îlots](docs/images/simulation-poche-etagee.gif)
 
+### Télécharger et lancer
+
+Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://github.com/jbsabrinna-cpu/EazySmartNC/releases) : dézipper, puis lancer `Start EazyNC.bat`. Rien à installer.
+
+- **SmartScreen :** au premier lancement, Windows peut afficher « Windows a protégé votre ordinateur » (EazyNC n'est pas signé par un éditeur). Cliquer sur **Informations complémentaires**, puis **Exécuter quand même**.
+- **Sans CNC12 :** EazyNC sert à programmer, simuler et générer le `.nc`. Les programmes vont dans `Documents\EazyNC`, et une table d'outils d'exemple (8 outils) est proposée au premier lancement.
+- **Testé sans CNC12** sur un PC avec carte graphique AMD : démarrage, création d'outil, poche, détourage depuis un DXF, DXF → `.cnt` / `.pnt`, ouverture d'un STEP et simulation OpenGL.
+
 ---
 
 ## Nouveautés (décembre 2026)
