@@ -34,7 +34,7 @@ set "EXE=%OUT%\EazyNC.exe"
 if not exist "%EXE%" set "EXE=%OUT%\release\EazyNC.exe"
 copy /Y "%EXE%" "%PKG%\" || goto erreur
 copy /Y "%OUT%\release\*.dll" "%PKG%\" >nul
-"%QT%\windeployqt.exe" --release --no-translations --no-system-d3d-compiler "%PKG%\EazyNC.exe" || goto erreur
+"%QT%\windeployqt.exe" --release --translations fr --no-system-d3d-compiler "%PKG%\EazyNC.exe" || goto erreur
 rem runtime Visual C++ (pas besoin d'installer le redistribuable)
 for /d %%d in ("%VCToolsRedistDir%x64\Microsoft.VC*.CRT") do copy /Y "%%d\*.dll" "%PKG%\" >nul
 
@@ -46,6 +46,8 @@ copy /Y "%ROOT%\LICENSE" "%PKG%\LICENSE.txt" >nul
 mkdir "%PKG%\machines\Exemple-routeur"
 copy /Y "%ROOT%\machines\Exemple-routeur\machine.json" "%PKG%\machines\Exemple-routeur\" >nul
 rem Pas de tools.json : la table d'outils du developpeur reste chez lui
+rem Table d'outils d'exemple : copiee en tools.json au 1er lancement, seulement sans CNC12
+copy /Y "%ROOT%\tools\distribution\tools-exemple.json" "%PKG%\" >nul
 if exist "%ROOT%\dist\fichiers_version\*.*" copy /Y "%ROOT%\dist\fichiers_version\*.*" "%PKG%\" >nul
 rem Securite : jamais la police Heidenhain ni les reglages perso dans le paquet
 for %%f in (TNC640Global.ttf tools.json origines.json) do if exist "%PKG%\%%f" del /q "%PKG%\%%f"

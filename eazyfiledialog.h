@@ -11,6 +11,7 @@
 //   EazyFileDialog::ouvrir(parent, titre, dossier, {"cnt"}, "CNT")
 //   EazyFileDialog::enregistrer(parent, titre, dossier, ".cnt", "nom")
 // ═══════════════════════════════════════════════════════════════
+#include "dossiers.h"
 #include <QDialog>
 #include <QVBoxLayout>
 #include <QHBoxLayout>
@@ -26,7 +27,7 @@
 class EazyFileDialog
 {
 public:
-    static QString racine() { return QStringLiteral("C:/cncm/ncfiles"); }
+    static QString racine() { return dossierProgrammesDefaut(); }
     // Dossier du programme ouvert (rempli par la page Programme)
     static QString &dossierProgramme() { static QString d; return d; }
 

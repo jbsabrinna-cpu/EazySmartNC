@@ -1,4 +1,5 @@
 #pragma execution_character_set("utf-8")
+#include "dossiers.h"
 #include "blkmodele3d.h"
 #include "cadimporter.h"
 #include "cadview3d.h"
@@ -128,7 +129,7 @@ BlkModele3DWidget::BlkModele3DWidget(QWidget *parent) : QWidget(parent)
         vl->addLayout(h);
         connect(bCh, &QPushButton::clicked, this, [this]{
             const QString dep = m_avantNc->text().isEmpty()
-                ? (m_fichier->text().isEmpty() ? QStringLiteral("C:/cncm/ncfiles") : QFileInfo(m_fichier->text()).absolutePath())
+                ? (m_fichier->text().isEmpty() ? dossierProgrammesDefaut() : QFileInfo(m_fichier->text()).absolutePath())
                 : QFileInfo(m_avantNc->text()).absolutePath();
             const QString f = EazyFileDialog::ouvrir(this, QString::fromUtf8("Usinage fait avant"), dep, {"nc", "tap", "txt"}, "NC");
             if (f.isEmpty()) return;
@@ -265,7 +266,7 @@ void BlkModele3DWidget::majEtat()
 
 void BlkModele3DWidget::choisirFichier()
 {
-    const QString dep = m_fichier->text().isEmpty() ? QStringLiteral("C:/cncm/ncfiles")
+    const QString dep = m_fichier->text().isEmpty() ? dossierProgrammesDefaut()
                                                     : QFileInfo(m_fichier->text()).absolutePath();
     const QString f = EazyFileDialog::ouvrir(this, "Modèle 3D", dep, {"step", "stp", "iges", "igs", "stl"}, "STEP");
     if (f.isEmpty()) return;

@@ -1,4 +1,5 @@
 #pragma execution_character_set("utf-8")
+#include "dossiers.h"
 #include "tooltabledialog.h"
 #include "translator.h"
 
@@ -1065,7 +1066,7 @@ void ToolTableDialog::buildFormPanel()
             return;
         }
         const QString fic = QFileDialog::getOpenFileName(this, QString::fromUtf8("Forme de l'outil (STL)"),
-                                                         QStringLiteral("C:/cncm/ncfiles"), "STL (*.stl *.STL)");
+                                                         dossierProgrammesDefaut(), "STL (*.stl *.STL)");
         if (fic.isEmpty()) return;
         QString err;
         const QVector<QPointF> p = profilOutilDepuisStl(fic, &err);

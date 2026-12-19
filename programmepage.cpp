@@ -1,3 +1,4 @@
+#include "dossiers.h"
 #include "Ncfileparser.h"
 #include "progression.h"
 #include "calculdialog.h"
@@ -2688,7 +2689,7 @@ void ProgrammePage::setupUi()
                     }
                     // Sauvegarder dans le dossier du programme
                     QString dir = m_currentPath.isEmpty()
-                                      ? QStringLiteral("C:/cncm/ncfiles")
+                                      ? dossierProgrammesDefaut()
                                       : QFileInfo(m_currentPath).absolutePath();
                     QString path = dir + "/" + nm + ".cnt";
                     if (editor->save(path)) {
@@ -2873,7 +2874,7 @@ void ProgrammePage::setupUi()
     // Signal DXF/STEP/IGES → ouvrir fichier + importer dans le ContourEditor actif
     connect(m_editor, &UnitEditor::openDxfImport, this, [this]{
         // Nouveau programme pas encore enregistré : on part du dossier des programmes CNC12
-        QString dir2 = m_currentPath.isEmpty() ? (QDir("C:/cncm/ncfiles").exists() ? QString("C:/cncm/ncfiles") : QDir::homePath())
+        QString dir2 = m_currentPath.isEmpty() ? dossierProgrammesDefaut()
                                                : QFileInfo(m_currentPath).absolutePath();
         // 2D : DXF seulement (le STEP va dans les blocs 3D, dont le Contournage 3D)
         QString path = EazyFileDialog::ouvrir(this, "Importer un DXF", dir2,
@@ -3383,7 +3384,7 @@ void ProgrammePage::showHelp(const QString &svgKey)
             m_helpLabel->setPixmap(QPixmap());
             m_helpLabel->setText(!txt.isEmpty()
                 ? QString("<span style='color:#404040;font-size:10pt;'>%1</span>").arg(txt)
-                : "<span style='color:#808080;font-size:9pt;'>Selectionner un parametre<br>pour voir l'aide</span>");
+                : "<span style='color:#808080;font-size:9pt;'>Sélectionner un paramètre<br>pour voir l'aide</span>");
         }
         if (m_helpTextLabel) {
             bool showTxt = !px.isNull() && !txt.isEmpty();
@@ -3445,26 +3446,26 @@ void ProgrammePage::showHelp(const QString &svgKey)
         }
     }
     static const QHash<QString,QString> tipsSurf = {
-        {"surf_cotes",        "1er cote (X) et 2e cote (Y) depuis le point de depart : le signe donne le sens (+ ou -)"},
-        {"surf_profondeur",   "Profondeur a enlever depuis le dessus du brut (mm)"},
+        {"surf_cotes",        "1re cote (X) et 2e cote (Y) depuis le point de départ : le signe donne le sens (+ ou -)"},
+        {"surf_profondeur",   "Profondeur à enlever depuis le dessus du brut (mm)"},
         {"surf_passe",        "Profondeur de chaque passe (mm)"},
-        {"surf_surep_fond",   "Matiere laissee au fond par l'ebauche, enlevee en finition (mm)"},
-        {"surf_surep_lat",    "Matiere laissee contre les parois par l'ebauche, enlevee en finition (mm)"},
+        {"surf_surep_fond",   "Matière laissée au fond par l'ébauche, enlevée en finition (mm)"},
+        {"surf_surep_lat",    "Matière laissée contre les parois par l'ébauche, enlevée en finition (mm)"},
         {"surf_rayon",        "Rayon dans l'angle entre deux parois (mm)"},
-        {"surf_recouvrement", "Pas lateral entre lignes en % du diametre outil"},
-        {"surf_app_lat",      "Distance entre l'outil et la piece au depart, cote libre (mm)"},
-        {"surf_limites",      "Cotes avec paroi : l'outil s'arrete contre, et finit la paroi"},
-        {"surf_strat_0",      "Aller-retour, decalage de ligne hors de la piece"},
-        {"surf_strat_1",      "Aller-retour, decalage de ligne au bord de la piece"},
-        {"surf_strat_2",      "Un seul sens, retour hors piece en rapide"},
-        {"surf_strat_3",      "Un seul sens, fin de ligne au bord, redescente toujours hors matiere"},
-        {"surf_strat_4",      "Escargot : boucles de l'exterieur vers le centre"},
-        {"rain_cotes",        "Longueur de bout a bout et largeur de la rainure (bouts arrondis R = largeur/2)"},
-        {"rain_mode_0",       "Rainure fermee : descente en rampe le long de l'axe, puis tours"},
-        {"rain_mode_1",       "Ouverte d'un cote : descente hors matiere devant le bout ouvert"},
-        {"rain_mode_2",       "Ouverte des deux cotes : lignes traversantes, descente hors matiere"},
-        {"rain_ref",          "Point de reference sur l'axe : extremites, centres des arrondis ou centre"},
-        {"rain_angle",        "Rotation de la rainure autour du point de reference (degres)"},
+        {"surf_recouvrement", "Pas latéral entre lignes en % du diamètre outil"},
+        {"surf_app_lat",      "Distance entre l'outil et la pièce au départ, côté libre (mm)"},
+        {"surf_limites",      "Côtés avec paroi : l'outil s'arrête contre, et finit la paroi"},
+        {"surf_strat_0",      "Aller-retour, décalage de ligne hors de la pièce"},
+        {"surf_strat_1",      "Aller-retour, décalage de ligne au bord de la pièce"},
+        {"surf_strat_2",      "Un seul sens, retour hors pièce en rapide"},
+        {"surf_strat_3",      "Un seul sens, fin de ligne au bord, redescente toujours hors matière"},
+        {"surf_strat_4",      "Escargot : boucles de l'extérieur vers le centre"},
+        {"rain_cotes",        "Longueur de bout à bout et largeur de la rainure (bouts arrondis R = largeur/2)"},
+        {"rain_mode_0",       "Rainure fermée : descente en rampe le long de l'axe, puis tours"},
+        {"rain_mode_1",       "Ouverte d'un côté : descente hors matière devant le bout ouvert"},
+        {"rain_mode_2",       "Ouverte des deux côtés : lignes traversantes, descente hors matière"},
+        {"rain_ref",          "Point de référence sur l'axe : extrémités, centres des arrondis ou centre"},
+        {"rain_angle",        "Rotation de la rainure autour du point de référence (degrés)"},
     };
     if (m_helpAnim && HelpAnimWidget::hasScene(animKey)
         && !(m_brutPreview && m_brutPreview->isVisible())) {
@@ -4300,13 +4301,13 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             double sy = o["yPlus"].toDouble() - o["yMinus"].toDouble();
             double sz = qAbs(o["zMinus"].toDouble());
             if (sx > 0 || sy > 0)
-                return QString("%1  Matiere  %2\u00d7%3  ep%4")
+                return QString("%1  Matière  %2\u00d7%3  ep%4")
                     .arg(num,
                          QString::number(sx,'f',1),
                          QString::number(sy,'f',1),
                          QString::number(sz,'f',1));
         }
-        return QString("%1  Matiere").arg(num);
+        return QString("%1  Matière").arg(num);
     }
     case BlockType::PocheRect:
     case BlockType::Poche: {
@@ -4316,7 +4317,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             dim = QString("  %1×%2  Z%3")
                       .arg(QString::number(o["longueur"].toDouble(),'f',1),
                            QString::number(o["largeur"].toDouble(),'f',1),
-                           QString::number(o["profondeur"].toDouble(),'f',1));
+                           QString::number(-std::fabs(o["profondeur"].toDouble()),'f',1));
         }
         return QString("%1  Poche rect.%2").arg(num, dim);
     }
@@ -4326,7 +4327,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             const QJsonObject &o = b.data;
             dim = QString("  Ø%1  Z%2")
                       .arg(o["diametre"].toDouble(),0,'f',1)
-                      .arg(o["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(o["profondeur"].toDouble()),0,'f',1);
         }
         return QString("%1  Poche circ.%2").arg(num, dim);
     }
@@ -4335,7 +4336,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         if (!b.data.isEmpty())
             dim = QString("  Ø%1  Z%2")
                       .arg(b.data["diametreFini"].toDouble(),0,'f',1)
-                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Fraisage trou%2").arg(num, dim);
     }
     case BlockType::Percage:
@@ -4345,7 +4346,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             const QJsonObject &o = b.data;
             dim = QString("  Ø%1  Z%2")
                       .arg(QString::number(o["diametre"].toDouble(),'f',1),
-                           QString::number(o["profondeur"].toDouble(),'f',1));
+                           QString::number(-std::fabs(o["profondeur"].toDouble()),'f',1));
         }
         return QString("%1  Percage%2").arg(num, dim);
     }
@@ -4355,7 +4356,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             const QJsonObject &o = b.data;
             dim = QString("  Ø%1  Z%2")
                       .arg(o["diametre"].toDouble(),0,'f',1)
-                      .arg(o["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(o["profondeur"].toDouble()),0,'f',1);
         }
         return QString("%1  Perc. debourr.%2").arg(num, dim);
     }
@@ -4370,7 +4371,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         if (!b.data.isEmpty())
             dim = QString("  Ø%1  Z%2")
                       .arg(b.data["diametre"].toDouble(),0,'f',1)
-                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Taraudage%2").arg(num, dim);
     }
     case BlockType::Alesage: {
@@ -4378,7 +4379,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         if (!b.data.isEmpty())
             dim = QString("  Ø%1  Z%2")
                       .arg(b.data["diametre"].toDouble(),0,'f',1)
-                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Alesage%2").arg(num, dim);
     }
     case BlockType::Surfacage: {
@@ -4387,7 +4388,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             dim = QString("  %1×%2  Z%3")
                       .arg(b.data["longueur"].toDouble(),0,'f',1)
                       .arg(b.data["largeur"].toDouble(),0,'f',1)
-                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
             const int l = b.data["surfLimites"].toInt(0);
             QString lim;
             if (l & 1) lim += " X-"; if (l & 2) lim += " X+"; if (l & 4) lim += " Y-"; if (l & 8) lim += " Y+";
@@ -4401,7 +4402,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             dim = QString("  %1×%2  Z%3")
                       .arg(b.data["longueur"].toDouble(),0,'f',1)
                       .arg(b.data["largeur"].toDouble(),0,'f',1)
-                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
             const int mo = b.data["rainMode"].toInt(0);
             if (mo == 1) dim += QString::fromUtf8(b.data["rainCoteOuvert"].toInt(1) == 0 ? "  ouverte gauche" : "  ouverte droite");
             else if (mo == 2) dim += QString::fromUtf8("  ouverte 2 côtés");
@@ -4415,7 +4416,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         if (!b.data.isEmpty())
             dim = QString("  Ø%1  Z%2")
                       .arg(b.data["diametre"].toDouble(),0,'f',1)
-                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Rainure circ.%2").arg(num, dim);
     }
     case BlockType::TenonRect: {
@@ -4424,7 +4425,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             dim = QString("  %1×%2  Z%3")
                       .arg(b.data["longueur"].toDouble(),0,'f',1)
                       .arg(b.data["largeur"].toDouble(),0,'f',1)
-                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Tenon rect.%2").arg(num, dim);
     }
     case BlockType::TenonCirc: {
@@ -4432,7 +4433,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         if (!b.data.isEmpty())
             dim = QString("  Ø%1  Z%2")
                       .arg(b.data["diametre"].toDouble(),0,'f',1)
-                      .arg(b.data["profondeur"].toDouble(),0,'f',1);
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Tenon circ.%2").arg(num, dim);
     }
     case BlockType::Contour: {
@@ -4442,7 +4443,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             QString info = n < 2 ? QString::fromUtf8(" — choisir le contour sur le STEP")
                                  : QString("  %1").arg(st["ferme"].toBool(true) ? QString::fromUtf8("fermé") : QString::fromUtf8("ouvert"));
             const double prof = b.data["profondeur"].toDouble();
-            if (n >= 2 && prof > 0) info += QString("  Z%1mm").arg(QString::number(prof, 'f', 1));
+            if (n >= 2 && prof > 0) info += QString("  Z%1mm").arg(QString::number(-prof, 'f', 1));
             return QString("%1  Contournage 3D%2").arg(num).arg(info);
         }
         QString info;
@@ -4456,7 +4457,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             else if (!name.isEmpty())
                 info = QString("  %1").arg(name);
             if (prof > 0)
-                info += QString("  Z%1mm").arg(QString::number(prof,'f',1));
+                info += QString("  Z%1mm").arg(QString::number(-prof,'f',1));
         }
         const QString nomB = b.data["traceSimple"].toBool(false) ? QString("Contour") : QString::fromUtf8("Détourage");
         return QString("%1  %2%3").arg(num, nomB).arg(info.isEmpty() ? QString::fromUtf8(" — définir contour") : info);
@@ -4473,7 +4474,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             }
             if (nIl > 0) info += QString("  +%1 îlot%2").arg(nIl).arg(nIl > 1 ? "s" : "");
             const double prof = b.data["profondeur"].toDouble();
-            if (prof > 0) info += QString("  Z%1mm").arg(QString::number(prof,'f',1));
+            if (prof > 0) info += QString("  Z%1mm").arg(QString::number(-prof,'f',1));
         }
         return QString("%1  Poche contour%2").arg(num).arg(info.isEmpty() ? " — définir contour" : info);
     }

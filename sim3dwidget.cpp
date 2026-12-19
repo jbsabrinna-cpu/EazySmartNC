@@ -1195,9 +1195,14 @@ void Sim3DWidget::advanceAnimation()
         const QVector3D &a=mv.pts[m_curSeg],&b=mv.pts[m_curSeg+1];
         float sl=a.distanceToPoint(b);
         if(sl<1e-6f){m_curSeg++;if(m_curSeg>sm){m_curMove++;m_curSeg=0;}m_curSegT=0.f;continue;}
-        float newT=m_curSegT+rem/sl;
+        // Rapides (G0) : beaucoup plus vite que l'usinage, comme sur la
+        // machine (au moins 5 mm par image, soit ~300 mm/s à 60 images/s,
+        // et jamais moins de 10 fois la vitesse de coupe affichée)
+        const float fac = (mv.kind == SimMove::Rapid)
+                          ? qMax(10.f, 5.f / qMax(0.01f, m_stepBase)) : 1.f;
+        float newT=m_curSegT+rem*fac/sl;
         if(newT>=1.f){
-            rem-=(1.f-m_curSegT)*sl; m_curSegT=0.f; m_toolPos=b;
+            rem-=(1.f-m_curSegT)*sl/fac; m_curSegT=0.f; m_toolPos=b;
             // ── Heightmap incrémentale : creuse pile entre l'ancienne
             //    position et la nouvelle (synchro parfaite outil/matière).
             //    Seulement pour les moves de coupe (Cut), pas les G0.

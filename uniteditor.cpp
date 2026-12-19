@@ -36,6 +36,15 @@
 #include <cmath>
 #include "eazyfiledialog.h"
 
+// Profondeur : une seule règle partout, comme sur la TNC (Q201) : affichée
+// NÉGATIVE (vers le bas, dans la matière). On accepte les deux signes à la
+// saisie, le calcul prend toujours la valeur absolue.
+static QString profTxt(double p)
+{
+    const double a = std::fabs(p);
+    return a < 1e-9 ? QStringLiteral("0") : QString::number(-a);
+}
+
 // ═══════════════════════════════════════════════════════════════
 // PlongeeIconWidget supprimé — icônes gérées via :/options/ (QPixmap)
 
@@ -1027,7 +1036,7 @@ void UnitEditor::setupTrouTab()
     };
 
     form->addRow(secLabel("GÉOMÉTRIE"));
-    m_trouProf = new QLineEdit("20"); m_trouProf->setPlaceholderText("mm");
+    m_trouProf = new QLineEdit("-20"); m_trouProf->setPlaceholderText("mm");
     m_trouTraversant = new QCheckBox("Traversant");
     form->addRow("Profondeur", m_trouProf);
     form->addRow("",           m_trouTraversant);
@@ -1207,7 +1216,7 @@ void UnitEditor::setupContourTab()
     form->addRow(secLabel("GÉOMÉTRIE"));
     m_cntZDepart    = makeEdit("0",  "mm"); form->addRow(QString::fromUtf8("Z départ"), m_cntZDepart);
     m_cntZDepart->setToolTip(QString::fromUtf8("Z de la surface où commence l'usinage (0 = dessus du brut). La profondeur se compte depuis ce Z."));
-    m_cntProfondeur = makeEdit("10", "mm"); form->addRow("Profondeur Z",    m_cntProfondeur);
+    m_cntProfondeur = makeEdit("-10", "mm"); form->addRow("Profondeur Z",    m_cntProfondeur);
     m_cntPasse      = makeEdit("3",  "mm"); form->addRow("Prof/passe",       m_cntPasse);
     m_cntSurepLat   = makeEdit("0.2","mm"); form->addRow("Surcote latérale", m_cntSurepLat);
     m_cntSurepProf  = makeEdit("0.1","mm"); form->addRow("Surcote fond",     m_cntSurepProf);
@@ -1503,7 +1512,7 @@ void UnitEditor::setupContourTab()
                 PocEntry e; e.file = f;
                 const auto cur = pocEntries();
                 e.ilot = !cur.isEmpty();                       // 1er = poche, suivants = îlots par défaut
-                e.profondeur = cur.isEmpty() ? (m_cntProfondeur ? m_cntProfondeur->text().toDouble() : 10.0)
+                e.profondeur = cur.isEmpty() ? (m_cntProfondeur ? std::fabs(m_cntProfondeur->text().replace(',', '.').toDouble()) : 10.0)
                                              : cur.first().profondeur;
                 pocAddRow(e);
             }
@@ -1856,7 +1865,9 @@ void UnitEditor::installLeEventFilters()
     ui->editPMRayonES->installEventFilter(this);
     // Champs du contournage : aide animée au focus
     for (QWidget *w : std::initializer_list<QWidget*>{m_cntProfondeur, m_cntPasse, m_cntSurepLat,
-                                                       m_cntSurepProf, m_cntPasseFin, m_cntStepOverPct})
+                                                       m_cntSurepProf, m_cntPasseFin, m_cntStepOverPct,
+                                                       // Sommaire du détourage / contournage : même aide
+                                                       m_somCntZ, m_somCntProf, m_somCntPasse, m_somCntSurep})
         if (w) w->installEventFilter(this);
     ui->editGlobPositionnement->installEventFilter(this);
     ui->editSomModelePts->installEventFilter(this);
@@ -1993,9 +2004,9 @@ bool UnitEditor::eventFilter(QObject *obj, QEvent *event)
         }
         // Contournage
         {
-            const QString k = obj == m_cntProfondeur ? "cnt_profondeur"
-                            : obj == m_cntPasse      ? "cnt_passe"
-                            : obj == m_cntSurepLat   ? "cnt_surep_lat"
+            const QString k = (obj == m_cntProfondeur || (m_somCntProf && obj == m_somCntProf)) ? "cnt_profondeur"
+                            : (obj == m_cntPasse || (m_somCntPasse && obj == m_somCntPasse)) ? "cnt_passe"
+                            : (obj == m_cntSurepLat || (m_somCntSurep && obj == m_somCntSurep)) ? "cnt_surep_lat"
                             : obj == m_cntSurepProf  ? "surep_fond"
                             : obj == m_cntPasseFin   ? "cnt_passe_fin"
                             : obj == m_cntStepOverPct ? "recouvrement" : QString();
@@ -2689,11 +2700,11 @@ void UnitEditor::load(const PocheData &d)
     (d.brocheCW ? ui->radioM03 : ui->radioM04)->setChecked(true);
     ui->editSomLongueur->setText(QString::number(d.longueur)); ui->editSomLargeur->setText(QString::number(d.largeur));
     ui->editSomRayon->setText(QString::number(d.rayonAngle)); ui->editSomDiametre->setText(QString::number(d.diametre));
-    ui->editSomProfondeur->setText(QString::number(d.profondeur)); ui->editSomPasse->setText(QString::number(d.profPasse));
+    ui->editSomProfondeur->setText(profTxt(d.profondeur)); ui->editSomPasse->setText(QString::number(d.profPasse));
     ui->editSomSurepLat->setText(QString::number(d.surepLat)); ui->editSomSurepProf->setText(QString::number(d.surepProf));
     ui->editPMLongueur->setText(QString::number(d.longueur)); ui->editPMLargeur->setText(QString::number(d.largeur));
     ui->editPMRayon->setText(QString::number(d.rayonAngle)); ui->editPMDiametre->setText(QString::number(d.diametre));
-    ui->editPMProfondeur->setText(QString::number(d.profondeur)); ui->editPMPasse->setText(QString::number(d.profPasse));
+    ui->editPMProfondeur->setText(profTxt(d.profondeur)); ui->editPMPasse->setText(QString::number(d.profPasse));
     ui->editPMSurepLat->setText(QString::number(d.surepLat)); ui->editPMSurepProf->setText(QString::number(d.surepProf));
     ui->editPMPasseFin->setText(QString::number(d.passeFinition)); ui->editPMAvanceFin->setText(QString::number(d.avanceFinition));
     if (qAbs(d.surepFinLat)  > 1e-9) ui->editPMSurepFinLat->setText(QString::number(d.surepFinLat));  else ui->editPMSurepFinLat->clear();
@@ -2937,10 +2948,10 @@ void UnitEditor::load(const TrouData &d)
     // Fichier de points (.pnt) partagé : affiché dans le Sommaire
     if (ui->editSomModelePts)    ui->editSomModelePts->setText(d.fichierPoints);
     if (ui->editPositionFichier) ui->editPositionFichier->setText(d.fichierPoints);
-    if (m_trouProf)       m_trouProf->setText(QString::number(d.profondeur));
+    if (m_trouProf)       m_trouProf->setText(profTxt(d.profondeur));
     // Le Sommaire aussi (le lien automatique est coupé pendant le chargement :
     // sinon il gardait la profondeur du bloc affiché avant)
-    if (ui->editSomProfondeur) ui->editSomProfondeur->setText(QString::number(d.profondeur));
+    if (ui->editSomProfondeur) ui->editSomProfondeur->setText(profTxt(d.profondeur));
     if (m_trouTraversant) m_trouTraversant->setChecked(d.traversant);
     // Perçage profond — cycle unique, comportement pilote par les valeurs
     if (m_trouProfPasse)     m_trouProfPasse->setText(d.profPasse > 0 ? QString::number(d.profPasse) : QString());
@@ -3171,7 +3182,7 @@ void UnitEditor::load(const ContourData &d)
     ui->editToolDR2->setText(QString::number(d.Routil2));
     (d.brocheCW ? ui->radioM03 : ui->radioM04)->setChecked(true);
 
-    if (m_cntProfondeur) m_cntProfondeur->setText(QString::number(d.profondeur));
+    if (m_cntProfondeur) m_cntProfondeur->setText(profTxt(d.profondeur));
     if (m_cntZDepart)    m_cntZDepart->setText(QString::number(d.origineZ));
     if (m_cntPasse)      m_cntPasse->setText(QString::number(d.profPasse));
     if (m_cntSurepLat)   m_cntSurepLat->setText(QString::number(d.surepLat));
@@ -3418,7 +3429,7 @@ void UnitEditor::pocAddRow(const PocEntry &e)
     (e.ilot ? rbI : rbP)->setChecked(true);
     tl->addWidget(rbP); tl->addWidget(rbI);
     auto *ez = new QLineEdit(QString::number(e.zDepart));   ez->setMaximumWidth(70);
-    auto *ep = new QLineEdit(QString::number(e.profondeur)); ep->setMaximumWidth(70);
+    auto *ep = new QLineEdit(profTxt(e.profondeur)); ep->setMaximumWidth(70);
     m_pocTable->setCellWidget(r, 1, tw);
     m_pocTable->setCellWidget(r, 2, ez);
     m_pocTable->setCellWidget(r, 3, ep);
@@ -3790,7 +3801,7 @@ void UnitEditor::setupFraisageTrouTab()
     form->addRow(secLabel("GÉOMÉTRIE"));
     m_ftDiamFini   = new QLineEdit("45");  m_ftDiamFini->setPlaceholderText("mm");
     m_ftDiamAvant  = new QLineEdit("10");  m_ftDiamAvant->setPlaceholderText("mm");
-    m_ftProfondeur = new QLineEdit("15");  m_ftProfondeur->setPlaceholderText("mm");
+    m_ftProfondeur = new QLineEdit("-15");  m_ftProfondeur->setPlaceholderText("mm");
     m_ftPasHelic   = new QLineEdit("1.5"); m_ftPasHelic->setPlaceholderText("mm/tour");
     installFieldHelp(m_ftDiamFini,   "ft_diam_fini");
     installFieldHelp(m_ftDiamAvant,  "ft_diam_avant");
@@ -4312,7 +4323,7 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
 
     // Sommaire : Ø fini → champ Diamètre, Profondeur → champ Profondeur
     if (ui->editSomDiametre)  ui->editSomDiametre->setText(QString::number(d.diametreFini, 'f', 3));
-    if (ui->editSomProfondeur)ui->editSomProfondeur->setText(QString::number(d.profondeur,  'f', 3));
+    if (ui->editSomProfondeur)ui->editSomProfondeur->setText(profTxt(d.profondeur));
     if (ui->editSomPasse)     ui->editSomPasse->setText(QString::number(d.pasHelicoidal,   'f', 3));
     if (ui->editSomAvance)    ui->editSomAvance->setText(QString::number(d.avanceVal,       'f', 3));
 
@@ -4321,7 +4332,7 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
     m_syncing = true;
     m_ftDiamFini->setText(QString::number(d.diametreFini,  'f', 3));
     m_ftDiamAvant->setText(QString::number(d.diametreAvant,'f', 3));
-    m_ftProfondeur->setText(QString::number(d.profondeur,  'f', 3));
+    m_ftProfondeur->setText(profTxt(d.profondeur));
     m_ftPasHelic->setText(QString::number(d.pasHelicoidal, 'f', 3));
     m_ftSurepLat->setText(QString::number(d.surepLat,      'f', 3));
     m_ftPasseFin->setText(QString::number(d.passeFinition, 'f', 3));

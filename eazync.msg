@@ -657,7 +657,7 @@
  en: "Reverse the contour direction"
 
 [*]
- fr: "Slection"
+ fr: "Sélection"
  en: "Selection"
 
 [*]
@@ -789,23 +789,23 @@
  en: "Export contour as .cnt"
 
 [*]
- fr: "Impossible d'ecrire : "
+ fr: "Impossible d'écrire : "
  en: "Unable to write: "
 
 [*]
- fr: "Contour exporte :\n%1\n%2 elements%3"
+ fr: "Contour exporté :\n%1\n%2 éléments%3"
  en: "Contour exported:\n%1\n%2 elements%3"
 
 [*]
- fr: "  (ferme)"
+ fr: "  (fermé)"
  en: "  (closed)"
 
 [*]
- fr: "Slectionnez au moins un contour avant d'exporter."
+ fr: "Sélectionnez au moins un contour avant d'exporter."
  en: "Select at least one contour before exporting."
 
 [*]
- fr: "Contour exporte:\n%1\n%2 elements"
+ fr: "Contour exporté :\n%1\n%2 éléments"
  en: "Contour exported:\n%1\n%2 elements"
 
 [*]
@@ -5161,11 +5161,11 @@
  en: "Conventional milling: useful on hard scale or a machine with backlash"
 
 [*]
- fr: "1er cote (X) et 2e cote (Y) depuis le point de depart : le signe donne le sens (+ ou -)"
+ fr: "1re cote (X) et 2e cote (Y) depuis le point de départ : le signe donne le sens (+ ou -)"
  en: "1st side (X) and 2nd side (Y) from the start point: the sign gives the direction (+ or -)"
 
 [*]
- fr: "Profondeur a enlever depuis le dessus du brut (mm)"
+ fr: "Profondeur à enlever depuis le dessus du brut (mm)"
  en: "Depth to remove from the top of the blank (mm)"
 
 [*]
@@ -5173,11 +5173,11 @@
  en: "Depth of each pass (mm)"
 
 [*]
- fr: "Matiere laissee au fond par l'ebauche, enlevee en finition (mm)"
+ fr: "Matière laissée au fond par l'ébauche, enlevée en finition (mm)"
  en: "Material left on the floor by roughing, removed when finishing (mm)"
 
 [*]
- fr: "Matiere laissee contre les parois par l'ebauche, enlevee en finition (mm)"
+ fr: "Matière laissée contre les parois par l'ébauche, enlevée en finition (mm)"
  en: "Material left against the walls by roughing, removed when finishing (mm)"
 
 [*]
@@ -5185,59 +5185,59 @@
  en: "Radius in the corner between two walls (mm)"
 
 [*]
- fr: "Pas lateral entre lignes en % du diametre outil"
+ fr: "Pas latéral entre lignes en % du diamètre outil"
  en: "Side stepover between lines in % of the tool diameter"
 
 [*]
- fr: "Distance entre l'outil et la piece au depart, cote libre (mm)"
+ fr: "Distance entre l'outil et la pièce au départ, côté libre (mm)"
  en: "Distance between the tool and the workpiece at the start, free side (mm)"
 
 [*]
- fr: "Cotes avec paroi : l'outil s'arrete contre, et finit la paroi"
+ fr: "Côtés avec paroi : l'outil s'arrête contre, et finit la paroi"
  en: "Sides with a wall: the tool stops against it, then finishes the wall"
 
 [*]
- fr: "Aller-retour, decalage de ligne hors de la piece"
+ fr: "Aller-retour, décalage de ligne hors de la pièce"
  en: "Reciprocating, stepover outside the workpiece"
 
 [*]
- fr: "Aller-retour, decalage de ligne au bord de la piece"
+ fr: "Aller-retour, décalage de ligne au bord de la pièce"
  en: "Reciprocating, stepover at the edge of the workpiece"
 
 [*]
- fr: "Un seul sens, retour hors piece en rapide"
+ fr: "Un seul sens, retour hors pièce en rapide"
  en: "One way, rapid return outside the workpiece"
 
 [*]
- fr: "Un seul sens, fin de ligne au bord, redescente toujours hors matiere"
+ fr: "Un seul sens, fin de ligne au bord, redescente toujours hors matière"
  en: "One way, line ends at the edge, always plunges outside the material"
 
 [*]
- fr: "Escargot : boucles de l'exterieur vers le centre"
+ fr: "Escargot : boucles de l'extérieur vers le centre"
  en: "Spiral: loops from the outside to the centre"
 
 [*]
- fr: "Longueur de bout a bout et largeur de la rainure (bouts arrondis R = largeur/2)"
+ fr: "Longueur de bout à bout et largeur de la rainure (bouts arrondis R = largeur/2)"
  en: "End-to-end length and width of the slot (rounded ends R = width/2)"
 
 [*]
- fr: "Rainure fermee : descente en rampe le long de l'axe, puis tours"
+ fr: "Rainure fermée : descente en rampe le long de l'axe, puis tours"
  en: "Closed slot: ramp plunge along the axis, then loops"
 
 [*]
- fr: "Ouverte d'un cote : descente hors matiere devant le bout ouvert"
+ fr: "Ouverte d'un côté : descente hors matière devant le bout ouvert"
  en: "Open on one side: plunge outside the material in front of the open end"
 
 [*]
- fr: "Ouverte des deux cotes : lignes traversantes, descente hors matiere"
+ fr: "Ouverte des deux côtés : lignes traversantes, descente hors matière"
  en: "Open on both sides: through lines, plunge outside the material"
 
 [*]
- fr: "Point de reference sur l'axe : extremites, centres des arrondis ou centre"
+ fr: "Point de référence sur l'axe : extrémités, centres des arrondis ou centre"
  en: "Reference point on the axis: ends, arc centres or centre"
 
 [*]
- fr: "Rotation de la rainure autour du point de reference (degres)"
+ fr: "Rotation de la rainure autour du point de référence (degrés)"
  en: "Rotation of the slot around the reference point (degrees)"
 
 [*]
@@ -5297,11 +5297,11 @@
  en: "  ✓  Toolpath computed  ·  %1 lines  "
 
 [*]
- fr: "%1  Matiere  %2×%3  ep%4"
+ fr: "%1  Matière  %2×%3  ep%4"
  en: "%1  Material  %2×%3  th.%4"
 
 [*]
- fr: "%1  Matiere"
+ fr: "%1  Matière"
  en: "%1  Material"
 
 [*]
@@ -8241,7 +8241,7 @@
  en: "TOOL MAGAZINE"
 
 [*]
- fr: "Selectionner un parametre"
+ fr: "Sélectionner un paramètre"
  en: "Select a parameter"
 
 [*]

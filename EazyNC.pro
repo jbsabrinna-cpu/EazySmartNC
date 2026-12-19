@@ -72,6 +72,7 @@ SOURCES += \
 # HEADERS
 #────────────────────────────────────────────
 HEADERS += \
+    dossiers.h \
     iconesection.h \
     softkeyfleches.h \
     zoneimd.h \

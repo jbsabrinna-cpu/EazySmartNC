@@ -1,0 +1,93 @@
+{
+  "tools": [
+    {
+      "T": 1,
+      "description": "Fraise 4T Ø10 carbure",
+      "toolType": 1,
+      "Routil": 5,
+      "Lcoupe": 22,
+      "Lu": 30,
+      "Ltotale": 72,
+      "nbDents": 4,
+      "angleRampe": 5
+    },
+    {
+      "T": 2,
+      "description": "Fraise 2T Ø6 alu",
+      "toolType": 0,
+      "Routil": 3,
+      "Lcoupe": 15,
+      "Lu": 20,
+      "Ltotale": 57,
+      "nbDents": 2,
+      "angleRampe": 8
+    },
+    {
+      "T": 3,
+      "description": "Fraise 3T Ø16 ébauche",
+      "toolType": 1,
+      "Routil": 8,
+      "Lcoupe": 32,
+      "Lu": 40,
+      "Ltotale": 92,
+      "nbDents": 3,
+      "angleRampe": 5
+    },
+    {
+      "T": 4,
+      "description": "Foret à pointer Ø10 90°",
+      "toolType": 2,
+      "Routil": 5,
+      "AnglePointe": 90,
+      "Lcoupe": 10,
+      "Lu": 15,
+      "Ltotale": 60,
+      "nbDents": 2
+    },
+    {
+      "T": 5,
+      "description": "Foret Ø8,5 HSS",
+      "toolType": 2,
+      "Routil": 4.25,
+      "AnglePointe": 118,
+      "Lcoupe": 60,
+      "Lu": 75,
+      "Ltotale": 117,
+      "nbDents": 2
+    },
+    {
+      "T": 6,
+      "description": "Taraud M10x1,5",
+      "toolType": 6,
+      "Routil": 5,
+      "pitch": 1.5,
+      "Lcoupe": 20,
+      "Lu": 30,
+      "Ltotale": 90
+    },
+    {
+      "T": 7,
+      "description": "Fraise boule Ø6",
+      "toolType": 4,
+      "Routil": 3,
+      "Routil2": 3,
+      "Lcoupe": 12,
+      "Lu": 25,
+      "Ltotale": 57,
+      "nbDents": 2,
+      "angleRampe": 5
+    },
+    {
+      "T": 8,
+      "description": "Fraise torique Ø12 R1",
+      "toolType": 3,
+      "Routil": 6,
+      "Routil2": 1,
+      "Lcoupe": 20,
+      "Lu": 35,
+      "Ltotale": 75,
+      "nbDents": 4,
+      "angleRampe": 3
+    }
+  ]
+}

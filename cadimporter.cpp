@@ -32,6 +32,12 @@
 #  include <TopLoc_Location.hxx>
 #  include <Bnd_Box.hxx>
 #  include <BRepBndLib.hxx>
+#  include <TopExp.hxx>
+#  include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
+#  include <TopTools_ListOfShape.hxx>
+#  include <BRepAdaptor_Surface.hxx>
+#  include <GeomAbs_SurfaceType.hxx>
+#  include <gp_Pln.hxx>
 #endif
 
 #include "cadimporter.h"
@@ -975,6 +981,35 @@ CadDocument CadImporter::occLoad(const QString& filePath, const QString& format)
     CadLayer defLayer; defLayer.name="0"; defLayer.color=Qt::cyan;
     doc.layers<<defLayer;
 
+    // Arêtes à ne PAS mettre dans les contours 2D :
+    //  - couture entre deux faces planes du même plan (STEP « maillé » :
+    //    chaque face plane coupée en triangles → diagonales parasites)
+    //  - arêtes verticales (réduites à un point vues de dessus)
+    TopTools_IndexedDataMapOfShapeListOfShape aretesFaces;
+    TopExp::MapShapesAndAncestors(shape, TopAbs_EDGE, TopAbs_FACE, aretesFaces);
+    auto aretInutile = [&aretesFaces](const TopoDS_Edge &e) -> bool {
+        if (BRep_Tool::Degenerated(e)) return true;
+        {   // vue de dessus : longueur projetée nulle (arête verticale droite)
+            BRepAdaptor_Curve c(e);
+            if (c.GetType() == GeomAbs_Line) {
+                const gp_Pnt a = c.Value(c.FirstParameter()), b = c.Value(c.LastParameter());
+                if (std::hypot(b.X() - a.X(), b.Y() - a.Y()) < 1e-4) return true;
+            }
+        }
+        const int i = aretesFaces.FindIndex(e);
+        if (i <= 0) return false;
+        const TopTools_ListOfShape &faces = aretesFaces.FindFromIndex(i);
+        if (faces.Extent() != 2) return false;
+        const TopoDS_Face f1 = TopoDS::Face(faces.First()), f2 = TopoDS::Face(faces.Last());
+        if (f1.IsSame(f2)) return false;                 // couture d'une même face (cylindre)
+        BRepAdaptor_Surface s1(f1), s2(f2);
+        if (s1.GetType() != GeomAbs_Plane || s2.GetType() != GeomAbs_Plane) return false;
+        const gp_Pln p1 = s1.Plane(), p2 = s2.Plane();
+        const gp_Dir n1 = p1.Axis().Direction(), n2 = p2.Axis().Direction();
+        if (std::fabs(n1.Dot(n2)) < 0.99999) return false;   // pas le même plan
+        return p1.Distance(p2.Location()) < 1e-4;            // même plan : couture inutile
+    };
+
     // Extraire toutes les edges
     int id=1;
     TopExp_Explorer expl(shape, TopAbs_EDGE);
@@ -989,11 +1024,17 @@ CadDocument CadImporter::occLoad(const QString& filePath, const QString& format)
         c.color=Qt::cyan;
 
         TopExp_Explorer edgeExp(wire, TopAbs_EDGE);
+        bool coupe = false;
         while(edgeExp.More()){
-            auto segs=edgeToSegments(TopoDS::Edge(edgeExp.Current()));
+            const TopoDS_Edge e = TopoDS::Edge(edgeExp.Current());
+            if (aretInutile(e)) { coupe = true; edgeExp.Next(); continue; }
+            auto segs=edgeToSegments(e);
             c.segments.append(segs);
             edgeExp.Next();
         }
+        // Wire d'un triangle de facette : il ne reste rien ou un morceau ;
+        // un morceau isolé d'une face coupée n'est pas un contour fermé
+        (void)coupe;
         if(!c.segments.isEmpty()){
             // Vérifier fermeture
             QPointF sp=c.segments.first().startPt();
@@ -1007,6 +1048,7 @@ CadDocument CadImporter::occLoad(const QString& filePath, const QString& format)
     // Si pas de wires, essayer edges individuelles
     if(doc.contours.isEmpty()){
         while(expl.More()){
+            if (aretInutile(TopoDS::Edge(expl.Current()))) { expl.Next(); continue; }
             auto segs=edgeToSegments(TopoDS::Edge(expl.Current()));
             if(!segs.isEmpty()){
                 CadContour c;

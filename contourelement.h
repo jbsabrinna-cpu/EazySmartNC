@@ -4,13 +4,14 @@
 //  contourelement.h — Élément de contour EazyNC
 //
 //  7 types d'éléments, identiques au dialogue Heidenhain :
-//    L   Droite               X2 Y2  comp  F  M
-//    CHF Chanfrein            longueur  F
-//    RND Arrondi d'angle      R  F
+//    L   Droite               X2 Y2
+//    CHF Chanfrein            longueur
+//    RND Arrondi d'angle      R
 //    CC  Centre de cercle     CX CY
-//    C   Arc (centre CC)      X2 Y2  DR+/-  comp  F  M
-//    CR  Arc (rayon)          X2 Y2  R  DR+/-  comp  F  M
-//    CT  Arc tangentiel       X2 Y2  comp  F  M
+//    C   Arc (centre CC)      X2 Y2  DR+/-
+//    CR  Arc (rayon)          X2 Y2  R  DR+/-
+//    CT  Arc tangentiel       X2 Y2
+//  (géométrie seule : avance, RL/RR/R0, M… se règlent dans le bloc)
 // ═══════════════════════════════════════════════════════════════
 #include <QString>
 #include <QVector>
@@ -117,42 +118,43 @@ struct ContourFile
 
 inline QString ContourElement::summary() const
 {
+    // Le contour = la géométrie de la pièce seulement (comme les cotes du
+    // plan). Avance, correction RL/RR/R0, surépaisseurs, approche/sortie et
+    // profondeurs se règlent dans le bloc, jamais dans le .cnt.
     auto fc = [](double v){ return QString::number(v,'f',3); };
     switch(type){
-    case L:   return QString("L  X%1  Y%2  %3  F%4")
-                  .arg(fc(x2)).arg(fc(y2))
-                  .arg(comp==RL?"RL":comp==RR?"RR":"R0")
-                  .arg(f==0?"MAX":fc(f));
-    case CHF: return QString("CHF  %1  F%2").arg(fc(longueur)).arg(f==0?"MAX":fc(f));
-    case RND: return QString("RND  R%1  F%2").arg(fc(r)).arg(f==0?"MAX":fc(f));
+    case L:   return QString("L  X%1  Y%2").arg(fc(x2)).arg(fc(y2));
+    case CHF: return QString("CHF  %1").arg(fc(longueur));
+    case RND: return QString("RND  R%1").arg(fc(r));
     case CC:  return QString("CC  X%1  Y%2").arg(fc(cx)).arg(fc(cy));
-    case C:   return QString("C  X%1  Y%2  %3  %4")
-                  .arg(fc(x2)).arg(fc(y2))
-                  .arg(drPlus?"DR+":"DR-")
-                  .arg(comp==RL?"RL":comp==RR?"RR":"R0");
-    case CR:  return QString("CR  X%1  Y%2  R%3  %4  %5")
-                  .arg(fc(x2)).arg(fc(y2)).arg(fc(r))
-                  .arg(drPlus?"DR+":"DR-")
-                  .arg(comp==RL?"RL":comp==RR?"RR":"R0");
-    case CT:  return QString("CT  X%1  Y%2  %3")
-                  .arg(fc(x2)).arg(fc(y2))
-                  .arg(comp==RL?"RL":comp==RR?"RR":"R0");
+    case C:   return QString("C  X%1  Y%2  %3")
+                  .arg(fc(x2)).arg(fc(y2)).arg(drPlus?"DR+":"DR-");
+    case CR:  return QString("CR  X%1  Y%2  R%3  %4")
+                  .arg(fc(x2)).arg(fc(y2)).arg(fc(r)).arg(drPlus?"DR+":"DR-");
+    case CT:  return QString("CT  X%1  Y%2").arg(fc(x2)).arg(fc(y2));
     }
     return "?";
 }
 
 inline QJsonObject ContourElement::toJson() const
 {
+    // Géométrie seule : plus de "comp", "f" ni "mFunc" dans les .cnt
     QJsonObject o;
     o["type"]     = (int)type;
-    o["x2"]       = x2;  o["y2"] = y2;
-    o["cx"]       = cx;  o["cy"] = cy;
-    o["r"]        = r;
-    o["drPlus"]   = drPlus;
-    o["comp"]     = (int)comp;
-    o["f"]        = f;
-    o["longueur"] = longueur;
-    o["mFunc"]    = mFunc;
+    switch (type) {
+    case L: case CT:
+        o["x2"] = x2;  o["y2"] = y2; break;
+    case CHF:
+        o["longueur"] = longueur; break;
+    case RND:
+        o["r"] = r; break;
+    case CC:
+        o["cx"] = cx;  o["cy"] = cy; break;
+    case C:
+        o["x2"] = x2;  o["y2"] = y2; o["drPlus"] = drPlus; break;
+    case CR:
+        o["x2"] = x2;  o["y2"] = y2; o["r"] = r; o["drPlus"] = drPlus; break;
+    }
     return o;
 }
 
@@ -164,10 +166,8 @@ inline ContourElement ContourElement::fromJson(const QJsonObject &o)
     e.cx       = o["cx"].toDouble();   e.cy = o["cy"].toDouble();
     e.r        = o["r"].toDouble();
     e.drPlus   = o["drPlus"].toBool(true);
-    e.comp     = (Comp)o["comp"].toInt();
-    e.f        = o["f"].toDouble();
     e.longueur = o["longueur"].toDouble();
-    e.mFunc    = o["mFunc"].toInt(-1);
+    // Anciens .cnt : "comp", "f" et "mFunc" sont ignorés (réglés dans le bloc)
     return e;
 }
 

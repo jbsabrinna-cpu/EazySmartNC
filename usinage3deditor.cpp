@@ -1,4 +1,5 @@
 #pragma execution_character_set("utf-8")
+#include "dossiers.h"
 #include "usinage3deditor.h"
 #include "progression.h"
 #include "modeusin_widget.h"
@@ -774,7 +775,7 @@ void Usinage3DEditor::majNomOutil(QLineEdit *t, QLabel *nom)
 
 void Usinage3DEditor::choisirFichier()
 {
-    const QString dep = m_fichier->text().isEmpty() ? QStringLiteral("C:/cncm/ncfiles")
+    const QString dep = m_fichier->text().isEmpty() ? dossierProgrammesDefaut()
                                                     : QFileInfo(m_fichier->text()).absolutePath();
     const QString f = EazyFileDialog::ouvrir(this, "Modèle 3D", dep, {"step", "stp", "iges", "igs", "stl"}, "STEP");
     if (f.isEmpty()) return;

@@ -1,3 +1,4 @@
+#include "dossiers.h"
 #include <QStackedWidget>
 #include <QScreen>
 #include <QTimer>
@@ -239,7 +240,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     // ── Page Gestionnaire fichiers (PGM MGT) ────────────────
     m_fileBrowserPage = new FileBrowserPage(this);
-    m_fileBrowserPage->setRootPath("C:/cncm/ncfiles");
+    m_fileBrowserPage->setRootPath(dossierProgrammesDefaut());
     {
         QWidget *pageFichiers = new QWidget(this);
         QVBoxLayout *fLay = new QVBoxLayout(pageFichiers);
@@ -271,7 +272,7 @@ MainWindow::MainWindow(QWidget *parent)
                  rev(bridge ? bridge->revisionCnc12() : -1), rev(bridge ? bridge->revisionApi() : -1),
                  g.prisOrigine ? QString::fromUtf8("faites") : QString::fromUtf8("à faire"));
     };
-    m_configPage->dossierProgrammes = []{ return QString("C:/cncm/ncfiles"); };
+    m_configPage->dossierProgrammes = []{ return dossierProgrammesDefaut(); };
     m_configPage->fichierOutils = []{ return QApplication::applicationDirPath() + "/tools.json"; };
     connect(m_configPage, &ConfigPage::themeDemande, this, [this](bool sombre) {
         Theme::setSombre(sombre); appliquerTheme();
@@ -382,6 +383,11 @@ MainWindow::MainWindow(QWidget *parent)
                                     [this](const ToolData &tool){
                                         m_programmePage->unitEditor()->applyToolData(tool);
                                     });
+                // Tableau refermé : on revient aux softkeys du bloc (sinon
+                // « Sélectionner dans tableau » restait affiché)
+                QTimer::singleShot(150, this, [this]{
+                    m_programmePage->unitEditor()->actualiserSoftkeys();
+                });
             });
 
 
@@ -427,6 +433,7 @@ MainWindow::MainWindow(QWidget *parent)
             m_executionPage->updateMessages(QString::fromUtf8("Programme terminé : ") + QFileInfo(p).fileName());
     });
     connect(bridge, &CentroidBridgeWrapper::connexionPerdue, this, [this] {
+        m_cncPerdu = true;
         if (m_executionPage)
             m_executionPage->updateMessages(QString::fromUtf8("Connexion à CNC12 perdue — relancer EazyNC après CNC12"));
     });
@@ -516,6 +523,37 @@ MainWindow::MainWindow(QWidget *parent)
 #endif
     state.load("CentroidBridgeState.dll");
     vcp->setApi(bridge);
+
+    // ── État CNC12 : barre du haut + gestionnaire de fichiers ──
+    // (les deux étiquettes affichaient un texte figé : « connexion… » en
+    //  haut, « CNC12 connecté » en vert dans les fichiers, même sans machine)
+    {
+        auto chrono = std::make_shared<QElapsedTimer>(); chrono->start();
+        auto majEtatCnc = [this, chrono]{
+            const bool ok = bridge && bridge->isLoaded() && !m_cncPerdu;
+#ifdef WITH_CENTROID_API
+            const bool attente = !ok && !m_cncPerdu && chrono->elapsed() < 125000;
+#else
+            const bool attente = false;
+#endif
+            QString txt, fond, bord;
+            if (ok)           { txt = TRF("CNC12 connecté");     fond = "#00AA00"; bord = "#008800"; }
+            else if (attente) { txt = TRF("CNC12 : connexion…"); fond = "#E08A00"; bord = "#B06A00"; }
+            else              { txt = TRF("CNC12 non connecté"); fond = "#808080"; bord = "#606060"; }
+            const QString st = QString("color:#FFFFFF;font-size:9pt;font-weight:bold;background-color:%1;"
+                                       "border:1px solid %2;padding:2px 8px;margin:2px 4px;").arg(fond, bord);
+            QList<QLabel*> lbls{ ui->lblConnectionStatus };
+            if (m_fileBrowserPage) lbls << m_fileBrowserPage->findChild<QLabel*>("lblConnStatus");
+            for (QLabel *l : lbls) {
+                if (!l || l->text() == txt) continue;
+                l->setText(txt); l->setStyleSheet(st);
+            }
+        };
+        majEtatCnc();
+        auto t = new QTimer(this);
+        connect(t, &QTimer::timeout, this, majEtatCnc);
+        t->start(1000);
+    }
 
     // ── NAVIGATION ───────────────────────────────────────────
     setupNavigation();

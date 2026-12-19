@@ -399,7 +399,7 @@ void CadViewWidget::buildUi()
         connect(scDel,&QShortcut::activated,this,[this]{ deleteFromRow(m_posList->currentRow()); });
     }
 
-    auto* lblSel=new QLabel("Slection",rightPanel);
+    auto* lblSel=new QLabel("Sélection",rightPanel);
     lblSel->setStyleSheet("font-size:13px;font-weight:bold;color:#333;padding:2px 0;");
     lblSel->hide();
     rLayout->addWidget(lblSel);
@@ -1474,17 +1474,17 @@ void CadViewWidget::exportSelectedToCnt()
         tmp.closed=chainClosed() && nOn==m_chain.size();
         ContourFile cf=cadContourToCnt(tmp, QFileInfo(path).baseName());
         if(cf.elements.isEmpty()) return;
-        if(!cf.save(path)){ QMessageBox::warning(this,"Export .cnt","Impossible d'ecrire : "+path); return; }
-        emit statusMessage(QString("Export: %1  (%2 elements)").arg(QFileInfo(path).fileName()).arg(nOn));
+        if(!cf.save(path)){ QMessageBox::warning(this,"Export .cnt","Impossible d'écrire : "+path); return; }
+        emit statusMessage(QString("Export : %1  (%2 éléments)").arg(QFileInfo(path).fileName()).arg(nOn));
         QMessageBox::information(this,"Export .cnt",
-            QString("Contour exporte :\n%1\n%2 elements%3").arg(path).arg(nOn)
-            .arg(tmp.closed? "  (ferme)" : ""));
+            QString("Contour exporté :\n%1\n%2 éléments%3").arg(path).arg(nOn)
+            .arg(tmp.closed? "  (fermé)" : ""));
         emit cntExported(path);
         return;
     }
     if(m_selectedIds.isEmpty()){
         QMessageBox::information(this,"Export .cnt",
-                                 "Slectionnez au moins un contour avant d'exporter.");
+                                 "Sélectionnez au moins un contour avant d'exporter.");
         return;
     }
 
@@ -1510,13 +1510,13 @@ void CadViewWidget::exportSelectedToCnt()
     }
     if(cf.elements.isEmpty()){ return; }  // rien à exporter
     if(!cf.save(path)){
-        QMessageBox::warning(this,"Export .cnt","Impossible d'ecrire : " + path);
+        QMessageBox::warning(this,"Export .cnt","Impossible d'écrire : " + path);
         return;
     }
-    emit statusMessage(QString("Export: %1  (%2 elements)")
+    emit statusMessage(QString("Export : %1  (%2 éléments)")
                            .arg(QFileInfo(path).fileName()).arg(cf.elements.size()));
     QMessageBox::information(this,"Export .cnt",
-                             QString("Contour exporte:\n%1\n%2 elements").arg(path).arg(cf.elements.size()));
+                             QString("Contour exporté :\n%1\n%2 éléments").arg(path).arg(cf.elements.size()));
     emit cntExported(path);
 }
 // ─────────────────────────────────────────────────────────────
@@ -1543,11 +1543,14 @@ void CadViewWidget::exportSelectedToPnt()
             "des points, ou tracez un cadre.");
         return;
     }
-    // Ordre de passage : ligne par ligne (Y croissant, puis X)
-    std::sort(centres.begin(), centres.end(), [](const QPointF& a, const QPointF& b){
-        if (qAbs(a.y() - b.y()) > 1e-6) return a.y() < b.y();
-        return a.x() < b.x();
-    });
+    // Ordre de passage : celui des numéros affichés (ordre de clic).
+    // Seulement sans positions numérotées (cercles sélectionnés comme
+    // contours) : ligne par ligne, Y croissant puis X.
+    if (m_pos.isEmpty())
+        std::sort(centres.begin(), centres.end(), [](const QPointF& a, const QPointF& b){
+            if (qAbs(a.y() - b.y()) > 1e-6) return a.y() < b.y();
+            return a.x() < b.x();
+        });
     // Doublons (ex. perçage + lamage concentriques) : une seule position
     QVector<QPointF> uniq;
     for (const QPointF& p : centres) {

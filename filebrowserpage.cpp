@@ -515,6 +515,11 @@ void FileBrowserPage::onFileDoubleClicked(QTreeWidgetItem *item, int col)
             pile->addWidget(view);   // 1
             lay->addWidget(pile, 1);
             connect(grp, &QButtonGroup::idClicked, pile, &QStackedWidget::setCurrentIndex);
+            // Vue 2D chargée cachée (taille nulle) : on la cadre quand elle
+            // s'affiche, sinon la pièce apparaissait minuscule
+            connect(grp, &QButtonGroup::idClicked, view, [view](int id){
+                if (id == 1) QTimer::singleShot(0, view, [view]{ view->fitAll(); });
+            });
             auto doc3d = std::make_shared<CadDocument>(CadImporter::load(path));
             v3d->setDocument(*doc3d);
             auto majCouches = [v3d, doc3d, passe, bCouches]() {
@@ -781,15 +786,43 @@ void FileBrowserPage::updatePathBar(const QString &path)
 
 void FileBrowserPage::syncDirTree(const QString &path)
 {
-    QTreeWidgetItemIterator it(ui->treeDir);
-    while (*it) {
-        if ((*it)->data(0, Qt::UserRole).toString() == path) {
-            ui->treeDir->setCurrentItem(*it);
-            (*it)->setExpanded(true);
-            break;
+    // Surligner dans l'arbre le dossier réellement ouvert. S'il n'est pas
+    // encore dans l'arbre (sous-dossier des Téléchargements, d'un disque…),
+    // on ouvre les dossiers parents un par un. Jamais de faux surlignage :
+    // si on ne le trouve pas, rien n'est surligné (avant : NCFILES restait
+    // surligné alors que le chemin était ailleurs).
+    const QString cible = QDir::cleanPath(path);
+    auto norm = [](const QString &p){ return QDir::cleanPath(p); };
+    auto estParent = [](const QString &parent, const QString &enfant) {
+        if (parent.compare(enfant, Qt::CaseInsensitive) == 0) return true;
+        QString pr = parent; if (!pr.endsWith('/')) pr += '/';
+        return enfant.startsWith(pr, Qt::CaseInsensitive);
+    };
+    for (int garde = 0; garde < 32; ++garde) {
+        QTreeWidgetItem *meilleur = nullptr; int lgMax = -1;
+        for (QTreeWidgetItemIterator it(ui->treeDir); *it; ++it) {
+            const QString p = norm((*it)->data(0, Qt::UserRole).toString());
+            if (p.isEmpty() || !estParent(p, cible)) continue;
+            if (p.size() > lgMax) { lgMax = int(p.size()); meilleur = *it; }
         }
-        ++it;
+        if (!meilleur) break;
+        if (norm(meilleur->data(0, Qt::UserRole).toString()).compare(cible, Qt::CaseInsensitive) == 0) {
+            ui->treeDir->setCurrentItem(meilleur);
+            meilleur->setExpanded(true);
+            ui->treeDir->scrollToItem(meilleur);
+            return;
+        }
+        const int avant = meilleur->childCount();
+        const bool fermeAvant = !meilleur->isExpanded();
+        meilleur->setExpanded(true);                 // lit les sous-dossiers si besoin
+        if (!fermeAvant && meilleur->childCount() == avant) break;   // rien de plus à ouvrir
+        bool enfantTrouve = false;
+        for (int i = 0; i < meilleur->childCount(); ++i)
+            if (estParent(norm(meilleur->child(i)->data(0, Qt::UserRole).toString()), cible)) { enfantTrouve = true; break; }
+        if (!enfantTrouve) break;
     }
+    ui->treeDir->setCurrentItem(nullptr);
+    ui->treeDir->clearSelection();
 }
 
 void FileBrowserPage::updateClock()

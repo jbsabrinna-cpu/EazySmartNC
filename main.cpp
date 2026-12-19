@@ -7,6 +7,8 @@
 #include <QSurfaceFormat>
 #include <QSettings>
 #include <QLocale>
+#include <QTranslator>
+#include <QLibraryInfo>
 
 int main(int argc, char *argv[])
 {
@@ -48,6 +50,21 @@ int main(int argc, char *argv[])
             CrashHandler::log("Translator OK");
         }
         installerTraductionAuto();        // écrans traduits automatiquement (hors français)
+
+        // Boutons standard de Qt (Oui / Non / Annuler, Ouvrir, Enregistrer…)
+        // dans la langue choisie : traductions de Qt livrées à côté de
+        // l'exe (dossier translations), sinon celles de l'installation Qt
+        if (lang != QLatin1String("en")) {
+            auto *qtTr = new QTranslator(&a);
+            const QString ici = QCoreApplication::applicationDirPath() + QStringLiteral("/translations");
+            const QString qtDir = QLibraryInfo::path(QLibraryInfo::TranslationsPath);
+            if (qtTr->load(QStringLiteral("qt_") + lang, ici)            // fichier fait par windeployqt
+                || qtTr->load(QStringLiteral("qtbase_") + lang, ici)
+                || qtTr->load(QStringLiteral("qtbase_") + lang, qtDir))
+                a.installTranslator(qtTr);
+            else
+                delete qtTr;
+        }
     }
 
     // Theme TNC 620 — palette officielle Heidenhain

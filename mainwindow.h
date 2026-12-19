@@ -89,6 +89,7 @@ private:
     void reglagesMachine();      // table + palpeur d'outil (vues 3D)
     int  m_simSkPage      = 0;     // page softkeys Simulation (0 ou 1)
     bool m_simStockOpaque = false; // etat brut plein/transparent
+    bool m_cncPerdu = false;       // connexion CNC12 perdue en cours de route
     StockAlphaSoftkey *m_skStockAlpha = nullptr; // softkey custom −/+ opacite brut
     // m_stockTransparent supprimé — mode plein unique
     int  m_previousPage   = 0;

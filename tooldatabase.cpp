@@ -1,4 +1,6 @@
 #pragma execution_character_set("utf-8")
+#include <QDir>
+#include <QFileInfo>
 #include "tooldatabase.h"
 #include "centroidbridgewrapper.h"
 
@@ -270,6 +272,17 @@ void ToolDatabase::loadFromCentroid()
 
 void ToolDatabase::loadFromJson()
 {
+    // Premier lancement sur un PC SANS CNC12 (programmation au bureau,
+    // essai) : table d'outils de départ copiée depuis tools-exemple.json
+    // livré avec EazyNC. Jamais avec CNC12 installé : la table de la
+    // machine reste la seule référence.
+    if (!m_jsonPath.isEmpty() && !QFile::exists(m_jsonPath) && !QDir(QStringLiteral("C:/cncm")).exists()) {
+        const QString ex = QFileInfo(m_jsonPath).absolutePath() + QStringLiteral("/tools-exemple.json");
+        if (QFile::exists(ex) && QFile::copy(ex, m_jsonPath)) {
+            QFile::setPermissions(m_jsonPath, QFile::permissions(m_jsonPath) | QFileDevice::WriteOwner);
+            qInfo() << "[ToolDatabase] table d'outils d'exemple copiée :" << ex;
+        }
+    }
     QFile f(m_jsonPath);
     if (!f.open(QIODevice::ReadOnly)) return;
     QJsonDocument doc = QJsonDocument::fromJson(f.readAll());
