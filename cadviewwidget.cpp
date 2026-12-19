@@ -824,11 +824,17 @@ QGraphicsPathItem* CadViewWidget::contourToItem(const CadContour& c)
 {
     QPainterPath path;
     bool first=true;
+    // Segment qui ne part pas du bout du précédent : on lève le crayon
+    // (avant : un trait reliait les deux, d'où des diagonales parasites)
+    auto aller=[&](const QPointF& p){
+        const QPointF q(p.x(),-p.y());
+        if(first || QLineF(path.currentPosition(),q).length()>1e-3) path.moveTo(q);
+        first=false;
+    };
     for(const CadSegment& s : std::as_const(c.segments)){
         switch(s.type){
         case CadSegment::Line:
-            if(first){ path.moveTo(s.x1,-s.y1); first=false; }
-            else       path.lineTo(s.x1,-s.y1);
+            aller(QPointF(s.x1,s.y1));
             path.lineTo(s.x2,-s.y2);
             break;
         case CadSegment::Arc: {
@@ -839,7 +845,7 @@ QGraphicsPathItem* CadViewWidget::contourToItem(const CadContour& c)
             double span=s.angle2-s.angle1;
             if(s.ccw){ while(span<=0) span+=360.0; }
             else       { while(span>=0) span-=360.0; }
-            if(first){ path.moveTo(s.startPt().x(),-s.startPt().y()); first=false; }
+            aller(s.startPt());
             path.arcTo(rect, startAngle, span);
             break;
         }
@@ -2089,7 +2095,17 @@ void CadViewWidget::contourClick(const QPointF& w, double pxW)
     const CadSegment* sg=findSegAt(w,8.0*pxW,true);     // droites et arcs en priorite
     if(!sg) sg=findSegAt(w,3.0*pxW);                    // cercle : seulement si clic franc
     if(!sg) return;
-    showInfoSeg(*sg);
+    // Infos de l'élément cliqué dans le SENS DU CONTOUR (sinon le panneau
+    // montrait le sens du DXF, puis l'autre sens une fois le contour pris :
+    // X10→X110 avant, X110→X10 après, alors que le .cnt suit le contour)
+    struct InfoFin {
+        CadViewWidget *w; const CadSegment *sg;
+        ~InfoFin() {
+            for (const ChainEl &c : std::as_const(w->m_chain))
+                if (c.s == sg) { w->showInfoSeg(*sg, c.rev); return; }
+            w->showInfoSeg(*sg);
+        }
+    } infoFin{this, sg};
     // Clic sur un element du contour deja affiche -> cocher / decocher
     for(int i=0;i<m_chain.size();++i){
         if(m_chain[i].s==sg){

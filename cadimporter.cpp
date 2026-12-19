@@ -33,6 +33,7 @@
 #  include <Bnd_Box.hxx>
 #  include <BRepBndLib.hxx>
 #  include <TopExp.hxx>
+#  include <BRepTools_WireExplorer.hxx>
 #  include <TopTools_IndexedDataMapOfShapeListOfShape.hxx>
 #  include <TopTools_ListOfShape.hxx>
 #  include <BRepAdaptor_Surface.hxx>
@@ -48,6 +49,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <cmath>
+#include <algorithm>
 
 // ───────────────────────────────────────────────────────────────
 //  CadLayer::colorFromIndex — table couleurs DXF (ACI)
@@ -839,7 +841,9 @@ static QVector<CadSegment> edgeToSegments(const TopoDS_Edge& edge, double tol=0.
         gp_Pnt p1=curve.Value(first), p2=curve.Value(last);
         s.angle1=qRadiansToDegrees(std::atan2(p1.Y()-ctr.Y(),p1.X()-ctr.X()));
         s.angle2=qRadiansToDegrees(std::atan2(p2.Y()-ctr.Y(),p2.X()-ctr.X()));
-        s.ccw=(last>first);
+        // Paramètre croissant = sens trigo autour de l'axe du cercle :
+        // axe vers le bas (-Z) → sens horaire vu de dessus
+        s.ccw = (last > first) == (circ.Axis().Direction().Z() >= 0.0);
         segs<<s;
         break;
     }
@@ -1023,18 +1027,21 @@ CadDocument CadImporter::occLoad(const QString& filePath, const QString& format)
         c.layer="0";
         c.color=Qt::cyan;
 
-        TopExp_Explorer edgeExp(wire, TopAbs_EDGE);
-        bool coupe = false;
-        while(edgeExp.More()){
-            const TopoDS_Edge e = TopoDS::Edge(edgeExp.Current());
-            if (aretInutile(e)) { coupe = true; edgeExp.Next(); continue; }
-            auto segs=edgeToSegments(e);
+        // Arêtes dans l'ordre du wire et dans son sens (une arête « reversed »
+        // est parcourue à l'envers) : sinon les segments se suivaient mal
+        for (BRepTools_WireExplorer we(wire); we.More(); we.Next()) {
+            const TopoDS_Edge e = we.Current();
+            if (aretInutile(e)) continue;
+            QVector<CadSegment> segs = edgeToSegments(e);
+            if (e.Orientation() == TopAbs_REVERSED) {
+                std::reverse(segs.begin(), segs.end());
+                for (CadSegment &sg : segs) {
+                    if (sg.type == CadSegment::Line) { std::swap(sg.x1, sg.x2); std::swap(sg.y1, sg.y2); }
+                    else if (sg.type == CadSegment::Arc) { std::swap(sg.angle1, sg.angle2); sg.ccw = !sg.ccw; }
+                }
+            }
             c.segments.append(segs);
-            edgeExp.Next();
         }
-        // Wire d'un triangle de facette : il ne reste rien ou un morceau ;
-        // un morceau isolé d'une face coupée n'est pas un contour fermé
-        (void)coupe;
         if(!c.segments.isEmpty()){
             // Vérifier fermeture
             QPointF sp=c.segments.first().startPt();
