@@ -38,6 +38,8 @@ public:
     void setMarqueurs(int ligneOk, int ligneErreur);
     // Ligne mise en avant (saisie en cours) ; -1 = ligne du curseur
     void setLigneMiseEnAvant(int bloc);
+    // Numéro affiché pour la 1re ligne (MDI façon TNC : 0 = BEGIN PGM)
+    void setPremierNumero(int n);
 
 private:
     void majLargeurMarge();
@@ -46,4 +48,5 @@ private:
 
     QWidget *m_marge = nullptr;
     int m_ok = -1, m_err = -1, m_avant = -1;
+    int m_premier = 1;
 };

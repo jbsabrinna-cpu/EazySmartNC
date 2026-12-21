@@ -61,26 +61,60 @@ QString ligneHtml(const QString &ligne)
 }
 } // namespace GCodeCouleurs
 
+// Couleurs façon TNC (écran de programmation Heidenhain) :
+//  lettres en noir, valeurs des cotes en bleu, F / G0 (FMAX) en orange,
+//  commentaires « ; » en vert, BEGIN PGM / END PGM en noir,
+//  question de la saisie guidée (« Y ? ») sur fond jaune.
 void GCodeSurligneur::highlightBlock(const QString &texte)
 {
     static const QRegularExpression mot("([A-Za-z])\\s*([-+]?[0-9]*\\.?[0-9]+)");
     static const QRegularExpression comm("\\([^)]*\\)?|;.*$");
+    static const QRegularExpression pgm("^\\s*;\\s*(BEGIN|END) PGM\\b.*$");
+    static const QRegularExpression invite("[A-Z0-9/]+ \\?");
+    const QColor noir("#202020"), bleu("#1E5BB8"), orange("#E07000"), vert("#2E7D32");
+
+    if (pgm.match(texte).hasMatch()) {                 // en-tête / fin du programme
+        QTextCharFormat f;
+        f.setForeground(noir);
+        f.setFontWeight(QFont::Bold);
+        setFormat(0, texte.size(), f);
+        return;
+    }
     auto it = mot.globalMatch(texte);
     while (it.hasNext()) {
         const auto m = it.next();
-        QTextCharFormat fmt;
-        fmt.setForeground(GCodeCouleurs::couleurMot(m.captured(1).at(0), m.captured(2).toDouble()));
-        fmt.setFontWeight(QFont::Bold);
-        setFormat(m.capturedStart(), m.capturedLength(), fmt);
+        const QChar l = m.captured(1).at(0).toUpper();
+        const double v = m.captured(2).toDouble();
+        QTextCharFormat fl, fv;
+        fl.setFontWeight(QFont::Bold);
+        fv.setFontWeight(QFont::Bold);
+        QColor cl = noir, cv = noir;
+        if (l == 'F') { cl = cv = orange; }
+        else if (l == 'G' && qAbs(v) < 1e-9) { cl = cv = orange; }          // G0 = FMAX
+        else if (QStringLiteral("XYZABCUVWIJKR").contains(l)) { cv = bleu; }    // cotes
+        fl.setForeground(cl);
+        fv.setForeground(cv);
+        setFormat(m.capturedStart(1), 1, fl);
+        setFormat(m.capturedStart(1) + 1, m.capturedEnd() - m.capturedStart(1) - 1, fv);
     }
     // Commentaires par-dessus (un X dans un commentaire n'est pas un axe)
     auto ic = comm.globalMatch(texte);
     while (ic.hasNext()) {
         const auto m = ic.next();
         QTextCharFormat fmt;
-        fmt.setForeground(GCodeCouleurs::commentaire());
-        fmt.setFontItalic(true);
-        fmt.setFontWeight(QFont::Normal);
+        fmt.setForeground(vert);
+        fmt.setFontWeight(QFont::Bold);
+        setFormat(m.capturedStart(), m.capturedLength(), fmt);
+    }
+    // Question de la saisie guidée
+    auto ii = invite.globalMatch(texte);
+    while (ii.hasNext()) {
+        const auto m = ii.next();
+        if (texte.lastIndexOf(';', m.capturedStart()) >= 0) continue;   // dans un commentaire
+        QTextCharFormat fmt;
+        fmt.setForeground(QColor("#000000"));
+        fmt.setBackground(QColor("#FFD54F"));
+        fmt.setFontWeight(QFont::Bold);
         setFormat(m.capturedStart(), m.capturedLength(), fmt);
     }
 }
@@ -152,6 +186,12 @@ void EditeurGCode::setMarqueurs(int ligneOk, int ligneErreur)
     m_marge->update();
 }
 
+void EditeurGCode::setPremierNumero(int n)
+{
+    m_premier = n;
+    m_marge->update();
+}
+
 void EditeurGCode::setLigneMiseEnAvant(int bloc)
 {
     m_avant = bloc;
@@ -206,7 +246,7 @@ void EditeurGCode::peindreMarge(QPaintEvent *ev)
             p.setFont(f);
             p.setPen(n == courant ? QColor("#202020") : QColor("#9E9E9E"));
             p.drawText(0, haut, m_marge->width() - 6, hLigne, Qt::AlignRight | Qt::AlignVCenter,
-                       QString::number(n + 1));
+                       QString::number(n + m_premier));
         }
         b = b.next();
         haut = bas;

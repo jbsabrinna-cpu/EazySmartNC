@@ -7,18 +7,21 @@
 //   • Choix de la ligne : clic ou flèches ↑/↓ (clavier ou softkeys)
 //   • Exécution pas à pas : « Exécuter ligne » envoie la ligne du
 //     curseur tout de suite (ou ▶ départ de la page), puis passe à la suivante
-//   • Softkeys de saisie (G0, G1, G2/G3, S/M, T M6, G54…) : la ligne
-//     se construit champ par champ dans la ligne de dialogue, comme
-//     sur la TNC (X d'abord, softkeys X/Y/Z pour changer d'axe,
-//     → suivant, Ignorer = NO ENT, FIN = END)
-//   • Code couleur des mots G-code (mêmes couleurs que la vue G-code)
+//   • Softkeys de saisie (G0, G1, G2/G3, S/M, T M6, G54…) : le bloc
+//     se construit champ par champ DIRECTEMENT dans le programme,
+//     comme sur la TNC : la question (« Y ? ») s'affiche à la place
+//     de la cote, la valeur tapée s'écrit dans le bloc (signe écrit,
+//     cotes alignées). Touches X/Y/Z = changer d'axe, ENT = suivant,
+//     NO ENT = ignorer, FIN = END, « ; » = commentaire en fin de bloc
+//   • BEGIN PGM / END PGM, blocs numérotés à partir de 0
+//   • Couleurs façon TNC (cotes en bleu, F / FMAX en orange…)
 // ═════════════════════════════════════════════════════════════
 #include <QWidget>
 #include <QVector>
 #include <QString>
 
 class EditeurGCode;
-class QLineEdit;
+class QKeyEvent;
 class QLabel;
 class QToolButton;
 class QStackedWidget;
@@ -67,7 +70,12 @@ private:
     void annuler();
     void choisirAxe(QChar a);
     void contexte(int n);            // softkeys contextuelles 1..3
-    QString construireLigne(QStringList *lignesEnPlus = nullptr) const;
+    QString construireLigne(QStringList *lignesEnPlus = nullptr, bool enCours = false) const;
+    QString invite(const Champ &ch) const;
+    QString valeurAffichee(const Champ &ch) const;
+    bool    toucheSaisie(QKeyEvent *k);
+    void    assurerEnTete();
+    static bool estLignePgm(const QString &texte);
     void insererLignes(const QStringList &lignes);
     void majApercu();
 
@@ -81,11 +89,7 @@ private:
 
     EditeurGCode    *m_edit = nullptr;
     QLabel          *m_lblEtat = nullptr;
-    QLabel          *m_lblInvite = nullptr;
-    QLineEdit       *m_editValeur = nullptr;
-    QLabel          *m_lblApercu = nullptr;
     QLabel          *m_lblAide = nullptr;
-    QWidget         *m_ligneDialogue = nullptr;
     QStackedWidget  *m_sk = nullptr;        // 0 = commandes, 1 = saisie
     QToolButton     *m_skAxe[3] = {};
     QToolButton     *m_skCtx[3] = {};
@@ -97,6 +101,9 @@ private:
     QVector<Champ>  m_champs;
     int             m_idx = 0;
     bool            m_fmax = false;
+    QString         m_frappe;               // valeur en cours de frappe (champ courant)
+    QString         m_commentaire;          // commentaire « ; » du bloc en saisie
+    bool            m_enCommentaire = false;
     int             m_ligneEnvoyee = -1;    // bloc envoyé, en attente de réponse
     int             m_ligneOk = -1;         // dernière ligne acceptée (fond vert)
     int             m_ligneErreur = -1;     // dernière ligne refusée (fond rouge)

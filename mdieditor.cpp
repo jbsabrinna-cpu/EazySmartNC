@@ -13,6 +13,7 @@
 #include <QFile>
 #include <QTextStream>
 #include <QTextBlock>
+#include <QTextDocument>
 #include <QTextCursor>
 #include <QSyntaxHighlighter>
 #include <QRegularExpression>
@@ -38,7 +39,8 @@ MdiEditor::MdiEditor(QWidget *parent) : QWidget(parent)
 
     // Éditeur façon Notepad++ : numéros de ligne, ligne courante, couleurs
     m_edit = new EditeurGCode(this);
-    m_edit->setPlaceholderText(QString::fromUtf8("Tape tes lignes G-code ici, ou utilise les softkeys G0, G1…"));
+    m_edit->setPremierNumero(0);           // 0 = BEGIN PGM, comme sur la TNC
+    m_edit->installEventFilter(this);      // saisie guidée : le clavier écrit dans le bloc
     auto *ve = new QVBoxLayout;            // éditeur + barre d'état collés
     ve->setSpacing(0);
     ve->addWidget(m_edit, 1);
@@ -49,34 +51,6 @@ MdiEditor::MdiEditor(QWidget *parent) : QWidget(parent)
     m_lblEtat->setStyleSheet("QLabel{font-family:'Consolas',monospace;font-size:9pt;color:#404040;background:#E8E8E8;"
                              "border:1px solid #C8C8C8;border-top:none;padding:2px 8px;}");
     ve->addWidget(m_lblEtat);
-
-    // ── Ligne de dialogue (comme en bas de l'écran TNC) ─────
-    m_ligneDialogue = new QFrame(this);
-    m_ligneDialogue->setObjectName("ligneDialogueMdi");
-    m_ligneDialogue->setStyleSheet("QFrame#ligneDialogueMdi{background:#F4F4F4;border:2px solid #3a8f34;border-radius:6px;}");
-    auto *vd = new QVBoxLayout(m_ligneDialogue);
-    vd->setContentsMargins(8, 6, 8, 6);
-    vd->setSpacing(4);
-    auto *hd = new QHBoxLayout;
-    hd->setSpacing(8);
-    m_lblInvite = new QLabel(m_ligneDialogue);
-    m_lblInvite->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:14pt;font-weight:bold;"
-                               "color:#0C447C;background:transparent;border:none;}");
-    m_editValeur = new QLineEdit(m_ligneDialogue);
-    m_editValeur->setStyleSheet("QLineEdit{font-family:'IBM Plex Mono','Consolas',monospace;font-size:14pt;"
-                                "background:#FFFFFF;color:#000000;border:2px solid #378ADD;border-radius:4px;padding:2px 6px;}");
-    m_editValeur->setMinimumWidth(160);
-    m_editValeur->installEventFilter(this);
-    hd->addWidget(m_lblInvite);
-    hd->addWidget(m_editValeur, 1);
-    vd->addLayout(hd);
-    m_lblApercu = new QLabel(m_ligneDialogue);
-    m_lblApercu->setTextFormat(Qt::RichText);
-    m_lblApercu->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:12pt;"
-                               "background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;padding:3px 6px;}");
-    vd->addWidget(m_lblApercu);
-    m_ligneDialogue->hide();
-    v->addWidget(m_ligneDialogue);
 
     m_lblAide = new QLabel(this);
     m_lblAide->setWordWrap(true);
@@ -100,7 +74,42 @@ MdiEditor::MdiEditor(QWidget *parent) : QWidget(parent)
 
 MdiEditor::~MdiEditor()
 {
+    if (m_saisie) annuler();
     enregistrer();
+}
+
+// ── BEGIN PGM / END PGM (comme le $MDI de la TNC) ───────────
+//  Ce sont des commentaires pour CNC12 : jamais envoyés.
+bool MdiEditor::estLignePgm(const QString &texte)
+{
+    static const QRegularExpression re("^\\s*;\\s*(BEGIN|END) PGM\\b");
+    return re.match(texte).hasMatch();
+}
+
+void MdiEditor::assurerEnTete()
+{
+    QTextDocument *d = m_edit->document();
+    static const QRegularExpression debut("^\\s*;\\s*BEGIN PGM\\b"), fin("^\\s*;\\s*END PGM\\b");
+    const QTextCursor garde = m_edit->textCursor();
+    const int bloc = garde.blockNumber();
+    bool ajoutDebut = false;
+    if (!debut.match(d->firstBlock().text()).hasMatch()) {
+        QTextCursor c(d->firstBlock());
+        c.insertText(QStringLiteral("; BEGIN PGM MDI MM\n"));
+        ajoutDebut = true;
+    }
+    if (!fin.match(d->lastBlock().text()).hasMatch()) {
+        QTextCursor c(d->lastBlock());
+        c.movePosition(QTextCursor::EndOfBlock);
+        if (d->lastBlock().text().trimmed().isEmpty() && d->blockCount() > 1)
+            c.insertText(QStringLiteral("; END PGM MDI MM"));
+        else
+            c.insertText(QStringLiteral("\n; END PGM MDI MM"));
+    }
+    if (ajoutDebut) {
+        const QTextBlock b = d->findBlockByNumber(bloc + 1);
+        if (b.isValid()) m_edit->setTextCursor(QTextCursor(b));
+    }
 }
 
 QWidget *MdiEditor::barreSoftkeys() const { return m_sk; }
@@ -192,9 +201,11 @@ void MdiEditor::demarrer(Cmd c)
         break;
     }
     m_saisie = true;
+    m_commentaire.clear();
+    m_enCommentaire = false;
     ouvrirLigneSaisie();
-    m_ligneDialogue->show();
     m_sk->setCurrentIndex(1);
+    m_edit->setFocus();
     afficherChamp();
 }
 
@@ -203,12 +214,17 @@ void MdiEditor::demarrer(Cmd c)
 //  donc insérer entre deux lignes, comme sur la TNC.
 void MdiEditor::ouvrirLigneSaisie()
 {
+    assurerEnTete();
     QTextCursor c = m_edit->textCursor();
+    // Sur END PGM : le nouveau bloc va juste avant
+    static const QRegularExpression fin("^\\s*;\\s*END PGM\\b");
+    if (fin.match(c.block().text()).hasMatch() && c.block().previous().isValid())
+        c = QTextCursor(c.block().previous());
     if (m_insDebut >= 0 && m_insFin > m_insDebut && c.blockNumber() == m_insDebut) {
         const QTextBlock bf = m_edit->document()->findBlockByNumber(m_insFin);
         if (bf.isValid()) c = QTextCursor(bf);
     }
-    if (c.block().text().trimmed().isEmpty()) {
+    if (c.block().text().trimmed().isEmpty() && c.blockNumber() > 0) {
         m_ligneCreee = false;
         m_ligneSaisie = c.blockNumber();
     } else {
@@ -267,51 +283,41 @@ void MdiEditor::afficherChamp()
     if (m_idx < 0) m_idx = 0;
     if (m_idx >= m_champs.size()) { terminer(); return; }
     const Champ &ch = m_champs[m_idx];
-    QString invite, aide;
+    QString aide;
     QString ctx[3];
     switch (ch.type) {
     case TypeChamp::Axe:
-        invite = QString("%1 ?").arg(ch.lettre);
-        aide = QString::fromUtf8("Cote %1 · softkeys X/Y/Z pour changer d'axe · Ignorer si pas de %1").arg(ch.lettre);
+        aide = QString::fromUtf8("Cote %1 ? · tape la valeur (− pour changer le signe) · touches ou softkeys X/Y/Z pour changer d'axe · "
+                                 "ENT = suivant · Ignorer (NO ENT) si pas de %1 · « ; » = commentaire · FIN = bloc terminé").arg(ch.lettre);
         break;
     case TypeChamp::Correcteur:
-        invite = QString::fromUtf8("Correction de rayon ?");
-        aide = QString::fromUtf8("R0 = G40 (sans) · RL = G41 (à gauche) · RR = G42 (à droite) · Ignorer = inchangé");
+        aide = QString::fromUtf8("Correction de rayon ? R0 = G40 (sans) · RL = G41 (à gauche) · RR = G42 (à droite) · Ignorer = inchangé");
         ctx[0] = "R0\nG40"; ctx[1] = "RL\nG41"; ctx[2] = "RR\nG42";
         break;
     case TypeChamp::Avance:
-        invite = "F ?";
         aide = (m_cmd == Cmd::G1)
-                   ? QString::fromUtf8("Avance en mm/min · FMAX = rapide (la ligne devient G0)")
-                   : QString::fromUtf8("Avance en mm/min");
+                   ? QString::fromUtf8("Avance F ? en mm/min · FMAX = rapide (le bloc devient G0)")
+                   : QString::fromUtf8("Avance F ? en mm/min");
         if (m_cmd == Cmd::G1) ctx[2] = "FMAX\nrapide";
         break;
     case TypeChamp::Rayon:
-        invite = "R ?";
-        aide = QString::fromUtf8("Rayon de l'arc (CR) · négatif = arc de plus de 180°");
+        aide = QString::fromUtf8("Rayon de l'arc R ? (CR) · négatif = arc de plus de 180°");
         break;
     case TypeChamp::Sens:
-        invite = QString::fromUtf8("Sens de rotation ?");
-        aide = QString::fromUtf8("DR− = G2 (sens horaire) · DR+ = G3 (sens trigo)");
+        aide = QString::fromUtf8("Sens de rotation ? DR− = G2 (sens horaire) · DR+ = G3 (sens trigo)");
         ctx[0] = QString::fromUtf8("DR−\nG2"); ctx[1] = "DR+\nG3";
         break;
     case TypeChamp::Vitesse:
-        invite = "S ?";
-        aide = QString::fromUtf8("Vitesse de broche en tr/min · Ignorer si pas de S");
+        aide = QString::fromUtf8("Vitesse de broche S ? en tr/min · Ignorer si pas de S");
         break;
     case TypeChamp::FonctionM:
-        invite = "M ?";
-        aide = QString::fromUtf8("M3 = broche à droite · M4 = à gauche · M5 = arrêt · ou tape un autre M");
+        aide = QString::fromUtf8("Fonction M ? M3 = broche à droite · M4 = à gauche · M5 = arrêt · ou tape un autre M");
         ctx[0] = "M3\ndroite"; ctx[1] = "M4\ngauche"; ctx[2] = QString::fromUtf8("M5\narrêt");
         break;
     case TypeChamp::Numero:
-        if (ch.lettre == 'T') {
-            invite = QString::fromUtf8("Outil T ?");
-            aide = QString::fromUtf8("Numéro d'outil : la ligne T… M6 puis G43 H… (longueur) est créée");
-        } else {
-            invite = QString::fromUtf8("Origine G ?");
-            aide = QString::fromUtf8("54 à 59 (G54 = origine 1)");
-        }
+        aide = (ch.lettre == 'T')
+                   ? QString::fromUtf8("Numéro d'outil T ? : le bloc T… M6 puis G43 H… (longueur) est créé")
+                   : QString::fromUtf8("Origine G ? : 54 à 59 (G54 = origine 1)");
         break;
     }
     for (int i = 0; i < 3; ++i) {
@@ -320,18 +326,35 @@ void MdiEditor::afficherChamp()
         m_skCtx[i]->setEnabled(!ctx[i].isEmpty());
     }
     m_skPrec->setEnabled(m_idx > 0);
-    m_lblInvite->setText(invite);
     m_lblAide->setText(aide);
-    // Sens : la valeur s'affiche en clair, elle se choisit aux softkeys
-    QString val = ch.valeur;
-    if (ch.type == TypeChamp::Sens) val = (ch.valeur == "3") ? "DR+" : QString::fromUtf8("DR−");
-    if (ch.type == TypeChamp::Correcteur && !ch.valeur.isEmpty())
-        val = ch.valeur == "40" ? "R0" : ch.valeur == "41" ? "RL" : "RR";
-    m_editValeur->setText(val);
-    m_editValeur->setReadOnly(ch.type == TypeChamp::Sens);
-    m_editValeur->selectAll();
-    m_editValeur->setFocus();
+    m_frappe = valeurAffichee(ch);
     majApercu();
+}
+
+// Valeur d'un champ telle qu'on la tape / la relit (R0, RL, DR+, FMAX…)
+QString MdiEditor::valeurAffichee(const Champ &ch) const
+{
+    if (ch.type == TypeChamp::Sens) return (ch.valeur == "3") ? "DR+" : QString::fromUtf8("DR−");
+    if (ch.type == TypeChamp::Correcteur && !ch.valeur.isEmpty())
+        return ch.valeur == "40" ? "R0" : ch.valeur == "41" ? "RL" : "RR";
+    if (ch.type == TypeChamp::Avance && m_fmax) return "FMAX";
+    return ch.valeur;
+}
+
+// Question affichée dans le bloc à la place du champ courant
+QString MdiEditor::invite(const Champ &ch) const
+{
+    switch (ch.type) {
+    case TypeChamp::Axe:        return QString("%1 ?").arg(ch.lettre);
+    case TypeChamp::Correcteur: return QStringLiteral("R0/RL/RR ?");
+    case TypeChamp::Avance:     return QStringLiteral("F ?");
+    case TypeChamp::Rayon:      return QStringLiteral("R ?");
+    case TypeChamp::Sens:       return QStringLiteral("DR ?");
+    case TypeChamp::Vitesse:    return QStringLiteral("S ?");
+    case TypeChamp::FonctionM:  return QStringLiteral("M ?");
+    case TypeChamp::Numero:     return ch.lettre == 'T' ? QStringLiteral("T ?") : QStringLiteral("G ?");
+    }
+    return QStringLiteral("?");
 }
 
 // Valeur tapée -> champ (nombre, ou code pour correcteur / sens)
@@ -339,7 +362,7 @@ void MdiEditor::memoriserChamp()
 {
     if (m_idx < 0 || m_idx >= m_champs.size()) return;
     Champ &ch = m_champs[m_idx];
-    QString t = m_editValeur->text().trimmed().toUpper().replace(',', '.');
+    QString t = m_frappe.trimmed().toUpper().replace(',', '.').replace(QString::fromUtf8("−"), "-");
     if (ch.type == TypeChamp::Sens) return;                 // choisi aux softkeys
     if (ch.type == TypeChamp::Correcteur) {
         if (t.isEmpty()) ch.valeur.clear();
@@ -397,10 +420,10 @@ void MdiEditor::choisirAxe(QChar a)
         if (i != m_idx && m_champs[i].type == TypeChamp::Axe && m_champs[i].lettre == a)
             m_champs[i].lettre = ancienne;
     m_champs[m_idx].lettre = a;
-    const QString garde = m_editValeur->text();
+    const QString garde = m_frappe;
     afficherChamp();
-    m_editValeur->setText(garde);
-    m_editValeur->selectAll();
+    m_frappe = garde;
+    majApercu();
 }
 
 void MdiEditor::contexte(int n)
@@ -428,68 +451,109 @@ void MdiEditor::contexte(int n)
     afficherChamp();
 }
 
-QString MdiEditor::construireLigne(QStringList *lignesEnPlus) const
+// Bloc façon TNC : signe toujours écrit sur les cotes, colonnes alignées.
+//  enCours = bloc en saisie : le champ courant montre la question
+//  (« Y ? ») ou ce qui est en train d'être tapé.
+QString MdiEditor::construireLigne(QStringList *lignesEnPlus, bool enCours) const
 {
-    auto val = [&](TypeChamp t) -> QString {
-        for (const Champ &c : m_champs) if (c.type == t) return c.valeur;
+    auto signe = [](const QString &v) -> QString {
+        if (v.isEmpty()) return v;
+        if (v.startsWith('-') || v.startsWith('+')) return v;
+        return "+" + v;
+    };
+    auto colonne = [](const QString &mot, int largeur) {
+        return mot.leftJustified(largeur, ' ');
+    };
+    // Valeur d'un champ, ou ce qui s'affiche pour le champ en saisie
+    auto courant = [&](int i) -> bool { return enCours && i == m_idx && i < m_champs.size(); };
+    // Mot en cours de frappe : « F3000▌ », mais « FMAX▌ » / « M3▌ » tels quels
+    auto motFrappe = [&](const QString &lettre) -> QString {
+        if (m_frappe.isEmpty()) return lettre + " ?";
+        const QString f = m_frappe.at(0).isLetter() ? m_frappe : lettre + m_frappe;
+        return f + QString::fromUtf8("▌");
+    };
+    auto frappe = [&]() -> QString {
+        return m_frappe.isEmpty() ? invite(m_champs[m_idx]) : m_frappe + QString::fromUtf8("▌");
+    };
+    auto val = [&](TypeChamp t, int *indice = nullptr) -> QString {
+        for (int i = 0; i < m_champs.size(); ++i)
+            if (m_champs[i].type == t) { if (indice) *indice = i; return m_champs[i].valeur; }
+        if (indice) *indice = -1;
         return QString();
     };
     QStringList mots;
+    QString ligne;
     switch (m_cmd) {
     case Cmd::G0:
     case Cmd::G1:
     case Cmd::Arc: {
+        int iS = -1, iC = -1, iR = -1, iF = -1;
+        const QString sens = val(TypeChamp::Sens, &iS);
         QString code;
-        if (m_cmd == Cmd::Arc) code = (val(TypeChamp::Sens) == "3") ? "G3" : "G2";
+        if (m_cmd == Cmd::Arc) code = (sens == "3") ? "G3" : "G2";
         else code = (m_cmd == Cmd::G0 || m_fmax) ? "G0" : "G1";
-        mots << code;
-        const QString corr = val(TypeChamp::Correcteur);
-        if (!corr.isEmpty()) mots << "G" + corr;
-        for (const Champ &c : m_champs)
-            if (c.type == TypeChamp::Axe && !c.valeur.isEmpty()) mots << QString(c.lettre) + c.valeur;
-        const QString r = val(TypeChamp::Rayon);
-        if (m_cmd == Cmd::Arc && !r.isEmpty()) mots << "R" + r;
-        const QString f = val(TypeChamp::Avance);
-        if (code != "G0" && !f.isEmpty()) mots << "F" + f;
+        ligne = colonne(code, 4);
+        const QString corr = val(TypeChamp::Correcteur, &iC);
+        if (courant(iC)) { const QString q = frappe(); ligne += colonne(q, qMax(6, q.size() + 2)); }
+        else if (!corr.isEmpty()) ligne += colonne("G" + corr, 6);
+        for (int i = 0; i < m_champs.size(); ++i) {
+            const Champ &c = m_champs[i];
+            if (c.type != TypeChamp::Axe) continue;
+            if (courant(i)) ligne += colonne(QString(c.lettre) + (m_frappe.isEmpty() ? QString(" ?") : signe(m_frappe) + QString::fromUtf8("▌")), 12);
+            else if (!c.valeur.isEmpty()) ligne += colonne(QString(c.lettre) + signe(c.valeur), 12);
+        }
+        const QString r = val(TypeChamp::Rayon, &iR);
+        if (m_cmd == Cmd::Arc) {
+            if (courant(iR)) ligne += colonne(m_frappe.isEmpty() ? QStringLiteral("R ?") : "R" + signe(m_frappe) + QString::fromUtf8("▌"), 12);
+            else if (!r.isEmpty()) ligne += colonne("R" + signe(r), 12);
+            if (courant(iS)) ligne += colonne(QString::fromUtf8("DR ? ") + valeurAffichee(m_champs[iS]), 10);
+        }
+        const QString f = val(TypeChamp::Avance, &iF);
+        if (courant(iF)) ligne += motFrappe("F");
+        else if (code != "G0" && !f.isEmpty()) ligne += "F" + f;
         break;
     }
     case Cmd::Broche: {
-        const QString s = val(TypeChamp::Vitesse), m = val(TypeChamp::FonctionM);
-        if (!s.isEmpty()) mots << "S" + s;
-        if (!m.isEmpty()) mots << "M" + m;
+        int iS = -1, iM = -1;
+        const QString sv = val(TypeChamp::Vitesse, &iS), m = val(TypeChamp::FonctionM, &iM);
+        if (courant(iS)) mots << motFrappe("S");
+        else if (!sv.isEmpty()) mots << "S" + sv;
+        if (courant(iM)) mots << motFrappe("M");
+        else if (!m.isEmpty()) mots << "M" + m;
+        ligne = mots.join("  ");
         break;
     }
     case Cmd::Outil: {
-        const QString t = val(TypeChamp::Numero);
-        if (!t.isEmpty()) {
-            mots << "T" + t << "M6";
+        int iT = -1;
+        const QString t = val(TypeChamp::Numero, &iT);
+        if (courant(iT)) ligne = motFrappe("T");
+        else if (!t.isEmpty()) {
+            ligne = "T" + t + " M6";
             if (lignesEnPlus) *lignesEnPlus << "G43 H" + t;
         }
         break;
     }
     case Cmd::Origine: {
-        const QString g = val(TypeChamp::Numero);
-        if (!g.isEmpty()) mots << "G" + g;
+        int iG = -1;
+        const QString g = val(TypeChamp::Numero, &iG);
+        if (courant(iG)) ligne = motFrappe("G");
+        else if (!g.isEmpty()) ligne = "G" + g;
         break;
     }
     }
-    return mots.join(' ');
+    ligne = ligne.trimmed();
+    // Commentaire « ; » en fin de bloc
+    if ((enCours && m_enCommentaire) || !m_commentaire.isEmpty()) {
+        const QString base = ligne.isEmpty() ? QString() : ligne.leftJustified(qMax(ligne.size() + 2, 40), ' ');
+        ligne = base + "; " + m_commentaire + ((enCours && m_enCommentaire) ? QString::fromUtf8("▌") : QString());
+    }
+    return enCours ? ligne : ligne.trimmed();
 }
 
 void MdiEditor::majApercu()
 {
-    // Copie de travail : la valeur en cours de frappe compte déjà
-    const QVector<Champ> sauve = m_champs;
-    const bool fmaxSauve = m_fmax;
-    memoriserChamp();
-    QStringList enPlus;
-    const QString l = construireLigne(&enPlus);
-    m_champs = sauve;
-    m_fmax = fmaxSauve;
-    if (m_ligneSaisie >= 0) ecrireLigneSaisie(l);
-    QString html = l.isEmpty() ? QString("<span style='color:#9E9E9E;'>…</span>") : GCodeCouleurs::ligneHtml(l);
-    for (const QString &e : enPlus) html += "<br>" + GCodeCouleurs::ligneHtml(e);
-    m_lblApercu->setText(html);
+    if (m_ligneSaisie >= 0) ecrireLigneSaisie(construireLigne(nullptr, true));
+    majSurlignage();
 }
 
 void MdiEditor::terminer()
@@ -497,15 +561,23 @@ void MdiEditor::terminer()
     if (!m_saisie) return;
     if (m_idx < m_champs.size()) memoriserChamp();
     QStringList enPlus;
-    const QString l = construireLigne(&enPlus);
+    QString l = construireLigne(&enPlus);
     m_saisie = false;
-    m_ligneDialogue->hide();
+    m_enCommentaire = false;
     m_sk->setCurrentIndex(0);
     m_lblAide->setText(QString::fromUtf8(
         "Clic ou flèches ↑/↓ pour choisir la ligne · « Exécuter ligne » (ou ▶ départ) l'exécute, "
         "puis le curseur passe à la suivante"));
-    // Une ligne G0/G1 sans aucun axe ni correcteur ne fait rien : on ne l'écrit pas
-    const bool vide = l.isEmpty() || l == "G0" || l == "G1" || l == "G2" || l == "G3";
+    // Un bloc G0/G1 sans aucun axe ni correcteur ne fait rien : on ne l'écrit pas
+    // (sauf s'il porte un commentaire : il devient une ligne de commentaire)
+    QString code = l;
+    const int pc = code.indexOf(';');
+    if (pc >= 0) code = code.left(pc);
+    code = code.simplified();
+    const bool sansCode = code.isEmpty() || code == "G0" || code == "G1" || code == "G2" || code == "G3";
+    const bool vide = sansCode && m_commentaire.trimmed().isEmpty();
+    if (sansCode && !vide) l = "; " + m_commentaire.trimmed();
+    m_commentaire.clear();
     if (!vide) ecrireLigneSaisie(l);
     fermerLigneSaisie(!vide, enPlus);
     m_edit->setFocus();
@@ -517,8 +589,9 @@ void MdiEditor::annuler()
         "Clic ou flèches ↑/↓ pour choisir la ligne · « Exécuter ligne » (ou ▶ départ) l'exécute, "
         "puis le curseur passe à la suivante"));
     m_saisie = false;
+    m_enCommentaire = false;
+    m_commentaire.clear();
     fermerLigneSaisie(false);
-    m_ligneDialogue->hide();
     m_sk->setCurrentIndex(0);
     m_edit->setFocus();
 }
@@ -526,7 +599,10 @@ void MdiEditor::annuler()
 // Insère sous la ligne du curseur (ou à sa place si elle est vide)
 void MdiEditor::insererLignes(const QStringList &lignes)
 {
+    assurerEnTete();
     QTextCursor c = m_edit->textCursor();
+    if (estLignePgm(c.block().text()) && c.blockNumber() > 0 && c.block().previous().isValid())
+        c = QTextCursor(c.block().previous());
     // Curseur resté sur le début du dernier groupe inséré : on écrit après
     // tout le groupe (sinon « S… M3 » tombait entre « T5 M6 » et « G43 H5 »)
     if (m_insDebut >= 0 && m_insFin > m_insDebut && c.blockNumber() == m_insDebut) {
@@ -569,6 +645,7 @@ void MdiEditor::supprimerLigne()
 {
     QTextCursor c = m_edit->textCursor();
     const QTextBlock b = c.block();
+    if (estLignePgm(b.text())) return;        // BEGIN PGM / END PGM restent
     c.beginEditBlock();
     if (b.next().isValid()) {                 // la ligne et son retour à la ligne
         c.setPosition(b.position());
@@ -598,6 +675,8 @@ void MdiEditor::executerLigne()
     QString cmd = b.text();
     cmd.remove(comm);
     cmd = cmd.simplified();
+    static const QRegularExpression plus("([A-Za-z])\\s*\\+");
+    cmd.replace(plus, "\\1");                 // X+150 -> X150 pour CNC12
     if (cmd.isEmpty()) { deplacerLigne(+1); return; }
     m_ligneEnvoyee = b.blockNumber();
     majSurlignage();
@@ -652,40 +731,114 @@ QString MdiEditor::cheminFichier() const
 void MdiEditor::charger()
 {
     QFile f(cheminFichier());
-    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
-    QTextStream in(&f);
-    m_edit->setPlainText(in.readAll());
-    QTextCursor c(m_edit->document()->lastBlock());
-    m_edit->setTextCursor(c);
+    if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        QTextStream in(&f);
+        m_edit->setPlainText(in.readAll());
+    }
+    assurerEnTete();
+    // Curseur sur le dernier bloc avant END PGM
+    QTextBlock b = m_edit->document()->lastBlock();
+    if (b.previous().isValid()) b = b.previous();
+    m_edit->setTextCursor(QTextCursor(b));
 }
 
 void MdiEditor::enregistrer()
 {
     if (!m_edit) return;
+    if (m_saisie) { m_timerSave->start(); return; }   // bloc en saisie : plus tard
     QFile f(cheminFichier());
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) return;
     QTextStream out(&f);
     out << m_edit->toPlainText();
 }
 
-// ── Clavier de la ligne de dialogue ─────────────────────────
+// ── Clavier pendant la saisie guidée : il écrit dans le bloc ──
+bool MdiEditor::toucheSaisie(QKeyEvent *k)
+{
+    const int key = k->key();
+    const QString txt = k->text();
+    if (m_idx < 0 || m_idx >= m_champs.size()) return true;
+    const Champ &ch = m_champs[m_idx];
+
+    // Commentaire en cours : tout le texte va dans le commentaire
+    if (m_enCommentaire) {
+        if (key == Qt::Key_Return || key == Qt::Key_Enter || key == Qt::Key_End) { terminer(); return true; }
+        if (key == Qt::Key_Escape) { m_enCommentaire = false; m_commentaire.clear(); majApercu(); return true; }
+        if (key == Qt::Key_Backspace) {
+            if (m_commentaire.isEmpty()) m_enCommentaire = false;
+            else m_commentaire.chop(1);
+            majApercu();
+            return true;
+        }
+        if (!txt.isEmpty() && txt.at(0).isPrint()) { m_commentaire += txt; majApercu(); }
+        return true;
+    }
+
+    switch (key) {
+    case Qt::Key_Return:
+    case Qt::Key_Enter:
+        if (k->modifiers() & Qt::ControlModifier) terminer();   // Ctrl+Entrée = FIN
+        else suivant();                                          // vide = ignoré
+        return true;
+    case Qt::Key_End:      terminer();  return true;              // END
+    case Qt::Key_Down:
+    case Qt::Key_Tab:      suivant();   return true;
+    case Qt::Key_Up:
+    case Qt::Key_Backtab:  precedent(); return true;
+    case Qt::Key_Escape:   annuler();   return true;
+    case Qt::Key_Delete:   m_frappe.clear(); majApercu(); return true;   // CE
+    case Qt::Key_Backspace:
+        if (!m_frappe.isEmpty()) m_frappe.chop(1);
+        majApercu();
+        return true;
+    default: break;
+    }
+    if (txt.isEmpty()) return true;
+    const QChar c = txt.at(0).toUpper();
+    if (c == ';') {                                   // commentaire en fin de bloc
+        memoriserChamp();
+        m_enCommentaire = true;
+        majApercu();
+        return true;
+    }
+    if (ch.type == TypeChamp::Axe && (c == 'X' || c == 'Y' || c == 'Z')) {
+        choisirAxe(c);                                // touches orange de la TNC
+        return true;
+    }
+    if (ch.type == TypeChamp::Sens) {                 // + / − au clavier
+        if (c == '+') contexte(1);
+        else if (c == '-') contexte(0);
+        return true;
+    }
+    if (c == '-' || c == QChar(0x2212)) {             // −/+ : change le signe
+        if (m_frappe.startsWith('-')) m_frappe.remove(0, 1);
+        else if (m_frappe.startsWith('+')) m_frappe[0] = '-';
+        else m_frappe.prepend('-');
+        majApercu();
+        return true;
+    }
+    if (c == '+') {
+        if (m_frappe.startsWith('-')) m_frappe.remove(0, 1);
+        majApercu();
+        return true;
+    }
+    const bool numerique = c.isDigit() || c == '.' || c == ',';
+    const bool lettresOk = ch.type == TypeChamp::Correcteur || ch.type == TypeChamp::Avance
+                           || ch.type == TypeChamp::FonctionM || ch.type == TypeChamp::Numero;
+    if (numerique || (lettresOk && c.isLetter())) {
+        m_frappe += (c == ',') ? QChar('.') : c;
+        majApercu();
+    }
+    return true;
+}
+
 bool MdiEditor::eventFilter(QObject *obj, QEvent *ev)
 {
-    if (obj == m_editValeur && ev->type() == QEvent::KeyPress && m_saisie) {
-        auto *k = static_cast<QKeyEvent *>(ev);
-        switch (k->key()) {
-        case Qt::Key_Return:
-        case Qt::Key_Enter:
-            if (k->modifiers() & Qt::ControlModifier) terminer();   // Ctrl+Entrée = FIN
-            else suivant();                                          // vide = ignoré
-            return true;
-        case Qt::Key_Down:   suivant();   return true;
-        case Qt::Key_Up:     precedent(); return true;
-        case Qt::Key_Escape: annuler();   return true;
-        default: break;
-        }
+    if (obj == m_edit && m_saisie && ev->type() == QEvent::KeyPress)
+        return toucheSaisie(static_cast<QKeyEvent *>(ev));
+    if (obj == m_edit && m_saisie && ev->type() == QEvent::ShortcutOverride) {
+        ev->accept();                       // les touches restent à la saisie
+        return true;
     }
-    if (obj == m_editValeur && ev->type() == QEvent::KeyRelease && m_saisie)
-        majApercu();
     return QWidget::eventFilter(obj, ev);
 }
