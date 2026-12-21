@@ -298,14 +298,19 @@ QVector<GCodeLine> PocheCircGenerator::pocheCircBody(int blkId) const
         Paths2D passesFin = Clipper2Utils::concentricPasses(profFin, rOutil,d.DR,d.recouvrement);
 
         // Helper soft exit : décalage d'un rayon vers le centre, puis saut de bride
-        auto softExitC=[&](QPointF pt, const QString &fAv){
+        //   zRetrait < -1e8 : saut de bride ; sinon remontée à ce Z (Z approche
+        //   au-dessus de la passe, entre deux passes d'ébauche)
+        auto softExitC=[&](QPointF pt, const QString &fAv, double zRetrait = -1e9){
             double edx=cx-pt.x(), edy=cy-pt.y(), ed=qSqrt(edx*edx+edy*edy);
             if(ed>1e-6)
                 out<<line(GCodeLine::Linear,
                             QString("G1 X%1 Y%2 %3")
                                 .arg(fc(pt.x()+edx/ed*rOutil),fc(pt.y()+edy/ed*rOutil),fAv),
                             "Degagement paroi",blkId);
-            out<<line(GCodeLine::Rapid,"G0 Z"+fc(d.sautBride),"Saut de bride",blkId);
+            if(zRetrait < -1e8)
+                out<<line(GCodeLine::Rapid,"G0 Z"+fc(d.sautBride),"Saut de bride",blkId);
+            else
+                out<<line(GCodeLine::Rapid,"G0 Z"+fc(zRetrait),"Z approche au-dessus de la passe",blkId);
         };
 
         // ── Phase 1 : Ébauche ─────────────────────────────────
@@ -317,7 +322,12 @@ QVector<GCodeLine> PocheCircGenerator::pocheCircBody(int blkId) const
                 double zNext=qMax(zCur-d.profPasse,zEbFond);
                 if(++pn>10000) break;
                 out<<comment(QString("Passe %1  Z=%2").arg(pn).arg(fc(zNext)),blkId);
-                out<<plongee(cx,cy,zApp,zNext,rHel,tanA,d.modePlongee,(d.modePlongee==2?fDesc:fPend),blkId);
+                // Plongée depuis le Z approche au-dessus du niveau déjà usiné
+                // (1re passe : zApp ; ensuite fond précédent + approche)
+                const double zDepPl=zCur+d.approche;
+                if(d.modePlongee==2 || rHel<0.01)
+                    out<<line(GCodeLine::Rapid,"G0 Z"+fc(zDepPl),"Approche Z",blkId);
+                out<<plongee(cx,cy,zDepPl,zNext,rHel,tanA,d.modePlongee,(d.modePlongee==2?fDesc:fPend),blkId);
                 QPointF lastPt(cx,cy);
                 for(const Path2D &pass:passesEb){
                     if(pass.size()<2) continue;
@@ -331,7 +341,9 @@ QVector<GCodeLine> PocheCircGenerator::pocheCircBody(int blkId) const
                                 QString("G1 X%1 Y%2").arg(fc(p[0].x()),fc(p[0].y())),"Fermeture",blkId);
                     lastPt=QPointF(p[0].x(),p[0].y());
                 }
-                softExitC(lastPt,fTrav);
+                // Saut de bride seulement après la dernière passe
+                const bool dernierePasse = zNext<=zEbFond+1e-6;
+                softExitC(lastPt,fTrav, dernierePasse ? -1e9 : zNext+d.approche);
                 out<<line(GCodeLine::Rapid,"G0 X"+fc(cx)+" Y"+fc(cy),"Retour centre",blkId);
                 zCur=zNext;
             }

@@ -1,3 +1,4 @@
+#include <cmath>
 #include "../../crashhandler.h"
 #include "CentroidBridgeWrapper.h"
 #include <QDebug>
@@ -8,6 +9,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDateTime>
+#include <QRegularExpression>
 
 CentroidBridgeWrapper::CentroidBridgeWrapper(QObject *parent) : QObject(parent) {}
 
@@ -87,6 +89,55 @@ void CentroidBridgeWrapper::ramenerDevant(WId fenetre)
     SetForegroundWindow(moi);
     BringWindowToTop(moi);
     AttachThreadInput(tActif, tMoi, FALSE);
+}
+
+// Fermeture propre de CNC12 : WM_CLOSE à ses fenêtres principales, comme la croix.
+// CNC12 enregistre alors son état normalement (pas de kill du processus).
+static BOOL CALLBACK fermerFenetreCnc12(HWND h, LPARAM compteur)
+{
+    if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
+    if (!pid || pid == GetCurrentProcessId()) return TRUE;
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!p) return TRUE;
+    wchar_t chemin[MAX_PATH] = {0}; DWORD n = MAX_PATH;
+    const bool ok = QueryFullProcessImageNameW(p, 0, chemin, &n) != 0;
+    CloseHandle(p);
+    if (ok && QFileInfo(QString::fromWCharArray(chemin)).fileName().compare("cncm.exe", Qt::CaseInsensitive) == 0) {
+        PostMessageW(h, WM_CLOSE, 0, 0);
+        ++*reinterpret_cast<int *>(compteur);
+    }
+    return TRUE;
+}
+
+// Processus parent = Qt Creator : le bouton Stop de Qt Creator envoie la même
+// fermeture que la croix ; en développement, on ne ferme pas CNC12 pour autant.
+bool CentroidBridgeWrapper::lanceParQtCreator()
+{
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    PROCESSENTRY32W pe; pe.dwSize = sizeof pe;
+    const DWORD moi = GetCurrentProcessId();
+    DWORD parent = 0;
+    for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
+        if (pe.th32ProcessID == moi) { parent = pe.th32ParentProcessID; break; }
+    bool qt = false;
+    if (parent)
+        for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe))
+            if (pe.th32ProcessID == parent) {
+                qt = QString::fromWCharArray(pe.szExeFile).contains("qtcreator", Qt::CaseInsensitive);
+                break;
+            }
+    CloseHandle(snap);
+    return qt;
+}
+
+int CentroidBridgeWrapper::fermerCnc12()
+{
+    int n = 0;
+    EnumWindows(fermerFenetreCnc12, reinterpret_cast<LPARAM>(&n));
+    qDebug() << "[BRIDGE] fermeture CNC12 demandee, fenetres :" << n;
+    return n;
 }
 
 bool CentroidBridgeWrapper::cnc12Lance()
@@ -381,6 +432,74 @@ double CentroidBridgeWrapper::variableSysteme(int numero, double defaut)
     return CNC_Job_GetSystemVariable(numero, &v) == CNC_SUCCESS ? v : defaut;
 }
 
+bool CentroidBridgeWrapper::manivelleTourneePlc(bool on, double angleDeg)
+{
+    if (!loaded) return false;
+    const double a = angleDeg * 3.14159265358979323846 / 180.0;
+    bool ok = true;
+    if (on) {                                   // cos / sin d'abord, l'interrupteur ensuite
+        ok &= CNC_Plc_SetSkinningDataFloatWord(2, float(std::cos(a)), 1) == CNC_SUCCESS;
+        ok &= CNC_Plc_SetSkinningDataFloatWord(3, float(std::sin(a)), 1) == CNC_SUCCESS;
+        // FW11 = vitesse maxi par axe pièce (mm/min) : aucun axe machine ne dépasse
+        // sa vitesse maxi de la config CNC12, même si les deux axes pièce bougent.
+        double vx = 0, vy = 0, vz = 0;
+        QFile cfg("C:/cncm/cncmcfg.xml");
+        if (cfg.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            const QString t = QString::fromUtf8(cfg.readAll());
+            QRegularExpression re("v300_Label=\"([XYZ])\"[^>]*?v300_MaxRate=\"([0-9.]+)\"");
+            for (auto it = re.globalMatch(t); it.hasNext(); ) {
+                const auto m = it.next();
+                const QString ax = m.captured(1);
+                (ax == "X" ? vx : ax == "Y" ? vy : vz) = m.captured(2).toDouble();
+            }
+        }
+        // Un seul axe pièce : chaque axe machine reçoit au plus la vitesse demandée,
+        // donc maxi = la plus petite vitesse maxi X / Y. Deux axes pièce ensemble :
+        // le PLC les réduit à 0,707 chacun.
+        const double vmax = (vx > 0 && vy > 0) ? 0.98 * qMin(vx, vy) : 0.0;
+        ok &= CNC_Plc_SetSkinningDataFloatWord(11, float(vmax), 1) == CNC_SUCCESS;
+        // FW1 = vitesse maxi Z (mm/min) : en mode tourné, Z est aussi piloté par le PLC
+        ok &= CNC_Plc_SetSkinningDataFloatWord(1, float(vz > 0 ? 0.98 * vz : 0.0), 1) == CNC_SUCCESS;
+        CrashHandler::journal(QString("Mode tourne : vitesses maxi X %1 / Y %2 / Z %4 mm/min -> %3 mm/min par axe piece")
+                                  .arg(vx).arg(vy).arg(vmax, 0, 'f', 0).arg(vz));
+    }
+    ok &= CNC_Plc_SetSkinningDataWord(2, on ? 1 : 0, 1) == CNC_SUCCESS;
+    CrashHandler::journal(QString("Manivelle PLC %1 angle %2 -> %3").arg(on ? "ON" : "OFF").arg(angleDeg).arg(ok ? "ok" : "ECHEC"));
+    return ok;
+}
+
+bool CentroidBridgeWrapper::jogPlc(int, double)
+{
+    // Abandonné le 20/12/2026 : FW4..6 portent maintenant les courses (limite dynamique)
+    return false;
+}
+
+double CentroidBridgeWrapper::motFlottantPlc(int index, double defaut)
+{
+    if (!loaded) return defaut;
+    float v = 0.0f;
+    return CNC_Plc_GetFloatWordValue(index, &v) == CNC_SUCCESS ? double(v) : defaut;
+}
+
+bool CentroidBridgeWrapper::ecrireSkinMot(int index, int v)
+{
+    if (!loaded) return false;
+    return CNC_Plc_SetSkinningDataWord(index, v, 1) == CNC_SUCCESS;
+}
+
+bool CentroidBridgeWrapper::ecrireSkinFlottant(int index, double v)
+{
+    if (!loaded) return false;
+    return CNC_Plc_SetSkinningDataFloatWord(index, float(v), 1) == CNC_SUCCESS;
+}
+
+int CentroidBridgeWrapper::motPlc(int index, int defaut)
+{
+    if (!loaded) return defaut;
+    int v = 0;
+    return CNC_Plc_GetWordValue(index, &v) == CNC_SUCCESS ? v : defaut;
+}
+
 bool CentroidBridgeWrapper::memoire(int bit)
 {
     return loaded && CNC_Plc_GetMemoryStateBool(bit) != 0;
@@ -543,6 +662,12 @@ int CentroidBridgeWrapper::sendMdiCommand(const QString &cmd, bool)
 bool CentroidBridgeWrapper::voyant(int) { return false; }
 bool CentroidBridgeWrapper::memoire(int) { return false; }
 double CentroidBridgeWrapper::variableSysteme(int, double defaut) { return defaut; }
+bool CentroidBridgeWrapper::manivelleTourneePlc(bool, double) { return false; }
+bool CentroidBridgeWrapper::jogPlc(int, double) { return false; }
+int CentroidBridgeWrapper::motPlc(int, int defaut) { return defaut; }
+double CentroidBridgeWrapper::motFlottantPlc(int, double defaut) { return defaut; }
+bool CentroidBridgeWrapper::ecrireSkinFlottant(int, double) { return false; }
+bool CentroidBridgeWrapper::ecrireSkinMot(int, int) { return false; }
 
 bool CentroidBridgeWrapper::loadFile(const QString &path)
 { qDebug() << "[BRIDGE STUB] loadFile ignoré:" << path; return false; }
@@ -560,6 +685,8 @@ void CentroidBridgeWrapper::finaliserConnexion() {}
 bool CentroidBridgeWrapper::cnc12Lance() { return false; }
 bool CentroidBridgeWrapper::lancerCnc12() { return false; }
 void CentroidBridgeWrapper::ramenerDevant(WId) {}
+int  CentroidBridgeWrapper::fermerCnc12() { return 0; }
+bool CentroidBridgeWrapper::lanceParQtCreator() { return false; }
 void CentroidBridgeWrapper::traiterEvenements() {}
 bool CentroidBridgeWrapper::connecte() { return false; }
 bool CentroidBridgeWrapper::repondreM2xx(bool, double) { return false; }

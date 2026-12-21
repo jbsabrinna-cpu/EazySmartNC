@@ -81,6 +81,7 @@ class ZoneImd : public QFrame
 {
     Q_OBJECT
 public:
+    QWidget *zoneHistorique() const;   // zone sombre sous « Commande manuelle » (avertissements)
     explicit ZoneImd(QWidget *parent = nullptr);
 
     // Fournis par MainWindow
@@ -98,7 +99,9 @@ public:
     std::function<QString(int)>     libelleOrigine;      // « G55 · Bride plaque »
     std::function<bool(int)>        origineVerrouillee;
 
-    void saisir(QChar lettre);                 // M, S ou F
+    void saisir(QChar lettre);                 // (ancien M/S/F) -> softkey Broche
+    void saisirBroche();                       // softkey « Broche » : S ? puis M3 / M4 / M5
+    bool eventFilter(QObject *obj, QEvent *ev) override;
     void origine(int axe);                     // clic sur X / Y / Z du DRO : valeur directe
     void palpage();                            // softkey « Palpage manuel » : tangence / centrage
     void accueil();
@@ -126,6 +129,13 @@ private:
     QChar m_lettre;
     QLabel *m_lblLettre = nullptr, *m_lblUnite = nullptr;
     QLineEdit *m_editSaisie = nullptr;
+    // Commande broche guidée (comme le MDI) : étape 0 = S ?, 1 = sens
+    int     m_etapeBroche = 0;
+    QString m_sBroche;
+    QLabel *m_lblAideSaisie = nullptr, *m_lblApercuBroche = nullptr;
+    void etapeBroche(int etape);
+    void validerBroche(int m);                 // 3 / 4 / 5, 0 = S seul
+    void majApercuBroche();
 
     // Origine
     int m_axe = 0;
@@ -192,12 +202,13 @@ private:
     void sensRot(const QString &dir);
     void memoriserRot();
     // ── Softkeys du palpage ──
-    QStackedWidget *m_skPalp = nullptr;        // 0 : fonctions  1 : ROT  2 : Face/Milieu/Centre  3 : Origine
+    QStackedWidget *m_skPalp = nullptr;        // 0 : fonctions  1 : ROT  2 : Face/Milieu/Centre  3 : Origine  4 : Broche
     QHash<QString, QToolButton*> m_skDir;      // X+ X- Y+ Y- (barre ROT)
     QHash<QString, QToolButton*> m_skDirP;     // X+ X- Y+ Y- Z- Z+ (barre Face / Milieu / Centre)
     QToolButton *m_skMemo = nullptr, *m_skMemoP = nullptr;
     QToolButton *m_skEcrAct[3] = { nullptr, nullptr, nullptr };   // ROT, palpage, origine
     QToolButton *m_skEcrNo[3]  = { nullptr, nullptr, nullptr };
+    QToolButton *m_skBroche[6] = {};                               // M3 M4 M5 ◄ ► Ignorer
     void construireSoftkeys();
     void majSoftkeys();
     QPushButton *m_btnPoint = nullptr, *m_btnValider = nullptr;

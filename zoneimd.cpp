@@ -54,8 +54,10 @@ QString nombre(double v, int dec = 3) { return QString::number(v, 'f', dec).repl
 
 ZoneImd::ZoneImd(QWidget *parent) : QFrame(parent)
 {
-    setObjectName("cadreManuel");
-    setStyleSheet("QFrame#cadreManuel{background:#F4F4F4;border:2px solid #3a8f34;border-radius:6px;}");
+    // Style posé par le thème (20/12/2026) : en mode sombre le fond devient
+    // sombre comme les textes (avant : fond gris clair + texte clair, illisible)
+    setObjectName("cadreManuelImd");
+    Theme::poser(this, "QFrame#cadreManuelImd{background:#F4F4F4;border:2px solid #3a8f34;border-radius:6px;}");
     auto *v = new QVBoxLayout(this);
     v->setContentsMargins(8, 4, 8, 6);
     m_pile = new QStackedWidget(this);
@@ -66,8 +68,14 @@ ZoneImd::ZoneImd(QWidget *parent) : QFrame(parent)
     construireOrigine();
     construirePalpage();
     construireSoftkeys();
+    Theme::poser(m_pile, "QStackedWidget{background:transparent;border:none;}");
+    for (int i = 0; i < m_pile->count(); ++i) {
+        QWidget *page = m_pile->widget(i);
+        page->setObjectName(QString("pageImd%1").arg(i));
+        Theme::poser(page, QString("QWidget#pageImd%1{background:#F4F4F4;}").arg(i));
+    }
     connect(m_pile, &QStackedWidget::currentChanged, this, [this](int i){
-        emit barrePalpage(i == 2 || i == 3);        // Origine (clic DRO) et palpage : softkeys
+        emit barrePalpage(i == 1 || i == 2 || i == 3);   // Broche, Origine (clic DRO) et palpage : softkeys
         majSoftkeys();
     });
     accueil();
@@ -102,7 +110,7 @@ void ZoneImd::construireAccueil()
     };
     col("M", m_lblM, 0); col("S", m_lblS, 1); col("F", m_lblF, 2);
     v->addLayout(g);
-    auto *aide = new QLabel(QString::fromUtf8("Softkeys M, S, F pour taper une commande · clic sur X, Y, Z pour l'origine"), w);
+    auto *aide = new QLabel(QString::fromUtf8("Softkey Broche pour lancer la broche (S, M3/M4/M5) · clic sur X, Y, Z pour l'origine"), w);
     aide->setStyleSheet(STYLE_GRIS); aide->setWordWrap(true);
     v->addWidget(aide);
     m_hist = new QTextEdit(w);
@@ -179,56 +187,121 @@ void ZoneImd::ajouterHistorique(const QString &ligne)
     m_hist->setPlainText(l + (m_hist->toPlainText().isEmpty() ? QString() : "\n" + m_hist->toPlainText()));
 }
 
-// ─── Saisie M / S / F ───────────────────────────────────────
+// ─── Commande broche guidée (softkey « Broche ») ─────────────
+//  Comme le MDI : S ? (Entrée, ou Ignorer = vitesse inchangée), puis
+//  le sens aux softkeys M3 / M4 / M5. La commande part tout de suite
+//  (CNC12 refuse le mode « attendre Départ cycle »).
 void ZoneImd::construireSaisie()
 {
     auto *w = new QWidget(m_pile);
     auto *v = new QVBoxLayout(w);
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(6);
-    auto *t = new QLabel("Commande manuelle", w); t->setStyleSheet(STYLE_TITRE);
+    auto *t = new QLabel(QString::fromUtf8("Broche"), w); t->setStyleSheet(STYLE_TITRE);
     v->addWidget(t);
     auto *h = new QHBoxLayout;
-    m_lblLettre = new QLabel("S", w);
+    m_lblLettre = new QLabel("S ?", w);
     m_lblLettre->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:20pt;font-weight:bold;"
-                               "background:transparent;border:none;}");
+                               "color:#0C447C;background:transparent;border:none;}");
     m_editSaisie = new QLineEdit(w);
     m_editSaisie->setStyleSheet(STYLE_EDIT);
     m_lblUnite = new QLabel("tr/min", w); m_lblUnite->setStyleSheet(STYLE_TEXTE);
     h->addWidget(m_lblLettre); h->addWidget(m_editSaisie, 1); h->addWidget(m_lblUnite);
     v->addLayout(h);
-    auto *aide = new QLabel(QString::fromUtf8("Entrée pour valider, puis ▶ départ pour exécuter · Échap pour annuler"), w);
-    aide->setStyleSheet("QLabel{background:#FAEEDA;color:#633806;border-radius:4px;padding:3px 6px;font-size:9pt;}");
-    v->addWidget(aide);
-    auto *hb = new QHBoxLayout;
-    auto *ok = bouton("Valider", w);
-    auto *ann = bouton("Annuler", w);
-    hb->addStretch(1); hb->addWidget(ok); hb->addWidget(ann);
-    v->addLayout(hb);
+    m_lblApercuBroche = new QLabel(w);
+    m_lblApercuBroche->setTextFormat(Qt::RichText);
+    m_lblApercuBroche->setStyleSheet("QLabel{font-family:'IBM Plex Mono','Consolas',monospace;font-size:12pt;"
+                                     "background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;padding:3px 6px;}");
+    v->addWidget(m_lblApercuBroche);
+    m_lblAideSaisie = new QLabel(w);
+    m_lblAideSaisie->setWordWrap(true);
+    m_lblAideSaisie->setStyleSheet("QLabel{background:#FAEEDA;color:#633806;border-radius:4px;padding:3px 6px;font-size:9pt;}");
+    v->addWidget(m_lblAideSaisie);
     v->addStretch(1);
-    auto envoyer = [this] {
-        const QString val = m_editSaisie->text().trimmed().toUpper().replace(',', '.');
-        if (val.isEmpty()) { accueil(); return; }
-        // M : on accepte « 8 » comme « M8 » et « 3 S1000 » comme « M3 S1000 »
-        const QString cmd = val.startsWith(m_lettre) ? val : QString(m_lettre) + val;
-        emit commande(cmd);
-        ajouterHistorique(cmd + QString::fromUtf8("  (attend ▶ départ)"));
-        accueil();
-    };
-    connect(m_editSaisie, &QLineEdit::returnPressed, this, envoyer);
-    connect(ok, &QPushButton::clicked, this, envoyer);
-    connect(ann, &QPushButton::clicked, this, [this]{ accueil(); });
+    connect(m_editSaisie, &QLineEdit::returnPressed, this, [this]{
+        if (m_etapeBroche == 0) etapeBroche(1);   // S validé (vide = inchangé) -> sens
+        else validerBroche(0);                    // Entrée sur le sens : S seul
+    });
+    connect(m_editSaisie, &QLineEdit::textEdited, this, [this]{ majApercuBroche(); });
+    m_editSaisie->installEventFilter(this);
     m_pile->addWidget(w);
 }
 
-void ZoneImd::saisir(QChar lettre)
+void ZoneImd::saisir(QChar) { saisirBroche(); }
+
+bool ZoneImd::eventFilter(QObject *obj, QEvent *ev)
 {
-    m_lettre = lettre.toUpper();
-    m_lblLettre->setText(QString(m_lettre));
-    m_lblUnite->setText(m_lettre == 'S' ? "tr/min" : m_lettre == 'F' ? "mm/min" : QString::fromUtf8("ex. 8, 9, 3 S1000"));
-    m_editSaisie->clear();
+    if (obj == m_editSaisie && ev->type() == QEvent::KeyPress
+        && static_cast<QKeyEvent *>(ev)->key() == Qt::Key_Escape) {
+        accueil();
+        return true;
+    }
+    return QFrame::eventFilter(obj, ev);
+}
+
+void ZoneImd::saisirBroche()
+{
+    m_sBroche.clear();
     m_pile->setCurrentIndex(1);
+    etapeBroche(0);
+}
+
+void ZoneImd::etapeBroche(int etape)
+{
+    if (etape == 1 && m_etapeBroche == 0) {
+        QString t = m_editSaisie->text().trimmed().toUpper().replace(',', '.');
+        if (t.startsWith('S')) t.remove(0, 1);
+        bool ok = false;
+        const double vS = t.toDouble(&ok);
+        m_sBroche = (ok && vS >= 0) ? QString::number(vS, 'g', 10) : QString();
+    }
+    m_etapeBroche = etape;
+    if (etape == 0) {
+        m_lblLettre->setText("S ?");
+        m_lblUnite->setText("tr/min");
+        m_editSaisie->setReadOnly(false);
+        m_editSaisie->setText(m_sBroche);
+        m_lblAideSaisie->setText(QString::fromUtf8("Vitesse de broche puis Entrée · Ignorer = vitesse inchangée · Échap pour annuler"));
+    } else {
+        m_lblLettre->setText(QString::fromUtf8("Sens ?"));
+        m_lblUnite->clear();
+        m_editSaisie->setReadOnly(true);
+        m_editSaisie->setText(QString::fromUtf8("M3 / M4 / M5"));
+        m_lblAideSaisie->setText(QString::fromUtf8("Softkeys : M3 droite · M4 gauche · M5 arrêt — la commande part tout de suite "
+                                                   "(broche en AUTO) · Entrée = vitesse seule"));
+    }
+    majApercuBroche();
+    majSoftkeys();
+    m_editSaisie->selectAll();
     m_editSaisie->setFocus();
+}
+
+void ZoneImd::majApercuBroche()
+{
+    QString s = m_sBroche;
+    if (m_etapeBroche == 0) {
+        QString t = m_editSaisie->text().trimmed().toUpper().replace(',', '.');
+        if (t.startsWith('S')) t.remove(0, 1);
+        s = t;
+    }
+    QString html = s.isEmpty() ? QString() : QString("<span style='color:#6A1B9A;font-weight:bold;'>S%1</span>").arg(s.toHtmlEscaped());
+    if (m_etapeBroche == 1) html += QString::fromUtf8(" <span style='color:#8E24AA;font-weight:bold;'>M?</span>");
+    m_lblApercuBroche->setText(html.isEmpty() ? QString("<span style='color:#9E9E9E;'>…</span>") : html);
+}
+
+void ZoneImd::validerBroche(int m)
+{
+    QString cmd;
+    if (m == 5) cmd = "M5";                                  // arrêt : la vitesse ne sert à rien
+    else {
+        if (!m_sBroche.isEmpty()) cmd = "S" + m_sBroche;
+        if (m == 3 || m == 4) cmd += (cmd.isEmpty() ? "" : " ") + QString("M%1").arg(m);
+    }
+    if (!cmd.isEmpty()) {
+        emit commande(cmd);
+        ajouterHistorique(cmd);
+    }
+    accueil();
 }
 
 // ─── Origine ────────────────────────────────────────────────
@@ -1595,6 +1668,18 @@ void ZoneImd::construireSoftkeys()
     m_skEcrNo[2]  = sk(h3, "ECRIRE", TRF("Écrire dans"), [this]{ ecrireOrigineDro(m_spinNoO->value()); });
     for (int k = 0; k < 7; ++k) sk(h3, QString(), QString(), nullptr);
     sk(h3, "RET", TRF("Annuler"), [this]{ accueil(); });
+    // Barre 4 : Broche (S ? puis sens)
+    QHBoxLayout *h4 = barre();
+    m_skBroche[0] = sk(h4, QString(), TRF("M3\ndroite"), [this]{ if (m_etapeBroche == 1) validerBroche(3); });
+    m_skBroche[1] = sk(h4, QString(), TRF("M4\ngauche"), [this]{ if (m_etapeBroche == 1) validerBroche(4); });
+    m_skBroche[2] = sk(h4, QString(), TRF("M5\narrêt"),  [this]{ validerBroche(5); });
+    for (int k = 0; k < 3; ++k) sk(h4, QString(), QString(), nullptr);
+    m_skBroche[3] = sk(h4, QString(), TRF("◄\nprécédent"), [this]{ if (m_etapeBroche == 1) etapeBroche(0); });
+    m_skBroche[4] = sk(h4, QString(), TRF("►\nsuivant"),   [this]{
+        if (m_etapeBroche == 0) etapeBroche(1); else validerBroche(0); });
+    m_skBroche[5] = sk(h4, QString(), TRF("Ignorer\n(NO ENT)"), [this]{
+        if (m_etapeBroche == 0) { m_editSaisie->clear(); etapeBroche(1); } else validerBroche(0); });
+    sk(h4, "RET", TRF("Annuler"), [this]{ accueil(); });
 }
 
 void ZoneImd::majSoftkeys()
@@ -1610,6 +1695,16 @@ void ZoneImd::majSoftkeys()
     libNo(m_skEcrNo[0], m_spinRotNo);
     libNo(m_skEcrNo[1], m_spinNoP);
     libNo(m_skEcrNo[2], m_spinNoO);
+    if (m_pile && m_pile->currentIndex() == 1) {               // commande Broche
+        m_skPalp->setCurrentIndex(4);
+        const bool sens = (m_etapeBroche == 1);
+        if (m_skBroche[0]) {
+            m_skBroche[0]->setEnabled(sens);
+            m_skBroche[1]->setEnabled(sens);
+            m_skBroche[3]->setEnabled(sens);
+        }
+        return;
+    }
     if (m_pile && m_pile->currentIndex() == 2) {               // page Origine (clic DRO)
         m_skPalp->setCurrentIndex(3);
         const bool ok = m_btnValider && m_btnValider->isEnabled();
@@ -1656,3 +1751,5 @@ void ZoneImd::majSoftkeys()
 }
 
 QWidget *ZoneImd::barreSoftkeys() const { return m_skPalp; }
+
+QWidget *ZoneImd::zoneHistorique() const { return m_hist; }

@@ -17,8 +17,11 @@ void VcpController::momentary(int code)
 {
     if (!api) return;
 
+    // Le PLC ne tourne qu'à ~51 cycles/s (un cycle = 20 ms, mesuré le 20/12/2026) :
+    // un appui de 20 ms passait souvent entre deux cycles (RAPIDE / LENT à cliquer
+    // plusieurs fois). 80 ms = au moins 3 cycles PLC.
     api->handleVcpButtonRaw(code);
-    QThread::msleep(20);
+    QThread::msleep(80);
     api->handleVcpButtonRaw(-code);
 }
 
@@ -88,8 +91,8 @@ void VcpController::handleJog(bool pressed, int eventCode)
             //────────────────────────────────────────
             // 5 ms = très petit
             // 10 ms = recommandé
-            if (nudge < 10)
-                nudge = 10;   // ← AJUSTE ICI : nudge minimum
+            if (nudge < 40)
+                nudge = 40;   // ← AJUSTE ICI : nudge minimum (2 cycles PLC de 20 ms)
 
             //────────────────────────────────────────
             // 🔵 APPLICATION DU NUDGE

@@ -27,6 +27,8 @@ public:
     static bool lancerCnc12();            // lance C:\cncm\cncm.exe (comme start.bat)
     // Si la fenêtre active est à CNC12, remet la fenêtre donnée au premier plan
     static void ramenerDevant(WId fenetre);
+    static int  fermerCnc12();
+    static bool lanceParQtCreator();      // EazyNC lancé depuis Qt Creator (développement)            // demande la fermeture propre de CNC12 (WM_CLOSE), renvoie le nb de fenêtres
 
     // DRO
     double getWorkDro(int axis);
@@ -84,6 +86,13 @@ public:
     bool voyant(int sortie);
     bool memoire(int bit);          // bit mémoire PLC (MEMxxx)
     double variableSysteme(int numero, double defaut = 0.0);   // ex. 25016 = override broche
+    // Manivelle tournée par le PLC (bloc EazyNC du PLC) : skinning W2 = 1, FW2 = cos, FW3 = sin
+    bool manivelleTourneePlc(bool on, double angleDeg);
+    bool jogPlc(int axe, double crans);          // skinning FW4/5/6 = crans de jog cumulés X/Y pièce, Z
+    int  motPlc(int index, int defaut = -1);     // mot PLC Wn
+    double motFlottantPlc(int index, double defaut = 0.0);   // mot flottant PLC FWn
+    bool ecrireSkinMot(int index, int v);           // skinning W_n
+    bool ecrireSkinFlottant(int index, double v);   // skinning FW_n
 
     // Charger un fichier programme dans CNC12 (brut, sans contrôle)
     bool loadFile(const QString &path);

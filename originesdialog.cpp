@@ -646,10 +646,11 @@ Rot3DDialog::Rot3DDialog(CentroidBridgeWrapper *bridge, QWidget *parent)
 
     auto *trait = new QFrame; trait->setFrameShape(QFrame::HLine); v->addWidget(trait);
     auto *fm = new QFormLayout;
-    fm->addRow(TRF("Superpos. manivelle"), new QLabel(TRF("Système Machine (M-CS)")));
+    fm->addRow(TRF("Superpos. manivelle"), new QLabel(TRF("Axes de la pièce si Mode Manuel actif (PLC EazyNC)")));
     v->addLayout(fm);
-    auto *note = new QLabel(TRF("La manivelle reste dans les axes de la machine (CNC12 la gère seul).\n"
-                                "Mode Manuel actif : le jog X/Y d'EazyNC (INCR et continu) suit l'angle, fins de course contrôlées."));
+    // 21/12/2026 : avec le PLC EazyNC, jog ET manivelle suivent l'angle
+    auto *note = new QLabel(TRF("Mode Manuel actif : le jog (VCP, clavier, boutons EazyNC) et la manivelle suivent l'angle de la pièce, "
+                                "fins de course contrôlées (X et Y s'arrêtent ensemble). Il faut le PLC EazyNC (dossier PLC de la version)."));
     note->setWordWrap(true);
     note->setStyleSheet("QLabel{color:#5a6068;font-size:12px;}");
     v->addWidget(note);

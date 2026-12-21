@@ -13,6 +13,8 @@ DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
 # SOURCES
 #────────────────────────────────────────────
 SOURCES += \
+    mdieditor.cpp \
+    editeurgcode.cpp \
     zoneimd.cpp \
     configpage.cpp \
     cadview3d.cpp \
@@ -75,6 +77,8 @@ HEADERS += \
     dossiers.h \
     iconesection.h \
     softkeyfleches.h \
+    mdieditor.h \
+    editeurgcode.h \
     zoneimd.h \
     configpage.h \
     cadview3d.h \

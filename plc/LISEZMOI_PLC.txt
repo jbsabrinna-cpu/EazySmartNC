@@ -1,0 +1,107 @@
+PLC EazyNC pour Centroid Acorn (fraisage)  —  EazySmartNC, 21 decembre 2026
+==========================================================================
+(English below)
+
+A QUOI IL SERT
+--------------
+Ce PLC est le PLC d'origine de l'Acorn fraisage (CNC12 v5.42.10) avec un bloc
+EazyNC en plus. Quand EazyNC est connecte a CNC12, le jog (touches du VCP,
+clavier, manivelle sans fil, boutons d'EazyNC) passe par ce bloc :
+- trois avances : x1 = 250 mm/min, x10 = 1000 mm/min, x100 = vitesse maxi de
+  la machine ; en INC et a la manivelle : pas de 0,01 / 0,1 / 1 mm ;
+- 3D ROT : quand une rotation de piece est active (palpage ROT d'EazyNC), le
+  jog et la manivelle suivent les axes de la piece (X et Y bougent ensemble) ;
+- limite de course en mode tourne : ralentissement a 250 mm/min pres d'une
+  course, arret a 0,6 mm ; X et Y s'arretent ensemble ;
+- toute action sur la manivelle allume le mode MPG (on voit toujours qu'elle
+  est active) ; les touches x1/x10/x100 ne forcent plus le mode INC.
+Sans EazyNC, CNC12 garde son jog d'origine.
+
+AVANT D'INSTALLER — A LIRE
+--------------------------
+- SEULEMENT pour une carte ACORN en FRAISAGE avec CNC12 v5.42.10 et le PLC
+  d'origine (acorn_mill_plc.src non modifie). L'installeur le verifie et
+  previent sinon. Ne pas l'utiliser sur AcornSix, Oak, Allin1DC, tour, ni sur
+  un PLC deja modifie.
+- Version de test. Faites les premiers essais LOIN de la piece et des
+  butees, en x1, la main pres de l'arret d'urgence.
+- Reglez X et Y avec la meme vitesse maxi et le meme temps d'acceleration
+  (assistant CNC12, Axis Configuration). Avec des reglages differents, X et Y
+  ne suivent pas pareil et un mouvement en biais s'ecarte de la ligne
+  (0,17 mm mesure a 2500 mm/min avec X 3200 / Y 3500 ; 0,01 mm avec les
+  memes reglages).
+- Une mise a jour de CNC12 peut remettre le PLC d'origine.
+- Fourni sans garantie (licence GPL v3, comme EazySmartNC).
+
+INSTALLER
+---------
+1. Fermez CNC12 et EazyNC.
+2. Lancez INSTALLER_PLC_EAZYNC.bat. Il sauvegarde votre PLC dans
+   C:\cncm\sauvegarde_plc_eazync, puis compile le PLC EazyNC. Le PLC en place
+   n'est remplace que si la compilation reussit.
+3. Quand c'est vert : coupez la carte Acorn, attendez la fin du compteur
+   (30 s), remettez la carte, puis lancez CNC12 et EazyNC.
+
+REVENIR AU PLC D'ORIGINE
+------------------------
+Fermez CNC12, lancez REMETTRE_PLC_ORIGINE.bat, coupez la carte 30 s,
+remettez-la et relancez CNC12.
+
+EN CAS DE "PLC EXECUTION FAULT"
+-------------------------------
+Remettez le PLC d'origine (ci-dessus), coupez la carte 30 s. Merci de
+signaler le probleme (forum usinages.com ou GitHub) avec la version de CNC12.
+
+
+==========================================================================
+EazyNC PLC for Centroid Acorn (mill)  —  EazySmartNC, December 21, 2026
+==========================================================================
+
+WHAT IT DOES
+------------
+This is the stock Acorn mill PLC (CNC12 v5.42.10) with an extra EazyNC
+block. When EazyNC is connected to CNC12, jogging (VCP keys, keyboard,
+wireless MPG, EazyNC buttons) goes through this block:
+- three feeds: x1 = 250 mm/min, x10 = 1000 mm/min, x100 = machine max rate;
+  in INC and with the handwheel: steps of 0.01 / 0.1 / 1 mm;
+- 3D ROT: when a part rotation is active (EazyNC ROT probing), jog and
+  handwheel move along the part axes (X and Y move together);
+- travel limits in rotated mode: slows to 250 mm/min near a limit, stops
+  0.6 mm before it; X and Y stop together;
+- any action on the handwheel turns MPG mode on (you always see it is
+  active); the x1/x10/x100 keys no longer force INC mode.
+Without EazyNC, CNC12 keeps its stock jog.
+
+BEFORE INSTALLING — PLEASE READ
+-------------------------------
+- ONLY for an ACORN MILL board with CNC12 v5.42.10 and the stock PLC
+  (unmodified acorn_mill_plc.src). The installer checks this and warns you
+  otherwise. Do not use it on AcornSix, Oak, Allin1DC, lathe, or on a PLC
+  that is already modified.
+- Test version. Do the first tests AWAY from the part and the limits, at x1,
+  with a hand near the E-stop.
+- Give X and Y the same max rate and the same accel time (CNC12 wizard,
+  Axis Configuration). With different settings X and Y do not follow the same
+  way and a diagonal move leaves the line (0.17 mm measured at 2500 mm/min
+  with X 3200 / Y 3500; 0.01 mm with equal settings).
+- A CNC12 update may put the stock PLC back.
+- Provided without warranty (GPL v3 license, like EazySmartNC).
+
+INSTALL
+-------
+1. Close CNC12 and EazyNC.
+2. Run INSTALLER_PLC_EAZYNC.bat. It backs up your PLC to
+   C:\cncm\sauvegarde_plc_eazync, then compiles the EazyNC PLC. The current
+   PLC is replaced only if the compilation succeeds.
+3. When it turns green: power the Acorn board off, wait for the countdown
+   (30 s), power it back on, then start CNC12 and EazyNC.
+
+BACK TO THE ORIGINAL PLC
+------------------------
+Close CNC12, run REMETTRE_PLC_ORIGINE.bat, power the board off for 30 s,
+back on, then start CNC12.
+
+IF YOU GET "PLC EXECUTION FAULT"
+--------------------------------
+Restore the original PLC (above) and power the board off for 30 s. Please
+report it (usinages.com forum or GitHub) with your CNC12 version.

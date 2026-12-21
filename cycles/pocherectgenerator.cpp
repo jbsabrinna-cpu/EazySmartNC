@@ -407,8 +407,14 @@ QVector<GCodeLine> PocheRectGenerator::pocheRectBody(int blkId) const
                 if (++passNum > 10000) break;
                 out << comment(QString("Passe %1  Z=%2").arg(passNum).arg(fc(zNext)),blkId);
 
-                // Plongée depuis zApp
-                out << plongee(cx,cy, zApp, zNext, rHel, tanA, d.modePlongee, (d.modePlongee==2?fDesc:fPend), blkId);
+                // Plongée depuis le Z approche AU-DESSUS du niveau déjà usiné
+                // (1re passe : au-dessus du brut = zApp ; ensuite : fond de la
+                // passe précédente + approche, comme un Z I+approche). Avant,
+                // chaque passe repartait du haut : hélice dans le vide.
+                const double zDepPl = (passNum == 1) ? zApp : zCur + d.approche;
+                if (d.modePlongee == 2 || rHel < 0.01)   // plongée directe : rapide jusqu'au départ
+                    out << line(GCodeLine::Rapid, "G0 Z"+fc(zDepPl), "Approche Z", blkId);
+                out << plongee(cx,cy, zDepPl, zNext, rHel, tanA, d.modePlongee, (d.modePlongee==2?fDesc:fPend), blkId);
 
                 // Passes concentriques
                 QPointF lastPt(cx,cy);
@@ -439,7 +445,14 @@ QVector<GCodeLine> PocheRectGenerator::pocheRectBody(int blkId) const
                                         .arg(fc(lastPt.x()+edx/ed*rOutil),fc(lastPt.y()+edy/ed*rOutil),fTrav),
                                     "Degagement paroi",blkId);
                 }
-                out << line(GCodeLine::Rapid,"G0 Z"+fc(d.sautBride),"Saut de bride",blkId);
+                // Entre deux passes : remontée au Z approche au-dessus du fond
+                // qu'on vient d'usiner, puis retour au centre dans la poche
+                // vidée. Saut de bride seulement après la dernière passe.
+                const bool dernierePasse = zNext <= zEbFond + 1e-6;
+                if (dernierePasse)
+                    out << line(GCodeLine::Rapid,"G0 Z"+fc(d.sautBride),"Saut de bride",blkId);
+                else
+                    out << line(GCodeLine::Rapid,"G0 Z"+fc(zNext + d.approche),"Z approche au-dessus de la passe",blkId);
                 out << line(GCodeLine::Rapid,"G0 X"+fc(cx)+" Y"+fc(cy),"Retour centre",blkId);
                 zCur = zNext;
             }

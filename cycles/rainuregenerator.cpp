@@ -137,11 +137,14 @@ QVector<GCodeLine> RainureGenerator::generate(int blkId)
             out << line(GCodeLine::Arc, code, cmt, blkId);
             cu = u; cv = v; };
         auto monter = [&]{ g0z(zHaut); enHaut = true; };
+        // Niveau déjà usiné : la descente part du Z approche au-dessus de
+        // lui (comme un Z I+approche), plus du dessus du brut
+        double zDejaUsine = zSurf;
         // descente hors matière (rainures ouvertes)
         auto entrer = [&](double u, double v, double z) {
             if (!enHaut) g0z(zHaut);
             g0(u, v);
-            g0z(zHaut);
+            g0z(qMin(zHaut, zDejaUsine + d.approche), "Z approche au-dessus de la passe");
             if (d.descenteMode == 4) g0z(z, "Descente hors matiere (F-rapide)");
             else g1z(z, fDesc, "Descente hors matiere");
             enHaut = false;
@@ -250,6 +253,7 @@ QVector<GCodeLine> RainureGenerator::generate(int blkId)
             while (z > zEb + 1e-6 && garde++ < 1000) {
                 const double zN = qMax(z - qMax(0.05, d.profPasse), zEb);
                 out << comment("Passe Z" + fc(zN), blkId);
+                zDejaUsine = z;
                 if (mode == 0) {
                     descenteFermee(premier ? zHaut : z, zN, eEb, premier);
                     bouclesFermee(eEb, fTrav);
@@ -268,8 +272,11 @@ QVector<GCodeLine> RainureGenerator::generate(int blkId)
                 descenteFermee(zEb + d.approche, zFondFin, eEb, true);
                 bouclesFermee(eEb, fFin);
                 g0z(d.sautBride, "Saut de bride");
-            } else if (mode == 1) niveauOuvert1(zFondFin, eEb, fFin);
-            else                  niveauOuvert2(zFondFin, eEb, fFin);
+            } else {
+                zDejaUsine = zEb;
+                if (mode == 1) niveauOuvert1(zFondFin, eEb, fFin);
+                else           niveauOuvert2(zFondFin, eEb, fFin);
+            }
         }
         // ── Finition flancs ──
         if (fin && (sLat > 1e-6 || d.modeUsin == 2)) {
@@ -280,6 +287,7 @@ QVector<GCodeLine> RainureGenerator::generate(int blkId)
             while (z > zFondFin + 1e-6 && garde++ < 1000) {
                 const double zN = qMax(z - passeF, zFondFin);
                 out << comment("Finition flancs Z" + fc(zN), blkId);
+                zDejaUsine = z;
                 if (mode == 0) {
                     const double e = eFin;
                     g0(0, 0, "Centre rainure");
@@ -295,7 +303,9 @@ QVector<GCodeLine> RainureGenerator::generate(int blkId)
                         g1(0, -m * e);
                         arc(e / 2, -m * e / 2, 0, -m * e / 2, avalant, QString(), "Arc sortie");
                     }
-                    g0z(zHaut);
+                    // entre deux niveaux : Z approche au-dessus de la passe (rainure
+                    // déjà ébauchée), plus au-dessus du brut
+                    g0z(qMin(zHaut, zN + d.approche), "Z approche au-dessus de la passe");
                 } else if (mode == 1) {
                     entrer(s * uOut, m * s * eFin, zN);
                     passeU(eFin, fFin);

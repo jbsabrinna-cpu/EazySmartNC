@@ -35,6 +35,42 @@ Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://githu
 
 ## Nouveautés (décembre 2026)
 
+### Jog par le PLC : trois avances et manivelle tournée (Acorn fraisage)
+
+Avec le **PLC EazyNC** (dossier [`plc/`](plc/), aussi dans le zip de la version), tout le jog passe par le PLC de l'Acorn : touches du VCP, clavier, manivelle sans fil (WMPG-4) et boutons d'EazyNC.
+
+- **Trois avances**, comme sur une manivelle de TNC : **x1** = 250 mm/min, **x10** = 1000 mm/min, **x100** = vitesse maxi de la machine (lue dans la configuration CNC12). En INC et à la manivelle : pas de 0,01 / 0,1 / 1 mm. Les touches x1/x10/x100 ne forcent plus le mode INC.
+- **Carré tortue / lièvre** au centre de la croix de jog : tortue allumée en x1 et x10, lièvre en x100. Bouton double **INC | CONT** : la moitié active est allumée.
+- **3D ROT** : quand une rotation de pièce est active (palpage ROT), le jog **et la manivelle** suivent les axes de la pièce. Z est piloté de la même façon. Écart mesuré pendant un mouvement à 45° : 0,001 à 0,007 mm, 0,000 à l'arrêt (voir la remarque sur les réglages des axes ci-dessous).
+- **Fins de course en mode tourné** : près d'une course, le mouvement ralentit à 250 mm/min, puis X et Y s'arrêtent ensemble à 0,6 mm.
+- **Toute action sur la manivelle allume le mode MPG** : l'écran montre toujours que la manivelle est active.
+
+<p align="center">
+<img src="docs/images/pupitre-trois-avances.jpg" alt="Pupitre : trois avances, carré tortue / lièvre, INC | CONT" width="45%">
+<img src="docs/images/3drot-reglage.jpg" alt="Réglage 3D ROT" width="50%">
+</p>
+
+> [!IMPORTANT]
+> Le PLC EazyNC est **seulement pour un Acorn en fraisage avec CNC12 v5.42.10 et le PLC d'origine**. Lisez d'abord [`plc/LISEZMOI_PLC.txt`](plc/LISEZMOI_PLC.txt) : l'installeur sauvegarde votre PLC, compile le nouveau et ne le remplace que si la compilation réussit ; un script remet l'original. À activer dans EazyNC : **Configuration > Liaison CNC12 > Automatique**.
+>
+> Réglez X et Y avec **la même vitesse maxi et le même temps d'accélération** (assistant CNC12). Chaque axe suit sa propre voie de manivelle : avec X à 3200 et Y à 3500 mm/min, un mouvement à 45° s'écartait de 0,17 mm pendant le déplacement ; avec les mêmes réglages, 0,01 mm.
+>
+> Merci à Andrew Peters (Centroid) pour la piste de la manivelle pilotée par le PLC.
+
+### MDI façon TNC
+
+La page MDI fonctionne comme le `$MDI` de la TNC, en G-code :
+
+- plusieurs lignes, gardées d'une session à l'autre (`mdi.nc`), qu'on corrige et qu'on relance ; G-code en couleurs et numéros de ligne ;
+- **softkeys de saisie guidée** (G0, G1, G2/G3, S/M, T M6, G54…) : la ligne se construit champ par champ dans la ligne de dialogue, comme sur la TNC (X d'abord, softkeys X/Y/Z pour changer d'axe, → suivant, *Ignorer* = NO ENT, *FIN*) ;
+- **Exécuter ligne** envoie la ligne du curseur puis passe à la suivante ; les lignes exécutées sont marquées en vert dans la marge, les refusées en rouge.
+
+<p align="center">
+<img src="docs/images/mdi-saisie-guidee.jpg" alt="MDI : saisie guidée d'un G1" width="100%">
+</p>
+
+Les messages de CNC12 s'affichent dans EazyNC, y compris l'avertissement « appuyer sur F1 » après un changement de PLC ; quitter EazyNC ferme aussi CNC12 (refusé si un programme tourne).
+
 ### Version anglaise
 
 EazyNC fonctionne maintenant en **anglais** : menus, softkeys, champs de saisie, messages, commentaires du G-code et les 39 animations d'aide (refaites en anglais). La langue se choisit dans **Configuration > Langue**. Une version de test prête à lancer (compilation Release avec lanceur et notice) est en essai chez des utilisateurs anglophones.
@@ -104,10 +140,6 @@ Dans le **tableau des outils**, le bouton **Forme depuis STL…** lit la forme r
 - Bouton **Depuis le modèle 3D** dans les blocs Contour et Détourage : le contour est pris à la hauteur du dessus (après surfaçage), et la zone peut se limiter à une forme (ex. un îlot).
 - Nouvelle stratégie de finition **Coins + contour**.
 - La **poche contour** tient compte de ce qui a déjà été usiné en Z (surfaçage, contournage, autres poches) : elle ne coupe plus dans le vide.
-
-### Manivelle tournée (expérimental)
-
-En 3D ROT, EazyNC peut prendre la manivelle (WMPG-4) pour qu'elle se déplace elle aussi selon les axes de la pièce. C'est **désactivé par défaut** (option *Automatique* dans **Configuration > Liaison CNC12**). La roue fonctionne et le bouton Stop rend la manivelle à CNC12 ; le mouvement est encore un peu saccadé, c'est en cours avec Centroid.
 
 ### Finition 3D : escargot
 

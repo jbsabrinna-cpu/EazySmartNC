@@ -35,6 +35,42 @@ Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/j
 
 ## What's new (December 2026)
 
+### Jog through the PLC: three feeds and a rotated handwheel (Acorn mill)
+
+With the **EazyNC PLC** (folder [`plc/`](plc/), also in the release zip), every jog goes through the Acorn PLC: VCP keys, keyboard, wireless handwheel (WMPG-4) and EazyNC buttons.
+
+- **Three feeds**, like on a TNC handwheel: **x1** = 250 mm/min, **x10** = 1000 mm/min, **x100** = the machine's max rate (read from the CNC12 configuration). In INC mode and on the handwheel: steps of 0.01 / 0.1 / 1 mm. The x1/x10/x100 keys no longer force INC mode.
+- **Tortoise / hare square** in the middle of the jog cross: tortoise lit for x1 and x10, hare lit for x100. Split **INC | CONT** button: the active half is lit.
+- **3D ROT**: when a part rotation is active (ROT probing), jog **and handwheel** move along the part's axes. Z is driven the same way. Measured path deviation during a 45° move: 0.001 to 0.007 mm, 0.000 at rest (see the note on axis settings below).
+- **Travel limits in rotated mode**: near a limit the move slows to 250 mm/min, then X and Y stop together 0.6 mm before it.
+- **Any action on the handwheel turns MPG mode on**, so the screen always shows that the handwheel is live.
+
+<p align="center">
+<img src="docs/images/pupitre-trois-avances.jpg" alt="Jog panel: three feeds, tortoise / hare square, INC | CONT" width="45%">
+<img src="docs/images/3drot-reglage.jpg" alt="3D ROT settings" width="50%">
+</p>
+
+> [!IMPORTANT]
+> The EazyNC PLC is **only for an Acorn mill with CNC12 v5.42.10 and the stock PLC**. Read [`plc/LISEZMOI_PLC.txt`](plc/LISEZMOI_PLC.txt) (French / English) first: the installer backs up your PLC, compiles the new one and replaces it only if the compilation succeeds; a script puts the original back. Enable it in EazyNC with **Configuration > CNC12 link > Automatic**.
+>
+> Give X and Y **the same max rate and the same accel time** in the CNC12 wizard. Each axis follows its own handwheel channel: with X at 3200 and Y at 3500 mm/min, a 45° move left the line by 0.17 mm during the move; with equal settings, 0.01 mm.
+>
+> Thanks to Andrew Peters (Centroid) for pointing to the PLC-driven handwheel method.
+
+### TNC-style MDI
+
+The MDI page works like the TNC's `$MDI`, in G-code:
+
+- several lines, kept from one session to the next (`mdi.nc`), to correct and run again; colour-coded G-code and line numbers;
+- **guided input softkeys** (G0, G1, G2/G3, S/M, T M6, G54…): the line is built field by field in the dialog line, as on the TNC (X first, X/Y/Z softkeys to change axis, → next, *Skip* = NO ENT, *END*);
+- **Run line** sends the line under the cursor and moves to the next one; executed lines are marked green in the margin, refused ones red.
+
+<p align="center">
+<img src="docs/images/mdi-saisie-guidee.jpg" alt="MDI: guided G1 input" width="100%">
+</p>
+
+CNC12 messages are shown in EazyNC, including the "press F1" warning after a PLC change; quitting EazyNC also closes CNC12 (refused while a program is running).
+
 ### English version
 
 EazyNC now runs in **English**: menus, softkeys, input fields, messages, G-code comments and the 39 animated help GIFs (redone in English). Choose the language in **Configuration > Language**. A ready-to-run test version (Release build with a launcher and a README) is being tried by English-speaking users.
@@ -108,10 +144,6 @@ In the **tool table**, the **Forme depuis STL…** button (shape from STL — no
 - **From the 3D model** button in the Profile and Trimming blocks: the profile is taken at the top height (after facing), and the area can be limited to one shape (e.g. a boss).
 - New **Corners + profile** finishing strategy.
 - The **profile pocket** now takes into account what has already been machined in Z (facing, profiling, other pockets): no more cutting air.
-
-### Rotated handwheel (experimental)
-
-In 3D ROT, EazyNC can take over the handwheel (WMPG-4) so it also moves along the part's axes. It is **off by default** (option *Automatic* in **Configuration > CNC12 link**). The wheel works, the Stop button gives the handwheel back to CNC12; motion is still a bit jerky and is being worked on with Centroid.
 
 ### 3D finishing: spiral
 

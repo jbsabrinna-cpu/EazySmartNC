@@ -657,7 +657,7 @@
  en: "Reverse the contour direction"
 
 [*]
- fr: "Sélection"
+ fr: "Slection"
  en: "Selection"
 
 [*]
@@ -789,23 +789,23 @@
  en: "Export contour as .cnt"
 
 [*]
- fr: "Impossible d'écrire : "
+ fr: "Impossible d'ecrire : "
  en: "Unable to write: "
 
 [*]
- fr: "Contour exporté :\n%1\n%2 éléments%3"
+ fr: "Contour exporte :\n%1\n%2 elements%3"
  en: "Contour exported:\n%1\n%2 elements%3"
 
 [*]
- fr: "  (fermé)"
+ fr: "  (ferme)"
  en: "  (closed)"
 
 [*]
- fr: "Sélectionnez au moins un contour avant d'exporter."
+ fr: "Slectionnez au moins un contour avant d'exporter."
  en: "Select at least one contour before exporting."
 
 [*]
- fr: "Contour exporté :\n%1\n%2 éléments"
+ fr: "Contour exporte:\n%1\n%2 elements"
  en: "Contour exported:\n%1\n%2 elements"
 
 [*]
@@ -5161,11 +5161,11 @@
  en: "Conventional milling: useful on hard scale or a machine with backlash"
 
 [*]
- fr: "1re cote (X) et 2e cote (Y) depuis le point de départ : le signe donne le sens (+ ou -)"
+ fr: "1er cote (X) et 2e cote (Y) depuis le point de depart : le signe donne le sens (+ ou -)"
  en: "1st side (X) and 2nd side (Y) from the start point: the sign gives the direction (+ or -)"
 
 [*]
- fr: "Profondeur à enlever depuis le dessus du brut (mm)"
+ fr: "Profondeur a enlever depuis le dessus du brut (mm)"
  en: "Depth to remove from the top of the blank (mm)"
 
 [*]
@@ -5173,11 +5173,11 @@
  en: "Depth of each pass (mm)"
 
 [*]
- fr: "Matière laissée au fond par l'ébauche, enlevée en finition (mm)"
+ fr: "Matiere laissee au fond par l'ebauche, enlevee en finition (mm)"
  en: "Material left on the floor by roughing, removed when finishing (mm)"
 
 [*]
- fr: "Matière laissée contre les parois par l'ébauche, enlevée en finition (mm)"
+ fr: "Matiere laissee contre les parois par l'ebauche, enlevee en finition (mm)"
  en: "Material left against the walls by roughing, removed when finishing (mm)"
 
 [*]
@@ -5185,59 +5185,59 @@
  en: "Radius in the corner between two walls (mm)"
 
 [*]
- fr: "Pas latéral entre lignes en % du diamètre outil"
+ fr: "Pas lateral entre lignes en % du diametre outil"
  en: "Side stepover between lines in % of the tool diameter"
 
 [*]
- fr: "Distance entre l'outil et la pièce au départ, côté libre (mm)"
+ fr: "Distance entre l'outil et la piece au depart, cote libre (mm)"
  en: "Distance between the tool and the workpiece at the start, free side (mm)"
 
 [*]
- fr: "Côtés avec paroi : l'outil s'arrête contre, et finit la paroi"
+ fr: "Cotes avec paroi : l'outil s'arrete contre, et finit la paroi"
  en: "Sides with a wall: the tool stops against it, then finishes the wall"
 
 [*]
- fr: "Aller-retour, décalage de ligne hors de la pièce"
+ fr: "Aller-retour, decalage de ligne hors de la piece"
  en: "Reciprocating, stepover outside the workpiece"
 
 [*]
- fr: "Aller-retour, décalage de ligne au bord de la pièce"
+ fr: "Aller-retour, decalage de ligne au bord de la piece"
  en: "Reciprocating, stepover at the edge of the workpiece"
 
 [*]
- fr: "Un seul sens, retour hors pièce en rapide"
+ fr: "Un seul sens, retour hors piece en rapide"
  en: "One way, rapid return outside the workpiece"
 
 [*]
- fr: "Un seul sens, fin de ligne au bord, redescente toujours hors matière"
+ fr: "Un seul sens, fin de ligne au bord, redescente toujours hors matiere"
  en: "One way, line ends at the edge, always plunges outside the material"
 
 [*]
- fr: "Escargot : boucles de l'extérieur vers le centre"
+ fr: "Escargot : boucles de l'exterieur vers le centre"
  en: "Spiral: loops from the outside to the centre"
 
 [*]
- fr: "Longueur de bout à bout et largeur de la rainure (bouts arrondis R = largeur/2)"
+ fr: "Longueur de bout a bout et largeur de la rainure (bouts arrondis R = largeur/2)"
  en: "End-to-end length and width of the slot (rounded ends R = width/2)"
 
 [*]
- fr: "Rainure fermée : descente en rampe le long de l'axe, puis tours"
+ fr: "Rainure fermee : descente en rampe le long de l'axe, puis tours"
  en: "Closed slot: ramp plunge along the axis, then loops"
 
 [*]
- fr: "Ouverte d'un côté : descente hors matière devant le bout ouvert"
+ fr: "Ouverte d'un cote : descente hors matiere devant le bout ouvert"
  en: "Open on one side: plunge outside the material in front of the open end"
 
 [*]
- fr: "Ouverte des deux côtés : lignes traversantes, descente hors matière"
+ fr: "Ouverte des deux cotes : lignes traversantes, descente hors matiere"
  en: "Open on both sides: through lines, plunge outside the material"
 
 [*]
- fr: "Point de référence sur l'axe : extrémités, centres des arrondis ou centre"
+ fr: "Point de reference sur l'axe : extremites, centres des arrondis ou centre"
  en: "Reference point on the axis: ends, arc centres or centre"
 
 [*]
- fr: "Rotation de la rainure autour du point de référence (degrés)"
+ fr: "Rotation de la rainure autour du point de reference (degres)"
  en: "Rotation of the slot around the reference point (degrees)"
 
 [*]
@@ -5297,11 +5297,11 @@
  en: "  ✓  Toolpath computed  ·  %1 lines  "
 
 [*]
- fr: "%1  Matière  %2×%3  ep%4"
+ fr: "%1  Matiere  %2×%3  ep%4"
  en: "%1  Material  %2×%3  th.%4"
 
 [*]
- fr: "%1  Matière"
+ fr: "%1  Matiere"
  en: "%1  Material"
 
 [*]
@@ -8241,7 +8241,7 @@
  en: "TOOL MAGAZINE"
 
 [*]
- fr: "Sélectionner un paramètre"
+ fr: "Selectionner un parametre"
  en: "Select a parameter"
 
 [*]
@@ -8767,6 +8767,14 @@
 [*]
  fr: "La manivelle reste dans les axes de la machine (CNC12 la gère seul).\nMode Manuel actif : le jog X/Y d'EazyNC (INCR et continu) suit l'angle, fins de course contrôlées."
  en: "The handwheel stays in the machine axes (CNC12 handles it alone).\nManual operation active: EazyNC X/Y jog (INCR and continuous) follows the angle, travel limits checked."
+
+[*]
+ fr: "Axes de la pièce si Mode Manuel actif (PLC EazyNC)"
+ en: "Part axes when manual operation is active (EazyNC PLC)"
+
+[*]
+ fr: "Mode Manuel actif : le jog (VCP, clavier, boutons EazyNC) et la manivelle suivent l'angle de la pièce, fins de course contrôlées (X et Y s'arrêtent ensemble). Il faut le PLC EazyNC (dossier PLC de la version)."
+ en: "Manual operation active: jog (VCP, keyboard, EazyNC buttons) and handwheel follow the part angle, travel limits checked (X and Y stop together). Needs the EazyNC PLC (PLC folder of the release)."
 
 [*]
  fr: "Fonctions de palpage"

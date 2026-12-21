@@ -13,6 +13,7 @@
 #include "tooldatabase.h"
 #include "stockalphasoftkey.h"
 #include "zoneimd.h"
+#include "mdieditor.h"
 #include "theme.h"
 #include "configpage.h"
 #include <QToolButton>
@@ -29,6 +30,9 @@
 #include <QMenu>
 #include <QPixmap>
 #include <QPainter>
+#include <QPainterPath>
+#include <QMouseEvent>
+#include <QSvgRenderer>
 #include <QStyle>
 #include <QStyleOption>
 #include <QVBoxLayout>
@@ -39,6 +43,7 @@
 #include "mpgtourne.h"
 #include "translator.h"
 #include <QMessageBox>
+#include <QCloseEvent>
 #include <QCryptographicHash>
 #include <QtConcurrent>
 #include <QFutureWatcher>
@@ -662,9 +667,34 @@ MainWindow::MainWindow(QWidget *parent)
     appliquerTheme();
 }
 
+// Quitter EazyNC ferme aussi CNC12 (proprement, comme sa croix).
+// Refusé si un programme tourne : on ne coupe pas la machine en plein usinage.
+void MainWindow::closeEvent(QCloseEvent *e)
+{
+#ifdef WITH_CENTROID_API
+    if (CentroidBridgeWrapper::cnc12Lance()) {
+        if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
+            QMessageBox::warning(this, "EazyNC",
+                QString::fromUtf8("Un programme est en cours dans CNC12.\nArrête-le avant de quitter EazyNC."));
+            e->ignore();
+            return;
+        }
+        if (bridge) bridge->manivelleTourneePlc(false, 0.0);
+        if (CentroidBridgeWrapper::lanceParQtCreator()) {
+            CrashHandler::journal("Quitter EazyNC : lance depuis Qt Creator, CNC12 reste ouvert");
+        } else {
+            CrashHandler::journal("Quitter EazyNC : fermeture de CNC12 demandee");
+            CentroidBridgeWrapper::fermerCnc12();
+        }
+    }
+#endif
+    e->accept();
+}
+
 MainWindow::~MainWindow()
 {
     if (m_mpgTourne) m_mpgTourne->rendre(QString());   // MpgClient relancé, boucle arrêtée
+    if (bridge) bridge->manivelleTourneePlc(false, 0.0);   // manivelle tournée PLC coupée
     delete ui;
 }
 
@@ -716,6 +746,102 @@ QFrame *cadreVert(QWidget *parent, const QString &titre, QLayout *contenu)
     v->addLayout(contenu);
     return f;
 }
+
+// Icônes des boutons doubles LENT / RAPIDE (dessins EazyNC) : tortue et lièvre
+QIcon iconeSvg(const char *svg, const QString &couleur = "#2b2b2b")
+{
+    QSvgRenderer r{QByteArray(svg).replace("#2b2b2b", couleur.toLatin1())};
+    const QSize t = (r.viewBoxF().size() * 3).toSize();   // garde les proportions du dessin
+    QPixmap pm(t.isValid() ? t : QSize(96, 60));
+    pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    r.render(&p);
+    return QIcon(pm);
+}
+const char *SVG_TORTUE =
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 40'>"
+    "<path d='M8 29 Q11 9 31 8 Q50 8 54 29 Z' fill='#2b2b2b'/>"
+    "<path d='M16 28 Q19 16 31 15 Q43 16 46 28 M31 15 L31 28 M21 21 L41 21' stroke='#EBEBEB' stroke-width='1.6' fill='none'/>"
+    "<circle cx='58' cy='25' r='5' fill='#2b2b2b'/>"
+    "<rect x='13' y='28' width='6' height='7' rx='2' fill='#2b2b2b'/>"
+    "<rect x='42' y='28' width='6' height='7' rx='2' fill='#2b2b2b'/>"
+    "<path d='M8 27 L2 30 L8 30 Z' fill='#2b2b2b'/></svg>";
+const char *SVG_LIEVRE =
+    "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 40'>"
+    "<path d='M2 14 L12 14 M0 21 L10 21 M3 28 L12 28' stroke='#2b2b2b' stroke-width='2' stroke-linecap='round'/>"
+    "<ellipse cx='32' cy='25' rx='15' ry='8' fill='#2b2b2b' transform='rotate(-10 32 25)'/>"
+    "<circle cx='49' cy='16' r='6' fill='#2b2b2b'/>"
+    "<ellipse cx='44' cy='6' rx='2.6' ry='8' fill='#2b2b2b' transform='rotate(-35 44 6)'/>"
+    "<ellipse cx='48' cy='5' rx='2.6' ry='8' fill='#2b2b2b' transform='rotate(-20 48 5)'/>"
+    "<circle cx='17' cy='21' r='3.5' fill='#2b2b2b'/>"
+    "<path d='M20 29 L8 35 L11 37 L24 32 Z' fill='#2b2b2b'/>"
+    "<path d='M40 29 L52 34 L50 36 L37 32 Z' fill='#2b2b2b'/>"
+    "<circle cx='51' cy='15' r='1.2' fill='#EBEBEB'/></svg>";
+
+// Icônes x1 / x10 / x100 : vague serrée = lent, vague large = rapide (esprit TNC)
+const char *SVG_X1   = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 24'><polyline points='2.0,12.0 2.5,10.4 3.0,9.0 3.5,7.8 4.0,6.8 4.5,6.2 5.0,6.0 5.5,6.2 6.0,6.8 6.5,7.8 7.0,9.0 7.5,10.4 8.0,12.0 8.5,13.6 9.0,15.0 9.5,16.2 10.0,17.2 10.5,17.8 11.0,18.0 11.5,17.8 12.0,17.2 12.5,16.2 13.0,15.0 13.5,13.6 14.0,12.0 14.5,10.4 15.0,9.0 15.5,7.8 16.0,6.8 16.5,6.2 17.0,6.0 17.5,6.2 18.0,6.8 18.5,7.8 19.0,9.0 19.5,10.4 20.0,12.0 20.5,13.6 21.0,15.0 21.5,16.2 22.0,17.2 22.5,17.8 23.0,18.0 23.5,17.8 24.0,17.2 24.5,16.2 25.0,15.0 25.5,13.6 26.0,12.0 26.5,10.4 27.0,9.0 27.5,7.8 28.0,6.8 28.5,6.2 29.0,6.0 29.5,6.2 30.0,6.8 30.5,7.8 31.0,9.0 31.5,10.4 32.0,12.0 32.5,13.6 33.0,15.0 33.5,16.2 34.0,17.2 34.5,17.8 35.0,18.0 35.5,17.8 36.0,17.2 36.5,16.2 37.0,15.0 37.5,13.6 38.0,12.0 38.5,10.4 39.0,9.0 39.5,7.8 40.0,6.8 40.5,6.2 41.0,6.0 41.5,6.2 42.0,6.8 42.5,7.8 43.0,9.0 43.5,10.4 44.0,12.0 44.5,13.6 45.0,15.0 45.5,16.2 46.0,17.2 46.5,17.8 47.0,18.0 47.5,17.8 48.0,17.2 48.5,16.2 49.0,15.0 49.5,13.6 50.0,12.0 50.5,10.4 51.0,9.0 51.5,7.8 52.0,6.8 52.5,6.2 53.0,6.0 53.5,6.2 54.0,6.8 54.5,7.8 55.0,9.0 55.5,10.4 56.0,12.0 56.5,13.6 57.0,15.0 57.5,16.2 58.0,17.2 58.5,17.8 59.0,18.0 59.5,17.8 60.0,17.2 60.5,16.2 61.0,15.0 61.5,13.6 62.0,12.0' fill='none' stroke='#2b2b2b' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/></svg>";
+const char *SVG_X10  = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 24'><polyline points='2.0,12.0 2.5,11.2 3.0,10.4 3.5,9.7 4.0,9.0 4.5,8.3 5.0,7.8 5.5,7.2 6.0,6.8 6.5,6.5 7.0,6.2 7.5,6.1 8.0,6.0 8.5,6.1 9.0,6.2 9.5,6.5 10.0,6.8 10.5,7.2 11.0,7.8 11.5,8.3 12.0,9.0 12.5,9.7 13.0,10.4 13.5,11.2 14.0,12.0 14.5,12.8 15.0,13.6 15.5,14.3 16.0,15.0 16.5,15.7 17.0,16.2 17.5,16.8 18.0,17.2 18.5,17.5 19.0,17.8 19.5,17.9 20.0,18.0 20.5,17.9 21.0,17.8 21.5,17.5 22.0,17.2 22.5,16.8 23.0,16.2 23.5,15.7 24.0,15.0 24.5,14.3 25.0,13.6 25.5,12.8 26.0,12.0 26.5,11.2 27.0,10.4 27.5,9.7 28.0,9.0 28.5,8.3 29.0,7.8 29.5,7.2 30.0,6.8 30.5,6.5 31.0,6.2 31.5,6.1 32.0,6.0 32.5,6.1 33.0,6.2 33.5,6.5 34.0,6.8 34.5,7.2 35.0,7.8 35.5,8.3 36.0,9.0 36.5,9.7 37.0,10.4 37.5,11.2 38.0,12.0 38.5,12.8 39.0,13.6 39.5,14.3 40.0,15.0 40.5,15.7 41.0,16.2 41.5,16.8 42.0,17.2 42.5,17.5 43.0,17.8 43.5,17.9 44.0,18.0 44.5,17.9 45.0,17.8 45.5,17.5 46.0,17.2 46.5,16.8 47.0,16.2 47.5,15.7 48.0,15.0 48.5,14.3 49.0,13.6 49.5,12.8 50.0,12.0 50.5,11.2 51.0,10.4 51.5,9.7 52.0,9.0 52.5,8.3 53.0,7.8 53.5,7.2 54.0,6.8 54.5,6.5 55.0,6.2 55.5,6.1 56.0,6.0 56.5,6.1 57.0,6.2 57.5,6.5 58.0,6.8 58.5,7.2 59.0,7.8 59.5,8.3 60.0,9.0 60.5,9.7 61.0,10.4 61.5,11.2 62.0,12.0' fill='none' stroke='#2b2b2b' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/></svg>";
+const char *SVG_X100 = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 24'><polyline points='2.0,12.0 2.5,11.6 3.0,11.2 3.5,10.9 4.0,10.5 4.5,10.1 5.0,9.8 5.5,9.4 6.0,9.1 6.5,8.8 7.0,8.5 7.5,8.2 8.0,7.9 8.5,7.6 9.0,7.4 9.5,7.1 10.0,6.9 10.5,6.7 11.0,6.6 11.5,6.4 12.0,6.3 12.5,6.2 13.0,6.1 13.5,6.0 14.0,6.0 14.5,6.0 15.0,6.0 15.5,6.0 16.0,6.1 16.5,6.2 17.0,6.3 17.5,6.4 18.0,6.6 18.5,6.7 19.0,6.9 19.5,7.1 20.0,7.4 20.5,7.6 21.0,7.9 21.5,8.2 22.0,8.5 22.5,8.8 23.0,9.1 23.5,9.4 24.0,9.8 24.5,10.1 25.0,10.5 25.5,10.9 26.0,11.2 26.5,11.6 27.0,12.0 27.5,12.4 28.0,12.8 28.5,13.1 29.0,13.5 29.5,13.9 30.0,14.2 30.5,14.6 31.0,14.9 31.5,15.2 32.0,15.5 32.5,15.8 33.0,16.1 33.5,16.4 34.0,16.6 34.5,16.9 35.0,17.1 35.5,17.3 36.0,17.4 36.5,17.6 37.0,17.7 37.5,17.8 38.0,17.9 38.5,18.0 39.0,18.0 39.5,18.0 40.0,18.0 40.5,18.0 41.0,17.9 41.5,17.8 42.0,17.7 42.5,17.6 43.0,17.4 43.5,17.3 44.0,17.1 44.5,16.9 45.0,16.6 45.5,16.4 46.0,16.1 46.5,15.8 47.0,15.5 47.5,15.2 48.0,14.9 48.5,14.6 49.0,14.2 49.5,13.9 50.0,13.5 50.5,13.1 51.0,12.8 51.5,12.4 52.0,12.0 52.5,11.6 53.0,11.2 53.5,10.9 54.0,10.5 54.5,10.1 55.0,9.8 55.5,9.4 56.0,9.1 56.5,8.8 57.0,8.5 57.5,8.2 58.0,7.9 58.5,7.6 59.0,7.4 59.5,7.1 60.0,6.9 60.5,6.7 61.0,6.6 61.5,6.4 62.0,6.3' fill='none' stroke='#2b2b2b' stroke-width='2.6' stroke-linejoin='round' stroke-linecap='round'/></svg>";
+
+// Moitié gauche / droite d'un bouton double : coins arrondis côté extérieur seulement
+QString styleMoitie(const char *couleur, bool allume, bool gauche)
+{
+    return styleBouton(couleur, allume, 9) + (gauche
+        ? "QPushButton{border-top-right-radius:0px;border-bottom-right-radius:0px;border-right:none;}"
+        : "QPushButton{border-top-left-radius:0px;border-bottom-left-radius:0px;}");
+}
+
+// Carré coupé en diagonale au centre de la croix X / Y : tortue en haut à gauche
+// (jog lent, allumée en vert), lièvre en bas à droite (jog rapide, allumé en
+// orange). Un clic sur la moitié éteinte change le mode.
+class BoutonDiagonal : public QWidget
+{
+public:
+    std::function<void(bool rapide)> clic;
+    explicit BoutonDiagonal(QWidget *p) : QWidget(p)
+    {
+        setFixedSize(66, 66);
+        setCursor(Qt::PointingHandCursor);
+        setToolTip(QString::fromUtf8("Tortue : x1 / x10 (un clic bascule) — Lièvre : x100, vitesse maxi"));
+    }
+    void setRapide(bool r) { if (r != m_rapide) { m_rapide = r; update(); } }
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        const bool sombre = Theme::sombre();
+        const QColor eteint = sombre ? QColor("#2B3038") : QColor("#EBEBEB");
+        const QColor bord   = sombre ? QColor("#5A616B") : QColor("#8A8A8A");
+        QPainterPath cadre; cadre.addRoundedRect(r, 5, 5);
+        p.setClipPath(cadre);
+        const QPolygonF hautGauche({ r.topLeft(), r.topRight(), r.bottomLeft() });
+        const QPolygonF basDroite({ r.topRight(), r.bottomRight(), r.bottomLeft() });
+        p.setPen(Qt::NoPen);
+        p.setBrush(m_rapide ? eteint : QColor(VERT));   p.drawPolygon(hautGauche);
+        p.setBrush(m_rapide ? QColor(ORANGE) : eteint); p.drawPolygon(basDroite);
+        p.setClipping(false);
+        p.setPen(QPen(bord, 1)); p.setBrush(Qt::NoBrush);
+        p.drawLine(r.bottomLeft(), r.topRight());
+        p.drawRoundedRect(r, 5, 5);
+        auto dessin = [&](const char *svg, bool allume, const QRectF &zone) {
+            const QString c = (!allume && sombre) ? "#E6E6E6" : "#2b2b2b";
+            QSvgRenderer rd{QByteArray(svg).replace("#2b2b2b", c.toLatin1())};
+            rd.render(&p, zone);
+        };
+        const double w = r.width(), h = r.height();
+        dessin(SVG_TORTUE, !m_rapide, QRectF(r.left() + 2, r.top() + 3, w * 0.6, h * 0.37));
+        dessin(SVG_LIEVRE, m_rapide,  QRectF(r.right() - w * 0.6 - 2, r.bottom() - h * 0.37 - 3, w * 0.6, h * 0.37));
+    }
+    void mousePressEvent(QMouseEvent *e) override
+    {
+        const bool hautGauche = e->position().x() / width() + e->position().y() / height() < 1.0;
+        if (clic) clic(!hautGauche);
+    }
+private:
+    bool m_rapide = false;
+};
 
 void bouton(QWidget *b, int h = 34)
 {
@@ -965,13 +1091,76 @@ void MainWindow::construirePageManuel()
             if (!m_mpgTourne) return;
             bool voulu = false;
             double angle = 0.0;
-            if (MpgTourne::reglageAuto() && m_currentPage == 0 && bridge && bridge->connecte()
-                && Rot3DDialog::manuelActif() && m_cacheWcs >= 1) {
-                const OrigineEazy &o = OriginesStore::instance().at(m_cacheWcs);
-                angle = o.rotInactive ? o.spcSuspendu : m_cacheAngle;
-                voulu = std::fabs(angle) > 1e-6;
+            QString raison;
+            // 21/12/2026 : le jog (VCP, clavier, manivelle, boutons EazyNC) passe
+            // TOUJOURS par le PLC (trois avances x1 / x10 / x100), avec l'angle du
+            // 3D ROT quand il est actif, 0° sinon. Toutes les pages.
+            static double angleConnu = 0.0;
+            if (!MpgTourne::reglageAuto()) raison = "reglage manivelle pas en Automatique";
+            else if (!bridge || !bridge->connecte()) raison = "CNC12 non connecte";
+            else {
+                voulu = true;
+                if (Rot3DDialog::manuelActif()) {
+                    if (m_cacheWcs >= 1) {
+                        const OrigineEazy &o = OriginesStore::instance().at(m_cacheWcs);
+                        angleConnu = o.rotInactive ? o.spcSuspendu : m_cacheAngle;
+                    }                                   // origine illisible : dernier angle connu
+                    angle = angleConnu;
+                } else {
+                    angleConnu = 0.0;
+                }
             }
-            m_mpgTourne->piloter(voulu, angle);
+            // Anti-rebond (20/12/2026) : une lecture ratée (origine ou angle illisible
+            // un instant) ne coupe plus le mode tourné ; il faut 1 s d'affilée,
+            // sauf en quittant la page (coupure tout de suite).
+            {
+                static int nonVoulu = 0;
+                static double dernierAngle = 0.0;
+                if (voulu) { nonVoulu = 0; dernierAngle = angle; }
+                else if (m_plcRotDemande && m_currentPage == 0 && ++nonVoulu < 4) { voulu = true; angle = dernierAngle; }
+                else if (m_plcRotDemande) CrashHandler::journal("Mode tourne coupe : " + raison);
+            }
+            // 19/12/2026 : la manivelle tournée passe par le PLC (MPG piloté par le PLC,
+            // bloc EazyNC dans acorn_mill_plc.src). L'ancienne boucle (MpgClient fermé
+            // + macro G65) n'est plus utilisée.
+            m_mpgTourne->piloter(false, 0.0);
+            {
+                static int dejaOn = -1;
+                static double dejaAngle = 1e9;
+                const int on = voulu ? 1 : 0;
+                if (on != dejaOn || (voulu && std::fabs(angle - dejaAngle) > 1e-6)) {
+                    if (bridge && bridge->manivelleTourneePlc(voulu, angle)) {
+                        if (on && dejaOn != 1) for (double &c : m_plcJogCrans) c = 0.0;   // FW4..6 remis à 0
+                        dejaOn = on; dejaAngle = angle;
+                        m_plcRotDemande = (on == 1);
+                    }
+                }
+                // Défaut d'exécution PLC : état (W51) et adresse (W62) copiés par le PLC d'origine
+                if (bridge && bridge->connecte()) {
+                    static int derEtat = -2, derAdr = -2;
+                    const int etat = bridge->motPlc(51, -1), adr = bridge->motPlc(62, -1);
+                    if (etat != derEtat || adr != derAdr) {
+                        CrashHandler::journal(QString("PLC defaut : W51 (etat) = %1, W62 (adresse) = %2").arg(etat).arg(adr));
+                        derEtat = etat; derAdr = adr;
+                    }
+                }
+                // Limite dynamique (20/12/2026) : courses et échelle de position envoyées au PLC
+                if (bridge && bridge->connecte()) limitesDynamiquesPlc();
+                // Diagnostic (20/12/2026) : positions pièce et machine pendant le mode tourné
+                if (m_plcRotDemande && bridge) {
+                    static double der[6] = { 1e9, 1e9, 1e9, 1e9, 1e9, 1e9 };
+                    double v[6];
+                    for (int k = 0; k < 3; ++k) { v[k] = bridge->getWorkDro(k); v[3 + k] = bridge->getMachineDro(k); }
+                    bool change = false;
+                    for (int k = 0; k < 6; ++k) if (std::fabs(v[k] - der[k]) > 0.005) change = true;
+                    if (change) {
+                        CrashHandler::journal(QString("ROT PLC pos piece X%1 Y%2 Z%3 | machine X%4 Y%5 Z%6 | angle %7")
+                                                  .arg(v[0], 0, 'f', 3).arg(v[1], 0, 'f', 3).arg(v[2], 0, 'f', 3)
+                                                  .arg(v[3], 0, 'f', 3).arg(v[4], 0, 'f', 3).arg(v[5], 0, 'f', 3).arg(angle, 0, 'f', 4));
+                        for (int k = 0; k < 6; ++k) der[k] = v[k];
+                    }
+                }
+            }
             // Une fois connecté : si CNC12 doit avoir MpgClient (paramètre 218) et qu'il
             // manque (ex. EazyNC arrêté pendant qu'il avait la manivelle), on le relance.
             if (!m_mpgVerifie && !m_mpgTourne->actif() && bridge && bridge->connecte()) {
@@ -1025,8 +1214,12 @@ void MainWindow::construirePageManuel()
         return QString("T%1%2").arg(state.getToolNumber()).arg(desc.isEmpty() ? QString() : QString::fromUtf8(" · ") + desc);
     };
     connect(m_zoneImd, &ZoneImd::commande, this, [this](const QString &cmd) {
+        // M3 / M4 : broche en AUTO confirmée avant d'envoyer
+        avecBrocheAuto(cmd, [this, cmd]() {
         if (!bridge || !bridge->isLoaded()) { m_zoneImd->ajouterHistorique(QString::fromUtf8("CNC12 non connecté")); return; }
-        const int rc = bridge->sendMdiCommand(cmd, true);  // attend ▶ départ (comme le TNC)
+        // Envoi direct : cette version de CNC12 refuse toujours (code 1) le
+        // mode « attendre Départ cycle » de l'API
+        const int rc = bridge->sendMdiCommand(cmd, false);
         if (rc != 0) {
             const QString prog = QFileInfo(bridge->programmeCharge()).fileName();
             const QString msg = QString::fromUtf8("%1 — REFUSÉ par CNC12 (code %2) : rien n'a été exécuté. "
@@ -1038,8 +1231,7 @@ void MainWindow::construirePageManuel()
             return;
         }
         ui->txtMdiHistory->append(QString("<span style='color:#0000AA;'>%1</span>").arg(cmd.toHtmlEscaped()));
-        m_demande = "start";
-        majCouleursPupitre(true);
+        });
     });
     connect(m_zoneImd, &ZoneImd::definirOrigine, this, [this](int axe, double pos, const QString &resume, int wcs) {
         if (!bridge || !bridge->isLoaded()) { m_zoneImd->ajouterHistorique(QString::fromUtf8("CNC12 non connecté")); return; }
@@ -1153,11 +1345,61 @@ void MainWindow::construirePageManuel()
         ui->btnJogX1->setText(QString::fromUtf8("×1"));
         ui->btnJogX10->setText(QString::fromUtf8("×10"));
         ui->btnJogX100->setText(QString::fromUtf8("×100"));
+        // Disposition des axes comme CNC12 (essai façon TNC abandonné le 20/12)
         g->addWidget(ui->btnJogYPlus, 0, 1);  g->addWidget(ui->btnJogZPlus, 0, 2);
         g->addWidget(ui->btnJogXMinus, 1, 0); g->addWidget(ui->btnJogXPlus, 1, 2);
         g->addWidget(ui->btnJogYMinus, 2, 1); g->addWidget(ui->btnJogZMinus, 2, 2);
+        // x1 / x10 / x100 : vague + valeur
+        ui->btnJogX1->setIcon(iconeSvg(SVG_X1));     ui->btnJogX1->setIconSize(QSize(30, 12));
+        ui->btnJogX10->setIcon(iconeSvg(SVG_X10));   ui->btnJogX10->setIconSize(QSize(30, 12));
+        ui->btnJogX100->setIcon(iconeSvg(SVG_X100)); ui->btnJogX100->setIconSize(QSize(30, 12));
         g->addWidget(ui->btnJogX1, 3, 0); g->addWidget(ui->btnJogX10, 3, 1); g->addWidget(ui->btnJogX100, 3, 2);
-        g->addWidget(ui->btnJogIncCont, 4, 0); g->addWidget(ui->btnJogRapid, 4, 1); g->addWidget(ui->btnJogMPG, 4, 2);
+        // Boutons doubles : INC | CONT et tortue | lièvre, la moitié active allumée
+        // (un seul bouton bascule ne montrait pas clairement l'état)
+        ui->btnJogIncCont->hide(); ui->btnJogRapid->hide();
+        auto paire = [&](QPushButton *&a, QPushButton *&b, int ligne) {
+            a = new QPushButton(p); b = new QPushButton(p);
+            bouton(a, 38); bouton(b, 38);
+            auto *h = new QHBoxLayout; h->setSpacing(0); h->setContentsMargins(0, 0, 0, 0);
+            h->addWidget(a); h->addWidget(b);
+            g->addLayout(h, ligne, 0, 1, 2);
+        };
+        paire(m_btnInc, m_btnCont, 4);
+        m_btnInc->setText("INC"); m_btnCont->setText("CONT");
+        m_btnInc->setToolTip(QString::fromUtf8("Jog incrémental (un pas par appui)"));
+        m_btnCont->setToolTip(QString::fromUtf8("Jog continu"));
+        g->addWidget(ui->btnJogMPG, 4, 2);
+        // Lent / rapide : carré en diagonale au centre de la croix
+        auto *diag = new BoutonDiagonal(p);
+        // 21/12/2026 : trois avances x1 / x10 / x100. Tortue = x1 ou x10 (un clic
+        // bascule x10 <-> x1), lièvre = x100 (vitesse maxi). x1 / x10 allument la
+        // tortue, x100 le lièvre.
+        diag->clic = [this](bool rapide) {
+            if (rapide) {
+                if (jogStep == 100) return;
+                vcp->setX100(); jogStep = 100;
+            } else if (jogStep == 10) {
+                vcp->setX1(); jogStep = 1;
+            } else {
+                vcp->setX10(); jogStep = 10;
+            }
+            refreshJogSteps();
+        };
+        m_btnLentRapide = diag;
+        g->addWidget(diag, 1, 1, Qt::AlignCenter);
+        // Boutons doubles : seul un clic sur la moitié éteinte change le mode
+        auto choisir = [this](QPushButton *b, bool voulu, bool *etat, bool rapide) {
+            if (!b) return;
+            connect(b, &QPushButton::clicked, this, [this, voulu, etat, rapide]() {
+                if (*etat == voulu) return;
+                if (rapide) vcp->toggleRapid(); else vcp->toggleIncCont();
+                *etat = voulu;
+                if (!rapide && vcp) vcp->setIncremental(modeInc);
+                majCouleursPupitre(true);
+            });
+        };
+        choisir(m_btnInc,    true,  &modeInc,   false);
+        choisir(m_btnCont,   false, &modeInc,   false);
         droite->addWidget(cadreVert(p, QString::fromUtf8("Déplacement"), g));
     }
     // Avance
@@ -1182,9 +1424,13 @@ void MainWindow::construirePageManuel()
         ui->btnCycleStop->setIcon(QIcon());  ui->btnCycleStop->setText(QString::fromUtf8("Arrêt interne"));
         ui->btnCycleStart->setToolButtonStyle(Qt::ToolButtonTextOnly);
         ui->btnCycleStop->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        ui->btnFeedHold->setToolTip(QString::fromUtf8("Pause des axes (Feed Hold) — reprise avec ▶ départ"));
+        ui->btnFeedHold->setToolTip(QString::fromUtf8("Pause des axes (Feed Hold)"));
         ui->btnCycleStop->setToolTip(QString::fromUtf8("Annule le programme (Cycle Cancel) — pas de reprise"));
-        g->addWidget(ui->btnCycleStart, 0, 0); g->addWidget(ui->btnFeedHold, 0, 1);
+        // Pas de ▶ départ en Mode manuel : il lançait le programme chargé dans
+        // CNC12 (dangereux). M, S, F s'exécutent tout de suite ; le programme
+        // se lance depuis la page Exécution.
+        ui->btnCycleStart->hide();
+        g->addWidget(ui->btnFeedHold, 0, 0, 1, 2);
         g->addWidget(ui->btnCycleStop, 1, 0);  g->addWidget(ui->btnCycleReset, 1, 1);
         // POM = bouton RESET HOME du pupitre CNC12 : un appui, CNC12 refait les points de référence
         m_btnPom = new QPushButton(QString::fromUtf8("⌂ POM  (points de référence)"), p);
@@ -1219,12 +1465,17 @@ void MainWindow::ajouterMessageCnc(const QString &brut)
         while (m_histMsg.size() > 100) m_histMsg.removeLast();
     }
     m_dernierMsg = QDateTime::currentDateTime().toString("HH:mm:ss") + "  " + msg;
-    m_demande = demandeDepuisMessage(msg);
+    // Messages rejoués depuis msg_log.txt au démarrage d'EazyNC : historique
+    // seulement, ils ne redemandent pas RESET (CNC12 a pu être remis en marche
+    // depuis). L'état réel (SV_STOP) décide.
+    const QString dem = demandeDepuisMessage(msg);
+    if (!m_rejeuMsgLog) m_demande = dem;
+    const bool afficherDemande = !dem.isEmpty() && !m_rejeuMsgLog;
     if (m_lblMsgDernier) {
         static const QHash<QString, QString> nom = {
             { "reset", "RESET" }, { "start", QString::fromUtf8("DÉPART CYCLE") }, { "hold", "STOP" } };
-        if (!m_demande.isEmpty()) {
-            m_lblMsgDernier->setText(QString::fromUtf8("⚠  %1      → appuyer sur %2").arg(msg.toHtmlEscaped(), nom.value(m_demande)));
+        if (afficherDemande) {
+            m_lblMsgDernier->setText(QString::fromUtf8("⚠  %1      → appuyer sur %2").arg(msg.toHtmlEscaped(), nom.value(dem)));
             Theme::poser(m_lblMsgDernier, "QLabel{background:#FAEEDA;color:#633806;border:1px solid #EF9F27;"
                                            "border-radius:4px;padding:5px 8px;font-size:10pt;font-weight:bold;}");
         } else {
@@ -1267,7 +1518,9 @@ void MainWindow::majCouleursPupitre(bool forcer)
             cw      = bridge->voyant(OUT_CW);
             ccw     = bridge->voyant(OUT_CCW);
             modeInc   = bridge->voyant(OUT_INCR);
-            modeRapid = bridge->voyant(OUT_RAPIDE);
+            // Voyant 1094 allumé = jog LENT (PLC Centroid : SET à la mise sous tension
+            // si le rapide n'est pas le défaut, SET au palpeur déclenché) : inversé ici
+            modeRapid = !bridge->voyant(OUT_RAPIDE);
             modeMPG   = bridge->voyant(OUT_MPG);
             modeMan   = !bridge->voyant(OUT_AUTO);
             if (bridge->voyant(OUT_X1)) jogStep = 1;
@@ -1279,7 +1532,16 @@ void MainWindow::majCouleursPupitre(bool forcer)
             static int stopAvant = -1;
             if (int(enStop) != stopAvant) { stopAvant = enStop; qDebug() << "[CNC12] SV_STOP =" << enStop; }
             if (enStop) m_demande = "reset";                 // clignote jusqu'à ce que CNC12 soit vraiment prêt
-            else if (m_demande == "reset") m_demande.clear();
+            else if (m_demande == "reset") {
+                m_demande.clear();
+                if (m_lblMsgDernier && m_lblMsgDernier->text().contains(QString::fromUtf8("→ appuyer sur RESET"))) {
+                    const QString t = m_dernierMsg.mid(m_dernierMsg.indexOf("  ") + 2);
+                    const auto col = couleurMessage(t);
+                    m_lblMsgDernier->setText(t.toHtmlEscaped());
+                    Theme::poser(m_lblMsgDernier, QString("QLabel{background:%1;color:%2;border-radius:4px;padding:5px 8px;font-size:10pt;}")
+                                                   .arg(col.first, col.second));
+                }
+            }
             m_cncEnStop = enStop;
         } else {
             hold = false; broche = false; cw = false; ccw = false;
@@ -1315,8 +1577,33 @@ void MainWindow::majCouleursPupitre(bool forcer)
     poser(ui->btnJogX1,   BLEU, jogStep == 1);
     poser(ui->btnJogX10,  BLEU, jogStep == 10);
     poser(ui->btnJogX100, BLEU, jogStep == 100);
-    poser(ui->btnJogIncCont, BLEU, modeInc);
-    poser(ui->btnJogRapid, ORANGE, modeRapid);
+    auto poserMoitie = [&](QPushButton *b, const char *couleur, bool actif, bool gauche) {
+        if (!b) return;
+        const QString st = styleMoitie(couleur, actif, gauche);
+        if (!forcer && m_styleBtn.value(b) == st) return;
+        m_styleBtn[b] = st;
+        Theme::poser(b, st);
+    };
+    // Couleur des dessins : foncé sur fond clair / vert / orange, blanc sur bleu,
+    // clair sur bouton éteint en mode sombre (sinon invisibles)
+    auto poserIcone = [&](QAbstractButton *b, const char *svg, const char *couleur, bool allume) {
+        if (!b) return;
+        QString c = "#2b2b2b";
+        if (allume && couleur && QString(couleur) == BLEU) c = "#FFFFFF";
+        else if (!allume && Theme::sombre()) c = "#E6E6E6";
+        if (!forcer && b->property("icoCouleur").toString() == c) return;
+        b->setProperty("icoCouleur", c);
+        b->setIcon(iconeSvg(svg, c));
+    };
+    poserIcone(ui->btnJogX1,   SVG_X1,   BLEU, jogStep == 1);
+    poserIcone(ui->btnJogX10,  SVG_X10,  BLEU, jogStep == 10);
+    poserIcone(ui->btnJogX100, SVG_X100, BLEU, jogStep == 100);
+    if (m_btnLentRapide) {
+        static_cast<BoutonDiagonal *>(m_btnLentRapide)->setRapide(jogStep == 100);
+        if (forcer) m_btnLentRapide->update();     // changement de thème
+    }
+    poserMoitie(m_btnInc,    BLEU,   modeInc,    true);
+    poserMoitie(m_btnCont,   BLEU,   !modeInc,   false);
     poser(ui->btnJogMPG,   BLEU, modeMPG);
     for (QWidget *b : { (QWidget*)ui->btnJogXPlus, (QWidget*)ui->btnJogXMinus, (QWidget*)ui->btnJogYPlus,
                         (QWidget*)ui->btnJogYMinus, (QWidget*)ui->btnJogZPlus, (QWidget*)ui->btnJogZMinus })
@@ -1444,12 +1731,26 @@ void MainWindow::setupVcp()
     connect(ui->btnMdiSpindleStart, &QToolButton::clicked, this, [this](){ vcp->spindleStart(); });
 
     // ── CYCLE Manuel ──────────────────────────────────────────
-    connect(ui->btnCycleStart, &QToolButton::clicked, this, [this](){ vcp->cycleStart(); });
+    // ▶ départ du Mode manuel : ne lance JAMAIS le programme chargé dans
+    // CNC12 (avant : il le démarrait, c'était dangereux). Il reprend
+    // seulement un mouvement en cours arrêté par HOLD. Le programme se
+    // lance depuis la page Exécution.
+    connect(ui->btnCycleStart, &QToolButton::clicked, this, [this](){
+        if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) { vcp->cycleStart(); return; }
+        ajouterMessageCnc(QString::fromUtf8("▶ départ : rien à reprendre. En Mode manuel, il ne lance pas le programme "
+                                            "(la commande Broche s'exécute tout de suite ; le programme se lance depuis la page Exécution)."));
+    });
     connect(ui->btnCycleStop,  &QToolButton::clicked, this, [this](){ vcp->cycleStop(); });
     connect(ui->btnCycleReset, &QPushButton::clicked, this, [this](){ vcp->reset(); });
 
     // ── CYCLE MDI ────────────────────────────────────────────
-    connect(ui->btnMdiCycleStart, &QToolButton::clicked, this, [this](){ vcp->cycleStart(); });
+    // ▶ départ de la page MDI : exécute la ligne choisie du programme MDI.
+    // Il ne lance JAMAIS le programme chargé dans CNC12 ; il reprend
+    // seulement un mouvement en cours arrêté par HOLD.
+    connect(ui->btnMdiCycleStart, &QToolButton::clicked, this, [this](){
+        if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) { vcp->cycleStart(); return; }
+        if (m_mdi) m_mdi->executerLigne();
+    });
     connect(ui->btnMdiCycleStop,  &QToolButton::clicked, this, [this](){ vcp->cycleStop(); });
     connect(ui->btnMdiCycleReset, &QPushButton::clicked, this, [this](){ vcp->reset(); });
 }
@@ -1457,17 +1758,114 @@ void MainWindow::setupVcp()
 // ─────────────────────────────────────────────────────────────
 //  MDI — saisie et validation de commande
 // ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+//  M3 / M4 : la macro M3/M4 de CNC12 attend en boucle la broche en AUTO
+//  (« Select Auto Spindle ») et bloque tout derrière. Le bouton AUTO/MAN
+//  est une BASCULE, et la carte Acorn remet le correcteur broche à 10 %
+//  à chaque passage en MAN (100 % en AUTO). Donc : on lit l'état avec la
+//  même variable que la macro (#61058), on n'appuie QUE si la broche est
+//  vraiment en MAN, et on n'envoie la commande qu'une fois AUTO confirmé.
+// ─────────────────────────────────────────────────────────────
+// État AUTO de la broche : #61058 si l'API le donne, sinon le voyant OUT1058
+// (le même que celui qui affiche AUTO/MAN dans le pupitre). 1 = AUTO, 0 = MAN, -1 = inconnu.
+int MainWindow::etatBrocheAuto() const
+{
+    if (!bridge || !bridge->isLoaded()) return -1;
+    const double v = bridge->variableSysteme(61058, -1.0);
+    if (v > -0.5) return v >= 0.5 ? 1 : 0;
+    return bridge->voyant(1058) ? 1 : 0;
+}
+
+void MainWindow::avecBrocheAuto(const QString &cmd, std::function<void()> suite)
+{
+    static const QRegularExpression reM34("(^|[^0-9])M0*[34](?![0-9])", QRegularExpression::CaseInsensitiveOption);
+    if (!cmd.contains(reM34) || !bridge || !bridge->isLoaded()) { suite(); return; }
+    if (etatBrocheAuto() != 0) { suite(); return; }             // AUTO (ou inconnu) : on envoie
+    // MAN : on ne touche JAMAIS au bouton AUTO/MAN (il remet le correcteur à 10 %)
+    ajouterMessageCnc(QString::fromUtf8("Broche en MAN : passe en AUTO, puis renvoie %1").arg(cmd));
+}
+
+void MainWindow::verifBrocheAuto(const QString &cmd, std::function<void()> suite, int essai)
+{
+    if (etatBrocheAuto() == 1) {
+        modeMan = false;
+        refreshManAuto();
+        suite();
+        return;
+    }
+    if (essai >= 15) {                                          // 1,5 s sans AUTO : on n'envoie rien, on ne rebascule pas
+        ajouterMessageCnc(QString::fromUtf8("AUTO non confirmé : %1 n'est pas envoyé. Vérifie le bouton AUTO/MAN.").arg(cmd));
+        return;
+    }
+    QTimer::singleShot(100, this, [this, cmd, suite, essai]{ verifBrocheAuto(cmd, suite, essai + 1); });
+}
+
 void MainWindow::setupMdi()
 {
-    // Valider avec bouton OU touche Enter
-    auto sendMdi = [this](){
-        QString cmd = ui->txtMdiInput->text().trimmed();
-        if (cmd.isEmpty()) return;
-        sendCommand(cmd);
-        ui->txtMdiInput->clear();
+    // ── Programme MDI façon $MDI de la TNC (remplace la saisie d'une ligne) ──
+    //  Plusieurs lignes gardées, ligne choisie au clic ou aux flèches,
+    //  exécution pas à pas, softkeys de saisie G0/G1/G2-G3/S M/T M6/G54.
+    m_mdi = new MdiEditor(ui->pageMdi);
+    ui->txtMdiInput->hide();
+    ui->btnMdiSend->hide();
+    for (QLabel *l : ui->pageMdi->findChildren<QLabel*>()) {
+        if (l->text() == QLatin1String("Commande G-code :")) l->hide();
+        else if (l->text() == QLatin1String("Historique MDI")) l->setText(QString::fromUtf8("Journal (lignes envoyées)"));
+    }
+    // Le programme MDI prend le centre de la page, en grand (comme un
+    // éditeur) ; à gauche les cotes et le journal des lignes envoyées
+    std::function<QBoxLayout*(QLayout*)> chercher = [&](QLayout *lay) -> QBoxLayout* {
+        if (!lay) return nullptr;
+        if (auto *b = qobject_cast<QBoxLayout*>(lay); b && b->indexOf(ui->txtMdiHistory) >= 0) return b;
+        for (int i = 0; i < lay->count(); ++i)
+            if (QBoxLayout *r = chercher(lay->itemAt(i)->layout())) return r;
+        return nullptr;
     };
-    connect(ui->btnMdiSend,  &QPushButton::clicked, this, sendMdi);
-    connect(ui->txtMdiInput, &QLineEdit::returnPressed, this, sendMdi);
+    auto *pageLay = qobject_cast<QBoxLayout*>(ui->pageMdi->layout());
+    QBoxLayout *centre = (pageLay && pageLay->count() > 1) ? qobject_cast<QBoxLayout*>(pageLay->itemAt(1)->layout()) : nullptr;
+    if (centre) {
+        for (int i = centre->count() - 1; i >= 0; --i)      // le vide du bas laisse la place
+            if (centre->itemAt(i)->spacerItem()) delete centre->takeAt(i);
+        centre->addWidget(m_mdi, 1);
+        pageLay->setStretch(0, 2);
+        pageLay->setStretch(1, 5);
+        if (QBoxLayout *gauche = chercher(pageLay)) gauche->setStretchFactor(ui->txtMdiHistory, 1);
+    } else if (QBoxLayout *col = chercher(ui->pageMdi->layout())) {
+        const int i = col->indexOf(ui->txtMdiHistory);   // repli : colonne de gauche
+        col->insertWidget(qMax(0, i - 1), m_mdi, 1);
+        ui->txtMdiHistory->setMaximumHeight(110);
+    }
+
+    // Softkeys du MDI : une page de plus dans la pile
+    ui->softkeyStack->addWidget(m_mdi->barreSoftkeys());
+    m_skIdxMdi = ui->softkeyStack->indexOf(m_mdi->barreSoftkeys());
+
+    // Une ligne à exécuter : CNC12 attend ▶ Départ cycle (comme la TNC)
+    connect(m_mdi, &MdiEditor::commande, this, [this](const QString &cmd) {
+        // M3 / M4 : broche en AUTO confirmée avant d'envoyer
+        avecBrocheAuto(cmd, [this, cmd]() {
+        if (!bridge || !bridge->isLoaded()) {
+            ui->txtMdiHistory->append(QString::fromUtf8("<span style='color:#C62828;font-weight:bold;'>%1 — CNC12 non connecté : rien envoyé</span>")
+                                          .arg(cmd.toHtmlEscaped()));
+            m_mdi->ligneEnvoyee(false);
+            return;
+        }
+        // Exécution directe (CNC12 refuse le mode « attendre Départ cycle »)
+        const int rc = bridge->sendMdiCommand(cmd, false);
+        if (rc != 0) {
+            const QString prog = QFileInfo(bridge->programmeCharge()).fileName();
+            const QString msg = QString::fromUtf8("%1 — REFUSÉ par CNC12 (code %2) : rien n'a été exécuté. "
+                                                  "N'appuie PAS sur Départ cycle : ça lancerait le programme chargé%3.")
+                                    .arg(cmd, QString::number(rc), prog.isEmpty() ? QString() : QString::fromUtf8(" « %1 »").arg(prog));
+            ui->txtMdiHistory->append(QString("<span style='color:#C62828;font-weight:bold;'>⚠ %1</span>").arg(msg.toHtmlEscaped()));
+            ajouterMessageCnc(QString::fromUtf8("⚠ MDI ") + msg);
+            m_mdi->ligneEnvoyee(false);
+            return;
+        }
+        ui->txtMdiHistory->append(QString::fromUtf8("<span style='color:#0000AA;'>%1</span>").arg(cmd.toHtmlEscaped()));
+        m_mdi->ligneEnvoyee(true);
+        });
+    });
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1515,9 +1913,14 @@ void MainWindow::setupSoftkeys()
     // ── Manuel : M / S / F ───────────────────────────────────
     // Ces commandes utilisent CNC_Job_RunCommand
     // Format: "M8" / "S1000" / "F500"
-    connect(ui->sk_M_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisir('M'); });
-    connect(ui->sk_S_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisir('S'); });
-    connect(ui->sk_F_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisir('F'); });
+    // Une seule commande manuelle : la broche (S ? puis M3 / M4 / M5),
+    // guidée comme le MDI. Plus de M / S / F séparés, plus d'avance F.
+    ui->sk_M_0->setText(QString::fromUtf8("Broche\nS · M3/M4/M5"));
+    connect(ui->sk_M_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisirBroche(); });
+    ui->sk_S_0->setText(QString());
+    ui->sk_S_0->setEnabled(false);
+    ui->sk_F_0->setText(QString());
+    ui->sk_F_0->setEnabled(false);
     // Palpage manuel (tangence avec rayon outil, centrage cavité / îlot)
     ui->sk_orig_0->setText(QString::fromUtf8("Palpage\nmanuel"));
     connect(ui->sk_orig_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->palpage(); });
@@ -2133,8 +2536,9 @@ void MainWindow::switchPage(int index)
         ui->softkeyStack->setCurrentIndex(m_skIdxConfig);
         if (m_configPage) m_configPage->majInfos();
     } else {
-        // MDI(3)→5  Sim(4)→6  Fichiers(5)→7
-        ui->softkeyStack->setCurrentIndex(index + 2);
+        // MDI(3)→ softkeys du programme MDI  Sim(4)→6  Fichiers(5)→7
+        if (index == 3 && m_skIdxMdi >= 0) ui->softkeyStack->setCurrentIndex(m_skIdxMdi);
+        else ui->softkeyStack->setCurrentIndex(index + 2);
         // Pour la page fichiers, les softkeys sont dans FileBrowserPage elle-meme
     }
 
@@ -2430,18 +2834,39 @@ void MainWindow::refreshMessages()
             int dep = -1;
             for (int i = lignes.size() - 1; i >= 0; --i)
                 if (lignes[i].contains(" 199 CNC Started")) { dep = i; break; }
-            static const QRegularExpression reL(R"(^\(\d+\)\s+\S+\s+\d+:\d+:\d+\s+(\d+ .+)$)");
+            static const QRegularExpression reL(R"(^\(\d+\)\s+\S+\s+\d+:\d+:\d+\s+(\d+ .+|PLC Program change.+)$)");
             if (dep >= 0)
                 for (int i = dep + 1; i < lignes.size(); ++i) {
                     const auto m = reL.match(lignes[i].trimmed());
                     if (!m.hasMatch()) continue;
                     const QString t = m.captured(1).trimmed();
                     if (t.startsWith("199 ") || t == last) continue;   // pas de doublon
+                    if (t.startsWith("PLC Program change")) { avertirPlcModifie(); continue; }
                     if (t.startsWith("9039 ")) m_pomRequise = true;     // CNC12 a été éteint
                     if (t.contains("(n50001)")) m_pomRequise = false;   // POM refaites depuis (X en dernier)
+                    m_rejeuMsgLog = true;
                     ajouterMessageCnc(t);
+                    m_rejeuMsgLog = false;
                     last = t;
                 }
+        }
+    }
+    // Fin de msg_log.txt surveillée (toutes les 2 s) : l'avertissement « PLC
+    // modifié » de CNC12 (fenêtre « F1 pour continuer ») n'arrive pas par l'API.
+    {
+        static QElapsedTimer t;
+        static qint64 taille = -1;
+        if (!t.isValid() || t.elapsed() > 2000) {
+            t.start();
+            QFile f("C:/cncm/msg_log.txt");
+            const qint64 n = f.size();
+            if (taille < 0 || n < taille) taille = n;          // 1er passage (lu au-dessus) ou fichier recréé
+            else if (n > taille && f.open(QIODevice::ReadOnly)) {
+                f.seek(taille);
+                const QString neuf = QString::fromLocal8Bit(f.readAll());
+                taille = n;
+                if (neuf.contains("PLC Program change")) avertirPlcModifie();
+            }
         }
     }
     // Lecture de la fenêtre messages de CNC12 : ~300 ms à chaque fois (elle
@@ -3142,6 +3567,20 @@ void MainWindow::reglagesMachine()
 //  référencée) : cadre d'avertissement + bouton POM qui clignote.
 //  Si CNC12 demande d'abord un RESET, le RESET clignote avant.
 // ═══════════════════════════════════════════════════════════════
+// CNC12 a détecté un PLC modifié (20/12/2026). Il l'affiche dans une fenêtre
+// à lui (« appuyer sur F1 pour continuer ») que l'API ne transmet pas : on le
+// dit ici, avec son conseil (redémarrer la commande).
+void MainWindow::avertirPlcModifie()
+{
+    static QElapsedTimer dernier;
+    if (dernier.isValid() && dernier.elapsed() < 30000) return;   // une fois par démarrage
+    dernier.start();
+    ajouterMessageCnc(TRF("CNC12 : programme PLC modifié détecté. CNC12 conseille de redémarrer la commande "
+                          "(couper puis remettre la carte), sinon résultats imprévisibles. "
+                          "Si CNC12 affiche son avertissement, appuyer sur F1 dans CNC12 pour continuer."));
+    CrashHandler::journal("Avertissement CNC12 : PLC modifie (msg_log)");
+}
+
 void MainWindow::majCadrePom(bool pomFaites)
 {
     // POM lancées depuis EazyNC : finies quand le cycle s'arrête (ou fin de course X atteinte)
@@ -3204,10 +3643,21 @@ void MainWindow::majCadrePom(bool pomFaites)
                                 "Veuillez passer sur les <b>points de référence machine (POM)</b> avant tout déplacement."));
     if (auto *b = m_cadrePom->findChild<QPushButton*>("bPom")) b->setEnabled(!resetDemande);
     QWidget *hote = m_cadrePom->parentWidget();
-    const int w = qMin(620, hote->width() - 40);
-    m_cadrePom->setFixedWidth(w);
-    m_cadrePom->adjustSize();
-    m_cadrePom->move((hote->width() - w) / 2, qMax(20, (hote->height() - m_cadrePom->height()) / 3));
+    // Placé dans la zone sombre sous « Commande manuelle » (20/12/2026) :
+    // les messages CNC12 au-dessus restent visibles
+    QWidget *zone = (m_zoneImd && m_zoneImd->isVisible()) ? m_zoneImd->zoneHistorique() : nullptr;
+    if (zone && zone->isVisible() && zone->width() > 200) {
+        const QRect r(zone->mapTo(hote, QPoint(0, 0)), zone->size());
+        const int w = qMin(620, r.width() - 16);
+        m_cadrePom->setFixedWidth(w);
+        m_cadrePom->adjustSize();
+        m_cadrePom->move(r.x() + (r.width() - w) / 2, r.y() + 8);
+    } else {
+        const int w = qMin(620, hote->width() - 40);
+        m_cadrePom->setFixedWidth(w);
+        m_cadrePom->adjustSize();
+        m_cadrePom->move((hote->width() - w) / 2, qMax(20, (hote->height() - m_cadrePom->height()) / 3));
+    }
     m_cadrePom->show();
     m_cadrePom->raise();
 }
@@ -3253,8 +3703,214 @@ void MainWindow::ouvrirOrigines()
 //  est contrôlé contre les courses de CNC12 (marge 0,5 mm) ; un déplacement
 //  qui sortirait est raccourci pour s'arrêter à la marge, puis refusé.
 // ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+//  Jog tourné par le PLC (19/12/2026) : quand le bloc EazyNC du PLC tient
+//  les manivelles en mode PLC (W117 = 1, W119 = 0), CNC12 n'accepte plus
+//  ni jog ni IMD. Le jog passe alors par des « crans » envoyés au PLC
+//  (skinning FW4 = X pièce, FW5 = Y pièce, FW6 = Z) : le PLC les tourne de
+//  l'angle et la carte déplace les axes comme avec la manivelle.
+//  1 cran = multiplicateur × 0,001 mm (×1 / ×10 / ×100).
+// ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+//  Limite dynamique du mode tourné (20/12/2026). Le PLC compare la position
+//  machine (SV_MACHINE_POSITION_AXIS_n, copiée dans FW38..40) aux courses et
+//  bloque TOUT le mouvement tourné qui pousse un axe vers sa limite (sinon
+//  l'axe en butée s'arrête et l'autre continue). EazyNC lui donne les courses
+//  en mm (skinning FW4,5,6,9,10,11) et l'échelle position/mm x1000 (W3..5), mesurée
+//  ici en comparant FW38..40 au DRO machine. Le PLC met W126 = axes bloqués.
+// ─────────────────────────────────────────────────────────────
+void MainWindow::limitesDynamiquesPlc()
+{
+    // Version H du PLC (20/12/2026) : X et Y seulement, tout dans l'unité de
+    // SV_MACHINE_POSITION (le PLC ne fait aucune division). EazyNC mesure
+    // l'échelle (unités par mm et sens) en comparant la copie PLC (FW38 / FW39)
+    // au DRO machine, puis envoie : FW4/5 = X min/max, FW6/7 = Y min/max,
+    // FW8/9 = unités par mm, W3/W4 = sens, W5 = 1 (contrôle actif).
+    const MachineGeo &g = MachineGeo::i();
+    static double echelle[2] = { 0, 0 };
+    static int source = 0;                       // 1 : ABS_POS_0/1, 2 : ABS_POS_1/2, 3 : MACHINE_POSITION_1/2
+    static int dernierBloque = 0;
+    {   // cadence réelle du PLC (W60, mesurée par le PLC) -> FW_10 = secondes par cycle.
+        // Le PLC ne divise jamais par une variable : EazyNC fait la division.
+        static QElapsedTimer tHz, tEnvoi;
+        const int hz = bridge->motPlc(60, 0);
+        if (!tEnvoi.isValid() || tEnvoi.elapsed() > 2000) {
+            tEnvoi.start();
+            bridge->ecrireSkinFlottant(10, (hz >= 20 && hz <= 5000) ? 1.0 / hz : 0.0);
+        }
+        if (!tHz.isValid() || tHz.elapsed() > 30000) {
+            tHz.start();
+            CrashHandler::journal(QString("Cadence PLC : %1 cycles/s").arg(hz));
+        }
+        // Écart réel du dernier mouvement tourné, mesuré par le PLC (W17, microns) :
+        // journalisé quand la valeur ne bouge plus depuis 1,5 s.
+        static int ecartVu = -1, ecartNote = 0;
+        static QElapsedTimer tEcart;
+        const int ecart = bridge->motPlc(17, 0);
+        if (ecart != ecartVu) { ecartVu = ecart; tEcart.start(); }
+        else if (ecart > 0 && ecart != ecartNote && tEcart.isValid() && tEcart.elapsed() > 1500) {
+            ecartNote = ecart;
+            CrashHandler::journal(QString("Ecart reel mouvement tourne : %1 mm maxi, %2 mm a l'arret, longueur %3 mm")
+                                      .arg(ecart / 1000.0, 0, 'f', 3).arg(bridge->motPlc(24, 0) / 1000.0, 0, 'f', 3)
+                                      .arg(bridge->motPlc(25, 0) / 100.0, 0, 'f', 2));
+        }
+    }
+    if (g.prisOrigine && g.coursesOk) {
+        const double dx = bridge->getMachineDro(0), dy = bridge->getMachineDro(1);
+        // W128 = ABS_POS_0, W44 = ABS_POS_1, W45 = ABS_POS_2, W46/47 = MACHINE_POSITION_1/2 (W1..W128 seulement)
+        const int w[5] = { bridge->motPlc(128, 0), bridge->motPlc(44, 0), bridge->motPlc(45, 0),
+                           bridge->motPlc(46, 0), bridge->motPlc(47, 0) };
+        // Choix de la source : les deux échelles non nulles et de même valeur absolue (±5 %)
+        if (std::fabs(dx) > 5.0 && std::fabs(dy) > 5.0) {
+            const int pa[3][2] = { { 0, 1 }, { 1, 2 }, { 3, 4 } };
+            for (int c = 0; c < 3; ++c) {
+                const double sx = w[pa[c][0]] / dx, sy = w[pa[c][1]] / dy;
+                const double ax = std::fabs(sx), ay = std::fabs(sy);
+                if (ax > 0.1 && ay > 0.1 && std::fabs(ax - ay) < 0.05 * qMax(ax, ay)) {
+                    if (source != c + 1) CrashHandler::journal(QString("Limite dynamique : source de position %1 choisie (echelle X %2, Y %3)").arg(c + 1).arg(sx).arg(sy));
+                    source = c + 1; echelle[0] = sx; echelle[1] = sy;
+                    // Source 3 = position machine en mm : échelle exactement ±1 (les
+                    // mots entiers tronquent au mm, d'où 0,85 / 0,92 mesurés le 20/12)
+                    if (source == 3) { echelle[0] = sx > 0 ? 1.0 : -1.0; echelle[1] = sy > 0 ? 1.0 : -1.0; }
+                    break;
+                }
+            }
+        }
+        static QElapsedTimer depuisEnvoi;
+        const bool pret = source != 0;
+        if (!pret) {
+            static QElapsedTimer t;
+            if (!t.isValid() || t.elapsed() > 10000) {
+                t.start();
+                CrashHandler::journal(QString("Limite dynamique : pas de source de position (DRO X %1 Y %2 ; W128 W44 W45 W46 W47 = %3 %4 %5 %6 %7)")
+                                          .arg(dx).arg(dy).arg(w[0]).arg(w[1]).arg(w[2]).arg(w[3]).arg(w[4]));
+            }
+        }
+        if (pret && (!depuisEnvoi.isValid() || depuisEnvoi.elapsed() > 2000)) {
+            depuisEnvoi.start();
+            bool ok = true;
+            for (int k = 0; k < 2; ++k) {
+                const double a = g.cMin[k] * echelle[k], b = g.cMax[k] * echelle[k];
+                ok &= bridge->ecrireSkinFlottant(4 + 2 * k, qMin(a, b));
+                ok &= bridge->ecrireSkinFlottant(5 + 2 * k, qMax(a, b));
+                ok &= bridge->ecrireSkinFlottant(8 + k, std::fabs(echelle[k]));
+                ok &= bridge->ecrireSkinMot(3 + k, echelle[k] > 0 ? 1 : -1);
+            }
+            ok &= bridge->ecrireSkinMot(6, source);
+            ok &= bridge->ecrireSkinMot(5, 1);
+            static bool dejaDit = false;
+            if (!ok || !dejaDit) {
+                CrashHandler::journal(QString("Limite dynamique PLC : courses X %1/%2 Y %3/%4 mm, echelle %5 %6, source %7 -> %8")
+                                          .arg(g.cMin[0]).arg(g.cMax[0]).arg(g.cMin[1]).arg(g.cMax[1])
+                                          .arg(echelle[0]).arg(echelle[1]).arg(source).arg(ok ? "ok" : "ECHEC"));
+                dejaDit = ok;
+            }
+        }
+    }
+    const int bloque = bridge->motPlc(127, 0);
+    if (bloque > 0 && bloque != dernierBloque) {
+        QStringList axes;
+        if (bloque & 1) axes << "X";
+        if (bloque & 2) axes << "Y";
+        if (bloque & 4) axes << "Z";
+        ajouterMessageCnc(TRF("EazyNC : limite dynamique axe %1 atteinte, mouvement tourné bloqué").arg(axes.join(", ")));
+        CrashHandler::journal(QString("Limite dynamique atteinte : W127 = %1").arg(bloque));
+    }
+    if (bloque >= 0) dernierBloque = bloque;
+}
+
+bool MainWindow::plcRotActif()
+{
+    if (!bridge || !bridge->connecte() || !m_plcRotDemande) return false;
+    // Diagnostic : état vu dans le PLC (W117 = voulu, W119 = coupure en cours)
+    CrashHandler::journal(QString("Jog PLC : demande EazyNC oui, W116..W120 = %1 %2 %3 %4 %5")
+                              .arg(bridge->motPlc(116)).arg(bridge->motPlc(117)).arg(bridge->motPlc(118))
+                              .arg(bridge->motPlc(119)).arg(bridge->motPlc(120)));
+    return true;
+}
+
+void MainWindow::jogPlc(int axe, int signe, bool presse)
+{
+    if (!presse) {                                         // relâché : on n'envoie plus rien
+        if (axe == m_plcJogAxe && m_plcJogTimer) m_plcJogTimer->stop();
+        if (axe == m_plcJogAxe) {
+            CrashHandler::journal(QString("Jog PLC %1 relache : %2 mm envoyes").arg(QChar("XYZ"[axe])).arg(m_plcJogEnvoye, 0, 'f', 3));
+            m_plcJogAxe = -1;
+        }
+        return;
+    }
+    if (modeInc) {                                         // INCR : un cran = un pas
+        m_plcJogCrans[axe] += signe;
+        bridge->jogPlc(axe, m_plcJogCrans[axe]);
+        CrashHandler::journal(QString("Jog PLC %1%2 pas (x%3)").arg(QChar("XYZ"[axe])).arg(signe > 0 ? "+" : "-").arg(jogStep));
+        return;
+    }
+    // CONT : on avance la cible tant que la touche est tenue, sans prendre
+    // plus de 0,2 mm d'avance sur la machine, et jusqu'aux courses (marge 0,5 mm)
+    const MachineGeo &g = MachineGeo::i();
+    if (!g.prisOrigine || !g.coursesOk) {
+        ajouterMessageCnc(TRF("EazyNC : jog refusé, courses machine inconnues (faire la POM)"));
+        return;
+    }
+    const int no = bridge->wcsActif();
+    double angleCnc = 0.0;
+    if (no >= 1) bridge->lireAngleCsr(no, angleCnc);
+    const OrigineEazy &o = OriginesStore::instance().at(qMax(1, no));
+    const double a = qDegreesToRadians(o.rotInactive ? o.spcSuspendu : angleCnc);
+    double u[3] = { 0, 0, 0 };
+    if (axe == 0)      { u[0] =  std::cos(a); u[1] = std::sin(a); }
+    else if (axe == 1) { u[0] = -std::sin(a); u[1] = std::cos(a); }
+    else                 u[2] = 1.0;
+    double lMax = 10000.0;
+    for (int k = 0; k < 3; ++k) {
+        u[k] *= signe;
+        m_plcJogU[k] = u[k];
+        m_plcJogDep[k] = bridge->getMachineDro(k);
+        if (std::fabs(u[k]) < 1e-12) continue;
+        const double lo = g.cMin[k] + 0.5, hi = g.cMax[k] - 0.5;
+        lMax = qMin(lMax, ((u[k] > 0 ? hi : lo) - m_plcJogDep[k]) / u[k]);
+    }
+    if (lMax < 0.001) {
+        ajouterMessageCnc(TRF("EazyNC : fin de course, jog %1 arrêté à 0,5 mm de la limite").arg(QChar("XYZ"[axe])));
+        return;
+    }
+    m_plcJogAxe = axe; m_plcJogSigne = signe;
+    m_plcJogMax = lMax;
+    m_plcJogEnvoye = 0.0;
+    m_plcJogBase = m_plcJogCrans[axe];
+    m_plcJogMmCran = qMax(1, jogStep) * 0.001;
+    m_plcJogV = (modeRapid ? 2000.0 : 500.0) / 60.0;      // mm/s
+    m_plcJogT.start();
+    if (!m_plcJogTimer) {
+        m_plcJogTimer = new QTimer(this);
+        connect(m_plcJogTimer, &QTimer::timeout, this, &MainWindow::ticJogPlc);
+    }
+    CrashHandler::journal(QString("Jog PLC %1%2 continu, %3 mm/min, max %4 mm")
+                              .arg(QChar("XYZ"[axe])).arg(signe > 0 ? "+" : "-").arg(m_plcJogV * 60.0).arg(lMax, 0, 'f', 1));
+    m_plcJogTimer->start(30);
+}
+
+void MainWindow::ticJogPlc()
+{
+    if (m_plcJogAxe < 0 || !bridge || !bridge->connecte()) { if (m_plcJogTimer) m_plcJogTimer->stop(); return; }
+    const double dt = m_plcJogT.restart() / 1000.0;
+    double fait = 0.0;                                     // chemin parcouru le long de la direction
+    for (int k = 0; k < 3; ++k) fait += (bridge->getMachineDro(k) - m_plcJogDep[k]) * m_plcJogU[k];
+    const double avanceMax = qMax(0.2, m_plcJogV * 0.1);
+    double cible = qMin(m_plcJogEnvoye + m_plcJogV * qMin(dt, 0.1), m_plcJogMax);
+    cible = qMin(cible, fait + avanceMax);
+    if (cible <= m_plcJogEnvoye) return;
+    m_plcJogEnvoye = cible;
+    const int axe = m_plcJogAxe;
+    m_plcJogCrans[axe] = m_plcJogBase + m_plcJogSigne * std::floor(m_plcJogEnvoye / m_plcJogMmCran);
+    bridge->jogPlc(axe, m_plcJogCrans[axe]);
+}
+
 void MainWindow::jogAxe(int axe, int signe, bool presse)
 {
+    // Mode tourné par le PLC (20/12/2026) : jog CNC12 normal (VCP). Le PLC
+    // voit la touche, la tourne de l'angle et déplace les axes lui-même,
+    // comme pour le VCP, le clavier et les touches de la manivelle.
     const int s = signe > 0 ? 0 : 1;
     if (m_mpgTourne && m_mpgTourne->actif()) {          // la boucle de la manivelle tient CNC12
         if (presse) {
@@ -3267,7 +3923,7 @@ void MainWindow::jogAxe(int axe, int signe, bool presse)
         // Décision sans interroger CNC12 (valeurs relues chaque seconde) : le bouton
         // s'allume tout de suite, le déplacement est préparé juste après.
         bool tourne = false;
-        if (axe < 2 && !modeMPG && Rot3DDialog::manuelActif() && m_cacheWcs >= 1) {
+        if (axe < 2 && !m_plcRotDemande && !modeMPG && Rot3DDialog::manuelActif() && m_cacheWcs >= 1) {
             const OrigineEazy &o = OriginesStore::instance().at(m_cacheWcs);
             tourne = std::fabs(o.rotInactive ? o.spcSuspendu : m_cacheAngle) > 1e-6;
         }

@@ -25,6 +25,7 @@ class QFrame;
 
 QT_BEGIN_NAMESPACE
 class ZoneImd;
+class MdiEditor;
 class Sim3DWidget;
 class QToolButton;
 class QPushButton;
@@ -59,6 +60,9 @@ private slots:
                                     QStringList labels,
                                     int activeIndex,
                                     QString activeValue);
+
+protected:
+    void closeEvent(QCloseEvent *e) override;
 
 private:
     // Methode ordinaire (pas un slot — std::function incompatible avec MOC)
@@ -168,6 +172,10 @@ private:
     bool         m_pomLancee = false, m_pomVueEnCours = false, m_pomVuNonFaites = false;      // « Plus tard » : plus affiché jusqu'aux prochaines POM
     void majCadrePom(bool pomFaites);
     QPushButton *m_btnPom = nullptr;           // POM (= RESET HOME CNC12)
+    // Boutons doubles du pupitre : la moitié du mode actif est allumée
+    QPushButton *m_btnInc = nullptr, *m_btnCont = nullptr;      // INC | CONT
+    QPushButton *m_btnLent = nullptr, *m_btnRapide = nullptr;   // (plus utilisés)
+    QWidget *m_btnLentRapide = nullptr;   // carré coupé en diagonale : tortue / lièvre, au centre de la croix
     QWidget *m_dlgM2xx = nullptr;              // fenêtre des messages M200/M224... de CNC12
     void afficherQuestionM2xx(int codeM, const QString &texte, bool attend);
     void fermerQuestionM2xx();
@@ -192,6 +200,20 @@ private:
     // Jog X/Y qui suit la rotation de base (3D ROT, Mode Manuel actif)
     bool jogTourne(int axe, int signe);         // true = pris en charge (pas de jog CNC12)
     void jogAxe(int axe, int signe, bool presse);
+    // Jog tourné par le PLC (MPG piloté par le PLC, bloc EazyNC du PLC)
+    bool plcRotActif();
+    void limitesDynamiquesPlc();
+    void avertirPlcModifie();
+    bool m_rejeuMsgLog = false;              // messages relus de msg_log.txt (historique)
+    bool m_plcRotDemande = false;            // EazyNC a demandé le mode tourné au PLC
+    void jogPlc(int axe, int signe, bool presse);
+    void ticJogPlc();
+    double m_plcJogCrans[3] = { 0, 0, 0 };   // crans cumulés envoyés (FW4/5/6)
+    QTimer *m_plcJogTimer = nullptr;
+    int    m_plcJogAxe = -1, m_plcJogSigne = 0;
+    double m_plcJogU[3] = { 0, 0, 0 }, m_plcJogDep[3] = { 0, 0, 0 };
+    double m_plcJogEnvoye = 0.0, m_plcJogMax = 0.0, m_plcJogV = 0.0, m_plcJogBase = 0.0, m_plcJogMmCran = 0.001;
+    QElapsedTimer m_plcJogT;
     bool m_jogParVcp[3][2] = {};               // décision prise à l'appui, gardée pour le relâché
     bool m_jogContinu = false;                 // jog tourné continu en cours (arrêt au relâché)
     void arreterJogContinu();
@@ -201,6 +223,12 @@ private:
     int    m_cacheWcs = 0;                     // origine active (relue chaque seconde)
     double m_cacheAngle = 0.0;                 // son angle CSR
     int  m_skIdxPalpage = -1;       // softkeys du palpage dans softkeyStack
+    MdiEditor *m_mdi = nullptr;     // programme MDI façon $MDI de la TNC
+    // M3 / M4 : broche en AUTO confirmée (#61058) avant d'envoyer `suite`
+    int  etatBrocheAuto() const;
+    void avecBrocheAuto(const QString &cmd, std::function<void()> suite);
+    void verifBrocheAuto(const QString &cmd, std::function<void()> suite, int essai);
+    int  m_skIdxMdi = -1;           // ses softkeys dans softkeyStack
     bool m_palpageVisible = false;
     MpgTourne *m_mpgTourne = nullptr;   // manivelle tournée (3D ROT)
     bool m_mpgVerifie = false;
