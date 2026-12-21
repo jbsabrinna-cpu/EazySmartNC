@@ -118,6 +118,7 @@
     <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases">Télécharger la version de test</a>
     <a class="btn ghost" href="https://github.com/jbsabrinna-cpu/EazySmartNC">Voir le projet sur GitHub</a>
     <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=12525">Discussion sur le forum Centroid</a>
+    <a class="btn ghost" href="https://www.usinages.com/threads/eazysmartnc-fao-facon-tnc-pour-cnc12.185547/">Discussion sur usinages.com</a>
   </div>
   <p class="compteur"><a href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases"><img src="https://img.shields.io/github/downloads/jbsabrinna-cpu/EazySmartNC/total?label=T%C3%A9l%C3%A9chargements&color=4caf50" alt="Nombre de téléchargements" height="20"></a></p>
   <div class="essai">
@@ -179,10 +180,14 @@
         <li>Contour et Détourage pris directement sur le modèle 3D</li>
         <li>Nouvelle finition « Coins + contour »</li>
         <li>La poche contour tient compte des usinages déjà faits en Z</li></ul></div>
-      <div class="card"><h3>Manivelle tournée (expérimental)</h3><ul>
-        <li>En 3D ROT, la manivelle WMPG-4 peut suivre les axes de la pièce</li>
-        <li>Désactivée par défaut (option « Automatique » dans Configuration)</li>
-        <li>Le bouton Stop rend la manivelle à CNC12 ; mouvement encore un peu saccadé, en cours avec Centroid</li></ul></div>
+      <div class="card"><h3>Jog par le PLC et manivelle tournée (21 décembre)</h3><ul>
+        <li>Trois avances x1 / x10 / x100 (250, 1000 mm/min, vitesse maxi), carré tortue / lièvre</li>
+        <li>En 3D ROT, jog et manivelle suivent les axes de la pièce ; X et Y s'arrêtent ensemble près des courses</li>
+        <li>Avec le PLC EazyNC (Acorn fraisage, CNC12 v5.42.10), installeur et retour au PLC d'origine fournis</li></ul></div>
+      <div class="card"><h3>MDI façon TNC (21 décembre)</h3><ul>
+        <li>Plusieurs lignes gardées d'une session à l'autre, G-code en couleurs</li>
+        <li>Saisie guidée par softkeys : G0, G1, G2/G3, S/M, T M6, G54…</li>
+        <li>Exécution ligne par ligne, lignes exécutées en vert, refusées en rouge</li></ul></div>
       <div class="card"><h3>Finition 3D escargot</h3><ul>
         <li>Finition 3 axes en escargot calculée sur le dessin</li>
         <li>Contour exact, passes concentriques, remplissage des pointes</li>
@@ -419,12 +424,13 @@
       <p>Not yet tried on lower-end PCs: with integrated graphics (Intel, AMD) or little memory, 3D simulation and 3D toolpath computation may be slow. An up-to-date graphics driver (OpenGL) is required.</p>
       <p><strong>Link with CNC12 (Centroid API):</strong> EazyNC starts CNC12, reads the machine state live and loads the program into CNC12, through a new version of the API bridge (CentroidWrapper v2). A first pine stand has been machined with an EazyNC program; the link is still being tested.</p>
     </div>
-    <p><strong>What's new (December 2026):</strong> English version (interface, G-code, the 39 animated help GIFs); a ready-to-run test version with a getting-started guide (PDF, French and English); work offset table written straight into CNC12; TNC-style probing all in softkeys with icons (ROT, corner with rotation and squareness check, corner without rotation on two slopes, face X/Y/Z±, middle and center, with the Memorize cross), written to the active offset or to any offset of the table; clearance height at machine Z top (G53 G0 Z0); an Insert .nc cycle to run a program from other software (Fusion 360…) between EazySmartNC blocks: its whole toolpath is read back and the removed material recomputed, so the following blocks start from what is really left (STEP or STL); STL files read like STEP files, with loop and face selection in the 3D view; real tool shapes read from an STL in the tool table; profiles taken straight from the 3D model; 3D ROT with the on-screen jog moving along the part axes; an experimental rotated handwheel (off by default); and a new 3-axis spiral finishing.</p>
+    <p><strong>What's new (December 2026):</strong> English version (interface, G-code, the 39 animated help GIFs); a ready-to-run test version with a getting-started guide (PDF, French and English); work offset table written straight into CNC12; TNC-style probing all in softkeys with icons (ROT, corner with rotation and squareness check, corner without rotation on two slopes, face X/Y/Z±, middle and center, with the Memorize cross), written to the active offset or to any offset of the table; clearance height at machine Z top (G53 G0 Z0); an Insert .nc cycle to run a program from other software (Fusion 360…) between EazySmartNC blocks: its whole toolpath is read back and the removed material recomputed, so the following blocks start from what is really left (STEP or STL); STL files read like STEP files, with loop and face selection in the 3D view; real tool shapes read from an STL in the tool table; profiles taken straight from the 3D model; 3D ROT with jog and handwheel moving along the part axes, three jog feeds (x1 / x10 / x100) through the EazyNC PLC for the Acorn mill; a TNC-style MDI page; and a new 3-axis spiral finishing.</p>
     <p><strong>What's new (November 2026):</strong> a redesigned Manual page with large, smooth DROs (40 readings per second) and a live 3D view; a Run page whose 3D view follows the real machine, even when jogging with the handwheel; the developer's real machine (from its Fusion 360 assembly) moving in the simulation, with the tool drawn from the tool table; a light / dark theme; and CentroidWrapper v2 with an event queue (every CNC12 message handled on arrival), answers to M0 / M1 / M2xx, the whole tool table in one call and burst mode.</p>
     <div class="btns">
       <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases">Download the test version</a>
       <a class="btn ghost" href="https://github.com/jbsabrinna-cpu/EazySmartNC">View on GitHub</a>
       <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=12525">Centroid forum thread</a>
+      <a class="btn ghost" href="https://www.usinages.com/threads/eazysmartnc-fao-facon-tnc-pour-cnc12.185547/">usinages.com thread (French)</a>
     </div>
     <p class="compteur"><a href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases"><img src="https://img.shields.io/github/downloads/jbsabrinna-cpu/EazySmartNC/total?label=Downloads&color=4caf50" alt="Download count" height="20"></a></p>
   </div>
