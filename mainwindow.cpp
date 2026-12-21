@@ -1128,6 +1128,18 @@ void MainWindow::construirePageManuel()
                 static int dejaOn = -1;
                 static double dejaAngle = 1e9;
                 const int on = voulu ? 1 : 0;
+                // 21/12/2026 : avances de jog lues dans cncmcfg.xml -> renvoyées au PLC
+                // si la config CNC12 change (fichier modifié) ou si CNC12 se reconnecte
+                // (après un redémarrage de CNC12, les mots du PLC repartent à 0).
+                static QDateTime dejaCfg;
+                static bool dejaConnecte = false;
+                const QDateTime cfg = QFileInfo(QStringLiteral("C:/cncm/cncmcfg.xml")).lastModified();
+                const bool connecteMaintenant = bridge && bridge->connecte();
+                bool renvoyer = false;
+                if (cfg != dejaCfg) { renvoyer = dejaCfg.isValid(); dejaCfg = cfg; }
+                if (connecteMaintenant && !dejaConnecte) renvoyer = true;
+                dejaConnecte = connecteMaintenant;
+                if (renvoyer && voulu) dejaOn = -1;
                 if (on != dejaOn || (voulu && std::fabs(angle - dejaAngle) > 1e-6)) {
                     if (bridge && bridge->manivelleTourneePlc(voulu, angle)) {
                         if (on && dejaOn != 1) for (double &c : m_plcJogCrans) c = 0.0;   // FW4..6 remis à 0
