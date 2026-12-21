@@ -800,7 +800,10 @@ public:
     std::function<void(bool rapide)> clic;
     explicit BoutonDiagonal(QWidget *p) : QWidget(p)
     {
-        setFixedSize(66, 66);
+        // 21/12/2026 : même largeur que les boutons Y (colonne du milieu de la croix)
+        setFixedHeight(66);
+        setMinimumWidth(66);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
         setCursor(Qt::PointingHandCursor);
         setToolTip(QString::fromUtf8("Tortue : x1 / x10 (un clic bascule) — Lièvre : x100, vitesse maxi"));
     }
@@ -830,9 +833,11 @@ protected:
             QSvgRenderer rd{QByteArray(svg).replace("#2b2b2b", c.toLatin1())};
             rd.render(&p, zone);
         };
-        const double w = r.width(), h = r.height();
-        dessin(SVG_TORTUE, !m_rapide, QRectF(r.left() + 2, r.top() + 3, w * 0.6, h * 0.37));
-        dessin(SVG_LIEVRE, m_rapide,  QRectF(r.right() - w * 0.6 - 2, r.bottom() - h * 0.37 - 3, w * 0.6, h * 0.37));
+        // Dessins à proportions gardées (1,62 : 1), même si le bouton s'élargit
+        const double h = r.height();
+        const double ih = h * 0.37, iw = ih * 1.62;
+        dessin(SVG_TORTUE, !m_rapide, QRectF(r.left() + 6, r.top() + 4, iw, ih));
+        dessin(SVG_LIEVRE, m_rapide,  QRectF(r.right() - iw - 6, r.bottom() - ih - 4, iw, ih));
     }
     void mousePressEvent(QMouseEvent *e) override
     {
@@ -1398,7 +1403,7 @@ void MainWindow::construirePageManuel()
             refreshJogSteps();
         };
         m_btnLentRapide = diag;
-        g->addWidget(diag, 1, 1, Qt::AlignCenter);
+        g->addWidget(diag, 1, 1);
         // Boutons doubles : seul un clic sur la moitié éteinte change le mode
         auto choisir = [this](QPushButton *b, bool voulu, bool *etat, bool rapide) {
             if (!b) return;
