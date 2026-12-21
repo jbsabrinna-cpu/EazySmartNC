@@ -9019,3 +9019,23 @@
 [*]
  fr: "\n\nNon copié(s) : "
  en: "\n\nNot copied: "
+
+[*]
+ fr: "Ø avant-trou (%1) supérieur ou égal au Ø fini (%2)"
+ en: "Pilot hole Ø (%1) greater than or equal to finished Ø (%2)"
+
+[*]
+ fr: "Outil T%1 sans diamètre dans la table : contrôle de la fraise impossible"
+ en: "Tool T%1 has no diameter in the tool table: cutter check impossible"
+
+[*]
+ fr: "Fraise trop petite : Ø%1, il faut au moins Ø%2 pour vider le centre ((Ø fini − Ø avant-trou) / 2). De la matière restera au centre."
+ en: "Cutter too small: Ø%1, at least Ø%2 is needed to clear the centre ((finished Ø − pilot hole Ø) / 2). Material will be left in the centre."
+
+[*]
+ fr: "Fraise trop grosse : Ø%1 pour un trou de Ø%2."
+ en: "Cutter too large: Ø%1 for a Ø%2 hole."
+
+[*]
+ fr: "Fraise trop grosse pour ce trou : l'arc d'entrée serait plus petit que l'outil."
+ en: "Cutter too large for this hole: the lead-in arc would be smaller than the tool."

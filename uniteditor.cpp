@@ -541,6 +541,7 @@ void UnitEditor::setBlockMode(BlockMode mode)
     refreshPmTabIndexes();
     if (m_blockMode == mode) return;
     m_blockMode = mode;
+    majAlerteFraisageTrou();
 
     const bool isPocheVariant = (mode == Poche || mode == PocheRect || mode == PocheCirc);
     const bool isFraisageTrou = (mode == FraisageTrou);
@@ -2312,6 +2313,84 @@ void UnitEditor::goToPositionMode(int stackIndex)
     setSkContext(SK_POSITION_MODE, posLabels2,
                  (activeIdx >= 0 && activeIdx <= 3) ? activeIdx : -1,
                  "");
+}
+
+// ─────────────────────────────────────────────────────────────
+//  majAlerteFraisageTrou — bandeau rouge au-dessus des onglets,
+//  visible sur tous les onglets du bloc Fraisage de trou.
+//  Mêmes contrôles que FraisageTrouGenerator (qui les écrit aussi
+//  en commentaire dans le G-code) :
+//   - fraise trop petite : Ø outil < (Ø fini − Ø avant-trou) / 2
+//     → matière laissée au centre ;
+//   - fraise trop grosse : l'arc d'amorce serait plus petit que
+//     l'outil (même formule pMini > pMaxi que le générateur) ;
+//   - Ø avant-trou ≥ Ø fini ;
+//   - outil absent de la table (contrôle impossible).
+// ─────────────────────────────────────────────────────────────
+void UnitEditor::majAlerteFraisageTrou()
+{
+    if (!m_ftAlerte) {
+        QWidget *parentW = ui->tabWidget ? ui->tabWidget->parentWidget() : nullptr;
+        auto *box = parentW ? qobject_cast<QBoxLayout*>(parentW->layout()) : nullptr;
+        if (!box) return;
+        m_ftAlerte = new QLabel;
+        m_ftAlerte->setWordWrap(true);
+        m_ftAlerte->setStyleSheet("QLabel{background:#fde2e2;color:#a40000;"
+                                  "border:2px solid #d00000;border-radius:4px;"
+                                  "padding:6px 10px;font-weight:700;font-size:13px;}");
+        m_ftAlerte->setVisible(false);
+        box->insertWidget(qMax(0, box->indexOf(ui->tabWidget)), m_ftAlerte);
+    }
+    if (m_blockMode != FraisageTrou || !m_ftDiamFini) {
+        m_ftAlerte->setVisible(false);
+        return;
+    }
+
+    auto val = [](QLineEdit *le) { return le ? le->text().replace(',', '.').toDouble() : 0.0; };
+    const double dFini   = val(m_ftDiamFini);
+    const double dAvant  = val(m_ftDiamAvant);
+    const double surep   = val(m_ftSurepLat);
+    const int    modeFin = (m_ftRbModeEb && m_ftRbModeEb->isChecked()) ? 1
+                         : (m_ftRbModeEbFin && m_ftRbModeEbFin->isChecked()) ? 2 : 0;
+
+    QStringList msgs;
+    if (dFini > 0 && dAvant >= dFini)
+        msgs << trf("Ø avant-trou (%1) supérieur ou égal au Ø fini (%2)")
+                    .arg(dAvant, 0, 'f', 2).arg(dFini, 0, 'f', 2);
+
+    QString tRef = ui->editSomT ? ui->editSomT->text().trimmed() : QString();
+    if (tRef.startsWith('T', Qt::CaseInsensitive)) tRef = tRef.mid(1);
+    bool ok = false;
+    const int ti = tRef.toInt(&ok);
+    const ToolData *td = (ok && ti > 0) ? ToolDatabase::instance().toolByT(ti) : nullptr;
+    if (ok && ti > 0 && (!td || td->Routil <= 0)) {
+        msgs << trf("Outil T%1 sans diamètre dans la table : contrôle de la fraise impossible").arg(ti);
+    } else if (td && dFini > 0) {
+        const double rOutil = td->Routil;
+        const double dOutil = 2.0 * rOutil;
+        const double mini   = (dFini - dAvant) / 2.0;
+        if (dOutil < mini - 1e-3)
+            msgs << trf("Fraise trop petite : Ø%1, il faut au moins Ø%2 pour vider le centre "
+                        "((Ø fini − Ø avant-trou) / 2). De la matière restera au centre.")
+                        .arg(dOutil, 0, 'f', 2).arg(mini, 0, 'f', 2);
+        const double rTrou = dFini / 2.0;
+        const double pMaxi = qMax(0.0, rTrou - rOutil);
+        const double pMini = qMax(0.0, 2.0 * rOutil + 0.1
+                                  - (modeFin != 0 ? qMax(rTrou - surep, 0.1) : rTrou));
+        if (dOutil >= dFini - 1e-3)
+            msgs << trf("Fraise trop grosse : Ø%1 pour un trou de Ø%2.")
+                        .arg(dOutil, 0, 'f', 2).arg(dFini, 0, 'f', 2);
+        else if (pMini > pMaxi + 1e-9)
+            msgs << trf("Fraise trop grosse pour ce trou : l'arc d'entrée serait plus petit que l'outil.");
+    }
+
+    if (msgs.isEmpty()) {
+        m_ftAlerte->setVisible(false);
+    } else {
+        const QString ico = QString(QChar(0x26A0)) + " ";
+        m_ftAlerte->setText(ico + msgs.join("\n" + ico));
+        m_ftAlerte->setVisible(true);
+    }
 }
 
 void UnitEditor::updateFtPointsPreview()
@@ -4168,6 +4247,12 @@ void UnitEditor::setupFraisageTrouTab()
     if (m_ftChkOrigine) connect(m_ftChkOrigine, &QCheckBox::toggled, this, ftDc);
     if (m_ftCbOrigine)  connect(m_ftCbOrigine, qOverload<int>(&QComboBox::currentIndexChanged), this, ftDc);
 
+    // ── Bandeau d'alerte fraise (mis à jour à chaque changement) ──
+    for (QLineEdit *le : {m_ftDiamFini, m_ftDiamAvant, m_ftSurepLat, ui->editSomT, ui->editToolT})
+        if (le) connect(le, &QLineEdit::textChanged, this, [this]{ majAlerteFraisageTrou(); });
+    for (QRadioButton *rb : {m_ftRbModeFin, m_ftRbModeEb, m_ftRbModeEbFin})
+        if (rb) connect(rb, &QRadioButton::toggled, this, [this]{ majAlerteFraisageTrou(); });
+
     // ── Insérer l'onglet ──────────────────────────────────────
     int insertAt = ui->tabWidget->count();
     if (m_trouTabIndex >= 0) insertAt = m_trouTabIndex + 1;
@@ -4375,6 +4460,7 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
     if (m_bgFtAvanceLiaison) m_bgFtAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgFtOrigine)       m_bgFtOrigine->setHeritance(!d.origineLocal);
     m_syncing = false;
+    majAlerteFraisageTrou();
 }
 
 FraisageTrouData UnitEditor::saveFraisageTrou() const

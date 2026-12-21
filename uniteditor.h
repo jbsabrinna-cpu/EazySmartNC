@@ -441,6 +441,7 @@ public:
     QWidget*  posModeToWidget(int mode) const;
     int       posWidgetToMode(QWidget *w) const;
     void      updateFtPointsPreview();  // rafraîchit l'aperçu graphique live
+    void      majAlerteFraisageTrou();  // bandeau d'alerte fraise trop petite / trop grosse
 
     enum SoftkeyContext {
         SK_TOOL, SK_SPINDLE, SK_DESCENTE, SK_PENDUL, SK_AVANCE, SK_AVANCEFIN,
@@ -772,6 +773,7 @@ private:
     QRadioButton *m_ftRbM4           = nullptr;   // M4 CCW
     // Géométrie
     QLineEdit    *m_ftDiamFini       = nullptr;
+    QLabel       *m_ftAlerte         = nullptr;   // bandeau d'alerte au-dessus des onglets
     QLineEdit    *m_ftDiamAvant      = nullptr;
     QLineEdit    *m_ftProfondeur     = nullptr;
     QLineEdit    *m_ftPasHelic       = nullptr;
