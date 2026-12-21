@@ -39,7 +39,7 @@ Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://githu
 
 Avec le **PLC EazyNC** (dossier [`plc/`](plc/), aussi dans le zip de la version), tout le jog passe par le PLC de l'Acorn : touches du VCP, clavier, manivelle sans fil (WMPG-4) et boutons d'EazyNC.
 
-- **Trois avances**, comme sur une manivelle de TNC : **x1** = 250 mm/min, **x10** = 1000 mm/min, **x100** = vitesse maxi de la machine (lue dans la configuration CNC12). En INC et à la manivelle : pas de 0,01 / 0,1 / 1 mm. Les touches x1/x10/x100 ne forcent plus le mode INC.
+- **Trois avances**, comme sur une manivelle de TNC : prises dans **la configuration CNC12 de votre machine** : **x1** = jog lent, **x10** = 25 % du jog rapide, **x100** = jog rapide (plafonné à la vitesse maxi) ; Z suit ses propres réglages. En INC et à la manivelle : pas de 0,01 / 0,1 / 1 mm. Les touches x1/x10/x100 ne forcent plus le mode INC.
 - **Carré tortue / lièvre** au centre de la croix de jog : tortue allumée en x1 et x10, lièvre en x100. Bouton double **INC | CONT** : la moitié active est allumée.
 - **3D ROT** : quand une rotation de pièce est active (palpage ROT), le jog **et la manivelle** suivent les axes de la pièce. Z est piloté de la même façon. Écart mesuré pendant un mouvement à 45° : 0,001 à 0,007 mm, 0,000 à l'arrêt (voir la remarque sur les réglages des axes ci-dessous).
 - **Fins de course en mode tourné** : près d'une course, le mouvement ralentit à 250 mm/min, puis X et Y s'arrêtent ensemble à 0,6 mm.

@@ -4212,7 +4212,7 @@ IF True_M THEN UsbWheelDelta_W = (UsbWheelCurrent - UsbWheelLast)
 IF True_M THEN UsbWheelLast = UsbWheelCurrent
 
 ;------------------------------------------------------------------------------
-; EazyNC 20/12/2026 (version W) : manivelle tournee (3D ROT), MPG pilotes par le PLC
+; EazyNC 20/12/2026 (version X) : manivelle tournee (3D ROT), MPG pilotes par le PLC
 ; Rien ne change tant qu'EazyNC ne met pas SV_SKINNING_DATA_W_2 = 1.
 ; SV_SKINNING_DATA_FW_2 = cos(angle), SV_SKINNING_DATA_FW_3 = sin(angle)
 ; MPG 2 -> X, MPG 3 -> Y (mode PLC, crans de 0,0025 mm ; la voie 1, celle de la
@@ -5611,7 +5611,7 @@ IF !EStopOk_M THEN RST AxisFault_M
 ; to be reset, later in MainStage)
 
 ;------------------------------------------------------------------------------
-; EazyNC 20/12/2026 (version W) : JOG en mode tourne (VCP, clavier, manivelle, EazyNC)
+; EazyNC 20/12/2026 (version X) : JOG en mode tourne (VCP, clavier, manivelle, EazyNC)
 ; INCR : un cran par appui. CONT : crans toutes les 10 ms (500 / 2000 mm/min
 ; x correcteur d'avance ; 1 cran de la voie 1 = 0,01 mm x multiplicateur).
 ;------------------------------------------------------------------------------
@@ -5627,11 +5627,19 @@ IF (EzRotWant_W == 1) && (EzRotHold_W == 0) && IncrContLED && (EzRotJxPrev_W == 
 IF (EzRotWant_W == 1) && (EzRotHold_W == 0) && IncrContLED && (EzRotJyPrev_W == 0) THEN EzRotDPy_FW = EzRotJy_W * EzRotMult_FW
 IF (EzRotWant_W == 1) && (EzRotHold_W == 0) && IncrContLED && (EzRotJzPrev_W == 0) THEN EzRotDPz_FW = EzRotJz_W * EzRotMult_FW
 ; Vitesse du jog continu selon x1 / x10 / x100 (250 / 1000 / 2500 mm/min), RAPIDE 3200
-; Trois avances (21/12/2026) : x1 = 250 mm/min, x10 = 1000 mm/min, x100 = vitesse
+; Trois avances (21/12/2026) : x1 / x10 / x100 (voir version X ci-dessous), x100 = vitesse
 ; maxi (SV_SKINNING_DATA_FW_11, envoyee par EazyNC depuis la config CNC12 ; 3200
 ; sinon). La touche LENT / RAPIDE de CNC12 ne sert plus au jog EazyNC.
+; Version X (21/12/2026) : x1 et x10 suivent la config CNC12 de chaque machine.
+; EazyNC envoie (mm/min, entiers) : W_7 = x1 X/Y (jog lent), W_8 = x10 X/Y
+; (25 % du jog rapide), W_9 = x1 Z, W_10 = x10 Z ; x100 = FW_11 (X/Y) et FW_1 (Z).
+; Sans valeur valable d'EazyNC : 250 / 1000 / 3200 mm/min comme avant.
 IF True_M THEN EzRotRate_FW = 250.0
+IF (SV_SKINNING_DATA_W_7 > 0) && (SV_SKINNING_DATA_W_7 <= 20000)
+  THEN EzRotRate_FW = SV_SKINNING_DATA_W_7 * 1.0
 IF x10JogLED_O THEN EzRotRate_FW = 1000.0
+IF x10JogLED_O && (SV_SKINNING_DATA_W_8 > 0) && (SV_SKINNING_DATA_W_8 <= 20000)
+  THEN EzRotRate_FW = SV_SKINNING_DATA_W_8 * 1.0
 IF x100JogLED_O THEN EzRotRate_FW = 3200.0
 IF x100JogLED_O && (SV_SKINNING_DATA_FW_11 > 0.0) && (SV_SKINNING_DATA_FW_11 <= 20000.0)
   THEN EzRotRate_FW = SV_SKINNING_DATA_FW_11
@@ -5713,6 +5721,17 @@ IF True_M THEN EzRotDPx_FW = EzRotEx_FW, EzRotDPy_FW = EzRotEy_FW
 IF True_M THEN EzLimZ_FW = (1470.0 * 1.6666667) * SV_SKINNING_DATA_FW_10
 IF (SV_SKINNING_DATA_FW_1 > 0.0) && (SV_SKINNING_DATA_FW_1 <= 20000.0)
   THEN EzLimZ_FW = (SV_SKINNING_DATA_FW_1 * 1.6666667) * SV_SKINNING_DATA_FW_10
+; Version X : touche de jog Z tenue -> vitesse Z de la config CNC12 pour x1 / x10
+; (W_9 / W_10), avec le correcteur d'avance, sans jamais depasser la vitesse maxi Z.
+; EzPasZ_FW sert ici de variable de calcul (il est recalcule juste apres).
+IF True_M THEN EzPasZ_FW = 0.0
+IF (EzRotJz_W != 0) && !x10JogLED_O && !x100JogLED_O &&
+   (SV_SKINNING_DATA_W_9 > 0) && (SV_SKINNING_DATA_W_9 <= 20000)
+  THEN EzPasZ_FW = ((SV_SKINNING_DATA_W_9 * 1.0 * FinalFeedOverride_W) / 60.0) * SV_SKINNING_DATA_FW_10
+IF (EzRotJz_W != 0) && x10JogLED_O &&
+   (SV_SKINNING_DATA_W_10 > 0) && (SV_SKINNING_DATA_W_10 <= 20000)
+  THEN EzPasZ_FW = ((SV_SKINNING_DATA_W_10 * 1.0 * FinalFeedOverride_W) / 60.0) * SV_SKINNING_DATA_FW_10
+IF (EzPasZ_FW > 0.0) && (EzPasZ_FW < EzLimZ_FW) THEN EzLimZ_FW = EzPasZ_FW
 IF (SV_SKINNING_DATA_FW_10 <= 0.0) || (SV_SKINNING_DATA_FW_10 > 0.1) THEN EzLimZ_FW = 0.0
 IF (EzRotWant_W == 0) || (EzRotHold_W > 0) THEN EzBufZ_FW = 0.0
 IF True_M THEN EzBufZ_FW = EzBufZ_FW + EzRotDPz_FW

@@ -39,7 +39,7 @@ Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/j
 
 With the **EazyNC PLC** (folder [`plc/`](plc/), also in the release zip), every jog goes through the Acorn PLC: VCP keys, keyboard, wireless handwheel (WMPG-4) and EazyNC buttons.
 
-- **Three feeds**, like on a TNC handwheel: **x1** = 250 mm/min, **x10** = 1000 mm/min, **x100** = the machine's max rate (read from the CNC12 configuration). In INC mode and on the handwheel: steps of 0.01 / 0.1 / 1 mm. The x1/x10/x100 keys no longer force INC mode.
+- **Three feeds**, like on a TNC handwheel: taken from **your machine's CNC12 configuration**: **x1** = slow jog, **x10** = 25 % of fast jog, **x100** = fast jog (capped at the max rate); Z uses its own settings. In INC mode and on the handwheel: steps of 0.01 / 0.1 / 1 mm. The x1/x10/x100 keys no longer force INC mode.
 - **Tortoise / hare square** in the middle of the jog cross: tortoise lit for x1 and x10, hare lit for x100. Split **INC | CONT** button: the active half is lit.
 - **3D ROT**: when a part rotation is active (ROT probing), jog **and handwheel** move along the part's axes. Z is driven the same way. Measured path deviation during a 45° move: 0.001 to 0.007 mm, 0.000 at rest (see the note on axis settings below).
 - **Travel limits in rotated mode**: near a limit the move slows to 250 mm/min, then X and Y stop together 0.6 mm before it.

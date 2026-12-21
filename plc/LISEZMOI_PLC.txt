@@ -7,8 +7,10 @@ A QUOI IL SERT
 Ce PLC est le PLC d'origine de l'Acorn fraisage (CNC12 v5.42.10) avec un bloc
 EazyNC en plus. Quand EazyNC est connecte a CNC12, le jog (touches du VCP,
 clavier, manivelle sans fil, boutons d'EazyNC) passe par ce bloc :
-- trois avances : x1 = 250 mm/min, x10 = 1000 mm/min, x100 = vitesse maxi de
-  la machine ; en INC et a la manivelle : pas de 0,01 / 0,1 / 1 mm ;
+- trois avances prises dans la config CNC12 de VOTRE machine (lue par EazyNC) :
+  x1 = jog lent, x10 = 25 % du jog rapide, x100 = jog rapide (plafonne a la
+  vitesse maxi) ; meme regle pour Z avec ses propres reglages ;
+  en INC et a la manivelle : pas de 0,01 / 0,1 / 1 mm ;
 - 3D ROT : quand une rotation de piece est active (palpage ROT d'EazyNC), le
   jog et la manivelle suivent les axes de la piece (X et Y bougent ensemble) ;
 - limite de course en mode tourne : ralentissement a 250 mm/min pres d'une
@@ -62,7 +64,9 @@ WHAT IT DOES
 This is the stock Acorn mill PLC (CNC12 v5.42.10) with an extra EazyNC
 block. When EazyNC is connected to CNC12, jogging (VCP keys, keyboard,
 wireless MPG, EazyNC buttons) goes through this block:
-- three feeds: x1 = 250 mm/min, x10 = 1000 mm/min, x100 = machine max rate;
+- three feeds taken from YOUR machine's CNC12 configuration (read by EazyNC):
+  x1 = slow jog, x10 = 25 % of fast jog, x100 = fast jog (capped at the max
+  rate); same rule for Z with its own settings;
   in INC and with the handwheel: steps of 0.01 / 0.1 / 1 mm;
 - 3D ROT: when a part rotation is active (EazyNC ROT probing), jog and
   handwheel move along the part axes (X and Y move together);

@@ -440,28 +440,70 @@ bool CentroidBridgeWrapper::manivelleTourneePlc(bool on, double angleDeg)
     if (on) {                                   // cos / sin d'abord, l'interrupteur ensuite
         ok &= CNC_Plc_SetSkinningDataFloatWord(2, float(std::cos(a)), 1) == CNC_SUCCESS;
         ok &= CNC_Plc_SetSkinningDataFloatWord(3, float(std::sin(a)), 1) == CNC_SUCCESS;
-        // FW11 = vitesse maxi par axe pièce (mm/min) : aucun axe machine ne dépasse
-        // sa vitesse maxi de la config CNC12, même si les deux axes pièce bougent.
-        double vx = 0, vy = 0, vz = 0;
+        // Avances de jog lues dans la config CNC12 de la machine (cncmcfg.xml) :
+        // jog lent, jog rapide et vitesse maxi de chaque axe. Le PLC EazyNC
+        // (version X) s'en sert pour x1 / x10 / x100 : rien n'est écrit en dur,
+        // chaque machine garde ses propres réglages.
+        //   x1   = jog lent
+        //   x10  = 25 % du jog rapide (au moins x1)
+        //   x100 = jog rapide, plafonné à 98 % de la vitesse maxi
+        // X/Y : la plus petite valeur des deux axes (la diagonale reste juste
+        // en mode tourné). Envoi : W7 = x1 X/Y, W8 = x10 X/Y, W9 = x1 Z,
+        // W10 = x10 Z (mm/min entiers), FW11 = x100 X/Y, FW1 = x100 Z.
+        double lent[3] = {0, 0, 0}, rapide[3] = {0, 0, 0}, maxi[3] = {0, 0, 0};
         QFile cfg("C:/cncm/cncmcfg.xml");
         if (cfg.open(QIODevice::ReadOnly | QIODevice::Text)) {
             const QString t = QString::fromUtf8(cfg.readAll());
-            QRegularExpression re("v300_Label=\"([XYZ])\"[^>]*?v300_MaxRate=\"([0-9.]+)\"");
-            for (auto it = re.globalMatch(t); it.hasNext(); ) {
-                const auto m = it.next();
-                const QString ax = m.captured(1);
-                (ax == "X" ? vx : ax == "Y" ? vy : vz) = m.captured(2).toDouble();
+            QRegularExpression reAxe("<v300_AxisInfo\\b[^>]*>");
+            auto attr = [](const QString &bal, const QString &nom) -> double {
+                QRegularExpression r(nom + "=\"([0-9.]+)\"");
+                const auto m = r.match(bal);
+                return m.hasMatch() ? m.captured(1).toDouble() : 0.0;
+            };
+            for (auto it = reAxe.globalMatch(t); it.hasNext(); ) {
+                const QString bal = it.next().captured(0);
+                QRegularExpression rl("v300_Label=\"([A-Z])\"");
+                const auto ml = rl.match(bal);
+                if (!ml.hasMatch()) continue;
+                const QString ax = ml.captured(1);
+                const int i = ax == "X" ? 0 : ax == "Y" ? 1 : ax == "Z" ? 2 : -1;
+                if (i < 0 || maxi[i] > 0) continue;          // premier axe de ce nom seulement
+                lent[i]   = attr(bal, "v300_SlowJog");
+                rapide[i] = attr(bal, "v300_FastJog");
+                maxi[i]   = attr(bal, "v300_MaxRate");
             }
         }
-        // Un seul axe pièce : chaque axe machine reçoit au plus la vitesse demandée,
-        // donc maxi = la plus petite vitesse maxi X / Y. Deux axes pièce ensemble :
-        // le PLC les réduit à 0,707 chacun.
-        const double vmax = (vx > 0 && vy > 0) ? 0.98 * qMin(vx, vy) : 0.0;
-        ok &= CNC_Plc_SetSkinningDataFloatWord(11, float(vmax), 1) == CNC_SUCCESS;
-        // FW1 = vitesse maxi Z (mm/min) : en mode tourné, Z est aussi piloté par le PLC
-        ok &= CNC_Plc_SetSkinningDataFloatWord(1, float(vz > 0 ? 0.98 * vz : 0.0), 1) == CNC_SUCCESS;
-        CrashHandler::journal(QString("Mode tourne : vitesses maxi X %1 / Y %2 / Z %4 mm/min -> %3 mm/min par axe piece")
-                                  .arg(vx).arg(vy).arg(vmax, 0, 'f', 0).arg(vz));
+        auto plusPetit = [](double a, double b) {
+            return (a > 0 && b > 0) ? qMin(a, b) : (a > 0 ? a : b);
+        };
+        struct Avances { double x1 = 0, x10 = 0, x100 = 0; };
+        auto calcule = [](double l, double r, double m) {
+            Avances a;
+            if (m <= 0) return a;
+            const double plafond = 0.98 * m;
+            a.x100 = (r > 0) ? qMin(r, plafond) : plafond;
+            a.x1   = (l > 0) ? qMin(l, a.x100) : qMin(250.0, a.x100);
+            a.x10  = qBound(a.x1, (r > 0 ? 0.25 * r : 1000.0), a.x100);
+            return a;
+        };
+        const Avances xy = calcule(plusPetit(lent[0], lent[1]),
+                                   plusPetit(rapide[0], rapide[1]),
+                                   (maxi[0] > 0 && maxi[1] > 0) ? qMin(maxi[0], maxi[1]) : 0.0);
+        const Avances z  = calcule(lent[2], rapide[2], maxi[2]);
+        ok &= CNC_Plc_SetSkinningDataWord(7,  int(std::lround(xy.x1)),  1) == CNC_SUCCESS;
+        ok &= CNC_Plc_SetSkinningDataWord(8,  int(std::lround(xy.x10)), 1) == CNC_SUCCESS;
+        ok &= CNC_Plc_SetSkinningDataWord(9,  int(std::lround(z.x1)),   1) == CNC_SUCCESS;
+        ok &= CNC_Plc_SetSkinningDataWord(10, int(std::lround(z.x10)),  1) == CNC_SUCCESS;
+        // FW11 = vitesse maxi par axe pièce (x100) : aucun axe machine ne dépasse
+        // sa vitesse maxi, même si les deux axes pièce bougent (le PLC les réduit
+        // alors à 0,707 chacun). FW1 = même chose pour Z.
+        ok &= CNC_Plc_SetSkinningDataFloatWord(11, float(xy.x100), 1) == CNC_SUCCESS;
+        ok &= CNC_Plc_SetSkinningDataFloatWord(1,  float(z.x100),  1) == CNC_SUCCESS;
+        CrashHandler::journal(QString("Jog PLC (config CNC12) : X/Y x1 %1 / x10 %2 / x100 %3 mm/min ; "
+                                      "Z x1 %4 / x10 %5 / x100 %6 mm/min (maxi X %7 Y %8 Z %9)")
+                                  .arg(xy.x1, 0, 'f', 0).arg(xy.x10, 0, 'f', 0).arg(xy.x100, 0, 'f', 0)
+                                  .arg(z.x1, 0, 'f', 0).arg(z.x10, 0, 'f', 0).arg(z.x100, 0, 'f', 0)
+                                  .arg(maxi[0]).arg(maxi[1]).arg(maxi[2]));
     }
     ok &= CNC_Plc_SetSkinningDataWord(2, on ? 1 : 0, 1) == CNC_SUCCESS;
     CrashHandler::journal(QString("Manivelle PLC %1 angle %2 -> %3").arg(on ? "ON" : "OFF").arg(angleDeg).arg(ok ? "ok" : "ECHEC"));
