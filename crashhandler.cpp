@@ -22,6 +22,7 @@
 #include <QTextStream>
 #include <QDateTime>
 #include <QDir>
+#include <QFileInfo>
 #include <QCoreApplication>
 #include <QStringConverter>
 #include <csignal>
@@ -31,6 +32,21 @@
 static QtMessageHandler g_prevHandler = nullptr;
 static QFile            g_logFile;
 static QTextStream      g_logStream;
+static bool             g_plantagePrecedent = false;
+static QString          g_journalPrecedent;
+static QString          g_dossierJournaux;
+
+// Dossier de l'exe, même avant QApplication (le « dossier courant » change
+// selon la façon dont EazyNC est lancé : raccourci, double-clic sur un .enc…)
+static QString dossierExe()
+{
+#ifdef _WIN32
+    wchar_t buf[MAX_PATH] = {0};
+    if (GetModuleFileNameW(nullptr, buf, MAX_PATH) > 0)
+        return QFileInfo(QString::fromWCharArray(buf)).absolutePath();
+#endif
+    return QDir::currentPath();
+}
 
 // ── Stack trace Windows ───────────────────────────────────────
 #ifdef _WIN32
@@ -142,7 +158,7 @@ static void signalHandler(int sig)
         g_logFile.close();
     }
     fprintf(stderr, "\n[EAZYNC CRASH] Signal: %s\n", name);
-    fprintf(stderr, "[EAZYNC CRASH] Voir crash_log.txt\n");
+    fprintf(stderr, "[EAZYNC CRASH] Voir le dossier journaux\n");
     fflush(stderr);
 
     signal(sig, SIG_DFL);
@@ -152,7 +168,21 @@ static void signalHandler(int sig)
 // ── API publique ──────────────────────────────────────────────
 void CrashHandler::install()
 {
-    QString logPath = QDir::currentPath() + "/crash_log.txt";
+    // Journaux gardés d'une session à l'autre : dossier « journaux » à côté
+    // d'EazyNC, un fichier par lancement, les 5 derniers conservés.
+    g_dossierJournaux = dossierExe() + "/journaux";
+    QDir().mkpath(g_dossierJournaux);
+    QDir dj(g_dossierJournaux);
+    // Session précédente pas terminée normalement (plantage, coupure) ?
+    const QString marque = g_dossierJournaux + "/session_en_cours";
+    g_plantagePrecedent = QFile::exists(marque);
+    {
+        const QStringList anciens = dj.entryList({"crash_*.txt"}, QDir::Files, QDir::Name);
+        if (!anciens.isEmpty()) g_journalPrecedent = dj.absoluteFilePath(anciens.last());
+        for (int i = 0; i + 4 < anciens.size(); ++i) QFile::remove(dj.absoluteFilePath(anciens[i]));
+    }
+    { QFile m(marque); if (m.open(QIODevice::WriteOnly)) m.write(QDateTime::currentDateTime().toString(Qt::ISODate).toUtf8()); }
+    QString logPath = g_dossierJournaux + "/crash_" + QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss") + ".txt";
     g_logFile.setFileName(logPath);
     if (g_logFile.open(QIODevice::WriteOnly | QIODevice::Text)) {
         g_logStream.setDevice(&g_logFile);
@@ -175,9 +205,21 @@ void CrashHandler::install()
     signal(SIGILL,  signalHandler);
 }
 
+void CrashHandler::fin()
+{
+    if (g_logFile.isOpen()) {
+        g_logStream << QDateTime::currentDateTime().toString("hh:mm:ss.zzz") << " [APP] fermeture normale\n";
+        g_logStream.flush();
+    }
+    QFile::remove(g_dossierJournaux + "/session_en_cours");
+}
+bool    CrashHandler::plantagePrecedent() { return g_plantagePrecedent; }
+QString CrashHandler::journalPrecedent()  { return g_journalPrecedent; }
+QString CrashHandler::dossierJournaux()   { return g_dossierJournaux; }
+
 void CrashHandler::journal(const QString &msg)
 {
-    const QString chemin = QCoreApplication::applicationDirPath() + "/journal_cnc12.txt";
+    const QString chemin = (g_dossierJournaux.isEmpty() ? QCoreApplication::applicationDirPath() : g_dossierJournaux) + "/journal_cnc12.txt";
     QFile f(chemin);
     if (f.exists() && f.size() > 5 * 1024 * 1024) {            // 5 Mo : on garde l'ancien en .old
         QFile::remove(chemin + ".old");

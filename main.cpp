@@ -9,6 +9,12 @@
 #include <QLocale>
 #include <QTranslator>
 #include <QLibraryInfo>
+#include <QTimer>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QDesktopServices>
+#include <QUrl>
+#include <QDir>
 
 int main(int argc, char *argv[])
 {
@@ -79,5 +85,27 @@ int main(int argc, char *argv[])
 
     w.show();
     CrashHandler::log("show() OK - entree boucle evenements");
-    return a.exec();
+#ifndef QT_DEBUG
+    // Session précédente terminée anormalement : on le dit, et on montre le journal
+    if (CrashHandler::plantagePrecedent()) {
+        QTimer::singleShot(1500, &w, [&w]{
+            QMessageBox mb(&w);
+            mb.setIcon(QMessageBox::Warning);
+            mb.setWindowTitle("EazyNC");
+            mb.setText(QString::fromUtf8("EazyNC s'est fermé anormalement la dernière fois."));
+            mb.setInformativeText(QString::fromUtf8(
+                "Le journal de cette session est gardé dans le dossier « journaux » d'EazyNC :\n%1\n\n"
+                "Envoyez-le avec une description de ce que vous faisiez : il aide à trouver la cause.")
+                .arg(QDir::toNativeSeparators(CrashHandler::journalPrecedent())));
+            QPushButton *ouvrir = mb.addButton(QString::fromUtf8("Ouvrir le dossier"), QMessageBox::ActionRole);
+            mb.addButton(QMessageBox::Ok);
+            mb.exec();
+            if (mb.clickedButton() == ouvrir)
+                QDesktopServices::openUrl(QUrl::fromLocalFile(CrashHandler::dossierJournaux()));
+        });
+    }
+#endif
+    const int r = a.exec();
+    CrashHandler::fin();
+    return r;
 }

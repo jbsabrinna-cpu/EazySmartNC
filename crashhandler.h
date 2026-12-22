@@ -19,4 +19,11 @@ public:
     // à côté de l'exe) : IMD envoyés + réponse CNC12, programmes chargés,
     // démarrés / terminés, garde-fou. Pour comprendre un incident après coup.
     static void journal(const QString &msg);
+
+    // Fin normale (à appeler après a.exec()) : sinon, au lancement suivant,
+    // plantagePrecedent() est vrai et le journal de la session est signalé.
+    static void    fin();
+    static bool    plantagePrecedent();
+    static QString journalPrecedent();
+    static QString dossierJournaux();
 };
