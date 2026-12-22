@@ -80,7 +80,9 @@ Une case cochée = fonction faite **et validée sur la machine**.
 
 ## 8. Divers
 
-- [ ] Bouton « Signaler un problème » : rapport (texte, capture, .enc, versions, journal) préparé dans un zip, puis messagerie ouverte vers l'adresse dédiée aux retours (adresse à créer par Jb)
+- [ ] Journaux : toujours écrits à côté d'EazyNC, les 5 dernières sessions gardées (plus d'effacement au démarrage), alerte au démarrage après un plantage
+- [ ] Bouton « Créer le rapport » : zip avec crash_log, journal_cnc12, versions EazyNC / CNC12, machine, langue
+- [ ] Bouton « Envoyer le rapport » : cadre de texte pour expliquer le problème (+ capture ou .enc au choix), puis messagerie ouverte vers l'adresse dédiée aux retours (adresse à créer par Jb)
 
 - [ ] Avertissement si la version de CNC12 n'est pas celle testée avec le PLC
 - [ ] MDI : surlignage jaune de l'invite de saisie
