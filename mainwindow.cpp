@@ -592,16 +592,69 @@ MainWindow::MainWindow(QWidget *parent)
     ui->dialMdiSpindleOverride->setStyleSheet(DIAL_STYLE);
     ui->dialMdiSpindleOverride->setRange(0, 200);
     ui->dialMdiSpindleOverride->setValue(100);
+    // 22/12/2026 : pupitre MDI réduit aux variateurs de broche et d'avance
+    // (− / + et pourcentage, gros boutons pour le tactile). Le jog, M3/M4,
+    // marche/arrêt broche et les potards sont dans le Mode manuel.
+    // On garde HOLD (pause des axes) et RESET : sans eux, rien n'arrêterait
+    // une ligne MDI lancée depuis cette page.
+    for (QWidget *w : std::initializer_list<QWidget *>{
+             ui->dialMdiSpindleOverride, ui->dialMdiFeedOverride,
+             ui->btnMdiSpindleCW, ui->btnMdiSpindleCCW, ui->btnMdiSpindleAutoMan,
+             ui->btnMdiSpindleStart, ui->btnMdiSpindleStop,
+             ui->btnMdiJogYPlus, ui->btnMdiJogZPlus, ui->btnMdiJogXMinus, ui->btnMdiJogXPlus,
+             ui->btnMdiJogYMinus, ui->btnMdiJogZMinus, ui->btnMdiJogX1, ui->btnMdiJogX10,
+             ui->btnMdiJogX100, ui->btnMdiJogIncCont, ui->btnMdiJogRapid, ui->btnMdiJogMPG,
+             ui->btnMdiCycleStart, ui->btnMdiCycleStop })
+        if (w) w->hide();
+    for (QWidget *w : std::initializer_list<QWidget *>{
+             ui->btnMdiSpindleMinus, ui->btnMdiSpindlePlus, ui->btnMdiFeedMinus, ui->btnMdiFeedPlus,
+             ui->btnMdiFeedHold, ui->btnMdiCycleReset })
+        if (w) {
+            // le thème impose « min-height:22px » : la hauteur passe par le style
+            w->setStyleSheet("QPushButton{min-height:60px;font-size:14pt;}");
+            w->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        }
+    // Titre « 100 % AVANCE OVR » au-dessus de F− / F+ (dans le .ui il était dessous,
+    // et F− / F+ semblaient faire partie de la broche)
+    if (ui->btnMdiFeedMinus && ui->lblMdiDialFeed && ui->btnMdiFeedMinus->parentWidget()) {
+        // Cherche, dans tout l'arbre des layouts, la boîte qui contient les deux rangées
+        std::function<QBoxLayout *(QLayout *)> chercher = [&](QLayout *l) -> QBoxLayout * {
+            if (!l) return nullptr;
+            auto *vb = qobject_cast<QBoxLayout *>(l);
+            if (vb) {
+                int iB = -1, iT = -1;
+                for (int i = 0; i < vb->count(); ++i) {
+                    QLayoutItem *it = vb->itemAt(i);
+                    QLayout *sl = it->layout();
+                    if (it->widget() == ui->btnMdiFeedMinus || (sl && sl->indexOf(ui->btnMdiFeedMinus) >= 0)) iB = i;
+                    if (it->widget() == ui->lblMdiDialFeed || (sl && sl->indexOf(ui->lblMdiDialFeed) >= 0)) iT = i;
+                }
+                if (iB >= 0 && iT > iB) {
+                    QLayoutItem *titre = vb->takeAt(iT);
+                    vb->insertItem(iB, titre);
+                    vb->insertSpacing(iB, 14);              // sépare broche et avance
+                    return vb;
+                }
+            }
+            for (int i = 0; i < l->count(); ++i)
+                if (QBoxLayout *r = chercher(l->itemAt(i)->layout())) return r;
+            return nullptr;
+        };
+        for (QWidget *w = ui->btnMdiFeedMinus->parentWidget(); w; w = w->parentWidget())
+            if (chercher(w->layout())) break;
+    }
+    for (QLabel *l : { ui->lblMdiDialSpindle, ui->lblMdiDialFeed })
+        if (l) l->setStyleSheet("QLabel{font-size:18pt;font-weight:900;color:#3a8f34;background:transparent;}");
 
     connect(ui->dialFeedOverride, &QDial::valueChanged, this, [this](int val) {
         QString c = (val<=50)?"#d06010":(val<=100)?"#3a8f34":"#c02020";
         ui->lblDialFeed->setText(QString("%1%").arg(val));
-        Theme::poser(ui->lblDialFeed, QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
+        Theme::poser(ui->lblDialFeed, QString("QLabel{color:%1;font-size:16pt;font-weight:900;background:transparent;}").arg(c));
     });
     connect(ui->dialSpindleOverride, &QDial::valueChanged, this, [this](int val) {
         QString c = (val<=50)?"#d06010":(val<=100)?"#3a8f34":"#c02020";
         ui->lblDialSpindle->setText(QString("%1%").arg(val));
-        Theme::poser(ui->lblDialSpindle, QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
+        Theme::poser(ui->lblDialSpindle, QString("QLabel{color:%1;font-size:16pt;font-weight:900;background:transparent;}").arg(c));
     });
 
     // ── PAGE MODE MANUEL : mise en page ──────────────────────
@@ -801,9 +854,9 @@ public:
     explicit BoutonDiagonal(QWidget *p) : QWidget(p)
     {
         // 21/12/2026 : même largeur que les boutons Y (colonne du milieu de la croix)
-        setFixedHeight(66);
+        setMinimumHeight(66);
         setMinimumWidth(66);
-        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setCursor(Qt::PointingHandCursor);
         setToolTip(QString::fromUtf8("Tortue : x1 / x10 (un clic bascule) — Lièvre : x100, vitesse maxi"));
     }
@@ -848,12 +901,14 @@ private:
     bool m_rapide = false;
 };
 
+// 22/12/2026 : pupitre tactile. Les boutons du Mode manuel prennent toute la
+// hauteur libre de la colonne (plus de vide en bas) : hauteur mini h + 14,
+// ils s'agrandissent avec l'écran.
 void bouton(QWidget *b, int h = 34)
 {
-    b->setMinimumSize(0, h);
+    b->setMinimumSize(0, h + 14);
     b->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
-    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    b->setFixedHeight(h);
+    b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
     b->show();
 }
 
@@ -1318,18 +1373,20 @@ void MainWindow::construirePageManuel()
         gr->addWidget(lbl, ligne, 0);
         gr->addWidget(g, ligne, 1, 1, 2);
     };
+    // 22/12/2026 : plus de potard rond (peu pratique au doigt) : le pourcentage
+    // seul, en gros, entre les boutons − et +
     auto molette = [&](QDial *d, QLabel *lbl) {
         auto *v = new QVBoxLayout; v->setSpacing(0);
-        d->setFixedSize(64, 64); d->show();
+        d->hide();
         lbl->setAlignment(Qt::AlignCenter); lbl->show();
-        v->addWidget(d, 0, Qt::AlignHCenter);
+        lbl->setMinimumWidth(80);
         v->addWidget(lbl);
         return v;
     };
 
     // Broche
     {
-        auto *g = new QGridLayout; g->setSpacing(4);
+        auto *g = new QGridLayout; g->setSpacing(8);
         jauge(ui->lblSpindleOverride, ui->gaugeSpindleSpeed, g, 0);
         for (QWidget *b : { (QWidget*)ui->btnSpindleCW, (QWidget*)ui->btnSpindleCCW, (QWidget*)ui->btnSpindleAutoMan,
                             (QWidget*)ui->btnSpindleMinus, (QWidget*)ui->btnSpindlePlus,
@@ -1344,16 +1401,16 @@ void MainWindow::construirePageManuel()
         g->addWidget(ui->btnSpindleCW, 1, 0);
         g->addWidget(ui->btnSpindleCCW, 1, 1);
         g->addWidget(ui->btnSpindleAutoMan, 1, 2);
-        g->addWidget(ui->btnSpindleMinus, 2, 0, Qt::AlignVCenter);
+        g->addWidget(ui->btnSpindleMinus, 2, 0);
         g->addLayout(molette(ui->dialSpindleOverride, ui->lblDialSpindle), 2, 1);
-        g->addWidget(ui->btnSpindlePlus, 2, 2, Qt::AlignVCenter);
+        g->addWidget(ui->btnSpindlePlus, 2, 2);
         g->addWidget(ui->btnSpindleStart, 3, 0, 1, 2);
         g->addWidget(ui->btnSpindleStop, 3, 2);
-        droite->addWidget(cadreVert(p, "Broche", g));
+        droite->addWidget(cadreVert(p, "Broche", g), 4);          // hauteur ∝ nombre de rangées
     }
     // Déplacement
     {
-        auto *g = new QGridLayout; g->setSpacing(4);
+        auto *g = new QGridLayout; g->setSpacing(8);
         for (QWidget *b : { (QWidget*)ui->btnJogYPlus, (QWidget*)ui->btnJogZPlus, (QWidget*)ui->btnJogXMinus,
                             (QWidget*)ui->btnJogXPlus, (QWidget*)ui->btnJogYMinus, (QWidget*)ui->btnJogZMinus,
                             (QWidget*)ui->btnJogX1, (QWidget*)ui->btnJogX10, (QWidget*)ui->btnJogX100,
@@ -1417,21 +1474,21 @@ void MainWindow::construirePageManuel()
         };
         choisir(m_btnInc,    true,  &modeInc,   false);
         choisir(m_btnCont,   false, &modeInc,   false);
-        droite->addWidget(cadreVert(p, QString::fromUtf8("Déplacement"), g));
+        droite->addWidget(cadreVert(p, QString::fromUtf8("Déplacement"), g), 5);
     }
     // Avance
     {
-        auto *g = new QGridLayout; g->setSpacing(4);
+        auto *g = new QGridLayout; g->setSpacing(8);
         jauge(ui->lblFeedOverride, ui->gaugeFeedOverride, g, 0);
         bouton(ui->btnFeedMinus); bouton(ui->btnFeedPlus);
-        g->addWidget(ui->btnFeedMinus, 1, 0, Qt::AlignVCenter);
+        g->addWidget(ui->btnFeedMinus, 1, 0);
         g->addLayout(molette(ui->dialFeedOverride, ui->lblDialFeed), 1, 1);
-        g->addWidget(ui->btnFeedPlus, 1, 2, Qt::AlignVCenter);
-        droite->addWidget(cadreVert(p, "Avance", g));
+        g->addWidget(ui->btnFeedPlus, 1, 2);
+        droite->addWidget(cadreVert(p, "Avance", g), 2);
     }
     // Cycle
     {
-        auto *g = new QGridLayout; g->setSpacing(4);
+        auto *g = new QGridLayout; g->setSpacing(8);
         // Disposition TNC : ▶ départ / ■ stop (= Feed Hold, pause) en grand,
         // « Arrêt interne » (= Cycle Cancel, annule le programme) et RESET en dessous
         bouton(ui->btnCycleStart, 54); bouton(ui->btnFeedHold, 54);
@@ -1461,9 +1518,9 @@ void MainWindow::construirePageManuel()
             m_pomLancee = true; m_pomVueEnCours = false;
             qDebug() << "[POM]" << cmd;
         });
-        droite->addWidget(cadreVert(p, "Cycle", g));
+        droite->addWidget(cadreVert(p, "Cycle", g), 3);
     }
-    droite->addStretch(1);
+    // (plus d'espace vide en bas : les boutons prennent la hauteur)
 
     // Bouton demandé effacé au clic
     connect(ui->btnCycleReset,  &QPushButton::clicked, this, [this]{ if (m_demande == "reset") m_demande.clear(); });
@@ -2811,7 +2868,7 @@ void MainWindow::refreshFeedOverride()
     QString c = (v<=50)?"#d06010":(v<=100)?"#3a8f34":"#c02020";
     QString lbl = QString("%1%").arg(v);
     ui->lblDialFeed->setText(lbl);
-    Theme::poser(ui->lblDialFeed, QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
+    Theme::poser(ui->lblDialFeed, QString("QLabel{color:%1;font-size:16pt;font-weight:900;background:transparent;}").arg(c));
     ui->lblMdiDialFeed->setText(lbl);
     if (ui->gaugeFeedOverride) ui->gaugeFeedOverride->setValue(qBound(0, v, 200));
     ui->lblFeedOverride->setText(QString("F: %1%").arg(v));
@@ -2832,7 +2889,7 @@ void MainWindow::refreshSpindle()
     QString c = (ovr<=50)?"#d06010":(ovr<=100)?"#3a8f34":"#c02020";
     QString lo = QString("%1%").arg(ovr);
     ui->lblDialSpindle->setText(lo);
-    Theme::poser(ui->lblDialSpindle, QString("QLabel{color:%1;font-size:10pt;font-weight:900;background:transparent;}").arg(c));
+    Theme::poser(ui->lblDialSpindle, QString("QLabel{color:%1;font-size:16pt;font-weight:900;background:transparent;}").arg(c));
     ui->lblMdiDialSpindle->setText(lo);
     ui->lblSpindleOverride->setText(QString("S: %1%").arg(ovr));
     if (ui->gaugeSpindleSpeed) ui->gaugeSpindleSpeed->setValue(qBound(0, ovr, 200));
