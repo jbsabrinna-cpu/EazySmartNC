@@ -18,6 +18,7 @@
 #include <QComboBox>
 #include <QRadioButton>
 #include <QButtonGroup>
+#include <QHideEvent>
 #include <QCheckBox>
 #include <QTabWidget>
 #include <QInputDialog>
@@ -362,6 +363,12 @@ QWidget *ConfigPage::construireMachine()
     m_apercu->setApercuHorsLigne(true);    // machine visible même sans CNC12
     m_apercu->setMinimumHeight(240);
     dv->addWidget(m_apercu, 1);
+    // L'aperçu suit tout de suite le type, la table, le nez et la broche cochés
+    for (QRadioButton *rb : m_rbType)
+        connect(rb, &QRadioButton::toggled, this, [this](bool on) { if (on) majApercuDirect(); });
+    for (QDoubleSpinBox *sp : {m_sL, m_sW, m_sEp, m_sTrouD, m_sPas, m_sDepart, m_sNez, m_sBroche})
+        connect(sp, &QDoubleSpinBox::valueChanged, this, [this] { majApercuDirect(); });
+    connect(m_cbMatiere, &QComboBox::currentIndexChanged, this, [this] { majApercuDirect(); });
     dv->addWidget(note(droite, U("Sans CNC12 : machine au repos. Après les prises d'origine machine, elle suit la position réelle. Double-clic : tout voir.")));
     h->addWidget(droite, 1);
     return w;
@@ -398,6 +405,8 @@ void ConfigPage::chargerFormulaire(const QString &nom)
 {
     MachineConfig c;
     if (!c.lire(dossierDe(nom))) return;
+    annulerApercuDirect();                       // aperçu non enregistré : on revient à la machine enregistrée
+    m_chargementFormulaire = true;
     if (!c.brut.contains("palpeur")) {           // ancien fichier : palpeur des réglages actuels
         c.palpD = MachineGeo::i().palpD; c.palpH = MachineGeo::i().palpH;
     }
@@ -419,7 +428,33 @@ void ConfigPage::chargerFormulaire(const QString &nom)
     for (QRadioButton *rb : m_rbType) rb->setEnabled(simple);
     for (QWidget *x : std::initializer_list<QWidget*>{m_cbMatiere, m_sTrouD, m_sPas, m_sDepart, m_sBroche}) x->setEnabled(simple);
     if (simple) emit m_cbMatiere->currentIndexChanged(m_cbMatiere->currentIndex());
+    m_chargementFormulaire = false;
     majInfos();
+}
+
+void ConfigPage::majApercuDirect()
+{
+    if (m_chargementFormulaire || m_nomCfg.isEmpty() || m_cfg.source == "importee") return;
+    if (m_nomCfg != MachineModel::nomActif()) return;      // l'aperçu montre la machine active
+    MachineConfig c = m_cfg;
+    lireFormulaire(c);
+    MachineModel::i().apercuSimple(c);
+    m_apercuModifie = true;
+    if (m_apercu) { m_apercu->update(); m_apercu->fitAll(); }
+}
+
+void ConfigPage::annulerApercuDirect()
+{
+    if (!m_apercuModifie) return;
+    m_apercuModifie = false;
+    MachineModel::i().recharger();
+    if (m_apercu) m_apercu->update();
+}
+
+void ConfigPage::hideEvent(QHideEvent *e)
+{
+    annulerApercuDirect();                       // les autres vues gardent la machine enregistrée
+    QWidget::hideEvent(e);
 }
 
 void ConfigPage::lireFormulaire(MachineConfig &c) const
@@ -436,6 +471,7 @@ void ConfigPage::lireFormulaire(MachineConfig &c) const
 
 void ConfigPage::appliquerMachineActive()
 {
+    m_apercuModifie = false;
     MachineModel &mm = MachineModel::i();
     mm.recharger();
     MachineConfig c;

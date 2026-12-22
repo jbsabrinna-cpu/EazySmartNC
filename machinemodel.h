@@ -133,6 +133,7 @@ struct MachineModel
 
     static MachineModel &i() { static MachineModel m; static bool fait = false; if (!fait) { fait = true; m.charger(); } return m; }
     bool pret() const { return modeleOk; }
+    bool colonne = false;                  // fraiseuse à console : la pièce « Portique » (selle) bouge en X
 
     // ── Dossiers ──────────────────────────────────────────────
     // Dossier « machines » : à côté de l'exe ou dans un dossier parent
@@ -199,6 +200,15 @@ struct MachineModel
     }
 
     void recharger() { for (Maillage &m : pieces) m = Maillage(); modeleOk = tableOk = false; charger(); }
+    // Aperçu d'une machine simple pas encore enregistrée (page Configuration)
+    void apercuSimple(const MachineConfig &c)
+    {
+        for (Maillage &m : pieces) m = Maillage();
+        modeleOk = tableOk = false;
+        nezHaut = float(c.nezHaut);
+        dessinerSimple(c);
+        ++version;
+    }
 
     void charger()
     {
@@ -216,6 +226,7 @@ struct MachineModel
         palpeurStep = QVector3D(float(c.palpX), float(c.palpY), 45.f);
         centreConnu = c.centreConnu;
         centreMachine = QVector2D(float(c.centreX), float(c.centreY));
+        colonne = false;
         if (c.source == "importee") {
             const QJsonArray n = c.brut.value("nez").toArray();
             if (n.size() == 3) nez = QVector3D(float(n[0].toDouble()), float(n[1].toDouble()), float(n[2].toDouble()));
@@ -284,6 +295,7 @@ struct MachineModel
 
     void dessinerSimple(const MachineConfig &c)
     {
+        colonne = (c.type == "col");
         for (Maillage &mm : pieces) { mm = Maillage(); mm.pas = 9; }
         const float L = float(c.tableL), W = float(c.tableW), E = float(c.tableEp);
         const float H = float(c.nezHaut), rb = float(qMax(20.0, c.brocheD * 0.5));
@@ -315,14 +327,78 @@ struct MachineModel
         const float zb = H + 170.f;                  // dessous de la poutre
         const float yp = rb + 45.f;                  // face avant de la poutre
         if (c.type == "col") {
-            // Fraiseuse : la table bouge en X et Y, la colonne et la tête sont fixes
-            Pinceau col = pin(Chariot, gris[0], gris[1], gris[2]);
-            col.boite(-110, rb + 60, -E - 420, 110, rb + 280, H + 520);
-            col.boite(-90, rb + 10, H + 300, 90, rb + 60, H + 480);          // bras / tête
-            Pinceau base = pin(Chariot, 0.33f, 0.35f, 0.38f);
-            base.boite(-L/2 * 0.8f, -W/2 - 60, -E - 520, L/2 * 0.8f, rb + 300, -E - 420);
-            Pinceau sel = pin(Bati, clair[0], clair[1], clair[2]);
-            sel.boite(-L/2 * 0.7f, -W/2 * 0.8f, -E - 160, L/2 * 0.7f, W/2 * 0.8f, -E);
+            // Fraiseuse à console type Bridgeport (22/12/2026), d'après les plans
+            // JET / Bridgeport : socle, colonne, console (genou) avec son vérin,
+            // selle, table longue ; en haut la tourelle, le coulisseau (ram) et la
+            // tête (carter de poulies, moteur), la broche sort du fourreau.
+            // Dans la vue la pièce (table) reste fixe : la colonne, la console et
+            // la tête bougent en X / Y (pièces Chariot), le fourreau en Z (AxeZ).
+            // La selle bouge en X sous la table et suit la table en Y : pièce
+            // « Portique », qui ne bouge qu'en X pour une fraiseuse (colonne = true).
+            const float peinture[3] = {0.47f, 0.52f, 0.57f};    // gris bleuté Bridgeport
+            const float fonte[3]    = {0.38f, 0.42f, 0.47f};
+            const float acier[3]    = {0.72f, 0.75f, 0.79f};
+            const float noir[3]     = {0.16f, 0.17f, 0.19f};
+            auto p3 = [&](Piece pc, const float *k) { return pin(pc, k[0], k[1], k[2]); };
+            const float rq = qMax(45.f, rb);                 // fourreau
+            const float zSel  = -E - 110.f;                  // dessous de la selle
+            const float zCon  = zSel - 360.f;                // dessous de la console
+            const float zSol  = zCon - 470.f;                // dessus du socle
+            const float yCol  = W / 2 + 150.f;               // face avant de la colonne
+            const float yDos  = yCol + 560.f;                // dos de la colonne
+            const float zTete = H + 260.f;                   // bas du carter de tête
+            const float zRam  = H + 620.f;                   // dessous du coulisseau
+            // Selle (sous la table, glissières en Y)
+            {
+                Pinceau sel = p3(Portique, peinture);
+                sel.boite(-260, -W / 2 - 60, zSel, 260, W / 2 + 90, -E - 18);
+                Pinceau gl = p3(Portique, acier);
+                gl.boite(-230, -W / 2 - 40, -E - 18, -170, W / 2 + 70, -E);
+                gl.boite(170, -W / 2 - 40, -E - 18, 230, W / 2 + 70, -E);
+                Pinceau vol = p3(Bati, noir);                     // volant X au bout de la table
+                vol.cylindre(-L / 2 - 40, 0, -E - 70, -E - 50, 55);
+                vol.cylindre(L / 2 + 40, 0, -E - 70, -E - 50, 55);
+            }
+            // Console (genou) : glisse sur la colonne, vérin dessous
+            {
+                Pinceau con = p3(Chariot, peinture);
+                con.boite(-240, -W / 2 - 40, zCon, 240, yCol, zSel);
+                con.boite(-170, -W / 2 - 160, zSel - 150, 170, -W / 2 - 40, zSel);   // nez de la console (manivelle Y)
+                Pinceau vol = p3(Chariot, noir);
+                vol.cylindre(0, -W / 2 - 200, zSel - 120, zSel - 90, 60);
+                Pinceau verin = p3(Chariot, acier);
+                verin.cylindre(0, 0, zSol, zCon, 55);
+                Pinceau pied = p3(Chariot, fonte);
+                pied.cylindre(0, 0, zSol, zSol + 120, 110);
+            }
+            // Socle et colonne
+            {
+                Pinceau soc = p3(Chariot, fonte);
+                soc.boite(-330, -W / 2 - 260, zSol - 120, 330, yDos + 60, zSol);
+                Pinceau col = p3(Chariot, peinture);
+                col.boite(-260, yCol, zSol, 260, yDos, zRam - 70);
+                Pinceau gl = p3(Chariot, acier);                      // glissières de la console
+                gl.boite(-200, yCol - 12, zCon - 40, -140, yCol, zRam - 260);
+                gl.boite(140, yCol - 12, zCon - 40, 200, yCol, zRam - 260);
+                Pinceau arm = p3(Chariot, fonte);                     // armoire / porte latérale
+                arm.boite(260, yCol + 120, zSol + 600, 285, yCol + 420, zSol + 1000);
+            }
+            // Tourelle, coulisseau (ram), tête
+            {
+                Pinceau tour = p3(Chariot, fonte);
+                tour.cylindre(0, yCol + 280, zRam - 70, zRam, 250);
+                Pinceau ram = p3(Chariot, peinture);
+                ram.boite(-150, -120, zRam, 150, yDos + 120, zRam + 200);
+                ram.boite(-120, -170, zTete + 160, 120, -40, zRam + 60);      // adaptateur avant du ram
+                Pinceau tete = p3(Chariot, peinture);
+                tete.boite(-140, -150, zTete, 140, 150, zTete + 330);        // corps de tête (fourreau)
+                tete.boite(-190, -230, zTete + 330, 190, 210, zTete + 460);  // carter de poulies
+                Pinceau mot = p3(Chariot, fonte);
+                mot.cylindre(0, 70, zTete + 460, zTete + 760, 125);          // moteur
+                mot.cylindre(0, 70, zTete + 760, zTete + 790, 95);
+                Pinceau lev = p3(Chariot, noir);                              // levier de fourreau
+                lev.boite(140, -20, zTete + 120, 330, 20, zTete + 150);
+            }
         } else {
             // Portique : bâti fixe (portique mobile en Y) ou portique fixe (table mobile)
             const bool tableMobile = (c.type == "table");
@@ -350,12 +426,20 @@ struct MachineModel
             cha.boite(-95, rb + 15, zb - 30, 95, yp - 8, zb + 180);
         }
         // Ensemble broche (Z) : plaque, broche, moteur ; l'écrou de pince est dessiné avec l'outil
+        if (c.type == "col") {
+            // Fourreau chromé qui sort de la tête, nez de broche
+            Pinceau fo = pin(AxeZ, 0.80f, 0.82f, 0.85f);
+            fo.cylindre(0, 0, H + 70, H + 380, qMax(45.f, rb));
+            Pinceau nz = pin(AxeZ, 0.13f, 0.13f, 0.14f);
+            nz.cylindre(0, 0, H + 24, H + 70, qMax(45.f, rb) * 0.7f);
+        } else {
         Pinceau pl = pin(AxeZ, 0.40f, 0.65f, 0.30f);
         pl.boite(-70, rb, H + 24, 70, rb + 15, H + 340);
         Pinceau br = pin(AxeZ, 0.13f, 0.13f, 0.14f);
         br.cylindre(0, 0, H + 24, H + 250, rb);
         Pinceau mo = pin(AxeZ, 0.22f, 0.23f, 0.25f);
         mo.cylindre(0, 0, H + 250, H + 310, rb * 0.75f);
+        }
         modeleOk = true;
         tableOk = true;
     }

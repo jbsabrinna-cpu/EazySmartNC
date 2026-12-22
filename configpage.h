@@ -44,11 +44,19 @@ public:
     std::function<QString()> dossierProgrammes;
     std::function<QString()> fichierOutils;
 
+protected:
+    void hideEvent(QHideEvent *e) override;
+
 signals:
     void machineChangee();           // machine active rechargée : redessiner les vues 3D
     void themeDemande(bool sombre);
 
 private:
+    // Aperçu 3D qui suit le formulaire avant « Enregistrer » (machine active, modèle simple)
+    void majApercuDirect();
+    void annulerApercuDirect();
+    bool m_apercuModifie = false;
+    bool m_chargementFormulaire = false;
     QWidget *construireMachine();
     QWidget *construireLangue();
     QWidget *construireAffichage();

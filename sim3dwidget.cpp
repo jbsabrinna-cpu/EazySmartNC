@@ -1139,7 +1139,7 @@ void Sim3DWidget::fitAll()
             else if (mm.centreConnu)         tc = mm.centreMachine;
             else tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
             const QVector3D T(tc.x() + o.x(), tc.y() + o.y(), o.z() - mm.nez.z());
-            m_dist = (hi - lo).length() * (m_ortho ? 1.0f : 1.5f); m_azimuth = 225.f; m_elevation = 30.f;
+            m_dist = (hi - lo).length() * (m_ortho ? 1.1f : 2.1f); m_azimuth = 235.f; m_elevation = 24.f;
             m_pivot = T + (lo + hi) * 0.5f;
             rebuildCamera(); update();
             return;
@@ -5192,7 +5192,8 @@ void Sim3DWidget::drawModeleMachine(float ox, float oy, float oz, float zt)
     const float dz = (m_toolPos.z() + longueurOutilCourant()) - (mm.nez.z() + zt);
     const QVector3D dep[MachineModel::NbPieces] = {
         {0, 0, 0},                                        // bâti
-        {0, mach.y() - Ys, 0},                            // portique : Y
+        mm.colonne ? QVector3D(mach.x() - Xs, 0, 0)       // fraiseuse : selle en X
+                   : QVector3D(0, mach.y() - Ys, 0),     // portique : Y
         {mach.x() - Xs, mach.y() - Ys, 0},                // chariot : X (+ Y)
         {mach.x() - Xs, mach.y() - Ys, dz},               // broche : Z
         {0, 0, 0}, {0, 0, 0.02f}, {0, 0, 0.02f} };        // table, taraudages, chanfreins
