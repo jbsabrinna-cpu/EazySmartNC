@@ -80,6 +80,8 @@ Une case cochée = fonction faite **et validée sur la machine**.
 
 ## 8. Divers
 
+- [ ] Bouton « Signaler un problème » : rapport (texte, capture, .enc, versions, journal) préparé dans un zip, puis messagerie ouverte vers l'adresse dédiée aux retours (adresse à créer par Jb)
+
 - [ ] Avertissement si la version de CNC12 n'est pas celle testée avec le PLC
 - [ ] MDI : surlignage jaune de l'invite de saisie
 - [ ] Taraudage rigide (avec codeur de broche)
