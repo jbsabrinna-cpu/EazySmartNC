@@ -1,6 +1,30 @@
 #pragma execution_character_set("utf-8")
 
 #include "uniteditor.h"
+
+#include <QLineEdit>
+// Case d'avance en rapide : « F-rapide » écrit dans la case (gras, figée)
+// au lieu d'un 0 ou d'une case vide. En repassant en avance F, la dernière
+// valeur tapée revient. Lu par toDouble(), « F-rapide » vaut 0 = rapide.
+static void caseRapide(QLineEdit *e, bool rapide)
+{
+    if (!e) return;
+    static const QString txt = QStringLiteral("F-rapide");
+    if (rapide) {
+        if (e->text() != txt) {
+            if (e->text().toDouble() > 0) e->setProperty("valAvantRapide", e->text());
+            e->setText(txt);
+        }
+        e->setEnabled(true);
+        e->setReadOnly(true);
+        e->setStyleSheet("font-weight:bold;");
+    } else {
+        if (e->text() == txt) e->setText(e->property("valAvantRapide").toString());
+        e->setReadOnly(false);
+        e->setEnabled(true);
+        e->setStyleSheet("");
+    }
+}
 #include "translator.h"
 #include <QSignalBlocker>
 #include <QPainterPath>
@@ -739,15 +763,12 @@ void UnitEditor::setBlockMode(BlockMode mode)
                 ui->layoutDescente->addWidget(m_somFtRbFpos);
             }
             // Activer/désactiver le champ selon le radio
-            connect(m_somFtRbFpos, &QRadioButton::toggled,
-                    ui->editSomDescente, &QLineEdit::setEnabled);
+
             connect(m_somFtRbG0, &QRadioButton::toggled, this, [this](bool g0){
                 if (m_blockMode == FraisageTrou) {
                     m_posG0 = g0;
-                    ui->editSomDescente->setEnabled(!g0);
-                    ui->editSomDescente->setPlaceholderText(g0 ? "G0 F-Rapide" : "mm/min");
-                    ui->editSomDescente->setStyleSheet(g0 ? "font-weight:bold;" : "");
-                    if (g0) ui->editSomDescente->clear();
+                    ui->editSomDescente->setPlaceholderText("mm/min");
+                    caseRapide(ui->editSomDescente, g0);
                     // Synchro vers PM
                     if (!m_syncing) {
                         m_syncing = true;
@@ -765,10 +786,8 @@ void UnitEditor::setBlockMode(BlockMode mode)
         }
         m_somFtRbG0->setVisible(true);
         m_somFtRbFpos->setVisible(true);
-        ui->editSomDescente->setEnabled(m_somFtRbFpos->isChecked());
-        ui->editSomDescente->setPlaceholderText(m_somFtRbG0->isChecked() ? "G0 F-Rapide" : "mm/min");
-        ui->editSomDescente->setStyleSheet(m_somFtRbG0->isChecked() ? "font-weight:bold;" : "");
-        if (m_somFtRbG0->isChecked()) ui->editSomDescente->clear();
+        ui->editSomDescente->setPlaceholderText("mm/min");
+        caseRapide(ui->editSomDescente, m_somFtRbG0->isChecked());
 
         // ── Radios avance travail (frameAvance) ───────────────
         if (!m_somFtRbF) {
@@ -1722,16 +1741,15 @@ static void applyIconToLabel(QLabel *lbl, const QString &path, int w, int h)
 
 void UnitEditor::setupPositionnementWidget()
 {
-    ui->editGlobPositionnement->setEnabled(false);
+    caseRapide(ui->editGlobPositionnement, true);
     connect(ui->radioFRapide, &QRadioButton::toggled, this, [this](bool checked) {
         m_posG0 = checked;
-        ui->editGlobPositionnement->setEnabled(!checked);
-        if (checked) ui->editGlobPositionnement->clear();
+        caseRapide(ui->editGlobPositionnement, checked);
         if (m_skContext == SK_POSITIONNEMENT) onGlobPositFocused();
     });
     connect(ui->radioFValeur, &QRadioButton::toggled, this, [this](bool checked) {
         m_posG0 = !checked;
-        ui->editGlobPositionnement->setEnabled(checked);
+        caseRapide(ui->editGlobPositionnement, !checked);
         if (checked) ui->editGlobPositionnement->setFocus();
         if (m_skContext == SK_POSITIONNEMENT) onGlobPositFocused();
     });
@@ -2571,8 +2589,8 @@ void UnitEditor::onSoftkeyPressed(int index)
         onFraisageFocused(); break;
     case SK_POSITIONNEMENT:
         m_posG0=(index==0);
-        if(index==0){ ui->radioFRapide->setChecked(true); ui->editGlobPositionnement->setEnabled(false); ui->editGlobPositionnement->clear(); }
-        else { ui->radioFValeur->setChecked(true); ui->editGlobPositionnement->setEnabled(true); ui->editGlobPositionnement->setFocus(); }
+        if(index==0){ ui->radioFRapide->setChecked(true); caseRapide(ui->editGlobPositionnement, true); }
+        else { ui->radioFValeur->setChecked(true); caseRapide(ui->editGlobPositionnement, false); ui->editGlobPositionnement->setFocus(); }
         onGlobPositFocused(); break;
     case SK_POINTS:
         switch(index){
@@ -2638,26 +2656,10 @@ void UnitEditor::updateBadgeDescente()
     style()->unpolish(ui->lblSomDescenteMode); style()->polish(ui->lblSomDescenteMode);
 
     // F-rapide : « F-rapide » écrit dans la case (au lieu d'un 0), case figée.
-    // En revenant à F / Fu / Fz, la dernière valeur tapée est remise.
-    const bool rapide = (m_modeDescente == 3);
-    const QString txtRapide = QStringLiteral("F-rapide");
     const bool sync = m_syncing;
     m_syncing = true;
-    for (QLineEdit *e : {ui->editSomDescente, ui->editToolDescente}) {
-        if (!e) continue;
-        if (rapide) {
-            if (e->text() != txtRapide) {
-                if (e->text().toDouble() > 0) e->setProperty("valAvantRapide", e->text());
-                e->setText(txtRapide);
-            }
-            e->setReadOnly(true);
-            e->setStyleSheet("font-weight:bold;");
-        } else if (e->text() == txtRapide) {
-            e->setText(e->property("valAvantRapide").toString());
-            e->setReadOnly(false);
-            e->setStyleSheet("");
-        }
-    }
+    caseRapide(ui->editSomDescente,  m_modeDescente == 3);
+    caseRapide(ui->editToolDescente, m_modeDescente == 3);
     m_syncing = sync;
 }
 // ─────────────────────────────────────────────────────────────────────
@@ -2959,11 +2961,10 @@ void UnitEditor::load(const PocheData &d)
     m_posG0 = d.positionnementG0;
     if (d.positionnementG0) {
         ui->radioFRapide->setChecked(true);
-        ui->editGlobPositionnement->setEnabled(false);
-        ui->editGlobPositionnement->clear();
+        caseRapide(ui->editGlobPositionnement, true);
     } else {
         ui->radioFValeur->setChecked(true);
-        ui->editGlobPositionnement->setEnabled(true);
+        caseRapide(ui->editGlobPositionnement, false);
         ui->editGlobPositionnement->setText(QString::number(d.positionnementF));
     }
 
@@ -3184,8 +3185,8 @@ void UnitEditor::load(const TrouData &d)
     if (ui->stackPosition) ui->stackPosition->setCurrentWidget(posModeToWidget(d.positionMode));
     updateSommairePosition();
     m_posG0 = d.positionnementG0;
-    if (d.positionnementG0) { ui->radioFRapide->setChecked(true); ui->editGlobPositionnement->setEnabled(false); ui->editGlobPositionnement->clear(); }
-    else { ui->radioFValeur->setChecked(true); ui->editGlobPositionnement->setEnabled(true); ui->editGlobPositionnement->setText(QString::number(d.positionnementF)); }
+    if (d.positionnementG0) { ui->radioFRapide->setChecked(true); caseRapide(ui->editGlobPositionnement, true); }
+    else { ui->radioFValeur->setChecked(true); caseRapide(ui->editGlobPositionnement, false); ui->editGlobPositionnement->setText(QString::number(d.positionnementF)); }
     updateBadgeS(); updateBadgeDescente(); updateBadgeAvance();
     m_syncing = false;
     ui->tabWidget->setCurrentIndex(0);
@@ -4194,16 +4195,11 @@ void UnitEditor::setupFraisageTrouTab()
     // État initial appliqué explicitement (G0 par défaut) — sans ça
     // le champ restait "0" (texte non vide → placeholder invisible)
     // tant qu'on n'avait pas cliqué F puis G0 pour forcer un rafraîchissement.
-    m_ftAvanceLiaison->clear();
-    m_ftAvanceLiaison->setEnabled(false);
-    m_ftAvanceLiaison->setPlaceholderText("G0 F-Rapide");
-    m_ftAvanceLiaison->setStyleSheet("font-weight:bold;");
+    m_ftAvanceLiaison->setPlaceholderText("mm/min");
+    caseRapide(m_ftAvanceLiaison, true);
     connect(m_ftRbLiaisonF, &QRadioButton::toggled, this, [this](bool f){
         if (m_ftAvanceLiaison) {
-            m_ftAvanceLiaison->setEnabled(f);
-            m_ftAvanceLiaison->setPlaceholderText(f ? "mm/min" : "G0 F-Rapide");
-            m_ftAvanceLiaison->setStyleSheet(f ? "" : "font-weight:bold;");
-            if (!f) m_ftAvanceLiaison->clear();
+            caseRapide(m_ftAvanceLiaison, !f);
         }
     });
 
@@ -4396,11 +4392,10 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
         bool posG0 = (d.avanceLiaison <= 0.0);
         if (m_somFtRbG0)   m_somFtRbG0->setChecked(posG0);
         if (m_somFtRbFpos) m_somFtRbFpos->setChecked(!posG0);
-        ui->editSomDescente->setEnabled(!posG0);
-        ui->editSomDescente->setPlaceholderText(posG0 ? "G0 F-Rapide" : "mm/min");
-        ui->editSomDescente->setStyleSheet(posG0 ? "font-weight:bold;" : "");
-        if (posG0) ui->editSomDescente->clear();
-        else ui->editSomDescente->setText(QString::number(d.avanceLiaison, 'f', 3));
+        ui->editSomDescente->setPlaceholderText("mm/min");
+        caseRapide(ui->editSomDescente, false);
+        if (!posG0) ui->editSomDescente->setText(QString::number(d.avanceLiaison, 'f', 3));
+        caseRapide(ui->editSomDescente, posG0);
     }
     m_modeDescente = descIdx(d.descenteMode);
     ui->editToolFM1->setText(d.fonctionM1);
