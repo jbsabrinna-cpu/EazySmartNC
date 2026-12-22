@@ -2615,10 +2615,8 @@ void UnitEditor::onSoftkeyPressed(int index)
         if (!m_cntStep.isEmpty()) { if (index == 0) emit openStepContour(); break; }
         switch(index){
         case 0:
-            m_cntFilePath.clear();
-            m_cntName.clear();
-            if (m_cntNomFichier) m_cntNomFichier->setText("— nouveau contour —");
-            emit openContourEditor("", "");
+            // Nouveau .cnt : le nom est demandé d'abord (page Programme), puis l'éditeur s'ouvre
+            emit createNewPointFile();
             break;
         case 1:
             emit openPointFile();

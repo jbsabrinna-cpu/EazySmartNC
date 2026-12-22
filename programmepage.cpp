@@ -1,4 +1,5 @@
 #include "dossiers.h"
+#include "defautsprogramme.h"
 #include "Ncfileparser.h"
 #include "progression.h"
 #include "calculdialog.h"
@@ -1537,11 +1538,8 @@ void ProgrammePage::importCadFile(const QString &cadPath)
         saveCurrentBlock();
     }
 
-    // ── 6. Ouvrir le ContourEditor avec le contour importé ────
-    // Déclencher le signal openContourEditor via QMetaObject
-    QMetaObject::invokeMethod(m_editor, "openContourEditor",
-                              Qt::QueuedConnection,
-                              Q_ARG(QString, cntPath), Q_ARG(QString, name));
+    // ── 6. Pas de réouverture de l'éditeur : le contour validé dans le
+    //       convertisseur est déjà enregistré et inscrit dans le bloc.
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -2670,6 +2668,8 @@ void ProgrammePage::setupUi()
                     editor->loadFile(path);
                 }
                 if (!name.isEmpty()) editor->setContourName(name);
+                if (path.isEmpty() && !name.isEmpty())        // nouveau contour : déjà nommé
+                    editor->setFilePath(dossierDuProgramme() + "/" + name + ".cnt");
                 // Boutons OK / Annuler
                 auto *btnRow = new QHBoxLayout;
                 auto *btnOk  = new QPushButton("✓  Sauvegarder et fermer");
@@ -2714,11 +2714,10 @@ void ProgrammePage::setupUi()
                         if (!ok || nm.isEmpty()) return;
                         editor->setContourName(nm);
                     }
-                    // Sauvegarder dans le dossier du programme
-                    QString dir = m_currentPath.isEmpty()
-                                      ? dossierProgrammesDefaut()
-                                      : QFileInfo(m_currentPath).absolutePath();
-                    QString path = dir + "/" + nm + ".cnt";
+                    // Sauvegarder là où il a été nommé (sinon dans le dossier du programme)
+                    QString path = editor->filePath();
+                    if (path.isEmpty() || QFileInfo(path).completeBaseName() != nm)
+                        path = dossierDuProgramme() + "/" + nm + ".cnt";
                     if (editor->save(path)) {
                         m_editor->setContourFile(path, nm);
                         saveCurrentBlock();
@@ -2741,7 +2740,7 @@ void ProgrammePage::setupUi()
             // les .cnt. Le générateur lit directement ce fichier au
             // moment de produire le G-code (FraisageTrouGenerator::
             // computePositions) — pas besoin de dupliquer les points ici.
-            QString dir = m_currentPath.isEmpty() ? QDir::homePath() : QFileInfo(m_currentPath).absolutePath();
+            QString dir = dossierDuProgramme();
             PntFileBrowserDialog browserDlg(this);
             QString path = browserDlg.chooseExisting(dir);
             if (path.isEmpty()) return;
@@ -2763,7 +2762,7 @@ void ProgrammePage::setupUi()
         // Le chemin est rangé dans le bloc (champ « Modèle de points ») et
         // le générateur lit le fichier au moment de produire le G-code.
         if (b.type != BlockType::Contour && b.type != BlockType::PocheContour) {
-            QString dir = m_currentPath.isEmpty() ? QDir::homePath() : QFileInfo(m_currentPath).absolutePath();
+            QString dir = dossierDuProgramme();
             PntFileBrowserDialog browserDlg(this);
             QString path = browserDlg.chooseExisting(dir);
             if (path.isEmpty()) return;
@@ -2776,7 +2775,7 @@ void ProgrammePage::setupUi()
             saveCurrentBlock();
             return;
         }
-        QString dir = m_currentPath.isEmpty() ? QDir::homePath() : QFileInfo(m_currentPath).absolutePath();
+        QString dir = dossierDuProgramme();
         QString path = EazyFileDialog::ouvrir(this, "Ouvrir contour .cnt", dir, {"cnt"}, "CNT");
         if (path.isEmpty()) return;
         QString name = QFileInfo(path).baseName();
@@ -2799,11 +2798,12 @@ void ProgrammePage::setupUi()
             // Ouvre l'éditeur de fichier de points (regroupe les 5
             // modèles, entrées combinables à volonté) — c'est LUI qui
             // demande le nom et enregistre le .pnt (bouton "Enregistrer").
-            QString dir = m_currentPath.isEmpty()
-                              ? QDir::homePath()
-                              : QFileInfo(m_currentPath).absolutePath();
+            QString dir = dossierDuProgramme();
+            const QString chemin = demanderNouveauFichier("Nouveau fichier de points", "Points", "pnt");
+            if (chemin.isEmpty()) return;      // Annulé
+            PointFile vierge; vierge.filePath = chemin; vierge.name = QFileInfo(chemin).completeBaseName();
             PointFileEditorDialog dlg(this);
-            dlg.setPointFile(PointFile{});
+            dlg.setPointFile(vierge);          // nom déjà donné : plus redemandé à l'enregistrement
             if (!dlg.runAndSave(dir)) return;  // Annulé
             PointFile pf = dlg.pointFile();
 
@@ -2818,24 +2818,21 @@ void ProgrammePage::setupUi()
 
         if (b.type != BlockType::Contour && b.type != BlockType::PocheContour) {
             // Perçages et poches : nouveau .pnt via l'éditeur de points
-            QString dir = m_currentPath.isEmpty() ? QDir::homePath()
-                                                  : QFileInfo(m_currentPath).absolutePath();
+            QString dir = dossierDuProgramme();
+            const QString chemin = demanderNouveauFichier("Nouveau fichier de points", "Points", "pnt");
+            if (chemin.isEmpty()) return;
+            PointFile vierge; vierge.filePath = chemin; vierge.name = QFileInfo(chemin).completeBaseName();
             PointFileEditorDialog dlg(this);
-            dlg.setPointFile(PointFile{});
+            dlg.setPointFile(vierge);
             if (!dlg.runAndSave(dir)) return;
             m_editor->setPointFile(dlg.pointFile().filePath);
             saveCurrentBlock();
             return;
         }
-        // Demander un nom
-        bool ok;
-        QString nm = QInputDialog::getText(this, "Nouveau contour",
-                                           "Nom du contour :", QLineEdit::Normal, "Contour_1", &ok);
-        if (!ok || nm.isEmpty()) return;
-        QString dir = m_currentPath.isEmpty()
-                          ? QDir::homePath()
-                          : QFileInfo(m_currentPath).absolutePath();
-        QString path = dir + "/" + nm + ".cnt";
+        // Le nom est demandé ici, une seule fois (plus redemandé à la fermeture)
+        const QString path = demanderNouveauFichier("Nouveau contour", "Contour", "cnt");
+        if (path.isEmpty()) return;
+        const QString nm = QFileInfo(path).completeBaseName();
         m_editor->blockSignals(true);
         m_editor->setContourFile(path, nm);
         m_editor->blockSignals(false);
@@ -2959,7 +2956,7 @@ void ProgrammePage::setupUi()
         QString err;
         const QString tmp = Contour3D::ecrireCnt(rep3, st, QString("poche3d_%1").arg(n), &err);
         if (tmp.isEmpty()) { QMessageBox::warning(this, QString::fromUtf8("Poche depuis le modèle 3D"), err); return; }
-        const QFileInfo fp(m_currentPath.isEmpty() ? QDir::homePath() + "/programme.enc" : m_currentPath);
+        const QFileInfo fp(m_currentPath.isEmpty() ? dossierProgrammesDefaut() + "/programme.enc" : m_currentPath);
         const QString dos = fp.absolutePath() + "/" + fp.completeBaseName() + "_contours";
         QDir().mkpath(dos);
         const double zBas = zDep - prof;
@@ -3115,7 +3112,7 @@ void ProgrammePage::setupUi()
         QString err;
         const QString tmp = Contour3D::ecrireCnt(rep3, st, "contour3d", &err);
         if (tmp.isEmpty()) { QMessageBox::warning(this, titre, err); return; }
-        const QFileInfo fp(m_currentPath.isEmpty() ? QDir::homePath() + "/programme.enc" : m_currentPath);
+        const QFileInfo fp(m_currentPath.isEmpty() ? dossierProgrammesDefaut() + "/programme.enc" : m_currentPath);
         const QString dos = fp.absolutePath() + "/" + fp.completeBaseName() + "_contours";
         QDir().mkpath(dos);
         QString nom = QString("CONT_Z%1").arg(zBas, 0, 'f', 2);
@@ -3161,7 +3158,7 @@ void ProgrammePage::setupUi()
         QString err;
         const QString tmp = Contour3D::ecrireCnt(rep3, st, "brut", &err);
         if (tmp.isEmpty()) { QMessageBox::warning(this, QString::fromUtf8("Poche ouverte"), err); return; }
-        const QFileInfo fp(m_currentPath.isEmpty() ? QDir::homePath() + "/programme.enc" : m_currentPath);
+        const QFileInfo fp(m_currentPath.isEmpty() ? dossierProgrammesDefaut() + "/programme.enc" : m_currentPath);
         const QString dos = fp.absolutePath() + "/" + fp.completeBaseName() + "_contours";
         QDir().mkpath(dos);
         const QString dest = dos + "/BRUT_ouvert.cnt";
@@ -3551,6 +3548,7 @@ void ProgrammePage::newProgram()
     m_blocks.clear(); m_currentIndex=-1; m_nextId=1;
     m_currentPath.clear(); m_selectionMode=false; m_selectedRows.clear();
     BlockData blk; blk.id=m_nextId++; blk.type=BlockType::BlkForm; blk.name="BlkForm";
+    blk.data = DefautsProgramme::blkForm();   // réglages par défaut (Configuration > Programmes)
     m_blocks.append(blk);
     refreshList(); m_list->setCurrentRow(0);
 }
@@ -3729,6 +3727,7 @@ void ProgrammePage::loadEncFile(const QString &filePath)
 
     if (!hasBlkForm) {
         BlockData blk; blk.id=m_nextId++; blk.type=BlockType::BlkForm; blk.name="BlkForm";
+    blk.data = DefautsProgramme::blkForm();   // réglages par défaut (Configuration > Programmes)
         m_blocks.prepend(blk);
     }
     // Ancien bloc « Usinage 3D » à plusieurs opérations : un bloc par opération
@@ -4642,12 +4641,48 @@ void ProgrammePage::addBlock(BlockData b)
 }
 
 // ─── Insertions ──────────────────────────────────────────────
+// Dossier où ranger les .cnt / .pnt : celui du programme, sinon le dossier
+// des programmes CNC12 (jamais le dossier personnel de Windows).
+QString ProgrammePage::dossierDuProgramme() const
+{
+    return m_currentPath.isEmpty() ? dossierProgrammesDefaut()
+                                   : QFileInfo(m_currentPath).absolutePath();
+}
+
+// Nom d'un nouveau .cnt / .pnt demandé UNE fois, au début ; refuse un nom déjà pris.
+QString ProgrammePage::demanderNouveauFichier(const QString &titre, const QString &prefixe, const QString &ext)
+{
+    const QString dir = dossierDuProgramme();
+    int n = 1;
+    while (QFileInfo::exists(QString("%1/%2_%3.%4").arg(dir, prefixe).arg(n).arg(ext))) ++n;
+    QString nm = QString("%1_%2").arg(prefixe).arg(n);
+    for (;;) {
+        bool ok = false;
+        nm = QInputDialog::getText(this, titre, QString::fromUtf8("Nom du fichier (.%1) :").arg(ext),
+                                   QLineEdit::Normal, nm, &ok).trimmed();
+        if (!ok || nm.isEmpty()) return QString();
+        if (nm.endsWith("." + ext, Qt::CaseInsensitive)) nm.chop(ext.size() + 1);
+        static const QRegularExpression interdit(R"([\\/:*?"<>|])");
+        if (nm.contains(interdit)) {
+            QMessageBox::warning(this, titre, QString::fromUtf8("Caractères interdits dans un nom de fichier : \\ / : * ? \" < > |"));
+            continue;
+        }
+        const QString chemin = dir + "/" + nm + "." + ext;
+        if (QFileInfo::exists(chemin)) {
+            QMessageBox::warning(this, titre, QString::fromUtf8("« %1.%2 » existe déjà dans ce dossier.\nChoisissez un autre nom.").arg(nm, ext));
+            continue;
+        }
+        return chemin;
+    }
+}
+
 void ProgrammePage::insertBlkForm()
 {
     marquerModifie();
     for (int i=0; i<m_blocks.size(); ++i)
         if (m_blocks[i].type==BlockType::BlkForm) { m_list->setCurrentRow(i); return; }
     BlockData b; b.id=m_nextId++; b.type=BlockType::BlkForm; b.name="BlkForm";
+    b.data = DefautsProgramme::blkForm();     // réglages par défaut (Configuration > Programmes)
     m_blocks.prepend(b); refreshList(); m_list->setCurrentRow(0);
 }
 void ProgrammePage::insertPocheRect()

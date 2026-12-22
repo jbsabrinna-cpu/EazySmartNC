@@ -421,6 +421,8 @@ void ContourEditor::buildToolbar()
     m_actSave = m_toolbar->addAction("💾 Sauvegarder");
     m_actSave->setToolTip("Sauvegarder le contour (.cnt)");
     connect(m_actSave, &QAction::triggered, this, [this]{
+        // Contour déjà nommé : enregistré sous son nom, sans redemander
+        if (!m_contour.filePath.isEmpty()) { save(m_contour.filePath); return; }
         QString p = EazyFileDialog::enregistrer(this, "Sauvegarder le contour", m_contour.filePath, ".cnt",
                                                 m_contour.filePath);
         if(!p.isEmpty()) save(p);

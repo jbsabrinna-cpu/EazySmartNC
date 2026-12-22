@@ -95,6 +95,8 @@ public:
 
     // Nom du contour
     QString contourName() const { return m_contour.name; }
+    QString filePath() const { return m_contour.filePath; }
+    void    setFilePath(const QString &p) { m_contour.filePath = p; }
     void    setContourName(const QString &n);
 
 signals:

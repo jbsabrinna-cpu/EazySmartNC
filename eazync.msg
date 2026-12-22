@@ -9071,3 +9071,55 @@
 [*]
  fr: "Avance calculée : F = pas × S. Porte-taraud flottant. CNC12 : potentiomètre d'avance et FEED HOLD inactifs pendant le taraudage."
  en: "Feed computed: F = pitch × S. Floating tap holder. CNC12: feed override and FEED HOLD do not work while tapping."
+
+[*]
+ fr: "Réglages par défaut des programmes"
+ en: "Default program settings"
+
+[*]
+ fr: "Chaque nouveau programme (BLK FORM) part de ces valeurs. Les programmes déjà faits gardent les leurs."
+ en: "Every new program (BLK FORM) starts from these values. Existing programs keep their own."
+
+[*]
+ fr: "Absolu (cote pièce)"
+ en: "Absolute (part coordinate)"
+
+[*]
+ fr: "Incrémental (au-dessus du départ)"
+ en: "Incremental (above the start)"
+
+[*]
+ fr: "Coordonnée machine (G53)"
+ en: "Machine coordinate (G53)"
+
+[*]
+ fr: "Mode du saut de bride"
+ en: "Clamp clearance mode"
+
+[*]
+ fr: "Z de liaison"
+ en: "Z link height"
+
+[*]
+ fr: "Retour à l'origine machine en fin de programme (M25)"
+ en: "Return to machine home at end of program (M25)"
+
+[*]
+ fr: "Enregistré tout de suite, sur ce PC. Chacun garde ses propres réglages."
+ en: "Saved immediately on this PC. Everyone keeps their own settings."
+
+[*]
+ fr: "Nom du fichier (.%1) :"
+ en: "File name (.%1):"
+
+[*]
+ fr: "Caractères interdits dans un nom de fichier : \\ / : * ? \" < > |"
+ en: "Characters not allowed in a file name: \\ / : * ? \" < > |"
+
+[*]
+ fr: "« %1.%2 » existe déjà dans ce dossier.\nChoisissez un autre nom."
+ en: "“%1.%2” already exists in this folder.\nPlease choose another name."
+
+[*]
+ fr: "F-rapide"
+ en: "F-rapid"

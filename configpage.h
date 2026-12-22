@@ -28,7 +28,7 @@ class ConfigPage : public QWidget
 {
     Q_OBJECT
 public:
-    enum Rubrique { RMachine = 0, RLangue, RAffichage, RCnc12, RUnites, RDossiers, NbRubriques };
+    enum Rubrique { RMachine = 0, RLangue, RAffichage, RCnc12, RUnites, RDossiers, RProgrammes, NbRubriques };
 
     explicit ConfigPage(QWidget *parent = nullptr);
 
@@ -63,6 +63,7 @@ private:
     QWidget *construireCnc12();
     QWidget *construireUnites();
     QWidget *construireDossiers();
+    QWidget *construireProgrammes();
     QWidget *titre(const QString &t, const QString &sousTitre = QString());
     void majSoftkeys();
     void setSk(int k, const QString &texte, std::function<void()> f);

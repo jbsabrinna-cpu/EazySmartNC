@@ -253,6 +253,8 @@ public:
     void insertTitre();                 // titre de chapitre (articulation)
     void insertRainure();
     void insertRainureCirc();
+    QString dossierDuProgramme() const;
+    QString demanderNouveauFichier(const QString &titre, const QString &prefixe, const QString &ext);
     void insertTenonRect();
     void insertTenonCirc();
     // rétrocompat

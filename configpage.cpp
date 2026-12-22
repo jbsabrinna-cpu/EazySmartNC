@@ -28,6 +28,11 @@
 #include <QDir>
 #include <QFile>
 #include <QSettings>
+#include "defautsprogramme.h"
+#include <QDoubleSpinBox>
+#include <QFormLayout>
+#include <QComboBox>
+#include <QCheckBox>
 #include <QRegularExpression>
 #include <QFont>
 #include <QColor>
@@ -85,7 +90,7 @@ ConfigPage::ConfigPage(QWidget *parent) : QWidget(parent)
     auto *lt = new QLabel(U("Configuration"), menu);
     lt->setObjectName("titreMenu");
     mv->addWidget(lt);
-    const QStringList noms = { U("Machine"), U("Langue"), U("Affichage"), U("Liaison CNC12"), U("Unités"), U("Dossiers") };
+    const QStringList noms = { U("Machine"), U("Langue"), U("Affichage"), U("Liaison CNC12"), U("Unités"), U("Dossiers"), U("Programmes") };
     for (int k = 0; k < noms.size(); ++k) {
         auto *b = new QToolButton(menu);
         b->setText(noms[k]);
@@ -109,6 +114,7 @@ ConfigPage::ConfigPage(QWidget *parent) : QWidget(parent)
     m_pages->addWidget(construireCnc12());
     m_pages->addWidget(construireUnites());
     m_pages->addWidget(construireDossiers());
+    m_pages->addWidget(construireProgrammes());
     h->addWidget(m_pages, 1);
 
     // ── Softkeys (une rangée, textes selon la rubrique) ──
@@ -709,6 +715,51 @@ QWidget *ConfigPage::construireDossiers()
     m_lblDossiers->setTextFormat(Qt::RichText);
     m_lblDossiers->setTextInteractionFlags(Qt::TextSelectableByMouse);
     v->addWidget(m_lblDossiers);
+    v->addStretch(1);
+    return w;
+}
+
+// Réglages par défaut des nouveaux programmes (copiés dans chaque nouveau BLK FORM)
+QWidget *ConfigPage::construireProgrammes()
+{
+    auto *w = new QWidget; w->setObjectName("panneau");
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(14, 10, 14, 10);
+    v->addWidget(titre(U("Réglages par défaut des programmes"),
+                       U("Chaque nouveau programme (BLK FORM) part de ces valeurs. "
+                         "Les programmes déjà faits gardent les leurs.")));
+    auto *f = new QFormLayout;
+    auto spin = [w](double val) {
+        auto *sp = new QDoubleSpinBox(w);
+        sp->setRange(-1000.0, 1000.0); sp->setDecimals(3); sp->setSuffix(" mm");
+        sp->setValue(val); sp->setMinimumWidth(160);
+        return sp;
+    };
+    auto *spApp = spin(DefautsProgramme::zApproche());
+    auto *spSaut = spin(DefautsProgramme::zSautBride());
+    auto *cbSaut = new QComboBox(w);
+    cbSaut->addItem(U("Absolu (cote pièce)"));
+    cbSaut->addItem(U("Incrémental (au-dessus du départ)"));
+    cbSaut->addItem(U("Coordonnée machine (G53)"));
+    cbSaut->setCurrentIndex(DefautsProgramme::zSautBrideMachine() ? 2 : DefautsProgramme::zSautBrideInc() ? 1 : 0);
+    auto *spLiai = spin(DefautsProgramme::zLiaison());
+    auto *cbM25 = new QCheckBox(U("Retour à l'origine machine en fin de programme (M25)"), w);
+    cbM25->setChecked(DefautsProgramme::m25RetourOrigine());
+    f->addRow(U("Z approche"), spApp);
+    f->addRow(U("Z saut de bride"), spSaut);
+    f->addRow(U("Mode du saut de bride"), cbSaut);
+    f->addRow(U("Z de liaison"), spLiai);
+    f->addRow(QString(), cbM25);
+    v->addLayout(f);
+    connect(spApp,  &QDoubleSpinBox::valueChanged, this, [](double x){ DefautsProgramme::enregistrer("zApproche", x); });
+    connect(spSaut, &QDoubleSpinBox::valueChanged, this, [](double x){ DefautsProgramme::enregistrer("zSautBride", x); });
+    connect(spLiai, &QDoubleSpinBox::valueChanged, this, [](double x){ DefautsProgramme::enregistrer("zLiaison", x); });
+    connect(cbSaut, &QComboBox::currentIndexChanged, this, [](int i){
+        DefautsProgramme::enregistrer("zSautBrideInc", i == 1);
+        DefautsProgramme::enregistrer("zSautBrideMachine", i == 2);
+    });
+    connect(cbM25, &QCheckBox::toggled, this, [](bool on){ DefautsProgramme::enregistrer("m25RetourOrigine", on); });
+    v->addWidget(note(w, U("Enregistré tout de suite, sur ce PC. Chacun garde ses propres réglages.")));
     v->addStretch(1);
     return w;
 }
