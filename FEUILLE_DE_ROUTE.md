@@ -91,3 +91,12 @@ Une case cochée = fonction faite **et validée sur la machine**.
 - [ ] Avertissement si la version de CNC12 n'est pas celle testée avec le PLC
 - [ ] MDI : surlignage jaune de l'invite de saisie
 - [ ] Taraudage rigide (avec codeur de broche)
+
+## 9. Anglais et pouces
+
+- [ ] Traduction anglaise complète : tous les textes restants (code, fenêtres Qt Designer, textes construits) et les commentaires du G-code, vérifiés page par page à l'écran
+- [ ] Mode impérial : EazySmartNC calcule toujours en mm, conversion à l'affichage, à la saisie et à la sortie du G-code (G20)
+- [ ] Unités en pouces : cotes, avances IPM, vitesse de coupe en SFM (S = SFM × 12 / (π × D)), avance par dent en pouces, table d'outils, contours, points, DXF
+- [ ] Configuration → Unités : Automatique (lit v300_DefaultUnitsOfMeasure de CNC12 : 20 = pouces, 21 = mm) / Millimètres / Pouces
+- [ ] Unité enregistrée dans chaque programme (BLK FORM), alerte si elle diffère de celle de CNC12
+- [ ] PLC version X : vérifier l'unité des vitesses de jog de cncmcfg.xml sur une machine réglée en pouces
