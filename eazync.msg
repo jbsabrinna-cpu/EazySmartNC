@@ -9051,3 +9051,23 @@
 [*]
  fr: "toute la table"
  en: "whole table"
+
+[*]
+ fr: "Pas de vis"
+ en: "Thread pitch"
+
+[*]
+ fr: "Pas à gauche (G74, broche M4)"
+ en: "Left-hand thread (G74, spindle M4)"
+
+[*]
+ fr: "Profondeur par passe (brise-copeaux)"
+ en: "Depth per pass (chip breaking)"
+
+[*]
+ fr: "Pas libre (pas fin…)"
+ en: "Custom pitch (fine thread…)"
+
+[*]
+ fr: "Avance calculée : F = pas × S. Porte-taraud flottant. CNC12 : potentiomètre d'avance et FEED HOLD inactifs pendant le taraudage."
+ en: "Feed computed: F = pitch × S. Floating tap holder. CNC12: feed override and FEED HOLD do not work while tapping."

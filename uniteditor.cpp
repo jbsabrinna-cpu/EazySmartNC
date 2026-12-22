@@ -1041,6 +1041,55 @@ void UnitEditor::setupTrouTab()
     m_trouTraversant = new QCheckBox("Traversant");
     form->addRow("Profondeur", m_trouProf);
     form->addRow("",           m_trouTraversant);
+    m_trouForm = form;
+    m_lignesPercage << m_trouTraversant;
+
+    // ── TARAUDAGE (bloc Taraudage, façon cycle 209 TNC) ─────────
+    //  Porte-taraud flottant : G84 (pas à droite) / G74 (pas à gauche).
+    //  L'avance F = pas × S est calculée à la génération.
+    {
+        auto *s0 = sepLine(); auto *l0 = secLabel("TARAUDAGE");
+        form->addRow(s0); form->addRow(l0);
+        m_tarTaraud = new QComboBox;
+        const QList<QPair<QString, double>> iso = {
+            {"M3", 0.5}, {"M4", 0.7}, {"M5", 0.8}, {"M6", 1.0}, {"M8", 1.25}, {"M10", 1.5},
+            {"M12", 1.75}, {"M14", 2.0}, {"M16", 2.0}, {"M18", 2.5}, {"M20", 2.5},
+            {"M22", 2.5}, {"M24", 3.0} };
+        for (const auto &t : iso)
+            m_tarTaraud->addItem(QString::fromUtf8("%1 × %2 (pas ISO)").arg(t.first).arg(t.second), t.second);
+        m_tarTaraud->addItem(QString::fromUtf8("Pas libre (pas fin…)"), 0.0);
+        m_tarPas = new QLineEdit("1.25"); m_tarPas->setPlaceholderText("mm");
+        m_tarGauche = new QCheckBox(QString::fromUtf8("Pas à gauche (G74, broche M4)"));
+        m_tarPasse = new QLineEdit("0"); m_tarPasse->setPlaceholderText(QString::fromUtf8("mm — 0 = d'un coup"));
+        auto *info = new QLabel(QString::fromUtf8(
+            "Avance calculée : F = pas × S. Porte-taraud flottant. "
+            "CNC12 : potentiomètre d'avance et FEED HOLD inactifs pendant le taraudage."));
+        info->setWordWrap(true);
+        info->setStyleSheet("color:#6a6f78;font-size:12px;");
+        form->addRow("Taraud", m_tarTaraud);
+        form->addRow("Pas de vis", m_tarPas);
+        form->addRow("", m_tarGauche);
+        form->addRow(QString::fromUtf8("Profondeur par passe (brise-copeaux)"), m_tarPasse);
+        form->addRow(info);
+        m_lignesTaraud << s0 << l0 << m_tarTaraud << m_tarPas << m_tarGauche << m_tarPasse << info;
+        m_tarTaraud->setCurrentIndex(4);                       // M8 par défaut
+        connect(m_tarTaraud, &QComboBox::currentIndexChanged, this, [this](int i) {
+            const double p = m_tarTaraud->itemData(i).toDouble();
+            if (p > 0 && m_tarPas) { QSignalBlocker b(m_tarPas); m_tarPas->setText(QString::number(p)); }
+        });
+        connect(m_tarPas, &QLineEdit::textEdited, this, [this](const QString &t) {
+            // Pas tapé à la main : si ce n'est plus le pas ISO du taraud choisi -> « Pas libre »
+            const double p = QString(t).replace(',', '.').toDouble();
+            const int i = m_tarTaraud->currentIndex();
+            if (std::fabs(m_tarTaraud->itemData(i).toDouble() - p) > 1e-6) {
+                QSignalBlocker b(m_tarTaraud);
+                m_tarTaraud->setCurrentIndex(m_tarTaraud->count() - 1);
+            }
+        });
+        connect(m_tarGauche, &QCheckBox::toggled, this, [this](bool g) {
+            (g ? ui->radioM04 : ui->radioM03)->setChecked(true);   // sens de broche affiché
+        });
+    }
 
     // Profondeur synchronisée entre l'onglet Sommaire (programmation rapide)
     // et l'onglet PM Trou (réglages détaillés). On modifie l'un, l'autre suit.
@@ -1055,8 +1104,8 @@ void UnitEditor::setupTrouTab()
         m_syncing = false;
     });
 
-    form->addRow(sepLine());
-    form->addRow(secLabel("PASSES"));
+    { auto *s1 = sepLine(); auto *l1 = secLabel("PASSES");
+      form->addRow(s1); form->addRow(l1); m_lignesPercage << s1 << l1; }
 
     // Profondeur de passe — OBLIGATOIRE. Increment de plongee.
     // 0 ou vide => cycle incomplet (verifie a la generation).
@@ -1074,9 +1123,10 @@ void UnitEditor::setupTrouTab()
     m_trouPasseMin = new QLineEdit("0");
     m_trouPasseMin->setPlaceholderText("mm");
     form->addRow("Passe minimale", m_trouPasseMin);
+    m_lignesPercage << m_trouProfPasse << m_trouReduction << m_trouPasseMin;
 
-    form->addRow(sepLine());
-    form->addRow(secLabel("BRISE-COPEAUX"));
+    { auto *s2 = sepLine(); auto *l2 = secLabel("BRISE-COPEAUX");
+      form->addRow(s2); form->addRow(l2); m_lignesPercage << s2 << l2; }
 
     // Profondeur brise-copeaux — petit retrait casse-copeau tous
     // les X mm. 0 = pas de brise-copeaux.
@@ -1088,6 +1138,8 @@ void UnitEditor::setupTrouTab()
     m_trouRetraitBrise = new QLineEdit("0.2");
     m_trouRetraitBrise->setPlaceholderText("mm");
     form->addRow("Retrait brise-copeaux", m_trouRetraitBrise);
+    m_lignesPercage << m_trouProfBrise << m_trouRetraitBrise;
+    majModeTaraudage();
 
     form->addRow(sepLine());
     form->addRow(secLabel("DIVERS"));
@@ -3039,6 +3091,22 @@ void UnitEditor::load(const TrouData &d)
     if (m_trouProfBrise)     m_trouProfBrise->setText(QString::number(d.profBriseCopeaux));
     if (m_trouRetraitBrise)  m_trouRetraitBrise->setText(QString::number(d.retraitBriseCopeaux));
     if (m_trouTempoFond)     m_trouTempoFond->setText(QString::number(d.tempoFond));
+    // Taraudage
+    m_trouCycle = d.cycle;
+    if (m_tarTaraud && m_tarPas && m_tarGauche && m_tarPasse) {
+        QSignalBlocker b1(m_tarTaraud), b2(m_tarPas), b3(m_tarGauche);
+        int idx = m_tarTaraud->count() - 1;                    // pas libre par défaut
+        for (int i = 0; i < m_tarTaraud->count() - 1; ++i)
+            if (m_tarTaraud->itemText(i).startsWith(d.tarTaraud + QString::fromUtf8(" ×"))) { idx = i; break; }
+        if (d.tarTaraud.isEmpty() && d.tarPas <= 0) idx = 4;   // nouveau bloc : M8
+        m_tarTaraud->setCurrentIndex(idx);
+        const double p = d.tarPas > 0 ? d.tarPas : m_tarTaraud->itemData(idx).toDouble();
+        m_tarPas->setText(p > 0 ? QString::number(p) : QString());
+        m_tarGauche->setChecked(d.tarGauche);
+        m_tarPasse->setText(QString::number(d.tarPasse));
+        if (d.cycle == 3) (d.tarGauche ? ui->radioM04 : ui->radioM03)->setChecked(true);
+    }
+    majModeTaraudage();
     if (m_trouApproche)   m_trouApproche->setText(QString::number(d.approcheLocal  ? d.approche  : m_heritedApproche));
     if (m_trouSautBride)  m_trouSautBride->setText(QString::number(d.sautBrideLocal ? d.sautBride : m_heritedSautBride));
     if (m_trouZLiaison)
@@ -3099,6 +3167,16 @@ void UnitEditor::load(const TrouData &d)
     ui->tabWidget->setCurrentIndex(0);
 }
 
+// Bloc Taraudage (cycle 3) : champs du taraudage visibles, ceux du perçage
+// (traversant, passes, brise-copeaux du perçage) masqués ; l'inverse sinon.
+void UnitEditor::majModeTaraudage()
+{
+    if (!m_trouForm) return;
+    const bool tar = (m_trouCycle == 3);
+    for (QWidget *w : m_lignesPercage) if (w) m_trouForm->setRowVisible(w, !tar);
+    for (QWidget *w : m_lignesTaraud)  if (w) m_trouForm->setRowVisible(w, tar);
+}
+
 TrouData UnitEditor::saveTrou() const
 {
     TrouData d;
@@ -3117,6 +3195,15 @@ TrouData UnitEditor::saveTrou() const
     if (m_trouProfBrise)     d.profBriseCopeaux    = m_trouProfBrise->text().toDouble();
     if (m_trouRetraitBrise)  d.retraitBriseCopeaux = m_trouRetraitBrise->text().toDouble();
     if (m_trouTempoFond)     d.tempoFond           = m_trouTempoFond->text().toDouble();
+    d.cycle = m_trouCycle;
+    if (m_tarTaraud && m_tarPas && m_tarGauche && m_tarPasse) {
+        const int i = m_tarTaraud->currentIndex();
+        d.tarTaraud = (i >= 0 && i < m_tarTaraud->count() - 1) ? m_tarTaraud->itemText(i).section(' ', 0, 0) : QString();
+        d.tarPas    = m_tarPas->text().replace(',', '.').toDouble();
+        d.tarGauche = m_tarGauche->isChecked();
+        d.tarPasse  = m_tarPasse->text().replace(',', '.').toDouble();
+        if (d.cycle == 3) d.brocheCW = !d.tarGauche;
+    }
     if (m_trouApproche)  d.approche  = m_trouApproche->text().toDouble();
     if (m_trouSautBride) d.sautBride = m_trouSautBride->text().toDouble();
     if (m_trouZLiaison)      d.zLiaison      = m_trouZLiaison->text().toDouble();

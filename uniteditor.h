@@ -144,6 +144,11 @@ struct TrouData {
     double  avancePrepos        = 0.0;   // avance de pre-positionnement
     double  avanceRetrait       = 0.0;   // avance de retrait
     double  tempoFond           = 0.0;   // temporisation en fond (s)
+    // ── Taraudage (bloc Taraudage, façon cycle 209 TNC) ──
+    QString tarTaraud;                   // "M8"… ou vide = pas libre
+    double  tarPas      = 0.0;           // pas de vis (mm)
+    bool    tarGauche   = false;         // pas à gauche : G74 / M4
+    double  tarPasse    = 0.0;           // brise-copeaux : profondeur par passe (0 = d'un coup)
     double  approche     = 2.0;
     double  sautBride    = 50.0;
     double  zLiaison     = 5.0;
@@ -603,6 +608,15 @@ private:
     QLineEdit    *m_trouProfBrise     = nullptr;  // profondeur brise-copeaux (0 = off)
     QLineEdit    *m_trouRetraitBrise  = nullptr;  // retrait brise-copeaux
     QLineEdit    *m_trouTempoFond     = nullptr;  // tempo fond (s)
+    // Taraudage (cycle == 3) : champs propres, et lignes du perçage masquées
+    QFormLayout  *m_trouForm          = nullptr;
+    QComboBox    *m_tarTaraud         = nullptr;
+    QLineEdit    *m_tarPas            = nullptr;
+    QCheckBox    *m_tarGauche         = nullptr;
+    QLineEdit    *m_tarPasse          = nullptr;
+    QList<QWidget *> m_lignesPercage, m_lignesTaraud;
+    int           m_trouCycle         = 0;
+    void          majModeTaraudage();
     QLineEdit    *m_trouApproche  = nullptr;
     QLineEdit    *m_trouSautBride = nullptr;
 

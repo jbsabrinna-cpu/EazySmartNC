@@ -35,6 +35,7 @@ private:
 
     // Corps d'usinage : fraisage de trou helicoidal.
     QVector<GCodeLine> percageHelico(int blkId) const;
+    QVector<GCodeLine> taraudage(int blkId) const;
 
     // Calcul des positions de repetition (point/fichier/ligne/
     // grille/cercle).

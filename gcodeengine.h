@@ -71,6 +71,11 @@ struct PercageData {
     double  avancePrepos        = 0.0;   // avance de pre-positionnement
     double  avanceRetrait       = 0.0;   // avance de retrait
     double  tempoFond           = 0.0;   // temporisation en fond (s)
+    // Taraudage (cycle == 3) : G84 / G74 avec porte-taraud flottant
+    double  pasTaraud    = 0.0;
+    bool    taraudGauche = false;
+    double  taraudPasse  = 0.0;          // brise-copeaux : profondeur par passe (0 = d'un coup)
+    QString taraudNom;
 
     double  pasHelicoidale= 1.5;
     double  passeFinition = 0.1;

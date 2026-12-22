@@ -11,6 +11,7 @@
 #include "../pointfile.h"
 
 #include <QtMath>
+#include <cmath>
 #include <QDebug>
 
 // ─────────────────────────────────────────────────────────────
@@ -321,6 +322,86 @@ QVector<GCodeLine> PercageGenerator::percageHelico(int blkId) const
     return out;
 }
 
+// ═══════════════════════════════════════════════════════════════
+//  TARAUDAGE — façon cycle 209 de la TNC, avec porte-taraud flottant
+//  (CNC12 : G84 pas à droite, G74 pas à gauche ; la broche s'inverse
+//  au fond, P = temporisation au fond).
+//   - F = pas × S (mm/min), calculé : jamais saisi
+//   - brise-copeaux (taraudPasse > 0) : plusieurs G84 de plus en plus
+//     profonds, avec ressortie complète entre chaque passe
+//   - pas de G83 / G73 : un débourrage casse le taraud
+// ═══════════════════════════════════════════════════════════════
+QVector<GCodeLine> PercageGenerator::taraudage(int blkId) const
+{
+    const PercageData &d = m_d;
+    QVector<GCodeLine> out;
+    const QVector<QPointF> pts = computePositionsPercage();
+    if (pts.isEmpty()) return out;
+
+    // Vitesse broche réelle (tr/min) : comme le perçage (Vc -> S avec le Ø outil)
+    double S_reel = d.spindleVal;
+    {
+        QString tRef = d.toolRef.trimmed();
+        if (tRef.startsWith('T', Qt::CaseInsensitive)) tRef = tRef.mid(1);
+        bool ok = false; const int tInt = tRef.toInt(&ok);
+        const ToolData *td = (ok && tInt > 0) ? ToolDatabase::instance().toolByT(tInt) : nullptr;
+        if (td && d.spindleByVc && d.spindleVal > 0 && td->Routil > 0)
+            S_reel = BlockGenerator::limiterS((d.spindleVal * 1000.0) / (M_PI * 2.0 * td->Routil));
+    }
+    const double pas = std::fabs(d.pasTaraud);
+    out << blank();
+    if (pas <= 0.0) {
+        out << comment("ERREUR TARAUDAGE : pas de vis non renseigne - aucun mouvement", blkId);
+        return out;
+    }
+    if (S_reel <= 0.0) {
+        out << comment("ERREUR TARAUDAGE : vitesse de broche nulle - aucun mouvement", blkId);
+        return out;
+    }
+    const double F    = pas * S_reel;                       // mm/min
+    const QString g   = d.taraudGauche ? "G74" : "G84";
+    const double zR   = d.approche;
+    const double zFin = -std::fabs(d.profondeur);
+    const double tempo = d.tempoFond > 0.0 ? d.tempoFond : 0.0;
+    const QString pStr = tempo > 0.0 ? QString(" P%1").arg(fc(tempo)) : QString();
+
+    // Profondeurs successives (brise-copeaux)
+    QVector<double> niveaux;
+    if (d.taraudPasse > 0.0 && d.taraudPasse < std::fabs(zFin)) {
+        for (double z = -d.taraudPasse; z > zFin + 1e-6; z -= d.taraudPasse) niveaux << z;
+    }
+    niveaux << zFin;
+
+    out << comment(QString("═══ TARAUDAGE %1 pas %2 %3  prof.%4  — %5 trou(s) ═══")
+                       .arg(d.taraudNom.isEmpty() ? QString() : d.taraudNom)
+                       .arg(fc(pas))
+                       .arg(d.taraudGauche ? "A GAUCHE (G74 M4)" : "A DROITE (G84 M3)")
+                       .arg(fc(std::fabs(zFin)))
+                       .arg(pts.size()), blkId);
+    out << comment(QString("S=%1 tr/min  F = pas x S = %2 mm/min  (porte-taraud flottant)")
+                       .arg(fc(S_reel), fc(F)), blkId);
+    out << comment("CNC12 : potentiometre d'avance et FEED HOLD inactifs pendant le taraudage", blkId);
+    if (niveaux.size() > 1)
+        out << comment(QString("Brise-copeaux : %1 passes de %2 mm, ressortie complete entre chaque")
+                           .arg(niveaux.size()).arg(fc(d.taraudPasse)), blkId);
+
+    out << line(GCodeLine::Rapid, "G0 Z" + fc(d.sautBride), "Plan saut de bride", blkId);
+    for (int i = 0; i < pts.size(); ++i) {
+        const QPointF &pt = pts[i];
+        out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(pt.x()), fc(pt.y())),
+                    QString("Trou %1/%2").arg(i + 1).arg(pts.size()), blkId);
+        for (int k = 0; k < niveaux.size(); ++k) {
+            out << line(GCodeLine::Cycle,
+                        QString("G98 G90 %1 X%2 Y%3 Z%4 R%5%6 F%7")
+                            .arg(g, fc(pt.x()), fc(pt.y()), fc(niveaux[k]), fc(zR), pStr, fc(F)),
+                        niveaux.size() > 1 ? QString("Passe %1/%2").arg(k + 1).arg(niveaux.size())
+                                           : QString("Taraudage"), blkId);
+            out << line(GCodeLine::Cycle, "G80", "Fin du cycle", blkId);
+        }
+    }
+    return out;
+}
+
 // ─────────────────────────────────────────────────────────────
 //  generate — enrobe l'usinage : commentaire de bloc + appel
 //  outil + corps + retrait.
@@ -330,20 +411,24 @@ QVector<GCodeLine> PercageGenerator::generate(int blkId)
     const PercageData &d = m_d;
     QVector<GCodeLine> out;
 
-    out << comment(QString("BLOC %1 - PERCAGE %2")
+    out << comment(d.cycle == 3 ? QString("BLOC %1 - TARAUDAGE").arg(blkId)
+                                : QString("BLOC %1 - PERCAGE %2")
                        .arg(blkId)
                        .arg(d.mode == PercageData::Foret
                                 ? "AU FORET" : "FRAISAGE HELICOIDALE"),
                    blkId);
 
+    // Taraudage : la broche doit tourner dans le sens du pas avant le G84 / G74
+    const bool taraud = (d.cycle == 3);
     out << emitToolBlock(d.toolRef, d.toolByName,
                          d.spindleVal, d.spindleByVc,
                          0.0,
-                         d.brocheCW,
+                         taraud ? !d.taraudGauche : d.brocheCW,
                          d.fonctionM1, d.fonctionM2,
                          blkId);
 
-    out << (d.mode == PercageData::Foret
+    out << (taraud ? taraudage(blkId)
+                   : d.mode == PercageData::Foret
                 ? percageForet(blkId)
                 : percageHelico(blkId));
 

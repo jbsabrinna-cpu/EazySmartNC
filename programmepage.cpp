@@ -134,7 +134,7 @@ static void decalerZ(QVector<GCodeLine> &lines, int depuis, double dz, double zS
     if (std::fabs(dz) < 1e-9) return;
     static const QRegularExpression reZ(R"(\bZ\s*(-?\d+(?:\.\d*)?))");
     static const QRegularExpression reR(R"(\bR\s*(-?\d+(?:\.\d*)?))");
-    static const QRegularExpression reCycle(R"(\bG(?:73|8[1-9])\b)");
+    static const QRegularExpression reCycle(R"(\bG(?:73|74|8[1-9])\b)");
     static const QRegularExpression reG53(R"(\bG53\b)");
     auto fmt = [](double v){ QString s = QString::number(v, 'f', 4);
         while (s.contains('.') && (s.endsWith('0'))) s.chop(1); if (s.endsWith('.')) s.chop(1);
@@ -389,6 +389,10 @@ static QJsonObject trouToJson(const TrouData &d)
     o["avancePrepos"]        = d.avancePrepos;
     o["avanceRetrait"]       = d.avanceRetrait;
     o["tempoFond"]           = d.tempoFond;
+    o["tarTaraud"]           = d.tarTaraud;
+    o["tarPas"]              = d.tarPas;
+    o["tarGauche"]           = d.tarGauche;
+    o["tarPasse"]            = d.tarPasse;
     o["approche"]       = d.approche;
     o["sautBride"]      = d.sautBride;
     o["zLiaison"]       = d.zLiaison;
@@ -451,6 +455,10 @@ static TrouData trouFromJson(const QJsonObject &o)
     d.avancePrepos        = o["avancePrepos"].toDouble(0.0);
     d.avanceRetrait       = o["avanceRetrait"].toDouble(0.0);
     d.tempoFond           = o["tempoFond"].toDouble(0.0);
+    d.tarTaraud           = o["tarTaraud"].toString();
+    d.tarPas              = o["tarPas"].toDouble(0.0);
+    d.tarGauche           = o["tarGauche"].toBool(false);
+    d.tarPasse            = o["tarPasse"].toDouble(0.0);
     d.approche         = o["approche"].toDouble(2.0);
     d.sautBride        = o["sautBride"].toDouble(50.0);
     d.zLiaison         = o["zLiaison"].toDouble(5.0);
@@ -1131,11 +1139,6 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 PocheCircGenerator gen(d);
                 lines << gen.generate(b.id);
             }
-        } else if (b.type == BlockType::Taraudage) {
-            // Pas encore de vrai cycle G84 : avant, ce bloc sortait un perçage
-            // G83 (débourrage), qui casse un taraud. On n'écrit aucun mouvement.
-            skipNote(b, "cycle taraudage pas encore programme");
-            continue;
         } else if (b.type == BlockType::Trou
                    || b.type == BlockType::Percage
                    || b.type == BlockType::PercageDebourr
@@ -1184,6 +1187,10 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             d.avancePrepos        = td.avancePrepos;
             d.avanceRetrait       = td.avanceRetrait;
             d.tempoFond           = td.tempoFond;
+            d.pasTaraud           = td.tarPas;
+            d.taraudGauche        = td.tarGauche;
+            d.taraudPasse         = td.tarPasse;
+            d.taraudNom           = td.tarTaraud;
             d.approche         = td.approche;
             {
                 double zDep = 0.0;   // même Z départ que plus bas (decalerZ)
@@ -1219,6 +1226,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             d.mode = PercageData::Foret;
             if (b.type == BlockType::PercageDebourr)
                 d.cycle = 2;   // bloc dédié débourrage -> G83
+            if (b.type == BlockType::Taraudage)
+                d.cycle = 3;   // taraudage G84 / G74 (jamais G83 : casse le taraud)
             // Point : X/Y saisis (avant : ignorés, perçage en X0 Y0)
             d.posX = td.posX; d.posY = td.posY;
             // ── Architecture Strategy : cycle perçage ──
