@@ -9071,3 +9071,31 @@
 [*]
  fr: "Avance calculée : F = pas × S. Porte-taraud flottant. CNC12 : potentiomètre d'avance et FEED HOLD inactifs pendant le taraudage."
  en: "Feed computed: F = pitch × S. Floating tap holder. CNC12: feed override and FEED HOLD do not work while tapping."
+
+[*]
+ fr: "F\nmm/min"
+ en: "F\nmm/min"
+
+[*]
+ fr: "F\nmm/tour"
+ en: "F\nmm/rev"
+
+[*]
+ fr: "F\nmm/dent"
+ en: "F\nmm/tooth"
+
+[*]
+ fr: "Rapide"
+ en: "Rapid"
+
+[*]
+ fr: "F/dent"
+ en: "F/tooth"
+
+[*]
+ fr: "F  mm/tour"
+ en: "F  mm/rev"
+
+[*]
+ fr: "F  mm/dent"
+ en: "F  mm/tooth"

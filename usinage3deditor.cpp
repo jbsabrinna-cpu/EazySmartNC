@@ -526,7 +526,7 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
                 majCalculs(); if (!m_chargement) emit dataChanged(); });
         };
         const QStringList mS = {"S  tr/min", "Vc  m/min"};
-        const QStringList mF = {"F  mm/min", "Fu  mm/tr", "Fz  mm/dent"};
+        const QStringList mF = {"F  mm/min", "F  mm/tour", "F  mm/dent"};
         ligneMode("Broche", c.s, c.ms, mS, sv);
         ligneMode("Avance", c.f, c.mf, mF, fv);
         ligneMode("Avance de plongée", c.fp, c.mfp, mF, fpv);

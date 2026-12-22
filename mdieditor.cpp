@@ -295,10 +295,8 @@ void MdiEditor::afficherChamp()
         ctx[0] = "R0\nG40"; ctx[1] = "RL\nG41"; ctx[2] = "RR\nG42";
         break;
     case TypeChamp::Avance:
-        aide = (m_cmd == Cmd::G1)
-                   ? QString::fromUtf8("Avance F ? en mm/min · FMAX = rapide (le bloc devient G0)")
-                   : QString::fromUtf8("Avance F ? en mm/min");
-        if (m_cmd == Cmd::G1) ctx[2] = "FMAX\nrapide";
+        // Pas de « rapide » ici : pour un déplacement rapide, c'est la touche G0
+        aide = QString::fromUtf8("Avance F ? en mm/min");
         break;
     case TypeChamp::Rayon:
         aide = QString::fromUtf8("Rayon de l'arc R ? (CR) · négatif = arc de plus de 180°");
@@ -371,9 +369,6 @@ void MdiEditor::memoriserChamp()
         else if (t == "RR" || t == "42" || t == "G42") ch.valeur = "42";
         return;
     }
-    if (ch.type == TypeChamp::Avance && (t == "FMAX" || t == "MAX")) {
-        m_fmax = true; ch.valeur.clear(); return;
-    }
     if (ch.type == TypeChamp::Avance) m_fmax = false;
     if (ch.type == TypeChamp::FonctionM && t.startsWith('M')) t.remove(0, 1);
     if (ch.type == TypeChamp::Numero && (t.startsWith('T') || t.startsWith('G'))) t.remove(0, 1);
@@ -441,7 +436,6 @@ void MdiEditor::contexte(int n)
         ch.valeur = QString::number(3 + n);
         break;
     case TypeChamp::Avance:
-        if (n == 2 && m_cmd == Cmd::G1) { m_fmax = true; ch.valeur.clear(); }
         break;
     default:
         return;

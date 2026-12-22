@@ -773,7 +773,7 @@ void UnitEditor::setBlockMode(BlockMode mode)
         // ── Radios avance travail (frameAvance) ───────────────
         if (!m_somFtRbF) {
             m_somFtRbF  = new QRadioButton("F");
-            m_somFtRbFz = new QRadioButton("Fz");
+            m_somFtRbFz = new QRadioButton("F/dent");
             m_somFtRbF->setStyleSheet(rbStyle);
             m_somFtRbFz->setStyleSheet(rbStyle);
             m_somFtRbFz->setChecked(true);
@@ -2174,23 +2174,23 @@ bool UnitEditor::fmaxPossible() const
 }
 void UnitEditor::onSomDescFocused()
 {
-    QStringList labs  = {"F","Fu","Fz"};
+    QStringList labs  = {"F\nmm/min","F\nmm/tour","F\nmm/dent"};
     QStringList units = {"mm/min","mm/tr","mm/dent"};
-    if (fmaxPossible()) { labs << "F-rapide"; units << "mm/min"; }
+    if (fmaxPossible()) { labs << "Rapide"; units << "mm/min"; }
     if (m_modeDescente >= labs.size()) m_modeDescente = 0;
     setSkContext(SK_DESCENTE, labs, m_modeDescente,
                  ui->editSomDescente->text()+" "+units[m_modeDescente]);
 }
 void UnitEditor::onSomAvanceFocused()
 {
-    static const QStringList labs  = {"F","Fu","Fz"};
+    static const QStringList labs  = {"F\nmm/min","F\nmm/tour","F\nmm/dent"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent"};
     setSkContext(SK_AVANCE, labs, m_modeAvance,
                  ui->editSomAvance->text()+" "+units[m_modeAvance]);
 }
 void UnitEditor::onPMAvanceFinFocused()
 {
-    static const QStringList labs  = {"F","Fu","Fz"};
+    static const QStringList labs  = {"F\nmm/min","F\nmm/tour","F\nmm/dent"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent"};
     setSkContext(SK_AVANCEFIN, labs, m_modeAvanceFin,
                  ui->editPMAvanceFin->text()+" "+units[m_modeAvanceFin]);
@@ -2628,7 +2628,7 @@ void UnitEditor::updateBadgeS()
 }
 void UnitEditor::updateBadgeDescente()
 {
-    static const QStringList labs  = {"F","Fu","Fz","F-rapide"};
+    static const QStringList labs  = {"F\nmm/min","F\nmm/tour","F\nmm/dent","Rapide"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent","mm/min"};
     if (m_modeDescente < 0 || m_modeDescente > 3 || (m_modeDescente == 3 && !fmaxPossible())) m_modeDescente = 0;
     ui->lblSomDescenteMode->setText(labs[m_modeDescente]);
@@ -2656,7 +2656,7 @@ void UnitEditor::setPendulVisible(bool visible)
 
 void UnitEditor::updateBadgePendul()
 {
-    static const QStringList labs  = {"F","Fu","Fz"};
+    static const QStringList labs  = {"F\nmm/min","F\nmm/tour","F\nmm/dent"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent"};
     ui->lblSomPendulMode->setText(labs[m_modePendul]);
     ui->lblSomPendulUnit->setText(units[m_modePendul]);
@@ -2665,7 +2665,7 @@ void UnitEditor::updateBadgePendul()
 }
 void UnitEditor::updateBadgeAvance()
 {
-    static const QStringList labs  = {"F","Fu","Fz"};
+    static const QStringList labs  = {"F\nmm/min","F\nmm/tour","F\nmm/dent"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent"};
     ui->lblSomAvanceMode->setText(labs[m_modeAvance]);
     ui->lblSomAvanceUnit->setText(units[m_modeAvance]);
@@ -2728,7 +2728,7 @@ void UnitEditor::onSomDescenteChanged(const QString &v) { if(m_syncing)return; m
 void UnitEditor::onSomPendulChanged(const QString &v)    { if(m_syncing)return; m_syncing=true; ui->editToolPendul->setText(v);    m_syncing=false; }
 void UnitEditor::onSomPendulFocused()
 {
-    static const QStringList labs  = {"F","Fu","Fz"};
+    static const QStringList labs  = {"F\nmm/min","F\nmm/tour","F\nmm/dent"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent"};
     setSkContext(SK_PENDUL, labs, m_modePendul,
                  ui->editSomPendul->text()+" "+units[m_modePendul]);
@@ -4122,7 +4122,7 @@ void UnitEditor::setupFraisageTrouTab()
     form->addRow(secLabel("AVANCE"));
     m_ftAvance  = new QLineEdit("0.08");
     m_ftRbFmin  = makeRb("F");
-    m_ftRbFz    = makeRb("Fz");
+    m_ftRbFz    = makeRb("F/dent");
     m_ftRbFz->setChecked(true);
     auto *bgF = new QButtonGroup(this);
     bgF->addButton(m_ftRbFmin, 0);
@@ -4135,7 +4135,7 @@ void UnitEditor::setupFraisageTrouTab()
     // plus prudente qu'un tour de finition).
     m_ftDescente     = new QLineEdit("0.05");
     m_ftRbFminDesc   = makeRb("F");
-    m_ftRbFzDesc     = makeRb("Fz");
+    m_ftRbFzDesc     = makeRb("F/dent");
     m_ftRbFzDesc->setChecked(true);
     auto *bgFDesc = new QButtonGroup(this);
     bgFDesc->addButton(m_ftRbFminDesc, 0);
