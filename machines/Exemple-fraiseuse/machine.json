@@ -1,0 +1,21 @@
+{
+    "brocheD": 90,
+    "nezHautTable": 400,
+    "nom": "Exemple-fraiseuse",
+    "palpeur": {
+        "D": 20,
+        "H": 45
+    },
+    "source": "simple",
+    "table": {
+        "L": 1245,
+        "W": 230,
+        "depart": 51.5,
+        "ep": 60,
+        "matiere": "rainures",
+        "pas": 63.5,
+        "trouD": 16
+    },
+    "type": "col",
+    "unite": "mm"
+}

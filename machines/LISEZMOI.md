@@ -11,6 +11,7 @@ Simulation).
 |---|---|
 | `Machine-Jb/` | Machine du développeur, modèle importé de son assemblage Fusion 360 |
 | `Exemple-routeur/` | Routeur à portique mobile dessiné en blocs par EazyNC (modèle simple) |
+| `Exemple-fraiseuse/` | Fraiseuse à console type Bridgeport (modèle simple) : table 1245 × 230, 3 rainures en T de 16 au pas de 63,5. Valeurs d'exemple, à adapter à sa machine |
 
 ## machine.json
 
