@@ -11,7 +11,7 @@ Simulation).
 |---|---|
 | `Machine-Jb/` | Machine du développeur, modèle importé de son assemblage Fusion 360 |
 | `Exemple-routeur/` | Routeur à portique mobile dessiné en blocs par EazyNC (modèle simple) |
-| `Exemple-fraiseuse/` | Fraiseuse à console type Bridgeport série I / Interact 1 (modèle simple) : table 1067 × 229 (42″), 3 rainures en T de 16 au pas de 63,5, courses X 457 / Y 305 / Z 127 (CNC Bridgeport Series I Interact 1). Valeurs d'exemple, à adapter à sa machine |
+| `Bridgeport-Series-I/` | Fraiseuse à console type Bridgeport série I / Interact 1 (modèle simple) : table 1067 × 229 (42″), 3 rainures en T de 16 au pas de 63,5, courses X 457 / Y 305 / Z 127 (CNC Bridgeport Series I Interact 1). Valeurs d'exemple, à adapter à sa machine |
 
 ## machine.json
 
