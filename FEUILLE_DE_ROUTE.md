@@ -1,0 +1,82 @@
+# EazyNC — Feuille de route
+
+Ce qui est prévu pour EazyNC, dans l'ordre de travail.
+Une case cochée = fonction faite **et validée sur la machine**.
+
+---
+
+## 1. Version de test (en cours)
+
+- [ ] Cycle de taraudage (porte-taraud flottant G84 / G74, tarauds M3 à M24, pas libre, pas à gauche, brise-copeaux par passes)
+- [ ] « F-rapide » écrit dans la case partout où le rapide est choisi
+- [ ] MDI : plus de FMAX en G1 (le rapide, c'est la touche G0)
+- [ ] Machine d'exemple Bridgeport Series I (col de cygne) livrée par défaut
+- [ ] Fichiers .cnt et .pnt : le nom est demandé une seule fois, au début
+- [ ] Import DXF depuis un bloc : le fichier va dans le bloc sans rouvrir l'éditeur
+- [ ] Configuration : réglages par défaut des programmes (Z approche, saut de bride, Z de liaison, M25)
+- [ ] PLC « version X » : vitesses de jog adaptées aux réglages de chaque machine
+- [ ] Zip de la version pour les testeurs
+
+## 2. Fichiers et pages
+
+- [ ] Bouton « Derniers fichiers » dans le gestionnaire, avec la liste déroulante des derniers programmes, accessible depuis toutes les pages
+- [ ] Chaque page (Programme, Simulation, Exécution) garde en mémoire son dernier fichier
+- [ ] La page Programme ne charge plus rien d'elle-même dans l'Exécution ni dans CNC12 (on peut programmer pendant l'usinage)
+- [ ] Programme régénéré alors qu'il est chargé en Exécution : « nouvelle version disponible, recharger ? »
+- [ ] Nouveau programme uniquement par le gestionnaire de fichiers
+- [ ] Softkey d'accès au gestionnaire toujours au même endroit sur toutes les pages
+- [ ] Cycle Start physique : ne pas démarrer un programme depuis une autre page qu'Exécution
+- [ ] Manivelle touchée hors de la page Manuel : bascule vers Manuel ou petit cadre de cotes (à décider)
+
+## 3. Nouveaux blocs
+
+- [ ] Tenon rectangulaire
+- [ ] Tenon circulaire
+- [ ] Tenon polygone
+- [ ] Conversions de coordonnées : décalage d'origine
+- [ ] Conversions de coordonnées : rotation
+- [ ] Conversions de coordonnées : image miroir
+- [ ] Conversions de coordonnées : facteur d'échelle (tous axes et par axe)
+- [ ] Annulation des conversions
+- [ ] Bloc « Fin de programme »
+- [ ] Bloc « Déplacements » (G0 / G1)
+- [ ] Bloc « G-code » (saisie avec l'éditeur du MDI)
+- [ ] Simulation : alerte quand un G0 passe dans la matière du brut
+
+## 4. Matières et conditions de coupe
+
+- [ ] Matière de l'outil dans la table d'outils (ARS, carbure, carbure revêtu, plaquettes…) et nombre de dents
+- [ ] Matière usinée dans le BLK FORM
+- [ ] Table de préréglages Vc / fz par couple outil / matière, modifiable et gardée en mémoire
+- [ ] Ajout de ses propres matières et outils
+- [ ] Bouton « Revenir aux valeurs d'origine », export / import de la table
+- [ ] S et F proposés automatiquement dans les blocs (modifiables à la main)
+
+## 5. Arrêt, dégagement et retour en position
+
+- [ ] PLC : le bouton Stop arrête l'avance, puis la broche et l'arrosage
+- [ ] PLC : jog et manivelle autorisés pendant l'arrêt
+- [ ] Cadre « Retour en position » : positions à venir, distances restantes, broche (sens et vitesse), arrosage
+- [ ] Retour pas à pas avec Cycle Start : broche, Z sûr, X Y, Z de l'arrêt, reprise de l'usinage
+- [ ] Possibilité de remesurer l'outil avant le retour
+
+## 6. Palpage
+
+- [ ] Vérifier que CNC12 (version gratuite) accepte G31 et l'entrée palpeur
+- [ ] Demander à Centroid (Andrew) si EazyNC peut proposer ses propres cycles de palpage
+- [ ] Cycles : bord X / Y, coin, centre d'alésage, centre de tenon, surface Z, longueur d'outil
+- [ ] Inscription automatique de l'origine (G54…)
+
+## 7. Bridage et anticollision
+
+- [ ] Éléments de bridage dans la simulation (bloc, étau, bride) avec position
+- [ ] Bridage chargé depuis un STEP ou un STL
+- [ ] Porte-outil décrit dans la table d'outils
+- [ ] Anticollision : outil et porte-outil contre brides, pièce en rapide, table et courses
+- [ ] Arrêt de la simulation sur la ligne fautive, affichée en rouge
+
+## 8. Divers
+
+- [ ] Avertissement si la version de CNC12 n'est pas celle testée avec le PLC
+- [ ] MDI : surlignage jaune de l'invite de saisie
+- [ ] Taraudage rigide (avec codeur de broche)
