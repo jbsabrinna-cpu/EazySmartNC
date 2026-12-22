@@ -2179,7 +2179,8 @@ void UnitEditor::onSomDescFocused()
     if (fmaxPossible()) { labs << "F-rapide"; units << "mm/min"; }
     if (m_modeDescente >= labs.size()) m_modeDescente = 0;
     setSkContext(SK_DESCENTE, labs, m_modeDescente,
-                 ui->editSomDescente->text()+" "+units[m_modeDescente]);
+                 m_modeDescente == 3 ? QStringLiteral("F-rapide")
+                                     : ui->editSomDescente->text()+" "+units[m_modeDescente]);
 }
 void UnitEditor::onSomAvanceFocused()
 {
@@ -2635,6 +2636,29 @@ void UnitEditor::updateBadgeDescente()
     ui->lblSomDescenteUnit->setText(units[m_modeDescente]);
     ui->lblToolDescente->setText(QString("Avance plongée (%1)").arg(units[m_modeDescente]));
     style()->unpolish(ui->lblSomDescenteMode); style()->polish(ui->lblSomDescenteMode);
+
+    // F-rapide : « F-rapide » écrit dans la case (au lieu d'un 0), case figée.
+    // En revenant à F / Fu / Fz, la dernière valeur tapée est remise.
+    const bool rapide = (m_modeDescente == 3);
+    const QString txtRapide = QStringLiteral("F-rapide");
+    const bool sync = m_syncing;
+    m_syncing = true;
+    for (QLineEdit *e : {ui->editSomDescente, ui->editToolDescente}) {
+        if (!e) continue;
+        if (rapide) {
+            if (e->text() != txtRapide) {
+                if (e->text().toDouble() > 0) e->setProperty("valAvantRapide", e->text());
+                e->setText(txtRapide);
+            }
+            e->setReadOnly(true);
+            e->setStyleSheet("font-weight:bold;");
+        } else if (e->text() == txtRapide) {
+            e->setText(e->property("valAvantRapide").toString());
+            e->setReadOnly(false);
+            e->setStyleSheet("");
+        }
+    }
+    m_syncing = sync;
 }
 // ─────────────────────────────────────────────────────────────────────
 //  setPendulVisible — affiche/masque l'avance pendulaire dans les deux
