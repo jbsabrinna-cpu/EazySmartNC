@@ -1134,10 +1134,12 @@ void Sim3DWidget::fitAll()
             if (hi.x() < lo.x()) return;
             // Même placement que drawModeleMachine (repère pièce)
             const QVector3D o = g.valide() ? g.off : QVector3D();
-            QVector2D tc;
-            if (g.palpOk && mm.palpeurConnu) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
-            else if (mm.centreConnu)         tc = mm.centreMachine;
-            else tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
+            QVector2D tc;                                    // sans POM : broche au centre de la table
+            if (g.valide()) {
+                if (g.palpOk && mm.palpeurConnu) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
+                else if (mm.centreConnu)         tc = mm.centreMachine;
+                else tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
+            }
             const QVector3D T(tc.x() + o.x(), tc.y() + o.y(), o.z() - mm.nez.z());
             m_dist = (hi - lo).length() * (m_ortho ? 1.1f : 2.1f); m_azimuth = 235.f; m_elevation = 24.f;
             m_pivot = T + (lo + hi) * 0.5f;
@@ -5079,9 +5081,17 @@ void Sim3DWidget::drawMachine()
     }
 
     // ── Courses (boîte en pointillé, position de la pointe de l'outil en broche) ──
-    if (g.coursesOk) {
-        const float a[3] = {float(g.cMin[0]) + ox, float(g.cMin[1]) + oy, float(g.cMin[2]) + oz};
-        const float b[3] = {float(g.cMax[0]) + ox, float(g.cMax[1]) + oy, float(g.cMax[2]) + oz};
+    // Sans prises d'origine : courses de machine.json, centrées sur la broche au repos
+    const MachineModel &mmc = MachineModel::i();
+    const bool coursesCfg = horsLigne && mmc.coursesCfgOk;
+    if ((g.coursesOk && !horsLigne) || coursesCfg) {
+        const QVector3D cc = mmc.coursesCfg, tp = m_toolPos;
+        const float a[3] = { coursesCfg ? tp.x() - cc.x() * 0.5f : float(g.cMin[0]) + ox,
+                             coursesCfg ? tp.y() - cc.y() * 0.5f : float(g.cMin[1]) + oy,
+                             coursesCfg ? tp.z() - cc.z()        : float(g.cMin[2]) + oz };
+        const float b[3] = { coursesCfg ? tp.x() + cc.x() * 0.5f : float(g.cMax[0]) + ox,
+                             coursesCfg ? tp.y() + cc.y() * 0.5f : float(g.cMax[1]) + oy,
+                             coursesCfg ? tp.z()                 : float(g.cMax[2]) + oz };
         glEnable(GL_LINE_STIPPLE); glLineStipple(3, 0xAAAA);
         glColor3f(0.55f, 0.75f, 0.95f); glLineWidth(1.0f);
         glBegin(GL_LINES);
@@ -5182,8 +5192,11 @@ void Sim3DWidget::drawModeleMachine(float ox, float oy, float oz, float zt)
     // Centre de la table (repère machine) : d'après le palpeur s'il est connu
     QVector2D tc;
     // Priorité : palpeur d'outil (G30 P3) + sa position sur la table, puis
-    // centre de table relevé (Configuration > Machine > Calage), puis coin des courses
-    if (g.palpOk && mm.palpeurConnu) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
+    // centre de table relevé (Configuration > Machine > Calage), puis coin des courses.
+    // Sans prises d'origine (aperçu sans CNC12) : rien de la machine réelle,
+    // broche au repos au centre de la table.
+    if (!g.valide())                 tc = QVector2D(0.f, 0.f);
+    else if (g.palpOk && mm.palpeurConnu) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
     else if (mm.centreConnu)         tc = mm.centreMachine;
     else tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
     const QVector3D T(tc.x() + ox, tc.y() + oy, zt);                 // centre du dessus de table (repère pièce)

@@ -713,7 +713,11 @@ void ConfigPage::majInfos()
         m_lblCourses->setText(g.coursesOk
             ? U("Lues dans CNC12 :\nX  %1 → %2\nY  %3 → %4\nZ  %5 → %6")
                   .arg(fc(g.cMin[0]), fc(g.cMax[0]), fc(g.cMin[1]), fc(g.cMax[1]), fc(g.cMin[2]), fc(g.cMax[2]))
-            : U("Courses non lues (CNC12 non connecté ou POM non faites)."));
+            : (m_cfg.coursesConnues
+                   ? U("Courses de cette machine (machine.json) :\nX  %1\nY  %2\nZ  %3\n"
+                       "Utilisées pour l'aperçu tant que CNC12 n'a pas donné les siennes.")
+                         .arg(fc(m_cfg.coursesX), fc(m_cfg.coursesY), fc(m_cfg.coursesZ))
+                   : U("Courses non lues (CNC12 non connecté ou POM non faites).")));
     }
     if (m_lblCalage) {
         QString t = g.palpOk ? U("Palpeur d'outil lu dans CNC12 (G30 P3) : X %1  Y %2.").arg(fc(g.palpX), fc(g.palpY))

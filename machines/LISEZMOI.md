@@ -11,7 +11,7 @@ Simulation).
 |---|---|
 | `Machine-Jb/` | Machine du développeur, modèle importé de son assemblage Fusion 360 |
 | `Exemple-routeur/` | Routeur à portique mobile dessiné en blocs par EazyNC (modèle simple) |
-| `Exemple-fraiseuse/` | Fraiseuse à console type Bridgeport (modèle simple) : table 1245 × 230, 3 rainures en T de 16 au pas de 63,5. Valeurs d'exemple, à adapter à sa machine |
+| `Exemple-fraiseuse/` | Fraiseuse à console type Bridgeport série I (modèle simple) : table 1067 × 229 (42″), 3 rainures en T de 16 au pas de 63,5, courses X 762 / Y 305 / Z 127. Valeurs d'exemple, à adapter à sa machine |
 
 ## machine.json
 
@@ -25,6 +25,7 @@ Simulation).
 | `brocheD` | diamètre de la broche |
 | `palpeur` | palpeur d'outil : `D`, `H` |
 | `tablePalpeurStep` | position du palpeur d'outil depuis le centre du dessus de table [x, y] |
+| `courses` | courses propres à la machine `{X, Y, Z}` (mm) : servent à l'aperçu tant que CNC12 n'a pas donné les siennes |
 | `centreTableMachine` | centre de la table en coordonnées machine [x, y] (relevé par « Centre table = broche actuelle ») |
 | `nez` | modèle importé : nez de broche dans le repère des maillages [x, y, z] |
 | `ecrouH` | hauteur de l’écrou de pince dessiné entre le nez et le bas du corps de broche (24 mm par défaut) |

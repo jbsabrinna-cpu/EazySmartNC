@@ -8,14 +8,19 @@
     },
     "source": "simple",
     "table": {
-        "L": 1245,
-        "W": 230,
-        "depart": 51.5,
+        "L": 1067,
+        "W": 229,
+        "depart": 51,
         "ep": 60,
         "matiere": "rainures",
         "pas": 63.5,
         "trouD": 16
     },
     "type": "col",
-    "unite": "mm"
+    "unite": "mm",
+    "courses": {
+        "X": 762,
+        "Y": 305,
+        "Z": 127
+    }
 }

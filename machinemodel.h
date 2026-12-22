@@ -53,6 +53,9 @@ struct MachineConfig
     double palpD = 30, palpH = 50;    // palpeur d'outil
     bool   palpConnu = false;  double palpX = 0, palpY = 0;     // palpeur / centre table
     bool   centreConnu = false; double centreX = 0, centreY = 0; // centre table en coordonnées machine
+    // Courses propres à la machine (machine.json, clé « courses ») : servent tant
+    // que CNC12 n'a pas donné les siennes (machine d'exemple, CNC12 non connecté)
+    bool   coursesConnues = false; double coursesX = 0, coursesY = 0, coursesZ = 0;
     QJsonObject brut;                 // tout le fichier (garde les clés inconnues)
 
     static QString nomsMatiere(const QString &m)
@@ -89,6 +92,9 @@ struct MachineConfig
         const QJsonArray c = o.value("centreTableMachine").toArray();
         centreConnu = c.size() >= 2;
         if (centreConnu) { centreX = c[0].toDouble(); centreY = c[1].toDouble(); }
+        const QJsonObject co = o.value("courses").toObject();
+        coursesX = co.value("X").toDouble(0); coursesY = co.value("Y").toDouble(0); coursesZ = co.value("Z").toDouble(0);
+        coursesConnues = coursesX > 0 && coursesY > 0 && coursesZ > 0;
         return true;
     }
 
@@ -134,6 +140,8 @@ struct MachineModel
     static MachineModel &i() { static MachineModel m; static bool fait = false; if (!fait) { fait = true; m.charger(); } return m; }
     bool pret() const { return modeleOk; }
     bool colonne = false;                  // fraiseuse à console : la pièce « Portique » (selle) bouge en X
+    bool coursesCfgOk = false;             // courses de machine.json (machine d'exemple, sans CNC12)
+    QVector3D coursesCfg;
 
     // ── Dossiers ──────────────────────────────────────────────
     // Dossier « machines » : à côté de l'exe ou dans un dossier parent
@@ -227,6 +235,8 @@ struct MachineModel
         centreConnu = c.centreConnu;
         centreMachine = QVector2D(float(c.centreX), float(c.centreY));
         colonne = false;
+        coursesCfgOk = c.coursesConnues;
+        coursesCfg = QVector3D(float(c.coursesX), float(c.coursesY), float(c.coursesZ));
         if (c.source == "importee") {
             const QJsonArray n = c.brut.value("nez").toArray();
             if (n.size() == 3) nez = QVector3D(float(n[0].toDouble()), float(n[1].toDouble()), float(n[2].toDouble()));
@@ -296,6 +306,8 @@ struct MachineModel
     void dessinerSimple(const MachineConfig &c)
     {
         colonne = (c.type == "col");
+        coursesCfgOk = c.coursesConnues;
+        coursesCfg = QVector3D(float(c.coursesX), float(c.coursesY), float(c.coursesZ));
         for (Maillage &mm : pieces) { mm = Maillage(); mm.pas = 9; }
         const float L = float(c.tableL), W = float(c.tableW), E = float(c.tableEp);
         const float H = float(c.nezHaut), rb = float(qMax(20.0, c.brocheD * 0.5));
@@ -344,7 +356,10 @@ struct MachineModel
             const float zSel  = -E - 110.f;                  // dessous de la selle
             const float zCon  = zSel - 360.f;                // dessous de la console
             const float zSol  = zCon - 470.f;                // dessus du socle
-            const float yCol  = W / 2 + 150.f;               // face avant de la colonne
+            // Face avant de la colonne : la table (demi-largeur) plus la demi-course Y
+            // et un jeu, pour qu'elle ne rentre jamais dans la colonne en bout de course
+            const float demiY = 0.5f * float(c.coursesConnues ? c.coursesY : 305.0);
+            const float yCol  = W / 2 + demiY + 60.f;
             const float yDos  = yCol + 560.f;                // dos de la colonne
             const float zTete = H + 260.f;                   // bas du carter de tête
             const float zRam  = H + 620.f;                   // dessous du coulisseau
