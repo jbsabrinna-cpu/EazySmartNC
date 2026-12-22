@@ -1105,8 +1105,8 @@
  en: "5  Calibration"
 
 [*]
- fr: "Visible après les prises d'origine machine. Double-clic : tout voir."
- en: "Visible after machine homing. Double-click: fit all."
+ fr: "Sans CNC12 : machine au repos. Après les prises d'origine machine, elle suit la position réelle. Double-clic : tout voir."
+ en: "Without CNC12: machine at rest. After machine homing it follows the real position. Double-click: fit all."
 
 [*]
  fr: "Aucune machine"

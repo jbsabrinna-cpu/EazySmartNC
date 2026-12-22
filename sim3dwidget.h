@@ -232,6 +232,9 @@ public:
     void setStockOpaque(bool v) { setStockAlpha(v ? 0.975f : 0.15f); }
     void setShowStock(bool v)        { m_showStock=v;  update(); }
     void setShowTool(bool v)         { m_showTool=v;   update(); }
+    // Aperçu de la page Configuration : machine dessinée même sans CNC12
+    // ni prises d'origine (broche en position de repos, origine machine)
+    void setApercuHorsLigne(bool v)  { m_apercuHorsLigne=v; update(); }
     void onRebuildHeightmap() {
         pause();
         if(m_stock.valid){
@@ -499,6 +502,7 @@ private:
     void drawTool();
     void drawAxes();
     void drawMachine();          // table, courses, palpeur d'outil (MachineGeo)
+    bool m_apercuHorsLigne = false;
     void majAlertesMachine();    // hors course / descente sur le palpeur
     void drawAlertesTexte();
     int                m_geoVersion = -1;

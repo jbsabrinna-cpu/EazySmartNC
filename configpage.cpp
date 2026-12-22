@@ -359,9 +359,10 @@ QWidget *ConfigPage::construireMachine()
     if (QWidget *tp = m_apercu->findChild<QWidget *>("tpBar")) tp->hide();
     m_apercu->setShowTool(true);
     m_apercu->setShowToolPath(false);
+    m_apercu->setApercuHorsLigne(true);    // machine visible même sans CNC12
     m_apercu->setMinimumHeight(240);
     dv->addWidget(m_apercu, 1);
-    dv->addWidget(note(droite, U("Visible après les prises d'origine machine. Double-clic : tout voir.")));
+    dv->addWidget(note(droite, U("Sans CNC12 : machine au repos. Après les prises d'origine machine, elle suit la position réelle. Double-clic : tout voir.")));
     h->addWidget(droite, 1);
     return w;
 }

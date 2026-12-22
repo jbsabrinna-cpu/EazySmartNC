@@ -1111,10 +1111,39 @@ QString Sim3DWidget::resolutionInfo() const
 { int r=m_hmapRes; return QString("%1×%2  —  %3 MB").arg(r).arg(r).arg(float(r)*float(r)*4.f/1024.f/1024.f,0,'f',1); }
 void Sim3DWidget::fitAll()
 {
-    if(!m_stock.valid) {
+    // Aperçu de la page Configuration : on cadre toujours la machine dessinée
+    const bool apercuMachine = m_apercuHorsLigne && MachineModel::i().pret();
+    if(!m_stock.valid || apercuMachine) {
         // Pas de programme : on cadre la machine (courses), fraise comprise
         const MachineGeo &g = MachineGeo::i();
-        if (!g.coursesOk) return;
+        MachineModel &mm = MachineModel::i();
+        const bool horsLigne = apercuMachine;
+        if (!g.coursesOk || horsLigne) {
+            // Aperçu Configuration sans prises d'origine : on cadre la machine dessinée
+            if (!horsLigne) return;
+            QVector3D lo(1e9f, 1e9f, 1e9f), hi(-1e9f, -1e9f, -1e9f);
+            for (int k = 0; k < MachineModel::NbPieces; ++k) {
+                const MachineModel::Maillage &m = mm.pieces[k];
+                const int pas = qMax(3, m.pas);
+                for (int n = 0; n + 2 < m.v.size(); n += pas) {
+                    const QVector3D q(m.v[n], m.v[n + 1], m.v[n + 2]);
+                    lo = QVector3D(qMin(lo.x(), q.x()), qMin(lo.y(), q.y()), qMin(lo.z(), q.z()));
+                    hi = QVector3D(qMax(hi.x(), q.x()), qMax(hi.y(), q.y()), qMax(hi.z(), q.z()));
+                }
+            }
+            if (hi.x() < lo.x()) return;
+            // Même placement que drawModeleMachine (repère pièce)
+            const QVector3D o = g.valide() ? g.off : QVector3D();
+            QVector2D tc;
+            if (g.palpOk && mm.palpeurConnu) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
+            else if (mm.centreConnu)         tc = mm.centreMachine;
+            else tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
+            const QVector3D T(tc.x() + o.x(), tc.y() + o.y(), o.z() - mm.nez.z());
+            m_dist = (hi - lo).length() * (m_ortho ? 1.0f : 1.5f); m_azimuth = 225.f; m_elevation = 30.f;
+            m_pivot = T + (lo + hi) * 0.5f;
+            rebuildCamera(); update();
+            return;
+        }
         const QVector3D a(float(g.cMin[0]) + g.off.x(), float(g.cMin[1]) + g.off.y(), float(g.cMin[2]) + g.off.z());
         const QVector3D b(float(g.cMax[0]) + g.off.x(), float(g.cMax[1]) + g.off.y(), float(g.cMax[2]) + g.off.z());
         // Machine dessinée : plus large que les courses (bâti, portique), on recule
@@ -5004,8 +5033,12 @@ void Sim3DWidget::drawMachine()
 {
     majAlertesMachine();
     const MachineGeo &g = MachineGeo::i();
-    if (!g.afficher || !g.valide()) return;
-    const float ox = g.off.x(), oy = g.off.y(), oz = g.off.z();
+    if (!g.afficher) return;
+    // Sans CNC12 / sans prises d'origine : seul l'aperçu de la page Configuration
+    // dessine quand même la machine (repère machine = repère pièce, broche au repos)
+    const bool horsLigne = !g.valide();
+    if (horsLigne && !(m_apercuHorsLigne && MachineModel::i().pret())) return;
+    const float ox = horsLigne ? 0.f : g.off.x(), oy = horsLigne ? 0.f : g.off.y(), oz = horsLigne ? 0.f : g.off.z();
     float zt = m_stock.valid ? m_stock.zMin : 0.f;
     // Machine réelle : la table est à sa vraie hauteur (nez de broche à
     // « nezHaut » au-dessus de la table quand Z machine = 0), pas sous le brut
