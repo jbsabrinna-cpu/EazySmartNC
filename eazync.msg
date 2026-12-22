@@ -9123,3 +9123,7 @@
 [*]
  fr: "F-rapide"
  en: "F-rapid"
+
+[*]
+ fr: "Retour Z en fin de programme"
+ en: "Z return at end of program"

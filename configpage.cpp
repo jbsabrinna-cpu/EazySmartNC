@@ -743,13 +743,18 @@ QWidget *ConfigPage::construireProgrammes()
     cbSaut->addItem(U("Coordonnée machine (G53)"));
     cbSaut->setCurrentIndex(DefautsProgramme::zSautBrideMachine() ? 2 : DefautsProgramme::zSautBrideInc() ? 1 : 0);
     auto *spLiai = spin(DefautsProgramme::zLiaison());
-    auto *cbM25 = new QCheckBox(U("Retour à l'origine machine en fin de programme (M25)"), w);
-    cbM25->setChecked(DefautsProgramme::m25RetourOrigine());
+    auto *cbM25 = new QComboBox(w);
+    cbM25->addItem(U("M25 (origine machine)"));
+    cbM25->addItem(U("G28 (point de référence)"));
+    cbM25->setCurrentIndex(DefautsProgramme::m25RetourOrigine() ? 0 : 1);
     f->addRow(U("Z approche"), spApp);
     f->addRow(U("Z saut de bride"), spSaut);
     f->addRow(U("Mode du saut de bride"), cbSaut);
     f->addRow(U("Z de liaison"), spLiai);
-    f->addRow(QString(), cbM25);
+    f->addRow(U("Retour Z en fin de programme"), cbM25);
+    for (QWidget *c : {static_cast<QWidget*>(spApp), static_cast<QWidget*>(spSaut), static_cast<QWidget*>(cbSaut),
+                       static_cast<QWidget*>(spLiai), static_cast<QWidget*>(cbM25)})
+        c->setMaximumWidth(320);
     v->addLayout(f);
     connect(spApp,  &QDoubleSpinBox::valueChanged, this, [](double x){ DefautsProgramme::enregistrer("zApproche", x); });
     connect(spSaut, &QDoubleSpinBox::valueChanged, this, [](double x){ DefautsProgramme::enregistrer("zSautBride", x); });
@@ -758,7 +763,7 @@ QWidget *ConfigPage::construireProgrammes()
         DefautsProgramme::enregistrer("zSautBrideInc", i == 1);
         DefautsProgramme::enregistrer("zSautBrideMachine", i == 2);
     });
-    connect(cbM25, &QCheckBox::toggled, this, [](bool on){ DefautsProgramme::enregistrer("m25RetourOrigine", on); });
+    connect(cbM25, &QComboBox::currentIndexChanged, this, [](int i){ DefautsProgramme::enregistrer("m25RetourOrigine", i == 0); });
     v->addWidget(note(w, U("Enregistré tout de suite, sur ce PC. Chacun garde ses propres réglages.")));
     v->addStretch(1);
     return w;
