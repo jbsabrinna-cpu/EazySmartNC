@@ -112,6 +112,7 @@ private:
     int m_skIdx_main      = -1;
     int m_skIdx_familles  = -1;
     int m_skIdx_percage   = -1;
+    int m_skIdx_filetage   = -1;
     int m_skIdx_poches    = -1;
     int m_skIdx_contour   = -1;
     int m_skIdx_3d        = -1;   // famille Usinage 3D

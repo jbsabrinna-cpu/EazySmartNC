@@ -3431,8 +3431,8 @@ void MainWindow::setupProgSoftkeys()
         showCycleNav(m_skIdx_percage);
     });
     connect(btns[2], &QToolButton::clicked, this, [this]{
-        // Filetage — non opérationnel, accès futur
-        showCycleNav(m_skIdx_percage); // même page pour l'instant
+        // Filetage — taraudage (porte-taraud flottant G84 / G74)
+        showCycleNav(m_skIdx_filetage);
     });
     connect(btns[3], &QToolButton::clicked, this, [this]{
         // Contour — ouvre la famille des usinages de contour
@@ -3532,6 +3532,17 @@ void MainWindow::setupProgSoftkeys()
     connect(btns[0], &QToolButton::clicked, this, [this]{
         m_navHistory.clear(); showProgPage(0);
         m_programmePage->insertPercage();
+    });
+
+    // ── Page FILETAGE (taraudage) ─────────────────────────────
+    auto *pgFil = makeSKPage(stack, {
+                                     {":/unit/filetage avec foret fileter.png", "Taraudage"},
+                                     }, btns, m_programmePage);
+    m_skIdx_filetage = stack->indexOf(pgFil);
+    addBack(pgFil, true);
+    connect(btns[0], &QToolButton::clicked, this, [this]{
+        m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertTaraudage();
     });
 }
 

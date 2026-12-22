@@ -3182,6 +3182,20 @@ void UnitEditor::load(const TrouData &d)
     if (ui->editCercleAngDep)ui->editCercleAngDep->setText(QString::number(d.cercleAngDep));
     if (ui->editCercleAngInc)ui->editCercleAngInc->setText(QString::number(d.cercleAngFin));
 
+    if (ui->tablePoints) {                     // mode Tableau (avant : jamais rechargé)
+        ui->tablePoints->blockSignals(true);
+        ui->tablePoints->setRowCount(0);
+        const int n = qMax(10, int(d.tableauPts.size()));
+        for (int r = 0; r < n; ++r) {
+            const PocheData::TableauPoint tp = r < d.tableauPts.size() ? d.tableauPts[r] : PocheData::TableauPoint{};
+            ui->tablePoints->insertRow(r);
+            ui->tablePoints->setItem(r, 0, new QTableWidgetItem(QString::number(r + 1)));
+            ui->tablePoints->setItem(r, 1, new QTableWidgetItem(QString::number(tp.x)));
+            ui->tablePoints->setItem(r, 2, new QTableWidgetItem(QString::number(tp.y)));
+            ui->tablePoints->setItem(r, 3, new QTableWidgetItem(QString::number(tp.z)));
+        }
+        ui->tablePoints->blockSignals(false);
+    }
     if (ui->stackPosition) ui->stackPosition->setCurrentWidget(posModeToWidget(d.positionMode));
     updateSommairePosition();
     m_posG0 = d.positionnementG0;
@@ -3249,6 +3263,15 @@ TrouData UnitEditor::saveTrou() const
     d.posX      = ui->editPosX      ? ui->editPosX->text().toDouble()      : 0.0;
     d.posY      = ui->editPosY      ? ui->editPosY->text().toDouble()      : 0.0;
     d.posZ      = m_editPosZ        ? m_editPosZ->text().toDouble()        : 0.0;
+    d.tableauPts.clear();                      // mode Tableau (avant : perdu -> un seul trou en X0 Y0)
+    if (ui->tablePoints)
+        for (int r = 0; r < ui->tablePoints->rowCount(); ++r) {
+            PocheData::TableauPoint tp;
+            tp.x = ui->tablePoints->item(r,1) ? ui->tablePoints->item(r,1)->text().toDouble() : 0.0;
+            tp.y = ui->tablePoints->item(r,2) ? ui->tablePoints->item(r,2)->text().toDouble() : 0.0;
+            tp.z = ui->tablePoints->item(r,3) ? ui->tablePoints->item(r,3)->text().toDouble() : 0.0;
+            d.tableauPts << tp;
+        }
     d.grilleOZ  = ui->editGrilleOZ  ? ui->editGrilleOZ->text().toDouble()  : 0.0;
     d.cercleZ   = ui->editCercleZ   ? ui->editCercleZ->text().toDouble()   : 0.0;
     d.ligneP1X  = ui->editLigneP1X  ? ui->editLigneP1X->text().toDouble()  : 0.0;

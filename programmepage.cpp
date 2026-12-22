@@ -412,6 +412,11 @@ static QJsonObject trouToJson(const TrouData &d)
     // ── Positions ──────────────────────────────────────────
     o["positionMode"]   = d.positionMode;
     o["posX"]           = d.posX;       o["posY"]     = d.posY;     o["posZ"] = d.posZ;
+    {
+        QJsonArray tab;
+        for (const auto &p : d.tableauPts) tab.append(QJsonObject{{"x", p.x}, {"y", p.y}, {"z", p.z}});
+        o["tableauPts"] = tab;
+    }
     o["grilleOZ"]       = d.grilleOZ;   o["cercleZ"]  = d.cercleZ;
     o["ligneP1X"]       = d.ligneP1X;   o["ligneP1Y"] = d.ligneP1Y;
     o["ligneP2X"]       = d.ligneP2X;   o["ligneP2Y"] = d.ligneP2Y;
@@ -479,6 +484,12 @@ static TrouData trouFromJson(const QJsonObject &o)
     d.positionMode  = o["positionMode"].toInt(0);
     d.posX          = o["posX"].toDouble();       d.posY      = o["posY"].toDouble();
     d.posZ          = o["posZ"].toDouble();
+    d.tableauPts.clear();
+    for (const QJsonValue &v : o["tableauPts"].toArray()) {
+        const QJsonObject p = v.toObject();
+        PocheData::TableauPoint tp; tp.x = p["x"].toDouble(); tp.y = p["y"].toDouble(); tp.z = p["z"].toDouble();
+        d.tableauPts << tp;
+    }
     d.grilleOZ      = o["grilleOZ"].toDouble();   d.cercleZ   = o["cercleZ"].toDouble();
     d.ligneP1X      = o["ligneP1X"].toDouble();   d.ligneP1Y  = o["ligneP1Y"].toDouble();
     d.ligneP2X      = o["ligneP2X"].toDouble();   d.ligneP2Y  = o["ligneP2Y"].toDouble();
@@ -1157,6 +1168,9 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             if (td.profondeur <= 0) {
                 skipNote(b, "profondeur nulle"); continue;
             }
+            if (td.toolRef.trimmed().isEmpty()) {          // sinon « T M6 » / « G43 H » sans numéro
+                skipNote(b, "aucun outil choisi"); continue;
+            }
             PercageData d;
             // ── Outil ──────────────────────────────────────────────────
             d.toolRef          = td.toolRef;
@@ -1199,6 +1213,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 case 1: zDep = td.ligneP2X; break;
                 case 2: zDep = td.grilleOZ; break;
                 case 3: zDep = td.cercleZ; break;
+                case 4: { bool p = true; for (const auto &tp : td.tableauPts) { zDep = p ? tp.z : qMax(zDep, tp.z); p = false; } break; }
                 default: break;
                 }
                 d.sautBride    = sautBrideAbs(td.sautBride, td.sautBrideInc, td.sautBrideMachine, zDep);
@@ -1230,6 +1245,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 d.cycle = 3;   // taraudage G84 / G74 (jamais G83 : casse le taraud)
             // Point : X/Y saisis (avant : ignorés, perçage en X0 Y0)
             d.posX = td.posX; d.posY = td.posY;
+            // Tableau (2 à 10 positions, saisies au Sommaire ou dans l'onglet Position)
+            for (const auto &tp : td.tableauPts) d.tableauPts << QPointF(tp.x, tp.y);
             // ── Architecture Strategy : cycle perçage ──
             PercageGenerator gen(d);
             const int debut = lines.size();
@@ -1242,6 +1259,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 case 1: zDep = td.ligneP2X; break;      // Ligne : « Z départ »
                 case 2: zDep = td.grilleOZ; break;
                 case 3: zDep = td.cercleZ; break;
+                case 4: { bool p = true; for (const auto &tp : td.tableauPts) { zDep = p ? tp.z : qMax(zDep, tp.z); p = false; } break; }
                 default: break;
                 }
                 if (!td.fichierPoints.isEmpty()) zDep = (td.positionMode == 0 ? td.posZ : zDep);
@@ -4377,10 +4395,15 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
     }
     case BlockType::Taraudage: {
         QString dim;
-        if (!b.data.isEmpty())
-            dim = QString("  Ø%1  Z%2")
-                      .arg(b.data["diametre"].toDouble(),0,'f',1)
+        if (!b.data.isEmpty()) {
+            // « M8×1.25 » (ou « pas 1.25 ») au lieu d'un Ø0.0 sans intérêt
+            const QString nom = b.data["tarTaraud"].toString();
+            const double pas  = b.data["tarPas"].toDouble();
+            QString t = nom.isEmpty() ? QString("pas %1").arg(pas) : QString::fromUtf8("%1×%2").arg(nom).arg(pas);
+            if (b.data["tarGauche"].toBool()) t += QString::fromUtf8(" à gauche");
+            dim = QString("  %1  Z%2").arg(t)
                       .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
+        }
         return QString("%1  Taraudage%2").arg(num, dim);
     }
     case BlockType::Alesage: {

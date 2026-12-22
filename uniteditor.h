@@ -171,6 +171,7 @@ struct TrouData {
     double  cercleAngDep = 0, cercleAngFin = 360;
     double  cercleZ = 0;                 // Z départ (mode Cercle)
     double  posX = 0, posY = 0, posZ = 0; // mode Point (Z = Z départ)
+    QVector<PocheData::TableauPoint> tableauPts;   // mode Tableau (2 à 10 positions)
     double  positionnementF  = 0;
     QString toolRef;
     QString fonctionM1;

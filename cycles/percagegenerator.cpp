@@ -79,8 +79,15 @@ QVector<QPointF> PercageGenerator::computePositionsPercage() const
         break;
     }
 
+    case 4: { // ── Tableau (2 à 10 positions) : les lignes 0/0 sont vides ──
+        for (const QPointF &p : d.tableauPts)
+            if (qAbs(p.x()) > 1e-9 || qAbs(p.y()) > 1e-9) pts << p;
+        if (pts.isEmpty()) pts << QPointF(d.posX, d.posY);
+        break;
+    }
+
     default:
-        pts << QPointF(0, 0);
+        pts << QPointF(d.posX, d.posY);
         break;
     }
 
