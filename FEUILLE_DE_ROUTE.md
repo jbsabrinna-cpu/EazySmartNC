@@ -3,6 +3,8 @@
 Ce qui est prévu pour EazyNC, dans l'ordre de travail.
 Une case cochée = fonction faite **et validée sur la machine**.
 
+**Règle pour chaque nouvelle fonction** : tous ses textes (fiches, softkeys, messages, alertes) sont traduits en anglais dans `eazync.msg`, et vérifiés en passant EazyNC en anglais avant de cocher la case.
+
 ---
 
 ## 1. Version de test (en cours)
@@ -15,6 +17,7 @@ Une case cochée = fonction faite **et validée sur la machine**.
 - [ ] Import DXF depuis un bloc : le fichier va dans le bloc sans rouvrir l'éditeur
 - [ ] Configuration : réglages par défaut des programmes (Z approche, saut de bride, Z de liaison, M25)
 - [ ] PLC « version X » : vitesses de jog adaptées aux réglages de chaque machine
+- [ ] Textes en anglais des nouveautés de cette version vérifiés à l'écran
 - [ ] Zip de la version pour les testeurs
 
 ## 2. Fichiers et pages
