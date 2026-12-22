@@ -9039,3 +9039,15 @@
 [*]
  fr: "Fraise trop grosse pour ce trou : l'arc d'entrée serait plus petit que l'outil."
  en: "Cutter too large for this hole: the lead-in arc would be smaller than the tool."
+
+[*]
+ fr: "Longueur rainurée (centrée)"
+ en: "Slotted length (centred)"
+
+[*]
+ fr: "Largeur utile (centrée, goulottes autour)"
+ en: "Usable width (centred, coolant troughs around)"
+
+[*]
+ fr: "toute la table"
+ en: "whole table"

@@ -8,13 +8,15 @@
     },
     "source": "simple",
     "table": {
-        "L": 1067,
-        "W": 229,
-        "depart": 51,
+        "L": 1060,
+        "W": 410,
+        "depart": 89,
         "ep": 60,
         "matiere": "rainures",
-        "pas": 63.5,
-        "trouD": 16
+        "pas": 116,
+        "trouD": 16,
+        "rainuresL": 860,
+        "utileW": 315
     },
     "type": "col",
     "unite": "mm",

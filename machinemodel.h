@@ -48,6 +48,11 @@ struct MachineConfig
     double tableL = 1000, tableW = 1200, tableEp = 20;
     QString matiere = "acier";        // "acier", "rainures", "martyr", "alu"
     double trouD = 12, pas = 100, depart = 50;   // taraudages / rainures
+    // 22/12/2026 : table de fraiseuse. 0 = toute la table.
+    //  rainuresL : longueur rainurée, centrée (Bridgeport : 860 sur 1060)
+    //  utileW    : largeur utile, centrée ; de chaque côté, une goulotte
+    //              d'arrosage plus basse avec son rebord (Bridgeport : 315 sur 410)
+    double rainuresL = 0, utileW = 0;
     double nezHaut = 130;             // nez de broche au-dessus de la table, Z machine 0
     double brocheD = 80;
     double palpD = 30, palpH = 50;    // palpeur d'outil
@@ -82,6 +87,7 @@ struct MachineConfig
         matiere = t.value("matiere").toString("acier");
         trouD = t.value("trouD").toDouble(12); pas = t.value("pas").toDouble(100);
         depart = t.value("depart").toDouble(50);
+        rainuresL = t.value("rainuresL").toDouble(0); utileW = t.value("utileW").toDouble(0);
         nezHaut = o.value("nezHautTable").toDouble(130);
         brocheD = o.value("brocheD").toDouble(80);
         const QJsonObject p = o.value("palpeur").toObject();
@@ -105,6 +111,8 @@ struct MachineConfig
         QJsonObject t;
         t["L"] = tableL; t["W"] = tableW; t["ep"] = tableEp; t["matiere"] = matiere;
         t["trouD"] = trouD; t["pas"] = pas; t["depart"] = depart;
+        if (rainuresL > 0) t["rainuresL"] = rainuresL; else t.remove("rainuresL");
+        if (utileW > 0)    t["utileW"] = utileW;       else t.remove("utileW");
         o["table"] = t;
         o["nezHautTable"] = nezHaut; o["brocheD"] = brocheD;
         QJsonObject p; p["D"] = palpD; p["H"] = palpH; o["palpeur"] = p;
@@ -320,7 +328,16 @@ struct MachineModel
             if (c.matiere == "martyr") { r = 0.80f; g = 0.66f; b = 0.45f; }
             if (c.matiere == "alu" || c.matiere == "rainures") { r = 0.72f; g = 0.74f; b = 0.77f; }
             Pinceau t = pin(Table, r, g, b);
-            t.boite(-L/2, -W/2, -E, L/2, W/2, 0);
+            const float Wu = (c.utileW > 0 && c.utileW < W) ? float(c.utileW) : W;   // largeur utile
+            t.boite(-L/2, -Wu/2, -E, L/2, Wu/2, 0);
+            if (Wu < W) {
+                // Goulottes d'arrosage de chaque côté : fond plus bas, rebord extérieur
+                const float fond = -qMin(25.f, E * 0.5f), reb = qMin(12.f, (W - Wu) * 0.25f);
+                t.boite(-L/2, -W/2, -E, L/2, -Wu/2, fond);
+                t.boite(-L/2, Wu/2, -E, L/2, W/2, fond);
+                t.boite(-L/2, -W/2, fond, L/2, -W/2 + reb, -4.f);
+                t.boite(-L/2, W/2 - reb, fond, L/2, W/2, -4.f);
+            }
             Pinceau tr = pin(Trous, 0.10f, 0.10f, 0.11f);
             Pinceau ch = pin(Chanfreins, 0.80f, 0.82f, 0.85f);
             const float p = float(qMax(5.0, c.pas)), d0 = float(qMax(0.0, c.depart)), rt = float(qMax(1.0, c.trouD)) * 0.5f;
@@ -331,8 +348,10 @@ struct MachineModel
                         tr.disque(x, y, 0.08f, rt, 20);
                     }
             } else if (c.matiere == "rainures") {
+                const float Lr = (c.rainuresL > 0 && c.rainuresL < L) ? float(c.rainuresL) : L;
                 for (float y = -W/2 + d0; y <= W/2 - rt; y += p)
-                    tr.boite(-L/2, y - rt, 0.02f, L/2, y + rt, 0.06f);
+                    if (qAbs(y) + rt <= Wu / 2 + 0.01f)               // seulement dans la largeur utile
+                        tr.boite(-Lr/2, y - rt, 0.02f, Lr/2, y + rt, 0.06f);
             }
         }
         const float gris[3] = {0.40f, 0.43f, 0.47f}, clair[3] = {0.70f, 0.74f, 0.79f};

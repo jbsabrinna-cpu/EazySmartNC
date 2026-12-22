@@ -291,6 +291,9 @@ QWidget *ConfigPage::construireMachine()
         for (const char *m : {"acier", "rainures", "martyr", "alu"})
             m_cbMatiere->addItem(MachineConfig::nomsMatiere(m), QString(m));
         m_sTrouD = spin(p, 1, 100, 1); m_sPas = spin(p, 5, 1000, 1); m_sDepart = spin(p, 0, 1000, 1);
+        m_sRainuresL = spin(p, 0, 10000, 0); m_sUtileW = spin(p, 0, 10000, 0);
+        m_sRainuresL->setSpecialValueText(U("toute la table"));
+        m_sUtileW->setSpecialValueText(U("toute la table"));
         f->addRow(U("Longueur en X"), m_sL);
         f->addRow(U("Largeur en Y"), m_sW);
         f->addRow(U("Épaisseur"), m_sEp);
@@ -298,10 +301,13 @@ QWidget *ConfigPage::construireMachine()
         f->addRow(U("Ø taraudage / largeur rainure"), m_sTrouD);
         f->addRow(U("Pas"), m_sPas);
         f->addRow(U("Premier trou depuis le bord"), m_sDepart);
+        f->addRow(U("Longueur rainurée (centrée)"), m_sRainuresL);
+        f->addRow(U("Largeur utile (centrée, goulottes autour)"), m_sUtileW);
         auto maj = [this]{
             const QString m = m_cbMatiere->currentData().toString();
             const bool trous = (m == "acier" || m == "rainures");
             m_sTrouD->setEnabled(trous); m_sPas->setEnabled(trous); m_sDepart->setEnabled(trous);
+            m_sRainuresL->setEnabled(m == "rainures");
         };
         connect(m_cbMatiere, &QComboBox::currentIndexChanged, this, maj);
         m_onglets->addTab(p, U("3  Table"));
@@ -366,7 +372,7 @@ QWidget *ConfigPage::construireMachine()
     // L'aperçu suit tout de suite le type, la table, le nez et la broche cochés
     for (QRadioButton *rb : m_rbType)
         connect(rb, &QRadioButton::toggled, this, [this](bool on) { if (on) majApercuDirect(); });
-    for (QDoubleSpinBox *sp : {m_sL, m_sW, m_sEp, m_sTrouD, m_sPas, m_sDepart, m_sNez, m_sBroche})
+    for (QDoubleSpinBox *sp : {m_sL, m_sW, m_sEp, m_sTrouD, m_sPas, m_sDepart, m_sRainuresL, m_sUtileW, m_sNez, m_sBroche})
         connect(sp, &QDoubleSpinBox::valueChanged, this, [this] { majApercuDirect(); });
     connect(m_cbMatiere, &QComboBox::currentIndexChanged, this, [this] { majApercuDirect(); });
     dv->addWidget(note(droite, U("Sans CNC12 : machine au repos. Après les prises d'origine machine, elle suit la position réelle. Double-clic : tout voir.")));
@@ -418,6 +424,7 @@ void ConfigPage::chargerFormulaire(const QString &nom)
     m_sL->setValue(c.tableL); m_sW->setValue(c.tableW); m_sEp->setValue(c.tableEp);
     m_cbMatiere->setCurrentIndex(qMax(0, m_cbMatiere->findData(c.matiere)));
     m_sTrouD->setValue(c.trouD); m_sPas->setValue(c.pas); m_sDepart->setValue(c.depart);
+    m_sRainuresL->setValue(c.rainuresL); m_sUtileW->setValue(c.utileW);
     m_sNez->setValue(c.nezHaut); m_sBroche->setValue(c.brocheD);
     m_sPalpD->setValue(c.palpD); m_sPalpH->setValue(c.palpH);
     m_cbPalp->setChecked(c.palpConnu);
@@ -426,7 +433,7 @@ void ConfigPage::chargerFormulaire(const QString &nom)
     // Un modèle importé garde sa table et son type (pièces CAO)
     const bool simple = c.source != "importee";
     for (QRadioButton *rb : m_rbType) rb->setEnabled(simple);
-    for (QWidget *x : std::initializer_list<QWidget*>{m_cbMatiere, m_sTrouD, m_sPas, m_sDepart, m_sBroche}) x->setEnabled(simple);
+    for (QWidget *x : std::initializer_list<QWidget*>{m_cbMatiere, m_sTrouD, m_sPas, m_sDepart, m_sRainuresL, m_sUtileW, m_sBroche}) x->setEnabled(simple);
     if (simple) emit m_cbMatiere->currentIndexChanged(m_cbMatiere->currentIndex());
     m_chargementFormulaire = false;
     majInfos();
@@ -463,6 +470,7 @@ void ConfigPage::lireFormulaire(MachineConfig &c) const
     c.tableL = m_sL->value(); c.tableW = m_sW->value(); c.tableEp = m_sEp->value();
     c.matiere = m_cbMatiere->currentData().toString();
     c.trouD = m_sTrouD->value(); c.pas = m_sPas->value(); c.depart = m_sDepart->value();
+    c.rainuresL = m_sRainuresL->value(); c.utileW = m_sUtileW->value();
     c.nezHaut = m_sNez->value(); c.brocheD = m_sBroche->value();
     c.palpD = m_sPalpD->value(); c.palpH = m_sPalpH->value();
     c.palpConnu = m_cbPalp->isChecked();

@@ -96,6 +96,7 @@ private:
     QRadioButton *m_rbType[3] = {nullptr, nullptr, nullptr};
     QComboBox *m_cbMatiere = nullptr;
     QDoubleSpinBox *m_sL = nullptr, *m_sW = nullptr, *m_sEp = nullptr, *m_sTrouD = nullptr, *m_sPas = nullptr, *m_sDepart = nullptr;
+    QDoubleSpinBox *m_sRainuresL = nullptr, *m_sUtileW = nullptr;
     QDoubleSpinBox *m_sNez = nullptr, *m_sBroche = nullptr, *m_sPalpD = nullptr, *m_sPalpH = nullptr;
     QDoubleSpinBox *m_sPalpX = nullptr, *m_sPalpY = nullptr;
     QCheckBox *m_cbPalp = nullptr;
