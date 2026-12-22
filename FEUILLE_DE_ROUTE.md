@@ -45,6 +45,10 @@ Une case cochée = fonction faite **et validée sur la machine**.
 - [ ] Bloc « Déplacements » (G0 / G1)
 - [ ] Bloc « G-code » (saisie avec l'éditeur du MDI)
 - [ ] Simulation : alerte quand un G0 passe dans la matière du brut
+- [ ] Contour / Détourage : option « Compensation par la commande (G41/G42) » pour la passe de finition, l'ébauche restant calculée par EazyNC
+- [ ] Entrées et sorties pour l'ébauche et la finition : point de départ hors matière, droite d'approche (G41/G42 en finition), arc tangent d'entrée, contour, arc tangent de sortie, droite de dégagement (G40 en finition)
+- [ ] Réglages : point d'entrée, type d'entrée (arc tangent, droite tangente, droite perpendiculaire), rayon d'arc, longueur d'approche ; alerte si la place manque
+- [ ] Simulation de la compensation G41/G42 comme CNC12 ; essai à vide sur la machine
 
 ## 4. Matières et conditions de coupe
 
