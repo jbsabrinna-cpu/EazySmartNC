@@ -9127,3 +9127,27 @@
 [*]
  fr: "Retour Z en fin de programme"
  en: "Z return at end of program"
+
+[*]
+ fr: "DERNIERS\nFICHIERS"
+ en: "RECENT\nFILES"
+
+[*]
+ fr: "Liste des derniers programmes ouverts"
+ en: "List of recently opened programs"
+
+[*]
+ fr: "Aucun fichier ouvert pour l'instant"
+ en: "No file opened yet"
+
+[*]
+ fr: "Nouvelle version"
+ en: "New version"
+
+[*]
+ fr: "Le G-code de « %1 » n'est pas encore généré.\nOuvrez-le dans la page Programme et faites « Générer G-code »."
+ en: "The G-code of “%1” has not been generated yet.\nOpen it in the Program page and press “Generate G-code”."
+
+[*]
+ fr: "« %1 » est le programme chargé en Exécution.\n\nRecharger la nouvelle version dans l'Exécution et dans CNC12 ?"
+ en: "“%1” is the program loaded in Execution.\n\nReload the new version into Execution and CNC12?"

@@ -3896,7 +3896,8 @@ bool ProgrammePage::saveEncFile(const QString &filePath)
         }
     }
 
-    // ── Overlay confirmation ─────────────────────────────────
+    // ── Overlay confirmation (pas pour l'enregistrement automatique) ──
+    if (m_autoSaving) return true;
     if (!m_saveOverlay) {
         m_saveOverlay = new QLabel(this);
         m_saveOverlay->setAlignment(Qt::AlignCenter);
@@ -4073,6 +4074,23 @@ void ProgrammePage::marquerModifie()
 {
     if (m_affichageBloc) return;          // remplissage de l'éditeur : pas une modification
     setGcodeAJour(false);
+    // Enregistrement automatique du .enc (plus de bouton « Enreg. .enc ») :
+    // 1,5 s après la dernière modification, sans fenêtre ni message.
+    if (m_currentPath.isEmpty()) return;  // programme sans nom : il en recevra un à la génération
+    if (!m_autoSave) {
+        m_autoSave = new QTimer(this);
+        m_autoSave->setSingleShot(true);
+        m_autoSave->setInterval(1500);
+        connect(m_autoSave, &QTimer::timeout, this, [this]{
+            if (m_currentPath.isEmpty()) return;
+            saveCurrentBlock();
+            m_autoSaving = true;
+            saveEncFile(m_currentPath);
+            m_autoSaving = false;
+            if (m_saveOverlay) m_saveOverlay->hide();
+        });
+    }
+    m_autoSave->start();
 }
 
 // ─────────────────────────────────────────────────────────────

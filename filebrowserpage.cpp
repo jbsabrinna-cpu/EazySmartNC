@@ -19,6 +19,8 @@
 #include <QPushButton>
 #include "ui_FileBrowserPage.h"
 #include "gcodeg1g0.h"
+#include "recents.h"
+#include <QMenu>
 #include <QTextStream>
 
 #include <QDir>
@@ -194,6 +196,10 @@ FileBrowserPage::FileBrowserPage(QWidget *parent)
         m_skG1G0 = creer("G1 → G0\nFUSION", "Programme Fusion 360 (licence perso) : remet les déplacements rapides en G0");
         barre->insertWidget(pos + 3, m_skG1G0);
         connect(m_skG1G0, &QPushButton::clicked, this, &FileBrowserPage::onG1versG0);
+        // Derniers programmes ouverts, dans toutes les pages (liste déroulante)
+        m_skDerniers = creer("DERNIERS\nFICHIERS", "Liste des derniers programmes ouverts");
+        barre->insertWidget(0, m_skDerniers);
+        connect(m_skDerniers, &QPushButton::clicked, this, &FileBrowserPage::onLastFiles);
     }
     connect(ui->skPageUp,     &QPushButton::clicked, this, [this]{
         ui->treeFiles->verticalScrollBar()->triggerAction(QScrollBar::SliderPageStepSub);
@@ -725,7 +731,29 @@ void FileBrowserPage::onSelectType()
 
 void FileBrowserPage::onLastFiles()
 {
-    // Placeholder - afficher les derniers fichiers ouverts
+    // Liste déroulante des derniers programmes : le fichier choisi s'ouvre
+    // comme par OUVRIR, donc dans la page d'où l'on vient.
+    const QStringList l = Recents::liste();
+    QMenu menu(this);
+    menu.setStyleSheet("QMenu{font-size:12pt;} QMenu::item{padding:8px 24px;}");
+    if (l.isEmpty()) {
+        menu.addAction(TRF("Aucun fichier ouvert pour l'instant"))->setEnabled(false);
+    }
+    for (const QString &p : l) {
+        const QFileInfo fi(p);
+        QAction *a = menu.addAction(QString("%1      %2").arg(fi.fileName(), QDir::toNativeSeparators(fi.absolutePath())));
+        a->setData(p);
+    }
+    QWidget *ancre = m_skDerniers ? static_cast<QWidget *>(m_skDerniers) : this;
+    const QPoint pos = ancre->mapToGlobal(QPoint(0, -menu.sizeHint().height()));
+    QAction *choisi = menu.exec(pos);
+    if (!choisi || choisi->data().toString().isEmpty()) return;
+    const QString path = choisi->data().toString();
+    if (!QFileInfo::exists(path)) return;
+    if (m_modeChoix) { emit fichierChoisi(path); return; }
+    const QString ext = QFileInfo(path).suffix().toLower();
+    if (ext == "nc") { emit openNcFile(path); emit navigateTo("EXECUTION"); }
+    else             { emit openEncFile(path); emit navigateTo("PROGRAMME"); }
 }
 
 void FileBrowserPage::navigateUp()

@@ -123,6 +123,7 @@ private:
     QPushButton  *m_skMarquer = nullptr;
     QPushButton  *m_skCopierVers = nullptr;
     QPushButton  *m_skG1G0 = nullptr;
+    QPushButton  *m_skDerniers = nullptr;   // liste des derniers programmes
     void         appliquerMarque(QTreeWidgetItem *item, bool on);
     QString      askName(const QString &title, const QString &def = {});
     QIcon        makeBadge(const QString &color, const QString &letter, int size = 20) const;

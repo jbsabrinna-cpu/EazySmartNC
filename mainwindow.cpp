@@ -18,6 +18,7 @@
 #include "configpage.h"
 #include <QToolButton>
 #include "sim3dwidget.h"
+#include "recents.h"
 #include "simulationpage.h"
 #include <memory>
 #include <functional>
@@ -295,20 +296,31 @@ MainWindow::MainWindow(QWidget *parent)
                 const QFileInfo fi(path);
                 const bool estEnc = fi.suffix().compare("enc", Qt::CaseInsensitive) == 0;
                 const QString nc = fi.absolutePath() + "/" + fi.completeBaseName() + ".nc";
-                if (estEnc && (m_previousPage == 4 || m_previousPage == 2) && QFileInfo::exists(nc)) {
-                    if (m_previousPage == 4 && m_simPage) m_simPage->loadNcFile(nc);
-                    else m_executionPage->loadRawFile(nc);
+                if (estEnc && (m_previousPage == 4 || m_previousPage == 2)) {
+                    // Chaque page a SON programme : rien n'est imposé aux autres pages
+                    if (!QFileInfo::exists(nc)) {
+                        QMessageBox::information(this, fi.completeBaseName(), QString::fromUtf8(
+                            "Le G-code de « %1 » n'est pas encore généré.\n"
+                            "Ouvrez-le dans la page Programme et faites « Générer G-code ».").arg(fi.completeBaseName()));
+                        return;
+                    }
+                    if (m_previousPage == 4 && m_simPage) { m_simPage->loadNcFile(nc); Recents::setDernier("simulation", nc); }
+                    else { m_executionPage->loadRawFile(nc); Recents::setDernier("execution", nc); }
+                    Recents::ajouter(path);
                     return;
                 }
                 m_programmePage->loadEncFile(path);
+                Recents::setDernier("programme", path);
             });
     connect(m_fileBrowserPage, &FileBrowserPage::openNcFile,
             this, [this](const QString &path){
                 // Si on vient de la page Simulation, charger DANS la sim
                 if (m_previousPage == 4 && m_simPage) {
                     m_simPage->loadNcFile(path);
+                    Recents::setDernier("simulation", path);
                 } else {
                     m_executionPage->loadRawFile(path);
+                    Recents::setDernier("execution", path);
                 }
             });
     connect(m_fileBrowserPage, &FileBrowserPage::navigateTo,
@@ -369,6 +381,7 @@ MainWindow::MainWindow(QWidget *parent)
             [this](const QVector<BlockData> &blocks, const QVector<GCodeLine> &gcode, const QString &){
                 if (!m_simPage) return;
                 QString encPath = m_programmePage->currentEncPath();
+                if (!memeProgramme(m_simPage->chemin(), encPath)) return;   // la simulation garde le sien
                 QString ncDir = encPath.isEmpty() ? QString() : QFileInfo(encPath).absolutePath();
                 m_simPage->setNomProgramme(QFileInfo(encPath).completeBaseName());
                 m_simPage->load(blocks, gcode, ncDir);
@@ -718,6 +731,25 @@ MainWindow::MainWindow(QWidget *parent)
 
     switchPage(0);
     appliquerTheme();
+
+    // Chaque page reprend son dernier programme (rien n'est envoyé en départ cycle)
+    QTimer::singleShot(0, this, [this]{
+        const QString prog = Recents::dernier("programme");
+        if (!prog.isEmpty()) m_programmePage->loadEncFile(prog);
+        const QString sim = Recents::dernier("simulation");
+        if (!sim.isEmpty() && m_simPage) m_simPage->loadNcFile(sim);
+        const QString exe = Recents::dernier("execution");
+        if (!exe.isEmpty()) m_executionPage->loadRawFile(exe);
+    });
+}
+
+// Le .nc d'une page est-il celui du .enc donné ? (même dossier, même nom)
+bool MainWindow::memeProgramme(const QString &nc, const QString &enc)
+{
+    if (nc.isEmpty() || enc.isEmpty()) return false;
+    const QFileInfo fn(nc), fe(enc);
+    return fn.absolutePath().compare(fe.absolutePath(), Qt::CaseInsensitive) == 0
+        && fn.completeBaseName().compare(fe.completeBaseName(), Qt::CaseInsensitive) == 0;
 }
 
 // Quitter EazyNC ferme aussi CNC12 (proprement, comme sa croix).
@@ -2038,9 +2070,6 @@ void MainWindow::setupSoftkeys()
     // sk_charger_1 : menu Nouveau / Charger
     {
         auto *menu = new QMenu(this);
-        menu->addAction("Nouveau programme", this, [this](){
-            m_programmePage->newProgram();
-        });
         menu->addAction("Charger (.enc)...", this, [this](){
             // Ouvrir le gestionnaire de fichiers (le .enc s'ouvrira dans la page Programme)
             m_previousPage = 1;
@@ -2050,6 +2079,7 @@ void MainWindow::setupSoftkeys()
         ui->sk_charger_1->setMenu(menu);
         ui->sk_charger_1->setPopupMode(QToolButton::InstantPopup);
     }
+    ui->sk_enregistrer_1->setVisible(false);      // le programme s'enregistre tout seul
     connect(ui->sk_enregistrer_1, &QToolButton::clicked, this, [this](){
         m_programmePage->saveCurrentBlock();   // flush bloc actif avant écriture
         m_programmePage->saveEncFile();
@@ -2378,12 +2408,14 @@ void MainWindow::setupSoftkeys()
 
     // Page Programme : un .enc ouvert devient LE programme (Exécution + CNC12),
     // sauf si un programme tourne (on ne touche à rien pendant l'usinage).
+    // Page Programme : ouvrir un .enc ne change PLUS l'Exécution ni CNC12 (on peut
+    // programmer pendant qu'un autre programme usine). Seul cas : c'est justement le
+    // programme chargé en Exécution et son G-code n'est pas à jour -> on prévient.
     connect(m_programmePage, &ProgrammePage::encOuvert, this, [this](const QString &nc, bool aJour){
-        if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) return;
-        if (aJour) m_executionPage->loadRawFile(nc);
-        else m_executionPage->attendreGeneration(nc, QString::fromUtf8(
-                 "« %1 » ouvert mais G-code PAS GÉNÉRÉ (page Programme → Générer G-code).")
-                 .arg(QFileInfo(nc).completeBaseName()));
+        Recents::setDernier("programme", m_programmePage->currentEncPath());
+        if (aJour || QFileInfo(nc) != QFileInfo(m_executionPage->currentNcPath())) return;
+        m_executionPage->setPerime(QString::fromUtf8(
+            "« %1 » : G-code pas à jour (page Programme → Générer G-code).").arg(QFileInfo(nc).completeBaseName()));
     });
     // Programme modifié sans régénérer : CNC12 a encore l'ancienne version
     connect(m_programmePage, &ProgrammePage::gcodeAJourChanged, this, [this](bool aJour){
@@ -2513,26 +2545,32 @@ void MainWindow::onGCodeReady(const QVector<BlockData>  &blocks,
                               const QVector<GCodeLine>  &gcode,
                               const QString             &name)
 {
-    // Transmet à ExecutionPage — qui gère lui-même la logique
-    // "machine à l'arrêt → charger, machine running → mettre en attente"
-    m_executionPage->offerProgram(blocks, gcode, name);
-    // Le vrai .nc : à côté du .enc (avant : C:/cncm/<nom>.nc, qui n'existait pas)
-    {
-        const QString enc = m_programmePage ? m_programmePage->currentEncPath() : QString();
-        if (!enc.isEmpty()) {
-            const QFileInfo fe(enc);
-            const QString nc = fe.absolutePath() + "/" + fe.completeBaseName() + ".nc";
+    // Chaque page a SON programme. La génération ne touche l'Exécution (et CNC12)
+    // que si c'est justement le programme qui y est chargé, et seulement après accord.
+    const QString enc = m_programmePage ? m_programmePage->currentEncPath() : QString();
+    if (!enc.isEmpty()) Recents::setDernier("programme", enc);
+    if (!enc.isEmpty() && memeProgramme(m_executionPage->currentNcPath(), enc)) {
+        const QFileInfo fe(enc);
+        const QString nc = fe.absolutePath() + "/" + fe.completeBaseName() + ".nc";
+        if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
+            m_executionPage->setPerime(QString::fromUtf8(
+                "« %1 » régénéré pendant l'usinage : la nouvelle version sera à recharger après.").arg(fe.completeBaseName()));
+        } else if (QMessageBox::question(this, QString::fromUtf8("Nouvelle version"),
+                       QString::fromUtf8("« %1 » est le programme chargé en Exécution.\n\n"
+                                         "Recharger la nouvelle version dans l'Exécution et dans CNC12 ?")
+                           .arg(fe.completeBaseName()),
+                       QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes) {
+            m_executionPage->offerProgram(blocks, gcode, name);
             m_executionPage->setNcPath(nc);
-            // Envoi à CNC12 (chargement seul, jamais de départ cycle) si rien ne tourne
-            if (bridge && bridge->isLoaded() && !bridge->programmeEnCours())
-                chargerDansCnc12(nc, nullptr);
-            else if (bridge && bridge->isLoaded())
-                m_executionPage->setInfoCnc12(QString::fromUtf8("en attente : un programme tourne dans CNC12"));
+            if (bridge && bridge->isLoaded()) chargerDansCnc12(nc, nullptr);   // chargement seul, jamais de départ cycle
+        } else {
+            m_executionPage->setPerime(QString::fromUtf8(
+                "« %1 » régénéré mais PAS rechargé : l'Exécution a l'ancienne version.").arg(fe.completeBaseName()));
         }
     }
 
-    // ── Mise à jour simulateur 3D ─────────────────────────────
-    if (m_simPage) {
+    // ── Mise à jour simulateur 3D : seulement s'il montre déjà ce programme ──
+    if (m_simPage && memeProgramme(m_simPage->chemin(), enc)) {
         // Le dossier où chercher les sous-fichiers .cnc = dossier du .enc
         QString encPath = m_programmePage ? m_programmePage->currentEncPath() : QString();
         QString ncDir = encPath.isEmpty() ? QString() : QFileInfo(encPath).absolutePath();

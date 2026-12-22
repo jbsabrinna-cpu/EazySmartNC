@@ -183,6 +183,7 @@ private:
     QToolButton *m_skGenerer = nullptr;        // softkey « Générer G-code »
     void chargerDansCnc12(const QString &path, std::function<void(bool)> fini);
     void verifierProgrammeCnc12();              // garde-fou : CNC12 doit avoir le programme affiché
+    static bool memeProgramme(const QString &nc, const QString &enc);   // .nc d'une page = ce .enc ?
     QElapsedTimer m_gardeEssai;                 // dernier essai de chargement du garde-fou
     QString       m_gardeCible;
     QPair<QString, QDateTime> m_dernierEnvoi;   // dernier .nc chargé dans CNC12 (chemin, date)

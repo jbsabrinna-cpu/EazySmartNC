@@ -211,6 +211,7 @@ public:
         lines = inlineSubFiles(lines, m_ncDir);
         m_lastGcode = lines;
         m_lastBlocks.clear();
+        m_chemin = path;
         setNomProgramme(QFileInfo(path).completeBaseName());
         StockData stock = inferStock(lines);
         populateGcodeList(lines);
@@ -220,6 +221,10 @@ public:
         qDebug() << "[SIM] mise en vue 3D en" << c2.elapsed() << "ms, total" << chrono.elapsed() << "ms";
     }
 
+    // Programme affiché (.nc) : la simulation garde le sien, indépendant de la page Programme
+    QString chemin() const { return m_chemin; }
+    void setChemin(const QString &c) { m_chemin = c; }
+    QString m_chemin;
     // Permet de définir le dossier où chercher les sous-fichiers (depuis mainwindow)
     void setNcDir(const QString &dir) { m_ncDir = dir; }
     // Nom affiché au-dessus des blocs

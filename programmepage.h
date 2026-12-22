@@ -254,6 +254,8 @@ public:
     void insertRainure();
     void insertRainureCirc();
     QString dossierDuProgramme() const;
+    QTimer *m_autoSave  = nullptr;   // enregistrement automatique du .enc
+    bool    m_autoSaving = false;
     QString demanderNouveauFichier(const QString &titre, const QString &prefixe, const QString &ext);
     void insertTenonRect();
     void insertTenonCirc();
