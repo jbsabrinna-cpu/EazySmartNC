@@ -506,10 +506,12 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
     const float zLow = qMin(az, b.z());
 
     // Taux de couverture de la case selon sa distance d à l'axe de l'outil
+    //  Case creusée si son centre est sous la fraise (z-map classique).
+    //  L'ancien bord « à moitié creusé » prenait la case voisine la plus haute
+    //  comme référence : au pied d'une couche, c'était la couche du dessus, et il
+    //  restait un faux cordon de matière au bord de chaque passe d'ébauche.
     auto coverage = [&](float d)->float {
-        if (d <= R - hEdge) return 1.f;
-        const float w = (Rx - d) / (2.f*hEdge);
-        return w < 0.f ? 0.f : (w > 1.f ? 1.f : w);
+        return d <= R ? 1.f : 0.f;
     };
 
     // Hauteur « avant coupe » d'une case de bord : la plus haute des cases
@@ -603,6 +605,7 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
                     const float zc = az + t*dz + toolProfileZ(ti, qMin(d, R));
                     if (zc >= cur + 0.02f) continue;   // 0.02 : laisse aussi passer les contacts (couleur outil)
                     const float cv = coverage(d);
+                    if (cv <= 0.f) continue;               // centre de case hors de la fraise
                     float z;
                     if (cv >= 1.f) z = zc;
                     else { if (zRef < -1e29f) zRef = refH(i, j, cur);
