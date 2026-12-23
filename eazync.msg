@@ -11016,3 +11016,11 @@
 [*]
  fr: "Unites : pouces"
  en: "Units: inches"
+
+[*]
+ fr: "En pouces, les blocs et le BLK FORM se saisissent en pouces : cotes, avances en pouces/min, pouces/tour ou pouces/dent, Vc en SFM. Les programmes restent enregistrés en mm : on peut changer d'unité à tout moment, puis régénérer le G-code."
+ en: "In inches, blocks and the BLK FORM are entered in inches: dimensions, feeds in inches/min, inches/rev or inches/tooth, Vc in SFM. Programs are still saved in mm: you can change units at any time, then regenerate the G-code."
+
+[*]
+ fr: "Restent en mm pour l'instant : table d'outils, éditeur de contours (.cnt), fichiers de points, DXF et usinage 3D. Le pas des tarauds est en mm (pouce : 25,4 / filets par pouce)."
+ en: "Still in mm for now: tool table, contour editor (.cnt), point files, DXF and 3D machining. Tap pitch is in mm (inch: 25.4 / threads per inch)."

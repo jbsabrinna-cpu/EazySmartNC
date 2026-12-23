@@ -722,8 +722,11 @@ QWidget *ConfigPage::construireUnites()
         majEtat();
     });
     v->addWidget(etat);
-    v->addWidget(note(w, U("Pour l'instant, la saisie dans les blocs reste en millimètres (Vc en m/min). "
-                           "Après un changement d'unité, régénérer le G-code des programmes.")));
+    v->addWidget(note(w, U("En pouces, les blocs et le BLK FORM se saisissent en pouces : cotes, avances en pouces/min, "
+                           "pouces/tour ou pouces/dent, Vc en SFM. Les programmes restent enregistrés en mm : "
+                           "on peut changer d'unité à tout moment, puis régénérer le G-code.")));
+    v->addWidget(note(w, U("Restent en mm pour l'instant : table d'outils, éditeur de contours (.cnt), fichiers de points, "
+                           "DXF et usinage 3D. Le pas des tarauds est en mm (pouce : 25,4 / filets par pouce).")));
     v->addStretch(1);
     return w;
 }

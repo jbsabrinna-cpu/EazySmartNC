@@ -96,7 +96,8 @@ Une case cochée = fonction faite **et validée sur la machine**.
 
 - [ ] Traduction anglaise complète : tous les textes restants (code, fenêtres Qt Designer, textes construits) et les commentaires du G-code, vérifiés page par page à l'écran
 - [x] Sortie du G-code en pouces (G20) : cotes ÷ 25,4, avances en pouces/min, brut « :::: » converti ; simulation, aperçu 2D et temps estimé lisent le G20
-- [ ] Mode impérial à la saisie : EazySmartNC calcule toujours en mm, conversion à l'affichage et à la saisie des blocs
+- [x] Saisie en pouces dans les blocs et le BLK FORM (cotes, avances in/min, in/tr, in/dent, Vc en SFM) ; programmes toujours enregistrés en mm, valeurs non modifiées gardées exactes
+- [ ] Pouces aussi dans : table d'outils, éditeur de contours (.cnt), fichiers de points, DXF, usinage 3D
 - [ ] Unités en pouces : cotes, avances IPM, vitesse de coupe en SFM (S = SFM × 12 / (π × D)), avance par dent en pouces, table d'outils, contours, points, DXF
 - [x] Configuration → Unités : Automatique (lit v300_DefaultUnitsOfMeasure de CNC12 : 20 = pouces, 21 = mm) / Millimètres / Pouces
 - [x] Taraudage : toutes les normes (ISO M et MF, UNC, UNF, UNEF, BSW, BSF, G, Rc, NPT, NPS, Pg), pas pouce = 25,4 / filets par pouce

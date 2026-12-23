@@ -2,6 +2,7 @@
 
 #include "uniteditor.h"
 #include "taraudsnormes.h"
+#include "unites.h"
 
 #include <QLineEdit>
 // Case d'avance en rapide : « F-rapide » écrit dans la case (gras, figée)
@@ -1077,6 +1078,7 @@ void UnitEditor::setupTrouTab()
         m_tarTaraud->setMaxVisibleItems(20);
         remplirTarauds(0);
         m_tarPas = new QLineEdit("1.25"); m_tarPas->setPlaceholderText("mm");
+        m_tarPas->setProperty("uniteFixe", true);            // le pas reste en mm (pouce : 25,4 / filets)
         m_tarGauche = new QCheckBox(QString::fromUtf8("Pas à gauche (G74, broche M4)"));
         m_tarPasse = new QLineEdit("0"); m_tarPasse->setPlaceholderText(QString::fromUtf8("mm — 0 = d'un coup"));
         auto *info = new QLabel(QString::fromUtf8(
@@ -2446,7 +2448,7 @@ void UnitEditor::majAlerteFraisageTrou()
     if (ok && ti > 0 && (!td || td->Routil <= 0)) {
         msgs << trf("Outil T%1 sans diamètre dans la table : contrôle de la fraise impossible").arg(ti);
     } else if (td && dFini > 0) {
-        const double rOutil = td->Routil;
+        const double rOutil = Unites::aff(td->Routil);          // table d'outils en mm -> unité affichée
         const double dOutil = 2.0 * rOutil;
         const double mini   = (dFini - dAvant) / 2.0;
         if (dOutil < mini - 1e-3)
@@ -2455,7 +2457,7 @@ void UnitEditor::majAlerteFraisageTrou()
                         .arg(dOutil, 0, 'f', 2).arg(mini, 0, 'f', 2);
         const double rTrou = dFini / 2.0;
         const double pMaxi = qMax(0.0, rTrou - rOutil);
-        const double pMini = qMax(0.0, 2.0 * rOutil + 0.1
+        const double pMini = qMax(0.0, 2.0 * rOutil + Unites::aff(0.1)
                                   - (modeFin != 0 ? qMax(rTrou - surep, 0.1) : rTrou));
         if (dOutil >= dFini - 1e-3)
             msgs << trf("Fraise trop grosse : Ø%1 pour un trou de Ø%2.")
@@ -3345,7 +3347,7 @@ void UnitEditor::applyToolData(const ToolData &tool)
         ui->editToolS->setText(QString::number(qRound(S)));
     ui->editToolDL->setText("0.000");
     ui->editToolDR->setText("0.000");
-    ui->editToolDR2->setText(tool.Routil2>0 ? QString::number(tool.Routil2,'f',3) : "0.000");
+    ui->editToolDR2->setText(tool.Routil2>0 ? QString::number(Unites::aff(tool.Routil2),'f',4) : "0.000");
     // Sens CNC12 : 0 = arrêt (on ne touche pas), 1 = horaire (M3), 2 = anti-horaire (M4).
     // Avant : tout ce qui n'était pas 0 passait en M4 (même un outil horaire).
     if (tool.spindleDir == 1)      ui->radioM03->setChecked(true);

@@ -2827,6 +2827,7 @@ void MainWindow::switchPage(int index)
         ui->softkeyStack->setCurrentIndex(m_palpageVisible && m_skIdxPalpage >= 0 ? m_skIdxPalpage : 0);
         if (!m_vueManuelAJour) QTimer::singleShot(0, this, [this]{ chargerVueManuel(); });
     } else if (index == 1) {
+        if (m_programmePage) m_programmePage->actualiserUnites();   // unité changée dans la Configuration
         // Programme → sous-page courante (0=insertion 1=edit 2=sélection)
         ui->softkeyStack->setCurrentIndex(1 + m_progSkPage);
         // softkeys d'un champ restées d'avant : on remet d'accord avec l'écran

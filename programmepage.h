@@ -230,6 +230,8 @@ public:
     bool    gcodeAJour() const { return m_gcodeAJour; }
 
     UnitEditor* unitEditor() const { return m_editor; }
+    void    adapterUnites();                      // pouces : mm -> in dans les textes
+    void    actualiserUnites();                   // après un changement d'unité (Configuration)
 
     // Insertions de blocs
     void insertBlkForm();
@@ -330,6 +332,9 @@ private:
     bool            m_en3D       = false;
     bool            m_plein3D    = false;
     BlkFormWidget  *m_blkForm    = nullptr;
+    bool            m_pouceAff    = false;   // l'éditeur affiche le bloc ouvert en pouces
+    bool            m_pouceAffBlk = false;   // le BLK FORM affiché est en pouces
+    double          blkMm(double v) const;
     UnitEditor     *m_editor     = nullptr;
     class Usinage3DEditor *m_u3d = nullptr;     // page du bloc Usinage 3D (pile index 2)
     class InsertNcEditor *m_insNc = nullptr;    // page du bloc Insertion .nc (pile index 3)

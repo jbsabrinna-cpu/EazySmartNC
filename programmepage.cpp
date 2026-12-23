@@ -810,6 +810,22 @@ static void clearDirectPositionFields(FraisageTrouData &d)
     d.cercleNbPts = 4;
 }
 
+// ── Saisie en pouces : les blocs restent en mm, l'éditeur affiche des pouces ──
+//  pourEditeur : données (mm) → éditeur (unité affichée)
+//  depuisEditeur : JSON produit par l'éditeur (unité affichée) → mm
+static PocheData pourEditeur(const PocheData &d)
+{ return Unites::pouces() ? pocheFromJson(Unites::convertirBloc(pocheToJson(d), true)) : d; }
+static TrouData pourEditeur(const TrouData &d)
+{ return Unites::pouces() ? trouFromJson(Unites::convertirBloc(trouToJson(d), true)) : d; }
+static ContourData pourEditeur(const ContourData &d)
+{ return Unites::pouces() ? contourFromJson(Unites::convertirBloc(contourToJson(d), true)) : d; }
+static FraisageTrouData pourEditeur(const FraisageTrouData &d)
+{ return Unites::pouces() ? fraisageTrouFromJson(Unites::convertirBloc(fraisageTrouToJson(d), true)) : d; }
+// enPouces = unité dans laquelle le bloc a été affiché (pas celle d'aujourd'hui :
+// si l'unité change dans la Configuration, le bloc ouvert s'enregistre encore juste)
+static QJsonObject depuisEditeur(const QJsonObject &o, bool enPouces, const QJsonObject &ancienMm)
+{ return Unites::convertirBloc(o, false, enPouces, &ancienMm); }
+
 // ── Sortie en pouces (Configuration → Unités) ───────────────────
 //  Tout est calculé en mm ; en pouces, le G-code est converti ici :
 //  cotes X Y Z I J K R Q ÷ 25,4 (4 décimales), F en pouces/min,
@@ -1581,7 +1597,7 @@ void ProgrammePage::importCadFile(const QString &cadPath)
             clearDirectPositionFields(ftd);
             ftd.fichierPoints = pntPath;
             b.data = fraisageTrouToJson(ftd);
-            m_editor->loadFraisageTrou(ftd);
+            m_editor->loadFraisageTrou(pourEditeur(ftd));
         } else {
             m_editor->setPointFile(pntPath);
         }
@@ -2816,7 +2832,7 @@ void ProgrammePage::setupUi()
             clearDirectPositionFields(ftd);
             ftd.fichierPoints = path;
             b.data = fraisageTrouToJson(ftd);
-            m_editor->loadFraisageTrou(ftd);
+            m_editor->loadFraisageTrou(pourEditeur(ftd));
             saveCurrentBlock();
             return;
         }
@@ -2874,7 +2890,7 @@ void ProgrammePage::setupUi()
             ftd.fichierPoints = pf.filePath;
             clearDirectPositionFields(ftd);
             b.data = fraisageTrouToJson(ftd);
-            m_editor->loadFraisageTrou(ftd);
+            m_editor->loadFraisageTrou(pourEditeur(ftd));
             saveCurrentBlock();
             return;
         }
@@ -2953,7 +2969,7 @@ void ProgrammePage::setupUi()
         ftd.fichierPoints = path;
         b.data = fraisageTrouToJson(ftd);
         clearDirectPositionFields(ftd);
-        m_editor->loadFraisageTrou(ftd);
+        m_editor->loadFraisageTrou(pourEditeur(ftd));
         saveCurrentBlock();
     });
 
@@ -2987,7 +3003,7 @@ void ProgrammePage::setupUi()
         if (!Contour3D::choisir(this, rep3, st)) return;
         double zDep = 0, prof = 0;
         Contour3D::zParDefaut(rep3, Contour3D::depuisJson(st["pts"].toArray()), zDep, prof);
-        m_editor->setStepContour(st, zDep, prof);
+        m_editor->setStepContour(st, Unites::aff(zDep), Unites::aff(prof));
         saveCurrentBlock();
     });
     // Poche de contour : contour pris sur le modèle 3D (STEP ou STL du BLK FORM)
@@ -3030,13 +3046,13 @@ void ProgrammePage::setupUi()
         QFile::copy(tmp, dest);
         PocEntry e; e.file = dest;
         e.ilot = n > 1;                                // 1er = poche, suivants = îlots (modifiable)
-        if (e.ilot) { e.zDepart = zDep; e.profondeur = prof; }
-        else        { e.zDepart = 0.0;  e.profondeur = prof; }
+        if (e.ilot) { e.zDepart = Unites::aff(zDep); e.profondeur = Unites::aff(prof); }   // éditeur : unité affichée
+        else        { e.zDepart = 0.0;  e.profondeur = Unites::aff(prof); }
         m_editor->pocAjouter(e);
         if (e.ilot) {   // poche ouverte (brut) sans profondeur : elle prend celle de l'îlot
             QVector<PocEntry> l = m_editor->pocListe();
             if (!l.isEmpty() && !l.first().ilot && l.first().profondeur < 1e-6) {
-                l.first().profondeur = prof; m_editor->pocRemplacer(l);
+                l.first().profondeur = Unites::aff(prof); m_editor->pocRemplacer(l);
             }
         }
         // Poche : les autres bords plats du même Z à l'intérieur (mèches, détails
@@ -3124,7 +3140,7 @@ void ProgrammePage::setupUi()
                     QString d2 = dos + "/" + nom + QString("_ilot%1.cnt").arg(m);
                     QFile::remove(d2);
                     QFile::copy(t2, d2);
-                    PocEntry ei; ei.file = d2; ei.ilot = true; ei.zDepart = zDep; ei.profondeur = prof;
+                    PocEntry ei; ei.file = d2; ei.ilot = true; ei.zDepart = Unites::aff(zDep); ei.profondeur = Unites::aff(prof);
                     m_editor->pocAjouter(ei);
                     ++m;
                 }
@@ -3194,7 +3210,7 @@ void ProgrammePage::setupUi()
             QFile::copy(tmp, dest);
         }
         m_editor->setContourFile(dest, QFileInfo(dest).completeBaseName());
-        m_editor->setZContour(zDep, prof);
+        m_editor->setZContour(Unites::aff(zDep), Unites::aff(prof));
         saveCurrentBlock();
     });
     // Poche de contour : poche ouverte = rectangle du brut agrandi de la moitié de l'outil + 1 mm
@@ -3312,9 +3328,9 @@ void ProgrammePage::setupUi()
         connect(m_blkForm, &BlkFormWidget::dataChanged, this, [this]{
             if (m_brutPreview)
                 m_brutPreview->setDimensions(
-                    m_blkForm->xMinus(), m_blkForm->xPlus(),
-                    m_blkForm->yMinus(), m_blkForm->yPlus(),
-                    m_blkForm->zMinus(), m_blkForm->zPlus());
+                    blkMm(m_blkForm->xMinus()), blkMm(m_blkForm->xPlus()),
+                    blkMm(m_blkForm->yMinus()), blkMm(m_blkForm->yPlus()),
+                    blkMm(m_blkForm->zMinus()), blkMm(m_blkForm->zPlus()));
         });
         // Highlight de la face correspondant au champ qui a le focus
         connect(m_blkForm, &BlkFormWidget::axisFieldFocused,
@@ -3623,6 +3639,9 @@ void ProgrammePage::newProgram()
 // ─────────────────────────────────────────────────────────────
 void ProgrammePage::saveCurrentBlock()
 {
+    struct AdapterUnites { ProgrammePage *p; ~AdapterUnites() {
+        if (Unites::pouces()) QTimer::singleShot(0, p, [q = p]{ q->adapterUnites(); }); } } adapterApres{this};
+
     if (m_savingBlock) return;
     m_savingBlock = true;
     struct Guard { bool &b; ~Guard(){ b=false; } } g{m_savingBlock};
@@ -3659,6 +3678,7 @@ void ProgrammePage::saveCurrentBlock()
             o["avanceLiaison"] = m_blkForm->avanceLiaison();
             o["m25RetourOrigine"] = m_blkForm->m25RetourOrigine();
             o["martyr"]        = m_blkForm->martyr();
+            o = depuisEditeur(o, m_pouceAffBlk, b.data);   // pouces affichés -> mm
             // Onglet 3 : modèle 3D + origine figée
             o["modele3d"] = m_blkForm->modele3D();
             b.data = o;
@@ -3671,7 +3691,7 @@ void ProgrammePage::saveCurrentBlock()
                || b.type == BlockType::Alesage) {
         if (m_editor && m_rightStack && m_rightStack->currentIndex() == 1) {
             TrouData td = m_editor->saveTrou();
-            b.data = trouToJson(td);
+            b.data = depuisEditeur(trouToJson(td), m_pouceAff, b.data);
         }
     } else if (b.type == BlockType::Titre) {
         if (m_editTitre && m_rightStack && m_rightStack->currentIndex() == 4) {
@@ -3694,20 +3714,20 @@ void ProgrammePage::saveCurrentBlock()
     } else if (b.type == BlockType::FraisageTrou) {
         if (m_editor && m_rightStack && m_rightStack->currentIndex() == 1) {
             FraisageTrouData ftd = m_editor->saveFraisageTrou();
-            b.data = fraisageTrouToJson(ftd);
+            b.data = depuisEditeur(fraisageTrouToJson(ftd), m_pouceAff, b.data);
         }
     } else if (b.type == BlockType::Contour
                || b.type == BlockType::PocheContour) {
         if (m_editor && m_rightStack && m_rightStack->currentIndex() == 1) {
             ContourData cd = m_editor->saveContour();
-            b.data = contourToJson(cd);
+            b.data = depuisEditeur(contourToJson(cd), m_pouceAff, b.data);
             if (!cd.contourName.isEmpty())
                 b.name = cd.contourName;
         }
     } else {
         if (m_editor && m_rightStack && m_rightStack->currentIndex() == 1) {
             PocheData pd = m_editor->save();
-            b.data = pocheToJson(pd);
+            b.data = depuisEditeur(pocheToJson(pd), m_pouceAff, b.data);
         }
     }
 
@@ -4176,6 +4196,11 @@ void ProgrammePage::onBlockSelected(int index)
 // ─────────────────────────────────────────────────────────────
 void ProgrammePage::showBlockInEditor(int index)
 {
+    // En pouces : unités des étiquettes et des cases (mm -> in) une fois le bloc affiché
+    struct AdapterUnites { ProgrammePage *p; ~AdapterUnites() {
+        if (Unites::pouces()) QTimer::singleShot(0, p, [q = p]{ q->adapterUnites(); }); } } adapterApres{this};
+    m_pouceAff = Unites::pouces();                 // unité dans laquelle l'éditeur affiche ce bloc
+
     m_affichageBloc = true;
     struct FinAffichage { bool &b; ~FinAffichage(){ b = false; } } finAff{m_affichageBloc};
     CrashHandler::log(QString("showBlockInEditor index=%1 type=%2")
@@ -4202,13 +4227,15 @@ void ProgrammePage::showBlockInEditor(int index)
     // (pour que les badges G soient correctement colorés et que les
     //  champs affichent la valeur héritée quand le flag local=false)
     if (m_editor && m_blkForm) {
+        // valeurs du BLK FORM (dans son unité affichée) -> unité de l'éditeur
+        auto aff = [this](double v) { const double mmv = blkMm(v); return m_pouceAff ? mmv / Unites::MM_PAR_POUCE : mmv; };
         m_editor->setBlkFormHerited(
             m_blkForm->origineDefinie(),
             m_blkForm->origine(),
-            m_blkForm->zSautBride(),
-            m_blkForm->zLiaison(),
-            m_blkForm->zApproche(),
-            m_blkForm->avanceLiaison());
+            aff(m_blkForm->zSautBride()),
+            aff(m_blkForm->zLiaison()),
+            aff(m_blkForm->zApproche()),
+            aff(m_blkForm->avanceLiaison()));
         m_editor->setHeritedSautBrideInc(m_blkForm->zSautBrideInc());
         m_editor->setHeritedSautBrideMachine(m_blkForm->zSautBrideMachine());
     }
@@ -4222,8 +4249,10 @@ void ProgrammePage::showBlockInEditor(int index)
             // Copie locale + signaux bloques : sinon le 1er setValue declenche
             // saveCurrentBlock qui ecrase Z approche / saut de bride / liaison
             // du fichier avec les valeurs encore affichees (programme precedent).
-            const QJsonObject bd = b.data;
+            m_pouceAffBlk = Unites::pouces();
+            const QJsonObject bd = Unites::convertirBloc(b.data, true, m_pouceAffBlk);   // mm -> unité affichée
             const QSignalBlocker blkSignals(m_blkForm);
+            Unites::preparerSpins(m_blkForm, m_pouceAffBlk);            // décimales avant les valeurs
             m_blkForm->setIncPlus(0, bd["xPlusInc"].toBool(false));
             m_blkForm->setIncPlus(1, bd["yPlusInc"].toBool(false));
             m_blkForm->setIncPlus(2, bd["zPlusInc"].toBool(false));
@@ -4249,9 +4278,9 @@ void ProgrammePage::showBlockInEditor(int index)
         // Afficher le schéma 3D de la pièce dans la colonne aide
         if (m_brutPreview) {
             m_brutPreview->setDimensions(
-                m_blkForm->xMinus(), m_blkForm->xPlus(),
-                m_blkForm->yMinus(), m_blkForm->yPlus(),
-                m_blkForm->zMinus(), m_blkForm->zPlus());
+                blkMm(m_blkForm->xMinus()), blkMm(m_blkForm->xPlus()),
+                blkMm(m_blkForm->yMinus()), blkMm(m_blkForm->yPlus()),
+                blkMm(m_blkForm->zMinus()), blkMm(m_blkForm->zPlus()));
             m_brutPreview->setVisible(true);
             if (m_helpLabel) m_helpLabel->setVisible(false);
         }
@@ -4286,11 +4315,11 @@ void ProgrammePage::showBlockInEditor(int index)
         CrashHandler::log("Contour: load ContourData...");
         ContourData d = b.data.isEmpty() ? ContourData{} : contourFromJson(b.data);
         d.typeCycle = (b.type == BlockType::PocheContour) ? 1 : 0;
-        m_editor->load(d);
+        m_editor->load(pourEditeur(d));
         CrashHandler::log("Contour: load OK");
         // Peupler b.data si vide (nouveau bloc)
         if (b.data.isEmpty() && m_currentIndex >= 0 && m_currentIndex < m_blocks.size()) {
-            m_blocks[m_currentIndex].data = contourToJson(m_editor->saveContour());
+            m_blocks[m_currentIndex].data = depuisEditeur(contourToJson(m_editor->saveContour()), m_pouceAff, m_blocks[m_currentIndex].data);
             if (m_currentIndex < m_list->count())
                 if (auto *item = m_list->item(m_currentIndex))
                     item->setText(labelForBlock(m_blocks[m_currentIndex], m_currentIndex+1));
@@ -4310,7 +4339,7 @@ void ProgrammePage::showBlockInEditor(int index)
         if (isFraisageTrou) {
             FraisageTrouData ftd = b.data.isEmpty() ? FraisageTrouData{} : fraisageTrouFromJson(b.data);
             m_editor->setBlockMode(UnitEditor::FraisageTrou);
-            m_editor->loadFraisageTrou(ftd);
+            m_editor->loadFraisageTrou(pourEditeur(ftd));
         } else if (isTrouType) {
             CrashHandler::log("Percage/Trou: load...");
             TrouData d = b.data.isEmpty() ? TrouData{} : trouFromJson(b.data);
@@ -4320,7 +4349,7 @@ void ProgrammePage::showBlockInEditor(int index)
             else if (b.type==BlockType::Alesage)    d.cycle = 4;
             else if (b.type==BlockType::Pointage)   d.cycle = 5;
             m_editor->setBlockMode(UnitEditor::Trou);
-            m_editor->load(d);
+            m_editor->load(pourEditeur(d));
             CrashHandler::log("Percage: load OK");
         } else {
             // Types poche/fraisage → PocheData
@@ -4343,7 +4372,7 @@ void ProgrammePage::showBlockInEditor(int index)
             if (b.type == BlockType::Surfacage && b.data.isEmpty()) {   // nouveau : valeurs de départ
                 d.surfApprocheLat = 2.0; d.recouvrement = 70; d.surfStrategie = 0;
             }
-            m_editor->load(d);
+            m_editor->load(pourEditeur(d));
             CrashHandler::log("Poche: load OK");
         }
         // Toujours forcer une sauvegarde immédiate après load :
@@ -4359,11 +4388,11 @@ void ProgrammePage::showBlockInEditor(int index)
                                       || bw.type==BlockType::Alesage);
             const bool isFraisageTrou2 = (bw.type == BlockType::FraisageTrou);
             if (isFraisageTrou2)
-                bw.data = fraisageTrouToJson(m_editor->saveFraisageTrou());
+                bw.data = depuisEditeur(fraisageTrouToJson(m_editor->saveFraisageTrou()), m_pouceAff, bw.data);
             else if (isTrouType2)
-                bw.data = trouToJson(m_editor->saveTrou());
+                bw.data = depuisEditeur(trouToJson(m_editor->saveTrou()), m_pouceAff, bw.data);
             else
-                bw.data = pocheToJson(m_editor->save());
+                bw.data = depuisEditeur(pocheToJson(m_editor->save()), m_pouceAff, bw.data);
             if (m_currentIndex < m_list->count())
                 if (auto *item = m_list->item(m_currentIndex))
                     item->setText(labelForBlock(bw, m_currentIndex + 1));
@@ -4393,7 +4422,13 @@ void ProgrammePage::emitGCodeReady()
 // ─────────────────────────────────────────────────────────────
 QString ProgrammePage::labelForBlock(const BlockData &b, int pos) const
 {
-    return trf(labelForBlockFr(b, pos));      // libellé dans la langue de l'utilisateur
+    // libellé dans la langue de l'utilisateur, cotes dans l'unité affichée (mm ou pouces)
+    if (Unites::pouces()) {
+        BlockData c = b;
+        c.data = Unites::convertirBloc(b.data, true);
+        return Unites::texte(trf(labelForBlockFr(c, pos)));
+    }
+    return trf(labelForBlockFr(b, pos));
 }
 
 QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
@@ -5040,4 +5075,25 @@ void ProgrammePage::pleinEcran3D(bool on)
         m_btnPlein->setText(m_plein3D ? QString::fromUtf8("⤡  Réduire") : QString::fromUtf8("⤢  Agrandir"));
     }
     if (m_vue3d) m_vue3d->setFocus();
+}
+
+// Valeur du BLK FORM affiché -> mm (selon l'unité dans laquelle il a été affiché)
+double ProgrammePage::blkMm(double v) const { return m_pouceAffBlk ? v * Unites::MM_PAR_POUCE : v; }
+
+// L'unité a changé dans la Configuration : on enregistre le bloc ouvert avec
+// l'ancienne unité, puis on le réaffiche dans la nouvelle
+void ProgrammePage::actualiserUnites()
+{
+    if (m_pouceAff == Unites::pouces() && m_pouceAffBlk == Unites::pouces()) return;
+    saveCurrentBlock();
+    if (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()) showBlockInEditor(m_currentIndex);
+    for (int i = 0; i < m_blocks.size() && i < m_list->count(); ++i)
+        if (auto *item = m_list->item(i)) item->setText(labelForBlock(m_blocks[i], i + 1));
+}
+
+// Étiquettes et aides des cases de l'éditeur de blocs et du BLK FORM : mm -> in
+void ProgrammePage::adapterUnites()
+{
+    Unites::adapterTextes(m_editor);
+    Unites::adapterTextes(m_blkForm);
 }
