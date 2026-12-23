@@ -2,7 +2,7 @@
 TEMPLATE = app
 TARGET   = EazyNC
 
-QT += core gui widgets concurrent svg opengl openglwidgets gui-private
+QT += core gui widgets concurrent svg opengl openglwidgets
 
 CONFIG += c++17
 

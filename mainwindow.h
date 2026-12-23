@@ -136,6 +136,8 @@ private:
     // Mode manuel : broche et avance en grand, avec la barre du pourcentage
     QLabel       *m_grosS = nullptr, *m_grosF = nullptr, *m_pctS = nullptr, *m_pctF = nullptr;
     QProgressBar *m_barS = nullptr, *m_barF = nullptr;
+    QLabel       *m_grosS2 = nullptr, *m_grosF2 = nullptr, *m_pctS2 = nullptr, *m_pctF2 = nullptr;   // page MDI
+    QProgressBar *m_barS2 = nullptr, *m_barF2 = nullptr;
     void majGrosBrocheAvance();    // dernier message CNC12 (bandeau)
     QStringList  m_histMsg;                    // historique « hh:mm:ss  texte »
     QString      m_dernierMsg;

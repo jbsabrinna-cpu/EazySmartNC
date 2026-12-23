@@ -4,23 +4,21 @@
 #include <QTimer>
 #include "mainwindow.h"
 #include <QShortcut>
-#ifdef Q_OS_WIN
-#include <QtGui/qpa/qplatformwindow_p.h>
-#endif
 
-// Plein écran sans la barre de titre. Sous Windows, une fenêtre OpenGL (vue 3D)
-// en plein écran passe en « plein écran exclusif » : l'affichage peut se figer
-// et les boîtes de dialogue ne plus apparaître par-dessus. La bordure d'1 pixel
-// (solution donnée par Qt) l'évite.
+// Plein écran sans la barre de titre (F11 : fenêtre normale / plein écran)
 static void pleinEcran(QWidget *w)
 {
-#ifdef Q_OS_WIN
-    w->winId();
-    if (QWindow *wh = w->windowHandle())
-        if (auto *n = wh->nativeInterface<QNativeInterface::Private::QWindowsWindow>())
-            n->setHasBorderInFullScreen(true);
-#endif
-    w->showFullScreen();
+    // 23/12/2026 : fenêtre sans barre de titre, maximisée (et non plein écran
+    // Windows) : la barre des tâches reste accessible, y compris masquée
+    // automatiquement (elle sort quand la souris va en bas).
+    const bool etait = w->windowFlags().testFlag(Qt::FramelessWindowHint);
+    if (!etait) w->setWindowFlag(Qt::FramelessWindowHint, true);
+    w->showMaximized();
+}
+static void fenetreNormale(QWidget *w)
+{
+    if (w->windowFlags().testFlag(Qt::FramelessWindowHint)) w->setWindowFlag(Qt::FramelessWindowHint, false);
+    w->showMaximized();
 }
 #include "tnc620theme.h"
 #include "ui_EazyNC_MainWindow_v4.h"
@@ -199,7 +197,7 @@ MainWindow::MainWindow(QWidget *parent)
         auto *f11 = new QShortcut(QKeySequence(Qt::Key_F11), this);
         f11->setContext(Qt::ApplicationShortcut);
         connect(f11, &QShortcut::activated, this, [this]{
-            if (isFullScreen()) showMaximized(); else pleinEcran(this);
+            if (windowFlags().testFlag(Qt::FramelessWindowHint)) fenetreNormale(this); else pleinEcran(this);
         });
     }
     // Les pages sont créées APRÈS ce showMaximized() : leur taille
@@ -827,6 +825,33 @@ const QString STYLE_JAUGE_VERTE =
     "QProgressBar{background:#FFFFFF;border:1px solid #808080;border-radius:3px;}"
     "QProgressBar::chunk{background:#3a8f34;border-radius:2px;}";
 
+// Une ligne « en grand » : titre vert, valeur (S … / F …), pourcentage à
+// droite et barre du pourcentage dessous. Retourne la ligne suivante.
+static int grosBrocheAvance(QWidget *p, QGridLayout *g, int ligne, const QString &titre,
+                            QLabel *&val, QLabel *&pct, QProgressBar *&bar, int taille)
+{
+    const QString mono = "'IBM Plex Mono','Consolas','Courier New',monospace";
+    auto *t = new QLabel(titre, p);
+    t->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}");
+    val = new QLabel(p);
+    val->setStyleSheet(QString("QLabel{font-family:%1;font-size:%2pt;font-weight:bold;color:#13263A;"
+                               "background:transparent;border:none;}").arg(mono).arg(taille));
+    pct = new QLabel("100%", p);
+    pct->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    pct->setStyleSheet("QLabel{font-size:16pt;font-weight:900;color:#3a8f34;background:transparent;border:none;}");
+    bar = new QProgressBar(p);
+    bar->setRange(0, 200);
+    bar->setValue(100);
+    bar->setTextVisible(false);
+    bar->setFixedHeight(16);
+    bar->setStyleSheet(STYLE_JAUGE_VERTE);
+    g->addWidget(t, ligne++, 0, 1, 2);
+    auto *h = new QHBoxLayout; h->addWidget(val, 1); h->addWidget(pct);
+    g->addLayout(h, ligne++, 0, 1, 2);
+    g->addWidget(bar, ligne++, 0, 1, 2);
+    return ligne;
+}
+
 QString styleBouton(const char *couleur, bool allume, int taille = 9)
 {
     QString fond = "#EBEBEB", texte = "#202020", bord = "#8A8A8A";
@@ -1089,24 +1114,7 @@ void MainWindow::construirePageManuel()
         // son pourcentage (override), à la place des petites lignes
         ui->lblFeedrate->hide(); ui->lblSpindle->hide();
         auto gros = [&](const QString &titre, QLabel *&val, QLabel *&pct, QProgressBar *&bar) {
-            auto *t = new QLabel(titre, p);
-            t->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}");
-            val = new QLabel(p);
-            val->setStyleSheet(QString("QLabel{font-family:%1;font-size:20pt;font-weight:bold;color:#13263A;"
-                                       "background:transparent;border:none;}").arg(mono));
-            pct = new QLabel("100%", p);
-            pct->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-            pct->setStyleSheet("QLabel{font-size:16pt;font-weight:900;color:#3a8f34;background:transparent;border:none;}");
-            bar = new QProgressBar(p);
-            bar->setRange(0, 200);
-            bar->setValue(100);
-            bar->setTextVisible(false);
-            bar->setFixedHeight(16);
-            bar->setStyleSheet(STYLE_JAUGE_VERTE);
-            g->addWidget(t, ligne, 0, 1, 2); ++ligne;
-            auto *h = new QHBoxLayout; h->addWidget(val, 1); h->addWidget(pct);
-            g->addLayout(h, ligne, 0, 1, 2); ++ligne;
-            g->addWidget(bar, ligne, 0, 1, 2); ++ligne;
+            ligne = grosBrocheAvance(p, g, ligne, titre, val, pct, bar, 20);
         };
         gros("Broche", m_grosS, m_pctS, m_barS);
         gros("Avance", m_grosF, m_pctF, m_barF);
@@ -2040,8 +2048,11 @@ void MainWindow::construirePageMdi()
             g->addWidget(t, ligne, 0); g->addWidget(val, ligne, 1); ++ligne;
         };
         info("Outil", ui->lblMdiTool2);
-        info("Avance", ui->lblMdiFeedrate2);
-        info("Broche", ui->lblMdiSpindle2);
+        // 23/12/2026 : broche et avance en grand avec la barre du pourcentage
+        ui->lblMdiFeedrate2->hide(); ui->lblMdiSpindle2->hide();
+        ligne = grosBrocheAvance(colG, g, ligne, "Broche", m_grosS2, m_pctS2, m_barS2, 17);
+        ligne = grosBrocheAvance(colG, g, ligne, "Avance", m_grosF2, m_pctF2, m_barF2, 17);
+        majGrosBrocheAvance();
         g->setColumnStretch(1, 1);
         v->addWidget(cadreVert(colG, QString(), g));
     }
@@ -3125,13 +3136,13 @@ void MainWindow::refreshSpindle()
 // orange ≤ 50 %, vert jusqu'à 100 %, rouge au-dessus)
 void MainWindow::majGrosBrocheAvance()
 {
-    if (!m_grosS || !m_grosF) return;
+    if (!m_grosS || !m_grosF) return;   // (page MDI : facultative)
     const int rpm = qRound(state.getSpindleSpeed());
     const int f   = qRound(state.getFeedrate());
     const int ovS = (bridge && bridge->isLoaded()) ? qRound(bridge->variableSysteme(25016, 100.0)) : 100;
     const int ovF = (bridge && bridge->isLoaded()) ? state.getFeedOverride() : 100;
-    m_grosS->setText(QString("S %1 %2").arg(rpm).arg(trf("tr/min")));
-    m_grosF->setText(QString("F %1 mm/min").arg(f));
+    for (QLabel *l : { m_grosS, m_grosS2 }) if (l) l->setText(QString("S %1 %2").arg(rpm).arg(trf("tr/min")));
+    for (QLabel *l : { m_grosF, m_grosF2 }) if (l) l->setText(QString("F %1 mm/min").arg(f));
     auto poserPct = [](QLabel *l, QProgressBar *b, int v) {
         const QString c = (v <= 50) ? "#d06010" : (v <= 100) ? "#3a8f34" : "#c02020";
         l->setText(QString("%1%").arg(v));
@@ -3142,6 +3153,8 @@ void MainWindow::majGrosBrocheAvance()
     };
     poserPct(m_pctS, m_barS, ovS);
     poserPct(m_pctF, m_barF, ovF);
+    if (m_pctS2) poserPct(m_pctS2, m_barS2, ovS);
+    if (m_pctF2) poserPct(m_pctF2, m_barF2, ovF);
 }
 void MainWindow::refreshMessages()
 {
