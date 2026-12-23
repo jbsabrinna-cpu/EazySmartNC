@@ -11296,3 +11296,15 @@
 [*]
  fr: "Ordre d'affichage du tableau (les numéros d'outil ne changent pas)"
  en: "Display order of the table (tool numbers do not change)"
+
+[*]
+ fr: "Tous"
+ en: "All"
+
+[*]
+ fr: "Tous les outils, par numéro"
+ en: "All tools, by number"
+
+[*]
+ fr: "Seulement ce type d'outil, du plus petit au plus grand Ø"
+ en: "Only this tool type, smallest to largest Ø"

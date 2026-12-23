@@ -30,40 +30,101 @@
 #include <QEvent>
 #include <QtMath>
 #include <QSettings>
+#include <QToolButton>
+#include <QButtonGroup>
 
 // ─────────────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────
-//  Tri du tableau : n° d'outil, type puis Ø, ou Ø seul.
-//  Le tri se fait dans le proxy : les lignes du modèle ne bougent pas,
-//  la sélection passe toujours par mapToSource.
+//  Icône dessinée de chaque type d'outil (vue de profil, queue en haut)
+// ─────────────────────────────────────────────────────────────
+QPixmap iconeTypeOutil(int type, int h)
+{
+    const qreal dpr = 2.0;
+    QPixmap pm(QSize(h, h) * dpr); pm.setDevicePixelRatio(dpr); pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::Antialiasing);
+    const qreal w = h * 0.34, cx = h / 2.0, top = h * 0.06, bas = h * 0.94, mil = h * 0.42;
+    const QColor queue(0x9A, 0xA3, 0xAD), corps(0x4A, 0x7F, 0xC1), trait(0x23, 0x3A, 0x5A), helice(0xDC, 0xE8, 0xF6);
+    // queue
+    p.setPen(QPen(trait, 1)); p.setBrush(queue);
+    p.drawRect(QRectF(cx - w / 2, top, w, mil - top));
+    // partie coupante
+    QPainterPath c;
+    const qreal l = cx - w / 2, r = cx + w / 2;
+    switch (type) {
+    case ToolData::Boule:
+        c.moveTo(l, mil); c.lineTo(r, mil); c.lineTo(r, bas - w / 2);
+        c.arcTo(QRectF(l, bas - w, w, w), 0, -180); c.closeSubpath(); break;
+    case ToolData::Torique: {
+        const qreal rb = w * 0.28;
+        c.moveTo(l, mil); c.lineTo(r, mil); c.lineTo(r, bas - rb);
+        c.quadTo(r, bas, r - rb, bas); c.lineTo(l + rb, bas); c.quadTo(l, bas, l, bas - rb); c.closeSubpath(); break; }
+    case ToolData::Conique:
+        c.moveTo(l, mil); c.lineTo(r, mil); c.lineTo(cx + w * 0.12, bas); c.lineTo(cx - w * 0.12, bas); c.closeSubpath(); break;
+    case ToolData::Foret:
+        c.moveTo(l, mil); c.lineTo(r, mil); c.lineTo(r, bas - w * 0.32); c.lineTo(cx, bas); c.lineTo(l, bas - w * 0.32); c.closeSubpath(); break;
+    case ToolData::Alesoir:
+        c.moveTo(l, mil); c.lineTo(r, mil); c.lineTo(r, bas - w * 0.18); c.lineTo(r - w * 0.18, bas);
+        c.lineTo(l + w * 0.18, bas); c.lineTo(l, bas - w * 0.18); c.closeSubpath(); break;
+    case ToolData::Taraud:
+        c.moveTo(l, mil); c.lineTo(r, mil); c.lineTo(r, bas - w * 0.3); c.lineTo(r - w * 0.22, bas);
+        c.lineTo(l + w * 0.22, bas); c.lineTo(l, bas - w * 0.3); c.closeSubpath(); break;
+    case ToolData::Autre:
+        c.addRect(QRectF(l, mil, w, bas - mil)); break;
+    default:                                         // fraises 2 et 4 tailles : bout plat
+        c.addRect(QRectF(l, mil, w, bas - mil)); break;
+    }
+    p.setBrush(corps); p.drawPath(c);
+    // hélices / filets / goujures
+    p.save(); p.setClipPath(c);
+    if (type == ToolData::Taraud) {
+        p.setPen(QPen(helice, h * 0.035));
+        for (qreal y = mil + h * 0.05; y < bas; y += h * 0.075) p.drawLine(QPointF(l, y + h * 0.03), QPointF(r, y - h * 0.03));
+    } else if (type == ToolData::Alesoir) {
+        p.setPen(QPen(helice, h * 0.03));
+        for (int k = 1; k <= 3; ++k) { const qreal x = l + w * k / 4.0; p.drawLine(QPointF(x, mil), QPointF(x, bas)); }
+    } else if (type != ToolData::Autre) {
+        const int n = (type == ToolData::Fraise2T || type == ToolData::Foret) ? 2 : 4;
+        p.setPen(QPen(helice, h * (n == 2 ? 0.045 : 0.03)));
+        const qreal pas = (bas - mil) / (n == 2 ? 2.2 : 3.2);
+        for (qreal y = mil - pas; y < bas + pas; y += pas) p.drawLine(QPointF(l, y + pas * 0.55), QPointF(r, y));
+    }
+    p.restore();
+    if (type == ToolData::Autre) {
+        p.setPen(QPen(Qt::white)); QFont f = p.font(); f.setBold(true); f.setPixelSize(int(h * 0.22)); p.setFont(f);
+        p.drawText(QRectF(l, mil, w, bas - mil), Qt::AlignCenter, "?");
+    }
+    return pm;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Filtre par type d'outil (boutons à icône au-dessus du tableau).
+//  Un type choisi : seulement ces outils, du plus petit au plus grand Ø.
+//  « Tous » : tous les outils par numéro. Le filtre se fait dans le
+//  proxy : la sélection passe toujours par mapToSource.
 // ─────────────────────────────────────────────────────────────
 namespace {
 class ToolSortProxy : public QSortFilterProxyModel
 {
 public:
     using QSortFilterProxyModel::QSortFilterProxyModel;
-    int mode = 0;                         // 0 = n° outil, 1 = type puis Ø, 2 = Ø
-    void appliquer(int m) { mode = m; invalidate(); sort(0, Qt::AscendingOrder); }
+    int typeFiltre = -1;                  // -1 = tous
+    void appliquer(int t) { typeFiltre = t; invalidate(); sort(0, Qt::AscendingOrder); }
 protected:
-    static int rangType(int t)
+    bool filterAcceptsRow(int row, const QModelIndex &parent) const override
     {
-        switch (t) {                      // fraises d'abord, puis perçage, alésage, taraudage
-        case ToolData::Fraise2T: return 0;  case ToolData::Fraise4T: return 1;
-        case ToolData::Torique:  return 2;  case ToolData::Boule:    return 3;
-        case ToolData::Conique:  return 4;  case ToolData::Foret:    return 5;
-        case ToolData::Alesoir:  return 6;  case ToolData::Taraud:   return 7;
-        default:                 return 8;
+        if (typeFiltre >= 0) {
+            auto *m = static_cast<ToolTableModel *>(sourceModel());
+            if (row < 0 || row >= m->rowCount()) return false;
+            if (int(m->toolAt(row).toolType) != typeFiltre) return false;
         }
+        return QSortFilterProxyModel::filterAcceptsRow(row, parent);
     }
     bool lessThan(const QModelIndex &a, const QModelIndex &b) const override
     {
         auto *m = static_cast<ToolTableModel *>(sourceModel());
         const ToolData &x = m->toolAt(a.row()), &y = m->toolAt(b.row());
-        if (mode == 1) {
-            const int tx = rangType(x.toolType), ty = rangType(y.toolType);
-            if (tx != ty) return tx < ty;
-        }
-        if (mode >= 1) {                  // outils sans diamètre à la fin de leur groupe
+        if (typeFiltre >= 0) {            // outils sans diamètre à la fin
             const double rx = x.Routil > 1e-9 ? x.Routil : 1e12, ry = y.Routil > 1e-9 ? y.Routil : 1e12;
             if (std::fabs(rx - ry) > 1e-9) return rx < ry;
         }
@@ -243,7 +304,7 @@ QVariant ToolTableModel::data(const QModelIndex &idx, int role) const
         QPixmap px(ToolData::toolTypeIcon(d.toolType));
         if (!px.isNull())
             return px.scaled(20, 20, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        return {};
+        return iconeTypeOutil(int(d.toolType), 26);      // pas de PNG : icône dessinée
     }
 
     if (role != Qt::DisplayRole && role != Qt::EditRole) return {};
@@ -438,16 +499,6 @@ void ToolTableDialog::setupUi()
     m_search->setPlaceholderText("Rechercher...");
     m_search->setClearButtonEnabled(true);
     connect(m_search, &QLineEdit::textChanged, this, &ToolTableDialog::onSearch);
-    auto *lblTri = new QLabel(trf(QString::fromUtf8("Trier :")));
-    auto *triBox = new QComboBox;
-    triBox->addItems({trf(QString::fromUtf8("N° d'outil")),
-                      trf(QString::fromUtf8("Type puis Ø")),
-                      trf(QString::fromUtf8("Ø"))});
-    triBox->setToolTip(trf(QString::fromUtf8("Ordre d'affichage du tableau (les numéros d'outil ne changent pas)")));
-    topRow->addSpacing(12);
-    topRow->addWidget(lblTri);
-    topRow->addWidget(triBox);
-    topRow->addSpacing(12);
     topRow->addWidget(m_search);
     root->addLayout(topRow);
 
@@ -457,17 +508,58 @@ void ToolTableDialog::setupUi()
     m_proxy = proxyTri;
     m_proxy->setSourceModel(m_model);
     m_proxy->setDynamicSortFilter(true);
-    {
-        const int triMem = qBound(0, QSettings("EazyNC", "EazyNC").value("outils/tri", 0).toInt(), 2);
-        triBox->setCurrentIndex(triMem);
-        proxyTri->appliquer(triMem);
-        connect(triBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [proxyTri](int i) {
-            proxyTri->appliquer(i);
-            QSettings("EazyNC", "EazyNC").setValue("outils/tri", i);
-        });
-    }
     m_proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
     m_proxy->setFilterKeyColumn(-1);
+    proxyTri->appliquer(-1);
+
+    // ── Boutons par type : un clic = ces outils, rangés par Ø ──
+    {
+        auto *rangee = new QHBoxLayout;
+        rangee->setSpacing(6);
+        auto *groupe = new QButtonGroup(this);
+        groupe->setExclusive(true);
+        const QString style =
+            "QToolButton{background:#f4f5f7;border:1px solid #b9bec6;border-radius:6px;"
+            "padding:4px 6px;font-size:11px;color:#1e2a3a;}"
+            "QToolButton:hover{border-color:#2b6cd4;}"
+            "QToolButton:checked{background:#dceaff;border:2px solid #2b6cd4;font-weight:bold;}";
+        struct Def { int type; const char *nom; };
+        const Def defs[] = {
+            {-1, "Tous"}, {ToolData::Fraise2T, "Fraise 2T"}, {ToolData::Fraise4T, "Fraise 4T"},
+            {ToolData::Torique, "Torique"}, {ToolData::Boule, "Boule"}, {ToolData::Conique, "Conique"},
+            {ToolData::Foret, "Foret"}, {ToolData::Alesoir, "Alésoir"}, {ToolData::Taraud, "Taraud"},
+            {ToolData::Autre, "Autre"}};
+        for (const Def &df : defs) {
+            auto *b = new QToolButton;
+            b->setCheckable(true);
+            b->setText(trf(QString::fromUtf8(df.nom)));
+            b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+            b->setMinimumSize(78, 74);
+            b->setStyleSheet(style);
+            if (df.type < 0) {                         // « Tous » : petite rangée d'outils
+                QPixmap pm(QSize(44, 44) * 2); pm.setDevicePixelRatio(2); pm.fill(Qt::transparent);
+                QPainter p(&pm);
+                p.drawPixmap(QPointF(-6, 4),  iconeTypeOutil(ToolData::Fraise4T, 36));
+                p.drawPixmap(QPointF(7, 4),   iconeTypeOutil(ToolData::Foret, 36));
+                p.drawPixmap(QPointF(20, 4),  iconeTypeOutil(ToolData::Boule, 36));
+                p.end();
+                b->setIcon(QIcon(pm));
+                b->setToolTip(trf(QString::fromUtf8("Tous les outils, par numéro")));
+            } else {
+                b->setIcon(QIcon(iconeTypeOutil(df.type, 44)));
+                b->setToolTip(trf(QString::fromUtf8("Seulement ce type d'outil, du plus petit au plus grand Ø")));
+            }
+            b->setIconSize(QSize(44, 44));
+            groupe->addButton(b, df.type < 0 ? 1000 : df.type);
+            rangee->addWidget(b);
+            if (df.type < 0) b->setChecked(true);
+        }
+        rangee->addStretch();
+        connect(groupe, &QButtonGroup::idClicked, this, [proxyTri](int id) {
+            proxyTri->appliquer(id == 1000 ? -1 : id);
+        });
+        root->addLayout(rangee);
+    }
 
     // ── Tableau ───────────────────────────────────────────────
     m_table = new QTableView;
