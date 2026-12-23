@@ -11060,3 +11060,27 @@
  fr: "Dessin en mm : converti en pouces"
  en: "Drawing in mm: converted to inches"
 
+[*]
+ fr: "Cycle G82 pointage, tempo %1 s"
+ en: "G82 spot drilling cycle, dwell %1 s"
+
+[*]
+ fr: "Cycle G85 alesage (sortie en avance)"
+ en: "G85 reaming cycle (feed out)"
+
+[*]
+ fr: "✏  Nouveau (dessiner)"
+ en: "✏  New (draw)"
+
+[*]
+ fr: "Crée un nouveau contour .cnt (nom demandé) et ouvre l'éditeur.\nAjouté à la liste : poche si la liste est vide, sinon îlot."
+ en: "Creates a new .cnt contour (name asked) and opens the editor.\nAdded to the list: pocket if the list is empty, otherwise island."
+
+[*]
+ fr: "BLOC %1 - POINTAGE"
+ en: "BLOCK %1 - SPOT DRILLING"
+
+[*]
+ fr: "BLOC %1 - ALESAGE"
+ en: "BLOCK %1 - REAMING"
+

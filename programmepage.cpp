@@ -143,7 +143,24 @@ static void decalerZ(QVector<GCodeLine> &lines, int depuis, double dz, double zS
         return s == "-0" ? QString("0") : s; };
     for (int i = qMax(0, depuis); i < lines.size(); ++i) {
         GCodeLine &l = lines[i];
-        if (l.type == GCodeLine::Comment || l.type == GCodeLine::Blank || l.code.isEmpty()) continue;
+        if (l.type == GCodeLine::Comment) {
+            // commentaires « Passe … Z=-3.0 » : même décalage, sinon ils
+            // annoncent un Z différent de celui réellement usiné
+            static const QRegularExpression reZeq(R"(\bZ=(-?\d+(?:\.\d*)?))");
+            for (QString *t : {&l.code, &l.comment}) {
+                if (!t->contains("Z=")) continue;
+                QString r; int last = 0;
+                auto it = reZeq.globalMatch(*t);
+                while (it.hasNext()) {
+                    const auto m = it.next();
+                    r += t->mid(last, m.capturedStart() - last) + "Z=" + QString::number(m.captured(1).toDouble() + dz, 'f', 1);
+                    last = m.capturedEnd();
+                }
+                r += t->mid(last); *t = r;
+            }
+            continue;
+        }
+        if (l.type == GCodeLine::Blank || l.code.isEmpty()) continue;
         if (l.code.contains(reG53)) continue;
         QString s = l.code;
         auto decale = [&](const QRegularExpression &re, QChar lettre) {
@@ -1322,6 +1339,9 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 d.cycle = 2;   // bloc dédié débourrage -> G83
             if (b.type == BlockType::Taraudage)
                 d.cycle = 3;   // taraudage G84 / G74 (jamais G83 : casse le taraud)
+            if (b.type == BlockType::Alesage)  d.cycle = 4;   // alésage à l'alésoir -> G85
+            if (b.type == BlockType::Pointage) d.cycle = 5;   // pointage -> G82 (tempo au fond)
+            if (b.type == BlockType::Percage && (d.cycle == 4 || d.cycle == 5)) d.cycle = 0;
             // Point : X/Y saisis (avant : ignorés, perçage en X0 Y0)
             d.posX = td.posX; d.posY = td.posY;
             // Tableau (2 à 10 positions, saisies au Sommaire ou dans l'onglet Position)
@@ -4381,6 +4401,19 @@ void ProgrammePage::showBlockInEditor(int index)
             }
             if (b.type == BlockType::Surfacage && b.data.isEmpty()) {   // nouveau : valeurs de départ
                 d.surfApprocheLat = 2.0; d.recouvrement = 70; d.surfStrategie = 0;
+                // tout le dessus du brut du BLK FORM : position = coin X-/Y-
+                for (const BlockData &bl : std::as_const(m_blocks))
+                    if (bl.type == BlockType::BlkForm && !bl.data.isEmpty()) {
+                        const QJsonObject &o = bl.data;
+                        const double x0 = o["xMinus"].toDouble(), y0 = o["yMinus"].toDouble();
+                        const double x1 = o["xPlusInc"].toBool() ? x0 + o["xPlus"].toDouble() : o["xPlus"].toDouble();
+                        const double y1 = o["yPlusInc"].toBool() ? y0 + o["yPlus"].toDouble() : o["yPlus"].toDouble();
+                        if (x1 > x0 && y1 > y0) {
+                            d.longueur = x1 - x0; d.largeur = y1 - y0;
+                            d.posX = x0; d.posY = y0; d.posZ = o["zPlus"].toDouble();
+                        }
+                        break;
+                    }
             }
             m_editor->load(pourEditeur(d));
             CrashHandler::log("Poche: load OK");
@@ -4441,6 +4474,19 @@ QString ProgrammePage::labelForBlock(const BlockData &b, int pos) const
     return trf(labelForBlockFr(b, pos));
 }
 
+// Ø de l'outil d'un bloc de perçage (le bloc n'a pas de diamètre à lui)
+static double diamOutilBloc(const QJsonObject &o)
+{
+    double d = o["diametre"].toDouble();
+    if (d > 0) return d;
+    QString t = o["toolRef"].toString().trimmed();
+    if (t.startsWith('T', Qt::CaseInsensitive)) t = t.mid(1);
+    bool okT = false; const int ti = t.toInt(&okT);
+    if (const ToolData *td = (okT && ti > 0) ? ToolDatabase::instance().toolByT(ti) : nullptr)
+        return 2.0 * td->Routil;
+    return 0.0;
+}
+
 QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
 {
     // pos = numéro d'ordre dans la liste (1-based), toujours à jour
@@ -4496,8 +4542,17 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         QString dim;
         if (!b.data.isEmpty()) {
             const QJsonObject &o = b.data;
+            // Ø du foret : celui de l'outil (le bloc n'a pas de diamètre à lui)
+            double d = o["diametre"].toDouble();
+            if (d <= 0) {
+                QString t = o["toolRef"].toString().trimmed();
+                if (t.startsWith('T', Qt::CaseInsensitive)) t = t.mid(1);
+                bool okT = false; const int ti = t.toInt(&okT);
+                if (const ToolData *td = (okT && ti > 0) ? ToolDatabase::instance().toolByT(ti) : nullptr)
+                    d = 2.0 * td->Routil;
+            }
             dim = QString("  Ø%1  Z%2")
-                      .arg(QString::number(o["diametre"].toDouble(),'f',1),
+                      .arg(QString::number(d,'f',1),
                            QString::number(-std::fabs(o["profondeur"].toDouble()),'f',1));
         }
         return QString("%1  Percage%2").arg(num, dim);
@@ -4507,7 +4562,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         if (!b.data.isEmpty()) {
             const QJsonObject &o = b.data;
             dim = QString("  Ø%1  Z%2")
-                      .arg(o["diametre"].toDouble(),0,'f',1)
+                      .arg(diamOutilBloc(o),0,'f',1)
                       .arg(-std::fabs(o["profondeur"].toDouble()),0,'f',1);
         }
         return QString("%1  Perc. debourr.%2").arg(num, dim);
@@ -4515,7 +4570,8 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
     case BlockType::Pointage: {
         QString dim;
         if (!b.data.isEmpty())
-            dim = QString("  Ø%1").arg(b.data["diametre"].toDouble(),0,'f',1);
+            dim = QString("  Ø%1  Z%2").arg(diamOutilBloc(b.data),0,'f',1)
+                      .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Pointage%2").arg(num, dim);
     }
     case BlockType::Taraudage: {
@@ -4538,7 +4594,7 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
         QString dim;
         if (!b.data.isEmpty())
             dim = QString("  Ø%1  Z%2")
-                      .arg(b.data["diametre"].toDouble(),0,'f',1)
+                      .arg(diamOutilBloc(b.data),0,'f',1)
                       .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Alesage%2").arg(num, dim);
     }
@@ -4967,6 +5023,7 @@ void ProgrammePage::copyBlock()
 {
     const QVector<int> rows = selectedRowsSorted();
     if (rows.isEmpty()) return;
+    saveCurrentBlock();          // la dernière saisie du bloc affiché part aussi dans la copie
     m_clip.clear();
     for (int r : rows) m_clip << m_blocks[r];
     m_clipboard = m_clip.first(); m_clipValid = true;

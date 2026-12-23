@@ -407,7 +407,7 @@ void UnitEditor::majSommaireExtras()
     if (ref && m_posGroup) if (auto *b = m_somRef->button(m_posGroup->checkedId())) b->setChecked(true);
 
     // Rainure
-    const bool rain = m_rainModeOn && m_rainMode && m_rainCote && m_rainRef;
+    const bool rain = rect && m_rainModeOn && m_rainMode && m_rainCote && m_rainRef;   // rainure = poche rect. seulement
     m_somRainRow->setVisible(rain);
     if (rain) {
         if (auto *b = m_somRainMode->button(qMax(0, m_rainMode->checkedId()))) b->setChecked(true);

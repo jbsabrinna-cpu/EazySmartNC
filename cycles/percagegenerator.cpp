@@ -156,11 +156,15 @@ QVector<GCodeLine> PercageGenerator::percageForet(int blkId) const
     //  est renseignée : l'outil plonge par incréments de profPasse en se
     //  dégageant entre chaque. Q = increment de plongée du G83.
     //  (d.cycle == 2 force aussi le G83 — bloc dédié débourrage.)
-    const bool debourrage = (d.profPasse > 0.0) || (d.cycle != 0);
+    //  Pointage (cycle 5) : G82, tempo au fond ; alésage à l'alésoir (cycle 4) :
+    //  G85, avance à la descente ET à la remontée (pas de rapide dans l'alésage).
+    const bool pointage = (d.cycle == 5);
+    const bool alesage  = (d.cycle == 4);
+    const bool debourrage = !pointage && !alesage && ((d.profPasse > 0.0) || d.cycle == 1 || d.cycle == 2);
     const double qPasse   = (d.profPasse > 0.0) ? d.profPasse : d.degagement;
 
     out << comment(QString("═══ PERÇAGE %1  Ø%2  prof.%3  — %4 trou(s) ═══")
-                       .arg(debourrage ? "G83" : "G81")
+                       .arg(pointage ? "G82" : alesage ? "G85" : debourrage ? "G83" : "G81")
                        .arg(fc(diamOutil), fc(d.profondeur))
                        .arg(pts.size()), blkId);
 
@@ -172,7 +176,18 @@ QVector<GCodeLine> PercageGenerator::percageForet(int blkId) const
                 QString("G0 X%1 Y%2").arg(fc(pts[0].x()), fc(pts[0].y())),
                 "Premier trou", blkId);
 
-    if (!debourrage) {
+    if (pointage || alesage) {
+        // ── G82 pointage (P = tempo au fond, s) / G85 alésage ──
+        const double tempo = pointage ? (d.tempoFond > 0.0 ? d.tempoFond : 0.5) : 0.0;
+        out << line(GCodeLine::Cycle,
+                    QString("G98 G90 %1 X%2 Y%3 Z%4 R%5%6 %7")
+                        .arg(pointage ? "G82" : "G85")
+                        .arg(fc(pts[0].x()), fc(pts[0].y()), fc(zFin), fc(zR))
+                        .arg(pointage ? QString(" P%1").arg(fc(tempo)) : QString())
+                        .arg(avanceStr(d.avancePerc, avMode, S_reel, nbDents)),
+                    pointage ? QString("Cycle G82 pointage, tempo %1 s").arg(fc(tempo))
+                             : QString("Cycle G85 alesage (sortie en avance)"), blkId);
+    } else if (!debourrage) {
         // ── G81 : percage simple ───────────────────────────────
         //  FORMAT CENTROID : G81 X Y Z[fond] R[plan_R] F[avance]
         out << line(GCodeLine::Cycle,
@@ -420,6 +435,8 @@ QVector<GCodeLine> PercageGenerator::generate(int blkId)
     QVector<GCodeLine> out;
 
     out << comment(d.cycle == 3 ? QString("BLOC %1 - TARAUDAGE").arg(blkId)
+                 : d.cycle == 5 ? QString("BLOC %1 - POINTAGE").arg(blkId)
+                 : d.cycle == 4 ? QString("BLOC %1 - ALESAGE").arg(blkId)
                                 : QString("BLOC %1 - PERCAGE %2")
                        .arg(blkId)
                        .arg(d.mode == PercageData::Foret

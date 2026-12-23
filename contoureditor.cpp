@@ -1360,13 +1360,13 @@ void ContourEditor::majEtat()
         for (const auto &s : cf.toSegments(64))
             for (int k = 1; k < s.pts.size(); ++k)
                 aire += s.pts[k-1].x()*s.pts[k].y() - s.pts[k].x()*s.pts[k-1].y();
-        m_lblEtat->setText(QString::fromUtf8("✓ Contour fermé — %1 éléments\nDessiné en sens %2\n(M3 + avalant : fraise %3)")
+        m_lblEtat->setText(trf(QString::fromUtf8("✓ Contour fermé — %1 éléments\nDessiné en sens %2\n(M3 + avalant : fraise %3)"))
                                .arg(cf.elements.size())
-                               .arg(aire < 0 ? QString::fromUtf8("horaire ↻") : QString::fromUtf8("trigo ↺"))
-                               .arg(aire < 0 ? QString::fromUtf8("à l'extérieur") : QString::fromUtf8("à l'intérieur")));
+                               .arg(aire < 0 ? trf(QString::fromUtf8("horaire ↻")) : trf(QString::fromUtf8("trigo ↺")))
+                               .arg(aire < 0 ? trf(QString::fromUtf8("à l'extérieur")) : trf(QString::fromUtf8("à l'intérieur"))));
     } else {
         m_lblEtat->setStyleSheet("font-size:12px;font-weight:700;color:#ffb040;background:transparent;");
-        m_lblEtat->setText(QString::fromUtf8("Contour ouvert\ndépart X%1 Y%2\nfin    X%3 Y%4")
+        m_lblEtat->setText(trf(QString::fromUtf8("Contour ouvert\ndépart X%1 Y%2\nfin    X%3 Y%4"))
                                .arg(Unites::nb(R.start.x()), Unites::nb(R.start.y()),
                                     Unites::nb(R.cur.x()), Unites::nb(R.cur.y())));
     }

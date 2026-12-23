@@ -160,7 +160,7 @@ public:
             reG20(R"(\bG20\b)"),  reG21(R"(\bG21\b)"),
             reG28(R"(\bG28\b)"),  reG30(R"(\bG30\b)"),
             reG54(R"(\bG5[4-9]\b)"),
-            reG80(R"(\bG80\b)"),  reG81(R"(\bG(?:81|84|74)\b)"),  reG83(R"(\bG83\b)"),
+            reG80(R"(\bG80\b)"),  reG81(R"(\bG(?:81|82|84|85|86|89|74)\b)"),  reG83(R"(\bG83\b)"),
             reG90(R"(\bG90\b)"),  reG91(R"(\bG91\b)"),
             reG93(R"(\bG93\b)"),  reG94(R"(\bG94\b)"),
             reG40(R"(\bG40\b)"),  reG41(R"(\bG41\b)"),  reG42(R"(\bG42\b)"),

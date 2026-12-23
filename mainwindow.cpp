@@ -3792,13 +3792,23 @@ void MainWindow::setupProgSoftkeys()
 
     // ── Page PERÇAGE (famille perçage) ────────────────────────
     auto *pgPerc = makeSKPage(stack, {
+                                      {":/unit/pointage.png", "Pointage"},
                                       {":/unit/percage.png", "Perçage"},
+                                      {":/unit/alesage a l'alesoir.png", QString::fromUtf8("Alésage")},
                                       }, btns, m_programmePage);
     m_skIdx_percage = stack->indexOf(pgPerc);
     addBack(pgPerc, true);
     connect(btns[0], &QToolButton::clicked, this, [this]{
         m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertPointage();
+    });
+    connect(btns[1], &QToolButton::clicked, this, [this]{
+        m_navHistory.clear(); showProgPage(0);
         m_programmePage->insertPercage();
+    });
+    connect(btns[2], &QToolButton::clicked, this, [this]{
+        m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertAlesage();
     });
 
     // ── Page FILETAGE (taraudage) ─────────────────────────────

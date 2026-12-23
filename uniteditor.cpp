@@ -646,6 +646,28 @@ void UnitEditor::setBlockMode(BlockMode mode)
         if (ui->editSomModelePts) ui->editSomModelePts->setVisible(true);
     }
 
+    // ── Hors Fraisage trou : ses champs Point 1..4, son aperçu et ses
+    //  boutons F/Fz… ne doivent jamais rester affichés (ils montraient
+    //  les positions du bloc précédent dans Perçage / Taraudage).
+    if (!isFraisageTrou) {
+        for (int i = 0; i < kFtSomPts; ++i)
+            if (m_somFtPX[i]) {
+                m_somFtPX[i]->parentWidget()->setVisible(false);
+                if (m_somFtLbl[i]) m_somFtLbl[i]->setVisible(false);
+            }
+        if (m_somFtModeIcon)   m_somFtModeIcon->setVisible(false);
+        if (m_ftPointsPreview) m_ftPointsPreview->setVisible(false);
+        for (QWidget *w : std::initializer_list<QWidget*>{m_somFtRbG0, m_somFtRbFpos, m_somFtRbF,
+                                                         m_somFtRbFz, m_somFtRbRpm, m_somFtRbVc})
+            if (w) w->setVisible(false);
+        if (mode == Trou) {
+            if (ui->lblSomDescenteMode) ui->lblSomDescenteMode->setVisible(true);
+            if (ui->lblSomAvanceMode)   ui->lblSomAvanceMode->setVisible(true);
+            if (ui->lblSomSMode)        ui->lblSomSMode->setVisible(true);
+            if (ui->editSomDescente)    ui->editSomDescente->setEnabled(true);
+        }
+    }
+
     // ── Contour : pas de positions ni de fichier de points ─────────
     //  Le contour porte sa propre géométrie (.cnt). Avant, en passant
     //  d'un Fraisage trou à un Contour, l'aperçu des positions, les
@@ -807,14 +829,16 @@ void UnitEditor::setBlockMode(BlockMode mode)
                 ui->layoutAvance->addWidget(m_somFtRbFz);
             }
             connect(m_somFtRbF,  &QRadioButton::toggled, this, [this](bool v){
-                if (v && m_blockMode == FraisageTrou) { m_modeAvance=0; if(m_ftRbFmin) m_ftRbFmin->setChecked(true); }
+                if (v && m_blockMode == FraisageTrou) { m_modeAvance=0; if(m_ftRbFmin) m_ftRbFmin->setChecked(true); updateBadgeAvance(); }
             });
             connect(m_somFtRbFz, &QRadioButton::toggled, this, [this](bool v){
-                if (v && m_blockMode == FraisageTrou) { m_modeAvance=2; if(m_ftRbFz) m_ftRbFz->setChecked(true); }
+                if (v && m_blockMode == FraisageTrou) { m_modeAvance=2; if(m_ftRbFz) m_ftRbFz->setChecked(true); updateBadgeAvance(); }
             });
         }
         m_somFtRbF->setVisible(true);
         m_somFtRbFz->setVisible(true);
+        // unité affichée = celle du bouton choisi (Fz -> mm/dent, F -> mm/min)
+        if (ui->lblSomAvanceUnit) ui->lblSomAvanceUnit->setText(Unites::texte(trf(m_somFtRbFz->isChecked() ? "mm/dent" : "mm/min")));
         if (ui->lblSomDescenteMode) ui->lblSomDescenteMode->setVisible(false);
         if (ui->lblSomAvanceMode)   ui->lblSomAvanceMode->setVisible(false);
 
@@ -1531,6 +1555,12 @@ void UnitEditor::setupContourTab()
     }
 
     connect(btnDessiner, &QPushButton::clicked, this, [this]{
+        // Poche contour : on dessine la ligne choisie dans la liste (poche ou îlot)
+        if (m_pocMode && m_pocTable && m_pocTable->currentRow() >= 0)
+            if (auto *it = m_pocTable->item(m_pocTable->currentRow(), 0)) {
+                const QString f = it->data(Qt::UserRole).toString();
+                if (!f.isEmpty()) { emit openContourEditor(f, QFileInfo(f).completeBaseName()); return; }
+            }
         emit openContourEditor(m_cntFilePath, m_cntName);
     });
     connect(btnImporter, &QPushButton::clicked, this, &UnitEditor::openDxfImport);
@@ -1564,8 +1594,12 @@ void UnitEditor::setupContourTab()
                                 "Îlot : Z départ = dessus de l'îlot, profondeur = hauteur.   L'ordre compte (calques).");
         hint->setStyleSheet("color:#6a7090;font-size:11px;");
         form->addRow(hint);
-        auto *bw = new QWidget; auto *bl = new QHBoxLayout(bw);
-        bl->setContentsMargins(0,0,0,0); bl->setSpacing(6);
+        // deux lignes de boutons : sinon le formulaire déborde à droite
+        auto *bw = new QWidget; auto *bv = new QVBoxLayout(bw);
+        bv->setContentsMargins(0,0,0,0); bv->setSpacing(4);
+        auto *bl = new QHBoxLayout; bl->setSpacing(6);
+        auto *bl2 = new QHBoxLayout; bl2->setSpacing(6);
+        bv->addLayout(bl); bv->addLayout(bl2);
         auto *bAdd  = new QPushButton("+  Ajouter (.cnt)");
         auto *bDel  = new QPushButton("−  Retirer");
         auto *bUp   = new QPushButton("▲");
@@ -1586,7 +1620,14 @@ void UnitEditor::setupContourTab()
                                             "la profondeur de la poche prend celle de l'îlot."));
         bBrut->setStyleSheet(bStep->styleSheet());
         connect(bBrut, &QPushButton::clicked, this, &UnitEditor::pocheBrutDemande);
-        bl->addWidget(bAdd); bl->addWidget(bStep); bl->addWidget(bBrut); bl->addWidget(bDel); bl->addWidget(bUp); bl->addWidget(bDown); bl->addStretch();
+        // Nouveau contour dessiné : la 1re ligne est la poche, les suivantes des îlots
+        auto *bNew = new QPushButton(QString::fromUtf8("✏  Nouveau (dessiner)"));
+        bNew->setToolTip(QString::fromUtf8("Crée un nouveau contour .cnt (nom demandé) et ouvre l'éditeur.\n"
+                                           "Ajouté à la liste : poche si la liste est vide, sinon îlot."));
+        bNew->setStyleSheet(bStep->styleSheet());
+        connect(bNew, &QPushButton::clicked, this, [this]{ emit createNewPointFile(); });
+        bl->addWidget(bAdd); bl->addWidget(bNew); bl->addWidget(bDel); bl->addWidget(bUp); bl->addWidget(bDown); bl->addStretch();
+        bl2->addWidget(bStep); bl2->addWidget(bBrut); bl2->addStretch();
         form->addRow("", bw);
         connect(bAdd, &QPushButton::clicked, this, [this]{
             QString dir = m_cntFilePath.isEmpty() ? QString() : QFileInfo(m_cntFilePath).absolutePath();
@@ -1598,6 +1639,8 @@ void UnitEditor::setupContourTab()
                 e.ilot = !cur.isEmpty();                       // 1er = poche, suivants = îlots par défaut
                 e.profondeur = cur.isEmpty() ? (m_cntProfondeur ? std::fabs(m_cntProfondeur->text().replace(',', '.').toDouble()) : 10.0)
                                              : cur.first().profondeur;
+                e.zDepart = cur.isEmpty() ? (m_cntZDepart ? m_cntZDepart->text().replace(',', '.').toDouble() : 0.0)
+                                          : cur.first().zDepart;
                 pocAddRow(e);
             }
             if (!fs.isEmpty() && !m_syncing) emit dataChanged();
@@ -2137,7 +2180,9 @@ bool UnitEditor::eventFilter(QObject *obj, QEvent *event)
                                                           {ui->editGlobSautBride, "approche"},
                                                           {ui->editPMRayonES,     "rayon_es"},
                                                           };
-        if (helpMap.contains(obj)) {
+        // Perçage / taraudage : pas d'animation à eux -> ne pas montrer celle
+        // d'une poche (« la poche est vidée passe par passe ») sur la profondeur
+        if (helpMap.contains(obj) && !(m_blockMode == Trou && helpMap.value(obj).startsWith("prof"))) {
             emit helpRequested(helpMap.value(obj));
         }
         emitDefaultContext();
@@ -2704,7 +2749,7 @@ void UnitEditor::updateBadgeAvance()
     static const QStringList labs  = {"F","Fu","Fz"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent"};
     ui->lblSomAvanceMode->setText(labs[m_modeAvance]);
-    ui->lblSomAvanceUnit->setText(units[m_modeAvance]);
+    ui->lblSomAvanceUnit->setText(Unites::texte(trf(units[m_modeAvance])));
     ui->lblToolAvance->setText(QString("Avance travail (%1)").arg(units[m_modeAvance]));
     style()->unpolish(ui->lblSomAvanceMode); style()->polish(ui->lblSomAvanceMode);
 }
@@ -3911,19 +3956,36 @@ void UnitEditor::setContourFile(const QString &path, const QString &name)
         for (const PocEntry &e : cur) if (e.file == path) there = true;
         if (!there) {
             PocEntry e; e.file = path; e.ilot = !cur.isEmpty();
-            e.profondeur = cur.isEmpty() ? 10.0 : cur.first().profondeur;
+            // 1re ligne : Z départ et profondeur saisis dans le Sommaire
+            // (avant : 0 / 10 en dur, différent de ce qui était affiché)
+            auto lire = [](QLineEdit *le, double def) {
+                if (!le || le->text().trimmed().isEmpty()) return def;
+                bool ok = false; const double v = le->text().trimmed().replace(',', '.').toDouble(&ok);
+                return ok ? v : def; };
+            e.zDepart    = cur.isEmpty() ? lire(m_cntZDepart, 0.0) : cur.first().zDepart;
+            e.profondeur = cur.isEmpty() ? std::fabs(lire(m_cntProfondeur, 10.0)) : cur.first().profondeur;
             pocAddRow(e);
         }
     }
-    m_cntFilePath = path;
-    m_cntName     = name;
+    QString pathAff = path, nameAff = name;
+    // Poche contour : le contour « principal » affiché reste la 1re ligne (la poche),
+    // même quand on vient de créer ou de dessiner un îlot
+    if (m_pocMode && m_pocTable && !path.isEmpty()) {
+        const auto l = pocEntries();
+        if (!l.isEmpty() && !l.first().file.isEmpty()) {
+            pathAff = l.first().file; nameAff = QFileInfo(pathAff).completeBaseName();
+        }
+    }
+    const QString &path_ = pathAff; const QString &name_ = nameAff;
+    m_cntFilePath = path_;
+    m_cntName     = name_;
     if (m_cntNomFichier) {
-        QString display = path.isEmpty() ? name : QFileInfo(path).baseName();
+        QString display = path_.isEmpty() ? name_ : QFileInfo(path_).baseName();
         m_cntNomFichier->setText(display.isEmpty() ? "— aucun contour —" : display);
     }
     if (ui->editSomModelePts && m_blockMode == Contour) {
         const bool was = ui->editSomModelePts->blockSignals(true);
-        ui->editSomModelePts->setText(path.isEmpty() ? name : QFileInfo(path).fileName());
+        ui->editSomModelePts->setText(path_.isEmpty() ? name_ : QFileInfo(path_).fileName());
         ui->editSomModelePts->blockSignals(was);
     }
     if (!m_syncing) emit dataChanged();
