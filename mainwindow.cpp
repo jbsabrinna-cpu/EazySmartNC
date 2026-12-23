@@ -1085,8 +1085,32 @@ void MainWindow::construirePageManuel()
         };
         info("Programme", ui->lblJobName);
         info("Outil", ui->lblTool);
-        info("Avance", ui->lblFeedrate);
-        info("Broche", ui->lblSpindle);
+        // 23/12/2026 : broche et avance en grand, chacune avec la barre de
+        // son pourcentage (override), à la place des petites lignes
+        ui->lblFeedrate->hide(); ui->lblSpindle->hide();
+        auto gros = [&](const QString &titre, QLabel *&val, QLabel *&pct, QProgressBar *&bar) {
+            auto *t = new QLabel(titre, p);
+            t->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}");
+            val = new QLabel(p);
+            val->setStyleSheet(QString("QLabel{font-family:%1;font-size:20pt;font-weight:bold;color:#13263A;"
+                                       "background:transparent;border:none;}").arg(mono));
+            pct = new QLabel("100%", p);
+            pct->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            pct->setStyleSheet("QLabel{font-size:16pt;font-weight:900;color:#3a8f34;background:transparent;border:none;}");
+            bar = new QProgressBar(p);
+            bar->setRange(0, 200);
+            bar->setValue(100);
+            bar->setTextVisible(false);
+            bar->setFixedHeight(16);
+            bar->setStyleSheet(STYLE_JAUGE_VERTE);
+            g->addWidget(t, ligne, 0, 1, 2); ++ligne;
+            auto *h = new QHBoxLayout; h->addWidget(val, 1); h->addWidget(pct);
+            g->addLayout(h, ligne, 0, 1, 2); ++ligne;
+            g->addWidget(bar, ligne, 0, 1, 2); ++ligne;
+        };
+        gros("Broche", m_grosS, m_pctS, m_barS);
+        gros("Avance", m_grosF, m_pctF, m_barF);
+        majGrosBrocheAvance();
         g->setColumnStretch(1, 1);
         ui->lblMdiGCodes->setStyleSheet(QString("QLabel{font-family:%1;font-size:8pt;color:#606060;background:transparent;border:none;}").arg(mono));
         ui->lblMdiGCodes->setWordWrap(true);
@@ -3057,6 +3081,7 @@ void MainWindow::refreshFeedrate()
     ui->lblFeedrate->setText(fs);
     ui->lblTopFeed->setText(QString("F: %1 mm/m").arg(f));
     ui->lblMdiFeedrate2->setText(fs);
+    majGrosBrocheAvance();
 }
 void MainWindow::refreshFeedOverride()
 {
@@ -3072,6 +3097,7 @@ void MainWindow::refreshFeedOverride()
     if (ui->gaugeFeedOverride) ui->gaugeFeedOverride->setValue(qBound(0, v, 200));
     ui->lblFeedOverride->setText(QString("F: %1%").arg(v));
     if (ui->gaugeMdiFeedOverride) ui->gaugeMdiFeedOverride->setValue(v);
+    majGrosBrocheAvance();
 }
 void MainWindow::refreshSpindle()
 {
@@ -3092,6 +3118,30 @@ void MainWindow::refreshSpindle()
     ui->lblMdiDialSpindle->setText(lo);
     ui->lblSpindleOverride->setText(QString("S: %1%").arg(ovr));
     if (ui->gaugeSpindleSpeed) ui->gaugeSpindleSpeed->setValue(qBound(0, ovr, 200));
+    majGrosBrocheAvance();
+}
+
+// Mode manuel : S et F en grand + pourcentage et barre (couleurs du pupitre :
+// orange ≤ 50 %, vert jusqu'à 100 %, rouge au-dessus)
+void MainWindow::majGrosBrocheAvance()
+{
+    if (!m_grosS || !m_grosF) return;
+    const int rpm = qRound(state.getSpindleSpeed());
+    const int f   = qRound(state.getFeedrate());
+    const int ovS = (bridge && bridge->isLoaded()) ? qRound(bridge->variableSysteme(25016, 100.0)) : 100;
+    const int ovF = (bridge && bridge->isLoaded()) ? state.getFeedOverride() : 100;
+    m_grosS->setText(QString("S %1 %2").arg(rpm).arg(trf("tr/min")));
+    m_grosF->setText(QString("F %1 mm/min").arg(f));
+    auto poserPct = [](QLabel *l, QProgressBar *b, int v) {
+        const QString c = (v <= 50) ? "#d06010" : (v <= 100) ? "#3a8f34" : "#c02020";
+        l->setText(QString("%1%").arg(v));
+        Theme::poser(l, QString("QLabel{font-size:16pt;font-weight:900;color:%1;background:transparent;border:none;}").arg(c));
+        b->setValue(qBound(0, v, 200));
+        Theme::poser(b, QString("QProgressBar{background:#FFFFFF;border:1px solid #808080;border-radius:3px;}"
+                                "QProgressBar::chunk{background:%1;border-radius:2px;}").arg(c));
+    };
+    poserPct(m_pctS, m_barS, ovS);
+    poserPct(m_pctF, m_barF, ovF);
 }
 void MainWindow::refreshMessages()
 {

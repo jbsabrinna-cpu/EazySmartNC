@@ -6,6 +6,7 @@
 #include <QVector>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QProgressBar>
 #include <QHash>
 #include <QStringList>
 #include <functional>
@@ -131,7 +132,11 @@ private:
     void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI
     void ajouterMessageCnc(const QString &msg);
     void majCouleursPupitre(bool forcer = false);
-    QLabel      *m_lblMsgDernier = nullptr;    // dernier message CNC12 (bandeau)
+    QLabel      *m_lblMsgDernier = nullptr;
+    // Mode manuel : broche et avance en grand, avec la barre du pourcentage
+    QLabel       *m_grosS = nullptr, *m_grosF = nullptr, *m_pctS = nullptr, *m_pctF = nullptr;
+    QProgressBar *m_barS = nullptr, *m_barF = nullptr;
+    void majGrosBrocheAvance();    // dernier message CNC12 (bandeau)
     QStringList  m_histMsg;                    // historique « hh:mm:ss  texte »
     QString      m_dernierMsg;
     QString      m_demande;                    // bouton demandé : "reset", "start", "hold" ou vide
