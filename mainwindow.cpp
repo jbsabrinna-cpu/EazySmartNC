@@ -8,12 +8,15 @@
 // Plein écran sans la barre de titre (F11 : fenêtre normale / plein écran)
 static void pleinEcran(QWidget *w)
 {
-    // 23/12/2026 : fenêtre sans barre de titre, maximisée (et non plein écran
-    // Windows) : la barre des tâches reste accessible, y compris masquée
-    // automatiquement (elle sort quand la souris va en bas).
-    const bool etait = w->windowFlags().testFlag(Qt::FramelessWindowHint);
-    if (!etait) w->setWindowFlag(Qt::FramelessWindowHint, true);
-    w->showMaximized();
+    // 23/12/2026 : fenêtre sans barre de titre qui couvre l'écran SAUF les
+    // 2 pixels du bas. Une fenêtre qui couvre tout l'écran est prise par
+    // Windows pour un plein écran : la barre des tâches masquée
+    // automatiquement ne remonte plus. Avec ces 2 pixels libres, elle
+    // remonte quand la souris descend tout en bas.
+    if (!w->windowFlags().testFlag(Qt::FramelessWindowHint)) w->setWindowFlag(Qt::FramelessWindowHint, true);
+    QScreen *ecran = w->screen() ? w->screen() : QGuiApplication::primaryScreen();
+    w->showNormal();
+    if (ecran) w->setGeometry(ecran->geometry().adjusted(0, 0, 0, -2));
 }
 static void fenetreNormale(QWidget *w)
 {
