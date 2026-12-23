@@ -3,6 +3,25 @@
 #include <QScreen>
 #include <QTimer>
 #include "mainwindow.h"
+#include <QShortcut>
+#ifdef Q_OS_WIN
+#include <QtGui/qpa/qplatformwindow_p.h>
+#endif
+
+// Plein écran sans la barre de titre. Sous Windows, une fenêtre OpenGL (vue 3D)
+// en plein écran passe en « plein écran exclusif » : l'affichage peut se figer
+// et les boîtes de dialogue ne plus apparaître par-dessus. La bordure d'1 pixel
+// (solution donnée par Qt) l'évite.
+static void pleinEcran(QWidget *w)
+{
+#ifdef Q_OS_WIN
+    w->winId();
+    if (QWindow *wh = w->windowHandle())
+        if (auto *n = wh->nativeInterface<QNativeInterface::Private::QWindowsWindow>())
+            n->setHasBorderInFullScreen(true);
+#endif
+    w->showFullScreen();
+}
 #include "tnc620theme.h"
 #include "ui_EazyNC_MainWindow_v4.h"
 #include "filebrowserpage.h"
@@ -173,9 +192,16 @@ MainWindow::MainWindow(QWidget *parent)
     ui->setupUi(this);
     // ── THÈME TNC 620 GLOBAL ─────────────────────────────────
     qApp->setStyleSheet(tnc620StyleSheet());
-    // showMaximized respecte la barre des tâches Windows
-    // showFullScreen() la cachait complètement
-    showMaximized();
+    // 23/12/2026 : plein écran (sans la barre de titre Windows) pour gagner
+    // de la place ; F11 repasse en fenêtre et revient au plein écran.
+    pleinEcran(this);
+    {
+        auto *f11 = new QShortcut(QKeySequence(Qt::Key_F11), this);
+        f11->setContext(Qt::ApplicationShortcut);
+        connect(f11, &QShortcut::activated, this, [this]{
+            if (isFullScreen()) showMaximized(); else pleinEcran(this);
+        });
+    }
     // Les pages sont créées APRÈS ce showMaximized() : leur taille
     // minimale peut agrandir la fenêtre au-delà de l'écran et Windows
     // la sort alors du plein écran. On re-maximise une fois tout construit,
@@ -191,7 +217,7 @@ MainWindow::MainWindow(QWidget *parent)
                              << sw->widget(i)->metaObject()->className()
                              << sw->widget(i)->objectName() << sw->widget(i)->minimumSizeHint();
         showNormal();
-        showMaximized();
+        pleinEcran(this);
     });
 
     // ── PAGES INJECTÉES ──────────────────────────────────────
@@ -1390,7 +1416,7 @@ void MainWindow::construirePageManuel()
     auto *droite = new QVBoxLayout;
     droite->setSpacing(8);
     auto *colDroite = new QWidget(p);
-    colDroite->setFixedWidth(340);
+    colDroite->setFixedWidth(430);            // 23/12/2026 : élargi vers la gauche, Z dans sa colonne
     colDroite->setLayout(droite);
     droite->setContentsMargins(0, 0, 0, 0);
     racine->addWidget(colDroite);
@@ -1455,14 +1481,23 @@ void MainWindow::construirePageManuel()
         ui->btnJogX10->setText(QString::fromUtf8("×10"));
         ui->btnJogX100->setText(QString::fromUtf8("×100"));
         // Disposition des axes comme CNC12 (essai façon TNC abandonné le 20/12)
-        g->addWidget(ui->btnJogYPlus, 0, 1);  g->addWidget(ui->btnJogZPlus, 0, 2);
+        // 23/12/2026 : Y et Z aussi hauts que X (rangées de la croix égales)
+        for (QWidget *b : { (QWidget*)ui->btnJogYPlus, (QWidget*)ui->btnJogZPlus, (QWidget*)ui->btnJogXMinus,
+                            (QWidget*)ui->btnJogXPlus, (QWidget*)ui->btnJogYMinus, (QWidget*)ui->btnJogZMinus })
+            b->setMinimumHeight(66);
+        g->setRowStretch(0, 1); g->setRowStretch(1, 1); g->setRowStretch(2, 1);
+        g->setRowStretch(3, 0); g->setRowStretch(4, 0);
+        // Croix X / Y sur 3 colonnes, Z à part dans la 4e colonne
+        g->addWidget(ui->btnJogYPlus, 0, 1);  g->addWidget(ui->btnJogZPlus, 0, 3);
         g->addWidget(ui->btnJogXMinus, 1, 0); g->addWidget(ui->btnJogXPlus, 1, 2);
-        g->addWidget(ui->btnJogYMinus, 2, 1); g->addWidget(ui->btnJogZMinus, 2, 2);
+        g->addWidget(ui->btnJogYMinus, 2, 1); g->addWidget(ui->btnJogZMinus, 2, 3);
+        for (int c = 0; c < 4; ++c) g->setColumnStretch(c, 1);
+        g->setHorizontalSpacing(8);
         // x1 / x10 / x100 : vague + valeur
         ui->btnJogX1->setIcon(iconeSvg(SVG_X1));     ui->btnJogX1->setIconSize(QSize(30, 12));
         ui->btnJogX10->setIcon(iconeSvg(SVG_X10));   ui->btnJogX10->setIconSize(QSize(30, 12));
         ui->btnJogX100->setIcon(iconeSvg(SVG_X100)); ui->btnJogX100->setIconSize(QSize(30, 12));
-        g->addWidget(ui->btnJogX1, 3, 0); g->addWidget(ui->btnJogX10, 3, 1); g->addWidget(ui->btnJogX100, 3, 2);
+        g->addWidget(ui->btnJogX1, 3, 0); g->addWidget(ui->btnJogX10, 3, 1); g->addWidget(ui->btnJogX100, 3, 2, 1, 2);
         // Boutons doubles : INC | CONT et tortue | lièvre, la moitié active allumée
         // (un seul bouton bascule ne montrait pas clairement l'état)
         ui->btnJogIncCont->hide(); ui->btnJogRapid->hide();
@@ -1477,7 +1512,7 @@ void MainWindow::construirePageManuel()
         m_btnInc->setText("INC"); m_btnCont->setText("CONT");
         m_btnInc->setToolTip(QString::fromUtf8("Jog incrémental (un pas par appui)"));
         m_btnCont->setToolTip(QString::fromUtf8("Jog continu"));
-        g->addWidget(ui->btnJogMPG, 4, 2);
+        g->addWidget(ui->btnJogMPG, 4, 2, 1, 2);
         // Lent / rapide : carré en diagonale au centre de la croix
         auto *diag = new BoutonDiagonal(p);
         // 21/12/2026 : trois avances x1 / x10 / x100. Tortue = x1 ou x10 (un clic
@@ -1509,7 +1544,7 @@ void MainWindow::construirePageManuel()
         };
         choisir(m_btnInc,    true,  &modeInc,   false);
         choisir(m_btnCont,   false, &modeInc,   false);
-        droite->addWidget(cadreVert(p, QString::fromUtf8("Déplacement"), g), 5);
+        droite->addWidget(cadreVert(p, QString::fromUtf8("Déplacement"), g), 6);
     }
     // Avance
     {

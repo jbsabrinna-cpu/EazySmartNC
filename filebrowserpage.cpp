@@ -550,7 +550,7 @@ void FileBrowserPage::onFileDoubleClicked(QTreeWidgetItem *item, int col)
             loadFilesForDir(m_currentDirPath);
             QWidget *w = window();
             if (w) {
-                if (w->isMinimized()) w->showMaximized();
+                if (w->isMinimized()) w->showFullScreen();   // la bordure plein écran reste posée sur la fenêtre
                 w->show(); w->raise(); w->activateWindow();
             }
         });
