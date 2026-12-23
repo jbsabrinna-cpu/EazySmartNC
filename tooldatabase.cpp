@@ -2,6 +2,10 @@
 #include <QDir>
 #include <QFileInfo>
 #include "tooldatabase.h"
+#include "unites.h"
+
+// mm par unité de CNC12 (25,4 si la machine est réglée en pouces)
+static double kCncMm() { return (Unites::uniteCnc12() == 20) ? Unites::MM_PAR_POUCE : 1.0; }
 #include "centroidbridgewrapper.h"
 
 #ifdef WITH_CENTROID_API
@@ -255,8 +259,10 @@ void ToolDatabase::loadFromCentroid()
         ToolData d;
         d.T = c.number;
         d.description = QString::fromLocal8Bit(c.description).trimmed();
-        d.Long   = plausible(c.height_offset, 2000.0) ? c.height_offset : 0.0;
-        d.Routil = plausible(c.diameter_offset, 500.0) ? c.diameter_offset / 2.0 : 0.0;
+        // CNC12 donne ses valeurs dans l'unité de la machine : pouces si elle est en pouces
+        const double kCnc = (Unites::uniteCnc12() == 20) ? Unites::MM_PAR_POUCE : 1.0;
+        d.Long   = plausible(c.height_offset * kCnc, 2000.0) ? c.height_offset * kCnc : 0.0;
+        d.Routil = plausible(c.diameter_offset * kCnc, 500.0) ? c.diameter_offset * kCnc / 2.0 : 0.0;
         d.HNumber = c.h_number;
         d.DNumber = c.d_number;
         d.spindleSpeed = c.spindle_speed;
@@ -427,7 +433,7 @@ bool ToolDatabase::writeToolToCentroid(const ToolData &tool)
     bool ok = true;
     const QByteArray desc = tool.description.left(20).toLocal8Bit();
     ok &= (CNC_Tool_SetDescriptionInfo(T, desc.constData()) == CNC_OK);
-    ok &= (CNC_Tool_SetToolDiameterOffsetAmount(T, tool.Routil * 2.0) == CNC_OK);
+    ok &= (CNC_Tool_SetToolDiameterOffsetAmount(T, tool.Routil * 2.0 / kCncMm()) == CNC_OK);   // unité de CNC12
     ok &= (CNC_Tool_Save() == CNC_OK);
     ok &= envoyerJauge(tool);
     if (!ok) qWarning() << "[ToolDatabase] écriture CNC12 T" << T << "incomplète";
@@ -449,7 +455,7 @@ int ToolDatabase::envoyerToutACnc12()
         if (t.T < 1) continue;
         const QByteArray desc = t.description.left(20).toLocal8Bit();
         bool ok = CNC_Tool_SetDescriptionInfo(t.T, desc.constData()) == CNC_OK;
-        ok &= CNC_Tool_SetToolDiameterOffsetAmount(t.T, t.Routil * 2.0) == CNC_OK;
+        ok &= CNC_Tool_SetToolDiameterOffsetAmount(t.T, t.Routil * 2.0 / kCncMm()) == CNC_OK;
         if (ok) ++n;
         else qWarning() << "[ToolDatabase] envoi T" << t.T << "échoué";
     }
@@ -472,7 +478,9 @@ int ToolDatabase::envoyerToutACnc12()
 bool ToolDatabase::envoyerJauge(const ToolData &tool)
 {
     if (!cnc12Connecte() || tool.T < 1 || tool.T > MAX_TOOLS) return false;
-    const double v = std::round(tool.decalageJauge() * 1000.0) / 1000.0;
+    // décalage dans l'unité de CNC12 (lu par la macro M6)
+    const double v = (Unites::uniteCnc12() == 20) ? std::round(tool.decalageJauge() / Unites::MM_PAR_POUCE * 10000.0) / 10000.0
+                                                   : std::round(tool.decalageJauge() * 1000.0) / 1000.0;
     const int var = VAR_JAUGE + tool.T;
     auto it = m_jaugeEnvoyee.constFind(tool.T);
     if (it != m_jaugeEnvoyee.constEnd() && std::abs(it.value() - v) < 1e-6) return true;

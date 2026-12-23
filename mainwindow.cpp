@@ -4,6 +4,7 @@
 #include <QTimer>
 #include "mainwindow.h"
 #include <QShortcut>
+#include "unites.h"
 
 // Plein écran sans la barre de titre (F11 : fenêtre normale / plein écran)
 static void pleinEcran(QWidget *w)
@@ -1068,7 +1069,7 @@ void MainWindow::construirePageManuel()
         auto *g54 = new QLabel("G54", p); g54->setStyleSheet(styleVert);
         m_lblOrigineActive = g54;
         g54->setToolTip(QString::fromUtf8("Origine pièce active (Gestion pt origine)"));
-        auto *tp = new QLabel(QString::fromUtf8("Position pièce (mm) · clic sur l'axe pour l'origine"), p); tp->setStyleSheet(styleTitre);
+        auto *tp = new QLabel(Unites::texteCnc(QString::fromUtf8("Position pièce (mm) · clic sur l'axe pour l'origine")), p); tp->setStyleSheet(styleTitre);
         entete->addWidget(g54); entete->addStretch(1); entete->addWidget(tp);
         v->addLayout(entete);
         const std::pair<QPushButton*, QLabel*> axes[3] = {
@@ -2008,7 +2009,7 @@ void MainWindow::construirePageMdi()
     v->setContentsMargins(0, 0, 0, 0);
     v->setSpacing(6);
     {
-        auto *tp = new QLabel(QString::fromUtf8("Position pièce (mm)"), colG);
+        auto *tp = new QLabel(Unites::texteCnc(QString::fromUtf8("Position pièce (mm)")), colG);
         tp->setStyleSheet(styleTitre);
         v->addWidget(tp);
         const std::pair<QPushButton*, QLabel*> axes[3] = {
@@ -3092,9 +3093,9 @@ void MainWindow::refreshTool()
 void MainWindow::refreshFeedrate()
 {
     int f = qRound(state.getFeedrate());
-    QString fs = QString("%1 mm/min").arg(f);
+    QString fs = Unites::texteCnc(QString("%1 mm/min").arg(f));     // unité de CNC12
     ui->lblFeedrate->setText(fs);
-    ui->lblTopFeed->setText(QString("F: %1 mm/m").arg(f));
+    ui->lblTopFeed->setText(Unites::texteCnc(QString("F: %1 mm/m").arg(f)));
     ui->lblMdiFeedrate2->setText(fs);
     majGrosBrocheAvance();
 }
@@ -3146,7 +3147,7 @@ void MainWindow::majGrosBrocheAvance()
     const int ovS = (bridge && bridge->isLoaded()) ? qRound(bridge->variableSysteme(25016, 100.0)) : 100;
     const int ovF = (bridge && bridge->isLoaded()) ? state.getFeedOverride() : 100;
     for (QLabel *l : { m_grosS, m_grosS2 }) if (l) l->setText(QString("S %1 %2").arg(rpm).arg(trf("tr/min")));
-    for (QLabel *l : { m_grosF, m_grosF2 }) if (l) l->setText(QString("F %1 mm/min").arg(f));
+    for (QLabel *l : { m_grosF, m_grosF2 }) if (l) l->setText(Unites::texteCnc(QString("F %1 mm/min").arg(f)));
     auto poserPct = [](QLabel *l, QProgressBar *b, int v) {
         const QString c = (v <= 50) ? "#d06010" : (v <= 100) ? "#3a8f34" : "#c02020";
         l->setText(QString("%1%").arg(v));

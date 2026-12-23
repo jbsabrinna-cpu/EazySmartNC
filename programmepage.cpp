@@ -1682,6 +1682,7 @@ static DroSpinBox* makeDro(double val, double lo, double hi)
 {
     auto *sb = new DroSpinBox;
     sb->setDecimals(3); sb->setRange(lo, hi); sb->setSingleStep(0.1);
+    sb->setProperty("longueur", true);           // cote sans suffixe : 4 décimales en pouces
     sb->setValue(val); sb->setButtonSymbols(QAbstractSpinBox::NoButtons);
     sb->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     sb->setFixedHeight(64); sb->setMinimumWidth(200);
@@ -4244,13 +4245,22 @@ void ProgrammePage::showBlockInEditor(int index)
         CrashHandler::log("BlkForm: setCurrentIndex(0)...");
         m_rightStack->setCurrentIndex(0);
         CrashHandler::log("BlkForm: setCurrentIndex OK");
-        if (!b.data.isEmpty()) {
+        {
             CrashHandler::log("BlkForm: setValues...");
+            // Bloc neuf (données vides) : valeurs par défaut en mm, converties
+            // comme les autres pour l'affichage en pouces
+            QJsonObject src = b.data;
+            const std::pair<const char*, double> defs[] = {
+                {"xMinus", -5}, {"xPlus", 200}, {"yMinus", -5}, {"yPlus", 150},
+                {"zMinus", -50}, {"zPlus", 0}, {"zSautBride", 50}, {"zLiaison", 5},
+                {"zApproche", 2}, {"avanceLiaison", 0}, {"martyr", 0.3}};
+            for (const auto &d : defs)
+                if (!src.contains(d.first)) src.insert(d.first, d.second);
             // Copie locale + signaux bloques : sinon le 1er setValue declenche
             // saveCurrentBlock qui ecrase Z approche / saut de bride / liaison
             // du fichier avec les valeurs encore affichees (programme precedent).
             m_pouceAffBlk = Unites::pouces();
-            const QJsonObject bd = Unites::convertirBloc(b.data, true, m_pouceAffBlk);   // mm -> unité affichée
+            const QJsonObject bd = Unites::convertirBloc(src, true, m_pouceAffBlk);   // mm -> unité affichée
             const QSignalBlocker blkSignals(m_blkForm);
             Unites::preparerSpins(m_blkForm, m_pouceAffBlk);            // décimales avant les valeurs
             m_blkForm->setIncPlus(0, bd["xPlusInc"].toBool(false));
@@ -5096,4 +5106,5 @@ void ProgrammePage::adapterUnites()
 {
     Unites::adapterTextes(m_editor);
     Unites::adapterTextes(m_blkForm);
+    Unites::adapterTextes(m_u3d);
 }

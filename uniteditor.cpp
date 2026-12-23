@@ -1076,6 +1076,7 @@ void UnitEditor::setupTrouTab()
         for (const auto &n : Tarauds::normes()) m_tarNorme->addItem(trf(n.titre), n.code);
         m_tarTaraud = new QComboBox;
         m_tarTaraud->setMaxVisibleItems(20);
+        m_tarTaraud->setProperty("uniteFixe", true);          // pas des tarauds : en mm
         remplirTarauds(0);
         m_tarPas = new QLineEdit("1.25"); m_tarPas->setPlaceholderText("mm");
         m_tarPas->setProperty("uniteFixe", true);            // le pas reste en mm (pouce : 25,4 / filets)

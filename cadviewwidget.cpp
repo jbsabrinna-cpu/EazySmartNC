@@ -3,6 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 #include <QMap>
 #include "cadviewwidget.h"
+#include "unites.h"
 #include <QPushButton>
 static QIcon cadIcon(const QString& k);
 static bool g_iconLight = false;   // icone claire (pour le dessin sur fond sombre)
@@ -304,8 +305,9 @@ void CadViewWidget::buildUi()
         m_iOx=mkI(1); m_iOy=mkI(2);
         auto apply=[this]{
             const bool ix = m_iOx && m_iOx->isChecked(), iy = m_iOy && m_iOy->isChecked();
-            const QPointF p(ix ? m_origin.x() + m_spOx->value() : m_spOx->value(),
-                            iy ? m_origin.y() + m_spOy->value() : m_spOy->value());
+            const double vx = Unites::mm(m_spOx->value()), vy = Unites::mm(m_spOy->value());   // affiché -> mm
+            const QPointF p(ix ? m_origin.x() + vx : vx,
+                            iy ? m_origin.y() + vy : vy);
             if(QLineF(p,m_origin).length()<1e-9) { syncOriginFields(); return; }
             m_originHistory << m_origin;
             setOrigin(p);
@@ -681,7 +683,7 @@ void CadViewWidget::buildToolBar()
         m_spTol=new QDoubleSpinBox(m_toolbar);
         m_spTol->setLocale(QLocale::c());
         m_spTol->setRange(0.0001, 1.0); m_spTol->setDecimals(4); m_spTol->setSingleStep(0.001);
-        m_spTol->setValue(m_chainTol); m_spTol->setSuffix(" mm");
+        m_spTol->setValue(Unites::aff(m_chainTol)); m_spTol->setSuffix(" " + Unites::lg());
         m_spTol->setButtonSymbols(QAbstractSpinBox::NoButtons);
         m_spTol->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
         m_spTol->setFixedWidth(110);
@@ -690,7 +692,7 @@ void CadViewWidget::buildToolBar()
                                "background:#ffffff;border:1px solid #d6d3cc;border-radius:6px;padding:3px 6px;}"
                                "QDoubleSpinBox:focus{border-color:#3b7ddd;}");
         connect(m_spTol,QOverload<double>::of(&QDoubleSpinBox::valueChanged),this,[this](double v){
-            m_chainTol=v; if(!m_chain.isEmpty()) redrawChain(); });
+            m_chainTol=Unites::mm(v); if(!m_chain.isEmpty()) redrawChain(); });
         m_toolbar->addWidget(m_spTol);
     }
     // Un seul bouton actif a la fois
@@ -738,8 +740,11 @@ void CadViewWidget::loadFile(const QString& filePath)
     loadDocument(doc);
     emit statusMessage(QString("%1 contours chargs - %2")
                            .arg(doc.contours.size()).arg(QFileInfo(filePath).fileName()));
-    // Unite declaree dans l'en-tete DXF : $INSUNITS 70 = 1 -> pouces
+    // Unite du dessin. DXF : $INSUNITS 70 = 1 -> pouces, 4 -> mm.
+    // Sans unite ecrite (frequent), on suppose l'unite de l'utilisateur :
+    // en mode pouces (Configuration -> Unites) un DXF sans unite est en pouces.
     if(filePath.endsWith(".dxf",Qt::CaseInsensitive)){
+        int unite=-1;
         QFile f(filePath);
         if(f.open(QIODevice::ReadOnly)){
             const QByteArray head=f.read(200000);
@@ -747,16 +752,31 @@ void CadViewWidget::loadFile(const QString& filePath)
             if(i>=0){
                 const QList<QByteArray> L=head.mid(i,80).split('\n');
                 for(int k=1;k+1<L.size();++k)
-                    if(L[k].trimmed()=="70"){
-                        if(L[k+1].trimmed().toInt()==1 && m_actInch){
-                            m_actInch->setChecked(true);
-                            emit statusMessage("Dessin en pouces d"+QString(QChar(0xE9))+"tect"+QString(QChar(0xE9))+" : converti en mm");
-                        }
-                        break;
-                    }
+                    if(L[k].trimmed()=="70"){ unite=L[k+1].trimmed().toInt(); break; }
+            }
+            // Pas d'unite ecrite : $MEASUREMENT 1 = dessin metrique (mm)
+            if(unite<=0){
+                const int m=head.indexOf("$MEASUREMENT");
+                if(m>=0){
+                    const QList<QByteArray> L=head.mid(m,60).split('\n');
+                    for(int k=1;k+1<L.size();++k)
+                        if(L[k].trimmed()=="70"){ if(L[k+1].trimmed().toInt()==1) unite=4; break; }
+                }
             }
         }
+        const bool enPouces = (unite==1) || ((unite<=0) && Unites::pouces());
+        if(enPouces && m_actInch){
+            m_actInch->setChecked(true);
+            emit statusMessage(unite==1
+                ? QString::fromUtf8("Dessin en pouces (écrit dans le DXF)")
+                : QString::fromUtf8("DXF sans unité : lu en pouces (bouton mm/inch pour changer)"));
+        } else if(unite==4 && Unites::pouces()){
+            emit statusMessage(QString::fromUtf8("Dessin en mm : converti en pouces"));
+        } else if(unite<=0){
+            emit statusMessage(QString::fromUtf8("DXF sans unité : lu en mm (bouton mm/inch pour changer)"));
+        }
     }
+    Unites::adapterTextes(this);                       // pouces : « mm » -> « in » dans les étiquettes
 }
 
 void CadViewWidget::loadDocument(const CadDocument& doc)
@@ -951,10 +971,10 @@ void CadViewWidget::updateSelectionInfo()
         }
     }
     m_lblSelected->setText(
-        QString("%1 slect. / %2\n%3 ferm(s)\nL tot: %4 mm")
+        Unites::texte(QString("%1 slect. / %2\n%3 ferm(s)\nL tot: %4 mm"))
             .arg(n).arg(m_doc.contours.size())
             .arg(nClosed)
-            .arg(totalLen,0,'f',2));
+            .arg(Unites::nb(totalLen, 2)));
 }
 
 QVector<int> CadViewWidget::selectedContourIds() const
@@ -1069,7 +1089,7 @@ void CadViewWidget::setOrigin(const QPointF& pt)
     syncOriginFields();
     emit originChanged(pt);
     emit statusMessage(QString("Origine : X=%1  Y=%2")
-                           .arg(pt.x(),0,'f',3).arg(pt.y(),0,'f',3));
+                           .arg(Unites::nb(pt.x())).arg(Unites::nb(pt.y())));
 }
 
 void CadViewWidget::setOriginInteractive()
@@ -1107,7 +1127,7 @@ void CadViewWidget::filterByDiameter()
     QStringList items; QList<double> vals;
     for(auto it=cnt.constBegin(); it!=cnt.constEnd(); ++it){
         double d=it.key()/1000.0;
-        items << (QString(QChar(0xD8))+" %1   (x%2)").arg(d,0,'f',3).arg(it.value());
+        items << (QString(QChar(0xD8))+" %1   (x%2)").arg(Unites::nb(d)).arg(it.value());
         vals << d;
     }
     bool ok=false;
@@ -1129,7 +1149,7 @@ void CadViewWidget::filterByDiameter()
         }
     }
     updateSelectionInfo();
-    emit statusMessage((QString(QChar(0xD8))+" %1 : %2").arg(dsel,0,'f',3).arg(m_selectedIds.size()));
+    emit statusMessage((QString(QChar(0xD8))+" %1 : %2").arg(Unites::nb(dsel)).arg(m_selectedIds.size()));
 }
 
 void CadViewWidget::setDiameterFilter(double dmin, double dmax)
@@ -1155,7 +1175,7 @@ void CadViewWidget::onMouseMoved(QPointF pos)
     // Coordonnées relatives à l'origine pièce
     m_lblCoords->setText(
         QString("X: %1   Y: %2")
-            .arg(rx,9,'f',3).arg(ry,9,'f',3));
+            .arg(Unites::nb(rx),9).arg(Unites::nb(ry),9));
 }
 
 void CadViewWidget::onMouseClicked(QPointF scenePos, Qt::MouseButton btn)
@@ -1177,7 +1197,7 @@ void CadViewWidget::onMouseClicked(QPointF scenePos, Qt::MouseButton btn)
                 setOrigin(sp.p);
                 clearSnaps();
                 emit statusMessage(QString("Origine : %1  X=%2  Y=%3").arg(sp.kind)
-                                   .arg(sp.p.x(),0,'f',3).arg(sp.p.y(),0,'f',3));
+                                   .arg(Unites::nb(sp.p.x())).arg(Unites::nb(sp.p.y())));
                 return;
             }
             // 2) Clic sur un élément → afficher ses points d'accroche
@@ -1220,7 +1240,7 @@ void CadViewWidget::onMouseClicked(QPointF scenePos, Qt::MouseButton btn)
                     setOrigin(bestP);
                     clearSnaps();
                     emit statusMessage(QString("Origine : intersection  X=%1  Y=%2")
-                                       .arg(bestP.x(),0,'f',3).arg(bestP.y(),0,'f',3));
+                                       .arg(Unites::nb(bestP.x())).arg(Unites::nb(bestP.y())));
                     return;
                 }
                 emit statusMessage("Ces deux éléments ne se coupent pas (même prolongés) — le 1er reste sélectionné");
@@ -1350,8 +1370,8 @@ void CadViewWidget::onMeasure(QPointF p1, QPointF p2)
 
     emit measureDone(dist,QPointF(x1,y1),QPointF(x2,y2));
     emit statusMessage(
-        QString("Mesure : %1 mm  |  Dx=%2  Dy=%3  Angle=%4 deg")
-            .arg(dist,0,'f',3).arg(dx,0,'f',3).arg(dy,0,'f',3).arg(angle,0,'f',1));
+        Unites::texte(QString("Mesure : %1 mm  |  Dx=%2  Dy=%3  Angle=%4 deg"))
+            .arg(Unites::nb(dist)).arg(Unites::nb(dx)).arg(Unites::nb(dy)).arg(angle,0,'f',1));
 
     // Désactiver le mode mesure après la mesure
     m_actMeasure->setChecked(false);
@@ -1584,7 +1604,7 @@ void CadViewWidget::exportSelectedToPnt()
         return;
     }
     QString liste;
-    for (const QPointF& p : uniq) liste += QString("X%1  Y%2\n").arg(p.x(), 0, 'f', 3).arg(p.y(), 0, 'f', 3);
+    for (const QPointF& p : uniq) liste += QString("X%1  Y%2\n").arg(Unites::nb(p.x())).arg(Unites::nb(p.y()));
     emit statusMessage(QString("Export: %1  (%2 positions)").arg(QFileInfo(path).fileName()).arg(uniq.size()));
     QMessageBox::information(this, "Export .pnt",
         QString("%1 positions exportées dans\n%2\n\n%3").arg(uniq.size()).arg(path).arg(liste));
@@ -1747,7 +1767,7 @@ void CadViewWidget::showSnapsFor(const CadSegment& seg)
         r->setFlag(QGraphicsItem::ItemIgnoresTransformations, true);
         r->setPos(s.p.x(), -s.p.y());
         r->setZValue(96);
-        r->setToolTip(QString("%1  X=%2  Y=%3").arg(s.kind).arg(s.p.x(), 0, 'f', 3).arg(s.p.y(), 0, 'f', 3));
+        r->setToolTip(QString("%1  X=%2  Y=%3").arg(s.kind).arg(Unites::nb(s.p.x())).arg(Unites::nb(s.p.y())));
         m_scene->addItem(r);
         m_snapItems << r;
     }
@@ -1764,14 +1784,14 @@ void CadViewWidget::undoOrigin()
     setOrigin(prev);
     m_actOrigin->setChecked(true);                  // on relance tout de suite la sélection
     emit statusMessage(QString("Origine annulée (retour X=%1 Y=%2) — cliquez un élément pour en choisir une autre")
-                       .arg(prev.x(), 0, 'f', 3).arg(prev.y(), 0, 'f', 3));
+                       .arg(Unites::nb(prev.x())).arg(Unites::nb(prev.y())));
 }
 
 
 // ═══════════════════════════════════════════════════════════════
 //  Cadre de selection + panneau Ø mini / Ø maxi (style TNC)
 // ═══════════════════════════════════════════════════════════════
-static QString diamTxt(double d){ return QString(QChar(0xD8))+QString(" %1").arg(d,0,'f',3); }
+static QString diamTxt(double d){ return QString(QChar(0xD8))+QString(" %1").arg(Unites::nb(d)); }
 
 void CadViewWidget::buildDiamPanel()
 {
@@ -1930,7 +1950,7 @@ bool CadViewWidget::addPosition(const QPointF& p, double d)
     if(m_posList){ m_posList->blockSignals(true); m_posList->setCurrentRow(-1); m_posList->blockSignals(false); }
     redrawPositions();
     emit statusMessage(QString("Position %1 : X=%2  Y=%3").arg(m_pos.size())
-                       .arg(p.x()-m_origin.x(),0,'f',3).arg(p.y()-m_origin.y(),0,'f',3));
+                       .arg(Unites::nb(p.x()-m_origin.x())).arg(Unites::nb(p.y()-m_origin.y())));
     return true;
 }
 
@@ -2276,17 +2296,17 @@ void CadViewWidget::showInfoSeg(const CadSegment& seg, bool rev)
     QString t=QString("%1  %2\n").arg(segSym(s), layer);
     if(s.type==CadSegment::Circle){
         t+=QString("CC X%1 Y%2\nR %3\n%4 %5")
-             .arg(s.x1-ox,0,'f',3).arg(s.y1-oy,0,'f',3).arg(s.radius,0,'f',3)
-             .arg(QChar(0xD8)).arg(2*s.radius,0,'f',3);
+             .arg(Unites::nb(s.x1-ox)).arg(Unites::nb(s.y1-oy)).arg(Unites::nb(s.radius))
+             .arg(QChar(0xD8)).arg(Unites::nb(2*s.radius));
     } else {
         const QPointF a=s.startPt(), b=s.endPt();
         t+=QString("%1 X%2 Y%3\n%4 X%5 Y%6")
-             .arg(QChar(0x25B6)).arg(a.x()-ox,0,'f',3).arg(a.y()-oy,0,'f',3)
-             .arg(QChar(0x25A0)).arg(b.x()-ox,0,'f',3).arg(b.y()-oy,0,'f',3);
+             .arg(QChar(0x25B6)).arg(Unites::nb(a.x()-ox)).arg(Unites::nb(a.y()-oy))
+             .arg(QChar(0x25A0)).arg(Unites::nb(b.x()-ox)).arg(Unites::nb(b.y()-oy));
         if(s.type==CadSegment::Arc)
-            t+=QString("\nCC X%1 Y%2\nR %3").arg(s.x1-ox,0,'f',3).arg(s.y1-oy,0,'f',3).arg(s.radius,0,'f',3);
+            t+=QString("\nCC X%1 Y%2\nR %3").arg(Unites::nb(s.x1-ox)).arg(Unites::nb(s.y1-oy)).arg(Unites::nb(s.radius));
         else
-            t+=QString("\nL %1").arg(QLineF(a,b).length(),0,'f',3);
+            t+=QString("\nL %1").arg(Unites::nb(QLineF(a,b).length()));
     }
     m_lblSelected->setText(t);
 }
@@ -2296,8 +2316,8 @@ void CadViewWidget::showInfoPos(int i)
     if(!m_lblSelected || i<0 || i>=m_pos.size()) return;
     const HolePos& h=m_pos[i];
     QString t=QString("%1  %2\nX %3\nY %4").arg(QChar(0x2716)).arg(i+1)
-                .arg(h.p.x()-m_origin.x(),0,'f',3).arg(h.p.y()-m_origin.y(),0,'f',3);
-    if(h.d>0) t+=QString("\n%1 %2").arg(QChar(0xD8)).arg(h.d,0,'f',3);
+                .arg(Unites::nb(h.p.x()-m_origin.x())).arg(Unites::nb(h.p.y()-m_origin.y()));
+    if(h.d>0) t+=QString("\n%1 %2").arg(QChar(0xD8)).arg(Unites::nb(h.d));
     m_lblSelected->setText(t);
 }
 
@@ -2405,8 +2425,8 @@ void CadViewWidget::syncOriginFields()
     if(!m_spOx || !m_spOy) return;
     m_spOx->blockSignals(true); m_spOy->blockSignals(true);
     // En I, le champ repart à 0 (prêt pour le prochain décalage)
-    m_spOx->setValue(m_iOx && m_iOx->isChecked() ? 0.0 : m_origin.x());
-    m_spOy->setValue(m_iOy && m_iOy->isChecked() ? 0.0 : m_origin.y());
+    m_spOx->setValue(m_iOx && m_iOx->isChecked() ? 0.0 : Unites::aff(m_origin.x()));
+    m_spOy->setValue(m_iOy && m_iOy->isChecked() ? 0.0 : Unites::aff(m_origin.y()));
     m_spOx->blockSignals(false); m_spOy->blockSignals(false);
 }
 
@@ -2430,9 +2450,9 @@ void CadViewWidget::setInch(bool on)
     if(on==m_inch) return;
     m_inch=on;
     scaleDocument(on ? 25.4 : 1.0/25.4);
-    if(m_lblUnit) m_lblUnit->setText(on ? "INCH" + QString(QChar(0x2192)) + "MM" : "MM");
-    emit statusMessage(on ? "Dessin en pouces : converti en mm (x25,4)"
-                          : "Dessin en mm (conversion annul"+QString(QChar(0xE9))+"e)");
+    if(m_lblUnit) m_lblUnit->setText(on ? "INCH" : "MM");          // unité du dessin
+    emit statusMessage(on ? QString::fromUtf8("Dessin en pouces")
+                          : QString::fromUtf8("Dessin en mm"));
 }
 
 void CadViewWidget::scaleDocument(double k)

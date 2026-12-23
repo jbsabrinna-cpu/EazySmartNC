@@ -2,6 +2,7 @@
 //  contoureditor.cpp — Éditeur de contour EazyNC
 // ═══════════════════════════════════════════════════════════════
 #include "contoureditor.h"
+#include "unites.h"
 #include "translator.h"
 #include <QWheelEvent>
 #include <QMouseEvent>
@@ -303,15 +304,15 @@ void ContourEditor::buildUi()
     connect(m_view, &ContourEditorView::cursorMoved, this, [this](QPointF p){
         m_lastCursor = QPointF(p.x(), -p.y());  // coordonnées réelles
         m_lblCoords->setText(QString("X: %1   Y: %2")
-                                 .arg(p.x(),8,'f',3).arg(-p.y(),8,'f',3));
+                                 .arg(Unites::nb(p.x()),8).arg(Unites::nb(-p.y()),8));
     });
     // Clic droit sur la vue → injecter les coordonnées dans X/Y
     m_view->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_view, &QWidget::customContextMenuRequested, this, [this](const QPoint &vp){
         QPointF sp = m_view->mapToScene(vp);
         double rx = sp.x(), ry = -sp.y();
-        if(m_fldX){ m_fldX->setText(QString::number(rx,'f',3)); }
-        if(m_fldY){ m_fldY->setText(QString::number(ry,'f',3)); }
+        if(m_fldX){ m_fldX->setText(Unites::nb(rx)); }
+        if(m_fldY){ m_fldY->setText(Unites::nb(ry)); }
         if(m_btnIX) m_btnIX->setChecked(false);
         if(m_btnIY) m_btnIY->setChecked(false);
         if(m_fldPR) m_fldPR->clear();
@@ -691,6 +692,7 @@ void ContourEditor::buildForm(ContourElement::Type t)
     if(m_fldX)        { m_fldX->setFocus(); m_fldX->selectAll(); }
     else if(m_fldLen) { m_fldLen->setFocus(); m_fldLen->selectAll(); }
     else if(m_fldR)   { m_fldR->setFocus();  m_fldR->selectAll(); }
+    Unites::adapterTextes(this);                       // pouces : « mm » -> « in »
 }
 
 // Garde buildParams vide pour compatibilité
@@ -799,7 +801,8 @@ bool ContourEditor::lireFormulaire(ContourElement &e, QString &err) const
     QPointF ref;  const bool aRef = pointAvant(pos, ref);
 
     // Lecture d'un nombre : "" = vide ; "12,5" accepté
-    auto nb = [&](QLineEdit *f, double &v, bool &vide) -> bool {
+    // longueur = true : valeur dans l'unité affichée (mm ou pouces) -> mm ; false : angle
+    auto nb = [&](QLineEdit *f, double &v, bool &vide, bool longueur = true) -> bool {
         vide = true; v = 0.0;
         if (!f) return true;
         QString t = f->text().trimmed();
@@ -807,6 +810,7 @@ bool ContourEditor::lireFormulaire(ContourElement &e, QString &err) const
         t.replace(',', '.');
         bool ok = false; v = t.toDouble(&ok);
         if (!ok) { err = QString::fromUtf8("valeur invalide : « %1 »").arg(f->text()); return false; }
+        if (longueur) v = Unites::mm(v);
         vide = false; return true;
     };
 
@@ -825,8 +829,8 @@ bool ContourEditor::lireFormulaire(ContourElement &e, QString &err) const
     }
     default: {
         double x, y, pr, pa, len, an; bool vx, vy, vpr, vpa, vlen, van;
-        if (!nb(m_fldX,x,vx) || !nb(m_fldY,y,vy) || !nb(m_fldPR,pr,vpr) || !nb(m_fldPA,pa,vpa)
-            || !nb(m_fldLEN,len,vlen) || !nb(m_fldAN,an,van))
+        if (!nb(m_fldX,x,vx) || !nb(m_fldY,y,vy) || !nb(m_fldPR,pr,vpr) || !nb(m_fldPA,pa,vpa,false)
+            || !nb(m_fldLEN,len,vlen) || !nb(m_fldAN,an,van,false))
             return false;
         double fx, fy;
         const bool ix = m_btnIX && m_btnIX->isChecked();
@@ -1074,7 +1078,7 @@ void ContourEditor::onListDoubleClicked(int row)
 void ContourEditor::populateForm(const ContourElement &el)
 {
     auto setFld = [](QLineEdit *f, double v){
-        if(f) f->setText(QString::number(v,'f',3));   // 0 affiché : un champ vide voudrait dire « inchangé »
+        if(f) f->setText(Unites::nb(v));   // 0 affiché : un champ vide voudrait dire « inchangé » (mm ou pouces)
     };
     switch(el.type){
     case ContourElement::L:
@@ -1099,7 +1103,7 @@ void ContourEditor::populateForm(const ContourElement &el)
         }
         break;
     case ContourElement::CHF:
-        if(m_fldLen) m_fldLen->setText(QString::number(el.longueur,'f',3));
+        if(m_fldLen) m_fldLen->setText(Unites::nb(el.longueur));
         break;
     case ContourElement::RND:
         setFld(m_fldR, el.r);
@@ -1337,11 +1341,11 @@ void ContourEditor::majEtat()
                 y0 = qMin(y0, q.y()); y1 = qMax(y1, q.y());
             }
         QStringList hors;
-        auto fmt = [](double v){ return QString::number(v, 'f', 3).replace('.', ','); };
-        if (x0 < m_xMin - 0.01) hors << QString::fromUtf8("X− de %1 mm").arg(fmt(m_xMin - x0));
-        if (x1 > m_xMax + 0.01) hors << QString::fromUtf8("X+ de %1 mm").arg(fmt(x1 - m_xMax));
-        if (y0 < m_yMin - 0.01) hors << QString::fromUtf8("Y− de %1 mm").arg(fmt(m_yMin - y0));
-        if (y1 > m_yMax + 0.01) hors << QString::fromUtf8("Y+ de %1 mm").arg(fmt(y1 - m_yMax));
+        auto fmt = [](double v){ return Unites::nb(v) + " " + Unites::lg(); };
+        if (x0 < m_xMin - 0.01) hors << QString::fromUtf8("X− de %1").arg(fmt(m_xMin - x0));
+        if (x1 > m_xMax + 0.01) hors << QString::fromUtf8("X+ de %1").arg(fmt(x1 - m_xMax));
+        if (y0 < m_yMin - 0.01) hors << QString::fromUtf8("Y− de %1").arg(fmt(m_yMin - y0));
+        if (y1 > m_yMax + 0.01) hors << QString::fromUtf8("Y+ de %1").arg(fmt(y1 - m_yMax));
         if (!hors.isEmpty())
             msg << QString::fromUtf8("Le contour sort du brut : %1").arg(hors.join(", "));
     }
@@ -1363,8 +1367,8 @@ void ContourEditor::majEtat()
     } else {
         m_lblEtat->setStyleSheet("font-size:12px;font-weight:700;color:#ffb040;background:transparent;");
         m_lblEtat->setText(QString::fromUtf8("Contour ouvert\ndépart X%1 Y%2\nfin    X%3 Y%4")
-                               .arg(R.start.x(),0,'f',3).arg(R.start.y(),0,'f',3)
-                               .arg(R.cur.x(),0,'f',3).arg(R.cur.y(),0,'f',3));
+                               .arg(Unites::nb(R.start.x()), Unites::nb(R.start.y()),
+                                    Unites::nb(R.cur.x()), Unites::nb(R.cur.y())));
     }
 }
 

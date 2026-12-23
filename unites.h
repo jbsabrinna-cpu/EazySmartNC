@@ -26,6 +26,7 @@
 #include <QLineEdit>
 #include <QAbstractButton>
 #include <QDoubleSpinBox>
+#include <QComboBox>
 
 namespace Unites {
 
@@ -58,6 +59,17 @@ inline int lireUniteCnc12()
     if (!m.hasMatch()) return 0;
     const int v = m.captured(1).toInt();
     return (v == 20 || v == 21) ? v : 0;
+}
+
+// Les valeurs lues dans CNC12 (positions, avance) sont-elles en pouces ?
+inline bool cncPouces() { return uniteCnc12() == 20; }
+// Texte d'unité de la machine (CNC12) : mm/min -> in/min… si la machine est en pouces
+inline QString texteCnc(QString t)
+{
+    if (!cncPouces()) return t;
+    t.replace(QLatin1String("mm/min"), QLatin1String("in/min")).replace(QLatin1String("(mm)"), QLatin1String("(in)"))
+     .replace(QLatin1String("mm/m"), QLatin1String("in/m"));
+    return t;
 }
 
 // Le G-code sort-il en pouces ?
@@ -98,6 +110,22 @@ inline Stock stockEnMm(Stock s, double k)
 //  En pouces, les valeurs sont converties à l'ouverture d'un bloc
 //  (mm → pouces) et à l'enregistrement (pouces → mm).
 constexpr double PIEDS_PAR_METRE = 3.280839895;
+
+// Texte d'une cote (en mm) dans l'unité affichée : 3 décimales en mm, 4 en pouces
+inline QString nb(double mm, int decMm = 3)
+{
+    return pouces() ? QString::number(mm / MM_PAR_POUCE, 'f', decMm + 1) : QString::number(mm, 'f', decMm);
+}
+inline QString lg() { return pouces() ? QStringLiteral("in") : QStringLiteral("mm"); }
+
+// Valeur lue dans une case (unité affichée) -> mm. Si elle correspond encore à
+// l'ancienne valeur mm (affichée arrondie), l'ancienne est gardée exacte.
+inline double lireMm(double affiche, double ancienMm)
+{
+    if (!pouces()) return affiche;
+    if (std::fabs(ancienMm / MM_PAR_POUCE - affiche) <= std::max(6e-5, std::fabs(affiche) * 1e-5)) return ancienMm;
+    return affiche * MM_PAR_POUCE;
+}
 
 // mm (ou mm/min, mm/tr, mm/dent) → unité affichée
 inline double aff(double mm) { return pouces() ? mm / MM_PAR_POUCE : mm; }
@@ -141,19 +169,22 @@ inline QJsonObject convertirBloc(const QJsonObject &o, bool versAffichage, bool 
             return ancien.toDouble();
         return affiche / facteurAff;
     };
+    // Affichage : 4 décimales en pouces (la valeur mm exacte est gardée au retour)
+    auto arr = [](double v, double pas) { return std::round(v / pas) * pas; };
     QJsonObject r = o;
     for (auto it = r.begin(); it != r.end(); ++it) {
         if (!clesLongueur().contains(it.key()) || !it.value().isDouble()) continue;
         if (!versAffichage && origineMm)
             it.value() = versMm(it.value().toDouble(), origineMm->value(it.key()), 1.0 / MM_PAR_POUCE, 6e-5);
         else
-            it.value() = it.value().toDouble() * f;
+            it.value() = versAffichage ? arr(it.value().toDouble() * f, 1e-4) : it.value().toDouble() * f;
     }
     if (r.value("spindleByVc").toBool() && r.value("spindleVal").isDouble()) {
         if (!versAffichage && origineMm && origineMm->value("spindleByVc").toBool())
             r["spindleVal"] = versMm(r.value("spindleVal").toDouble(), origineMm->value("spindleVal"), PIEDS_PAR_METRE, 6e-3);
         else
-            r["spindleVal"] = r.value("spindleVal").toDouble() * fVc;
+            r["spindleVal"] = versAffichage ? arr(r.value("spindleVal").toDouble() * fVc, 1e-2)
+                                            : r.value("spindleVal").toDouble() * fVc;
     }
     auto tableau = [&](const char *cle, std::initializer_list<const char *> champs) {
         if (!r.value(cle).isArray()) return;
@@ -166,7 +197,8 @@ inline QJsonObject convertirBloc(const QJsonObject &o, bool versAffichage, bool 
             for (const char *c : champs) {
                 if (!e.value(c).isDouble()) continue;
                 if (!versAffichage && origineMm) e[c] = versMm(e.value(c).toDouble(), eo.value(c), 1.0 / MM_PAR_POUCE, 6e-5);
-                else                             e[c] = e.value(c).toDouble() * f;
+                else                             e[c] = versAffichage ? arr(e.value(c).toDouble() * f, 1e-4)
+                                                                      : e.value(c).toDouble() * f;
             }
             a[i] = e;
         }
@@ -209,6 +241,10 @@ inline void adapterTextes(QWidget *racine)
             const QString t = texte(e->placeholderText()); if (t != e->placeholderText()) e->setPlaceholderText(t);
         } else if (auto *b = qobject_cast<QAbstractButton *>(w)) {
             const QString t = texte(b->text()); if (t != b->text()) b->setText(t);
+        } else if (auto *c = qobject_cast<QComboBox *>(w)) {
+            for (int i = 0; i < c->count(); ++i) {
+                const QString t = texte(c->itemText(i)); if (t != c->itemText(i)) c->setItemText(i, t);
+            }
         }
         const QString tt = texte(w->toolTip()); if (tt != w->toolTip()) w->setToolTip(tt);
     }
@@ -226,7 +262,7 @@ inline void preparerSpins(QWidget *racine, bool enPouces)
         }
         const int dec = sb->property("decOrig").toInt();
         const QString suf = sb->property("sufOrig").toString();
-        const bool longueur = suf.contains(QLatin1String("mm"));
+        const bool longueur = suf.contains(QLatin1String("mm")) || sb->property("longueur").toBool();
         if (enPouces && longueur) {
             sb->setDecimals(suf.contains('/') ? 1 : qMax(dec, 4));     // avances : 0,1 in/min ; cotes : 0,0001 in
             QString s2 = suf;

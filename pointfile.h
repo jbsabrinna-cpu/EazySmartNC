@@ -8,6 +8,7 @@
 //  mode Point/Ligne/Grille/Cercle/Tableau. Les points de toutes les
 //  entrées sont concaténés pour former la liste finale.
 // ═══════════════════════════════════════════════════════════════
+#include "unites.h"
 #include <QString>
 #include <QVector>
 #include <QJsonObject>
@@ -81,10 +82,10 @@ struct PatternEntry
 
     QString label() const {
         switch (mode) {
-        case ModePoint:   return QString("Point (%1, %2)").arg(ptX).arg(ptY);
+        case ModePoint:   return QString("Point (%1, %2)").arg(Unites::nb(ptX)).arg(Unites::nb(ptY));
         case ModeLigne:   return QString("Ligne — %1 pts").arg(ligneNb);
         case ModeGrille:  return QString("Grille %1×%2").arg(grilleNbX).arg(grilleNbY);
-        case ModeCercle:  return QString("Cercle Ø%1 — %2 pts").arg(cercleRayon*2).arg(cercleNb);
+        case ModeCercle:  return QString("Cercle Ø%1 — %2 pts").arg(Unites::nb(cercleRayon*2)).arg(cercleNb);
         case ModeTableau: return QString("Tableau — %1 pts").arg(tableauPts.size());
         case ModeCadre:   return QString("Cadre %1×%2").arg(cadreNbX).arg(cadreNbY);
         }

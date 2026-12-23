@@ -18,6 +18,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QPointF>
+#include "unites.h"
 
 // ───────────────────────────────────────────────────────────────
 //  ContourElement
@@ -121,7 +122,7 @@ inline QString ContourElement::summary() const
     // Le contour = la géométrie de la pièce seulement (comme les cotes du
     // plan). Avance, correction RL/RR/R0, surépaisseurs, approche/sortie et
     // profondeurs se règlent dans le bloc, jamais dans le .cnt.
-    auto fc = [](double v){ return QString::number(v,'f',3); };
+    auto fc = [](double v){ return Unites::nb(v); };            // mm ou pouces (Configuration → Unités)
     switch(type){
     case L:   return QString("L  X%1  Y%2").arg(fc(x2)).arg(fc(y2));
     case CHF: return QString("CHF  %1").arg(fc(longueur));

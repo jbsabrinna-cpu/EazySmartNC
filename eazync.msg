@@ -11024,3 +11024,39 @@
 [*]
  fr: "Restent en mm pour l'instant : table d'outils, éditeur de contours (.cnt), fichiers de points, DXF et usinage 3D. Le pas des tarauds est en mm (pouce : 25,4 / filets par pouce)."
  en: "Still in mm for now: tool table, contour editor (.cnt), point files, DXF and 3D machining. Tap pitch is in mm (inch: 25.4 / threads per inch)."
+
+[*]
+ fr: "Position pièce (in) · clic sur l'axe pour l'origine"
+ en: "Workpiece position (in) · click the axis for the datum"
+
+[*]
+ fr: "Position pièce (in)"
+ en: "Workpiece position (in)"
+
+[*]
+ fr: "Dessin en pouces (écrit dans le DXF)"
+ en: "Drawing in inches (stated in the DXF)"
+
+[*]
+ fr: "DXF sans unité : lu en pouces (bouton mm/inch pour changer)"
+ en: "DXF without units: read in inches (mm/inch button to change)"
+
+[*]
+ fr: "DXF sans unité : lu en mm (bouton mm/inch pour changer)"
+ en: "DXF without units: read in mm (mm/inch button to change)"
+
+[*]
+ fr: "Dessin en pouces"
+ en: "Drawing in inches"
+
+[*]
+ fr: "Dessin en mm"
+ en: "Drawing in mm"
+
+[*]
+ fr: "Table d'outils, contours, fichiers de points, convertisseur DXF et usinage 3D suivent aussi l'unité. Un DXF sans unité écrite est lu dans l'unité choisie. Le pas des tarauds reste en mm (pouce : 25,4 / filets par pouce)."
+ en: "Tool table, contours, point files, DXF converter and 3D machining also follow the units. A DXF with no units stated is read in the chosen units. Tap pitch stays in mm (inch: 25.4 / threads per inch)."
+[*]
+ fr: "Dessin en mm : converti en pouces"
+ en: "Drawing in mm: converted to inches"
+

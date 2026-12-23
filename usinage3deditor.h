@@ -149,6 +149,9 @@ private:
     void cacherCouches();
     QDoubleSpinBox *m_zBas = nullptr, *m_decoupe = nullptr;
     double m_zBasModele = 0.0;             // Z bas dans le repère du STEP
+    bool   m_pouce = false;                // champs affichés en pouces (Configuration → Unités)
+    double vm(const QDoubleSpinBox *s) const;   // valeur d'une case de cote -> mm
+    void   affPouces(std::initializer_list<QDoubleSpinBox *> cases);   // mm -> pouces à l'affichage
     // origine pièce + brut
     QButtonGroup *m_grpOrig = nullptr;
     QComboBox *m_refOrig = nullptr, *m_zOrig = nullptr, *m_modeBrut = nullptr;

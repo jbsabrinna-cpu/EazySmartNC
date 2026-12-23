@@ -41,6 +41,7 @@
 #include <QEvent>
 #include <QFileInfo>
 #include "pointfile.h"
+#include "unites.h"
 #include "pointspreviewwidget.h"
 #include "pntfilebrowserdialog.h"
 
@@ -372,9 +373,9 @@ private:
         QVector<PointEntry> pts = m_file.entries[idx].generate();
         m_ptsTable->setRowCount(pts.size());
         for (int i = 0; i < pts.size(); ++i) {
-            m_ptsTable->setItem(i, 0, new QTableWidgetItem(QString::number(pts[i].x, 'f', 3)));
-            m_ptsTable->setItem(i, 1, new QTableWidgetItem(QString::number(pts[i].y, 'f', 3)));
-            m_ptsTable->setItem(i, 2, new QTableWidgetItem(QString::number(pts[i].z, 'f', 3)));
+            m_ptsTable->setItem(i, 0, new QTableWidgetItem(Unites::nb(pts[i].x)));   // mm ou pouces
+            m_ptsTable->setItem(i, 1, new QTableWidgetItem(Unites::nb(pts[i].y)));
+            m_ptsTable->setItem(i, 2, new QTableWidgetItem(Unites::nb(pts[i].z)));
         }
     }
 
@@ -383,7 +384,8 @@ private:
         m_loading = true;
         const PatternEntry &e = m_file.entries[idx];
         m_formStack->setCurrentIndex((int)e.mode);
-        auto setT = [](QLineEdit *le, double v){ if (le) le->setText(QString::number(v,'f',3)); };
+        auto setT = [](QLineEdit *le, double v){ if (le) le->setText(Unites::nb(v)); };            // cotes (mm ou pouces)
+        auto setA = [](QLineEdit *le, double v){ if (le) le->setText(QString::number(v,'f',3)); };  // angles
         switch (e.mode) {
         case PatternEntry::ModePoint:
             setT(m_ptX, e.ptX); setT(m_ptY, e.ptY); setT(m_ptZ, e.ptZ);
@@ -397,12 +399,12 @@ private:
             setT(m_gOX, e.grilleOX); setT(m_gOY, e.grilleOY); setT(m_gOZ, e.grilleOZ);
             setT(m_gPasX, e.grillePasX); setT(m_gPasY, e.grillePasY);
             m_gNbX->setValue(e.grilleNbX); m_gNbY->setValue(e.grilleNbY);
-            setT(m_gAngle, e.grilleAngle);
+            setA(m_gAngle, e.grilleAngle);
             break;
         case PatternEntry::ModeCercle:
             setT(m_cCX, e.cercleCX); setT(m_cCY, e.cercleCY); setT(m_cZ, e.cercleZ);
             setT(m_cDiam, e.cercleRayon * 2.0);
-            setT(m_cAngDep, e.cercleAngDep); setT(m_cAngInc, e.cercleAngInc);
+            setA(m_cAngDep, e.cercleAngDep); setA(m_cAngInc, e.cercleAngInc);
             m_cNb->setValue(e.cercleNb);
             break;
         case PatternEntry::ModeTableau:
@@ -411,9 +413,10 @@ private:
             setT(m_frOX, e.cadreOX); setT(m_frOY, e.cadreOY); setT(m_frOZ, e.cadreOZ);
             setT(m_frPasX, e.cadrePasX); setT(m_frPasY, e.cadrePasY);
             m_frNbX->setValue(e.cadreNbX); m_frNbY->setValue(e.cadreNbY);
-            setT(m_frAngle, e.cadreAngle);
+            setA(m_frAngle, e.cadreAngle);
             break;
         }
+        Unites::adapterTextes(this);                   // pouces : « mm » -> « in »
         m_loading = false;
     }
 
@@ -475,33 +478,35 @@ private slots:
         if (idx < 0 || idx >= m_file.entries.size()) return;
         m_currentEntry = idx;
         PatternEntry &e = m_file.entries[idx];
-        auto val = [](QLineEdit *le){ return le ? le->text().toDouble() : 0.0; };
+        auto val = [](QLineEdit *le){ return le ? QString(le->text()).replace(',', '.').toDouble() : 0.0; };
+        // cote affichée (mm ou pouces) -> mm ; une valeur inchangée garde sa valeur mm exacte
+        auto lg = [&](QLineEdit *le, double ancien){ return Unites::lireMm(val(le), ancien); };
         switch (e.mode) {
         case PatternEntry::ModePoint:
-            e.ptX = val(m_ptX); e.ptY = val(m_ptY); e.ptZ = val(m_ptZ);
+            e.ptX = lg(m_ptX, e.ptX); e.ptY = lg(m_ptY, e.ptY); e.ptZ = lg(m_ptZ, e.ptZ);
             break;
         case PatternEntry::ModeLigne:
-            e.ligneP1X = val(m_lP1X); e.ligneP1Y = val(m_lP1Y);
-            e.lignePas = val(m_lPas);
+            e.ligneP1X = lg(m_lP1X, e.ligneP1X); e.ligneP1Y = lg(m_lP1Y, e.ligneP1Y);
+            e.lignePas = lg(m_lPas, e.lignePas);
             e.ligneNb  = m_lNb->value();
             break;
         case PatternEntry::ModeGrille:
-            e.grilleOX = val(m_gOX); e.grilleOY = val(m_gOY); e.grilleOZ = val(m_gOZ);
-            e.grillePasX = val(m_gPasX); e.grillePasY = val(m_gPasY);
+            e.grilleOX = lg(m_gOX, e.grilleOX); e.grilleOY = lg(m_gOY, e.grilleOY); e.grilleOZ = lg(m_gOZ, e.grilleOZ);
+            e.grillePasX = lg(m_gPasX, e.grillePasX); e.grillePasY = lg(m_gPasY, e.grillePasY);
             e.grilleNbX = m_gNbX->value(); e.grilleNbY = m_gNbY->value();
             e.grilleAngle = val(m_gAngle);
             break;
         case PatternEntry::ModeCercle:
-            e.cercleCX = val(m_cCX); e.cercleCY = val(m_cCY); e.cercleZ = val(m_cZ);
-            e.cercleRayon = val(m_cDiam) / 2.0;
+            e.cercleCX = lg(m_cCX, e.cercleCX); e.cercleCY = lg(m_cCY, e.cercleCY); e.cercleZ = lg(m_cZ, e.cercleZ);
+            e.cercleRayon = lg(m_cDiam, e.cercleRayon * 2.0) / 2.0;
             e.cercleAngDep = val(m_cAngDep); e.cercleAngInc = val(m_cAngInc);
             e.cercleNb = m_cNb->value();
             break;
         case PatternEntry::ModeTableau:
             break;
         case PatternEntry::ModeCadre:
-            e.cadreOX = val(m_frOX); e.cadreOY = val(m_frOY); e.cadreOZ = val(m_frOZ);
-            e.cadrePasX = val(m_frPasX); e.cadrePasY = val(m_frPasY);
+            e.cadreOX = lg(m_frOX, e.cadreOX); e.cadreOY = lg(m_frOY, e.cadreOY); e.cadreOZ = lg(m_frOZ, e.cadreOZ);
+            e.cadrePasX = lg(m_frPasX, e.cadrePasX); e.cadrePasY = lg(m_frPasY, e.cadrePasY);
             e.cadreNbX = m_frNbX->value(); e.cadreNbY = m_frNbY->value();
             e.cadreAngle = val(m_frAngle);
             break;

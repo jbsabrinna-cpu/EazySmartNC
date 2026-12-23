@@ -1,6 +1,7 @@
 #pragma execution_character_set("utf-8")
 #include "dossiers.h"
 #include "usinage3deditor.h"
+#include "unites.h"
 #include "progression.h"
 #include "modeusin_widget.h"
 #include "tooldatabase.h"
@@ -274,7 +275,7 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
     connect(m_zBas, &QDoubleSpinBox::valueChanged, this, [this](double v){
         if (m_chargement) return;
         const QJsonArray o = m_d["origine"].toArray();
-        m_zBasModele = v + (o.size() == 3 ? o[2].toDouble() : 0.0);
+        m_zBasModele = (m_pouce ? v * Unites::MM_PAR_POUCE : v) + (o.size() == 3 ? o[2].toDouble() : 0.0);
     });
 
     // ── ORIGINE PIÈCE ET BRUT ─────────────────────────────────
@@ -446,9 +447,11 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
             if (m_opCour < 0 || m_opCour >= m_ops.size()) return;
             QJsonObject o = m_ops[m_opCour].toObject();
             bool ok = false;
-            const double deb = QInputDialog::getDouble(this, titre, texte,
-                (typeZone(o) == type) ? o.value("debordRelief").toDouble(defaut) : defaut, -5.0, 20.0, 1, &ok);
+            const double ancien = (typeZone(o) == type) ? o.value("debordRelief").toDouble(defaut) : defaut;
+            const double debAff = QInputDialog::getDouble(this, titre, Unites::texte(texte),
+                Unites::aff(ancien), Unites::aff(-5.0), Unites::aff(20.0), m_pouce ? 3 : 1, &ok);
             if (!ok) return;
+            const double deb = Unites::lireMm(debAff, ancien);         // affiché -> mm
             o.remove("facesZone"); o.remove("contoursZone"); o.remove("zoneRelief");
             o["zoneAuto"] = type; o["debordRelief"] = deb;
             m_ops[m_opCour] = o;
@@ -903,16 +906,18 @@ void Usinage3DEditor::majInfoFonds()
         const int nc = opc["contoursZone"].toArray().size(), nf = opc["facesZone"].toArray().size();
         if (m_infoZoneOp)
             m_infoZoneOp->setText(!typeZone(opc).isEmpty()
-                                  ? QString::fromUtf8("%1 (automatique), débord %2 mm").arg(nomZone(typeZone(opc))).arg(opc["debordRelief"].toDouble(1.0))
+                                  ? QString::fromUtf8("%1 (automatique), débord %2 mm").arg(nomZone(typeZone(opc))).arg(Unites::nb(opc["debordRelief"].toDouble(1.0)))
                                   : nc + nf == 0 ? QString::fromUtf8("toute la pièce — cliquez des faces dans la vue 3D pour la limiter")
                                                : QString::fromUtf8("%1 face(s), %2 contour(s) — clic dans la vue 3D : ajouter / retirer").arg(nf).arg(nc));
+        if (m_infoZoneOp) m_infoZoneOp->setText(Unites::texte(m_infoZoneOp->text()));   // mm -> in
         s += QString::fromUtf8("   —   %1 opération(s)").arg(m_ops.size());
         const QJsonArray zfa = m_d["zFondsAuto"].toArray();
         if (!zfa.isEmpty()) {
             const QJsonArray o = m_d["origine"].toArray();
             const double oz = o.size() == 3 ? o[2].toDouble() : 0.0;
             QStringList zl;
-            for (const QJsonValue &v : zfa) zl << QString::number(v.toDouble() - oz, 'f', 2);
+            for (const QJsonValue &v : zfa) zl << (m_pouce ? QString::number((v.toDouble() - oz) / Unites::MM_PAR_POUCE, 'f', 3)
+                                                          : QString::number(v.toDouble() - oz, 'f', 2));
             s += QString::fromUtf8("\n%1 fond(s) plat(s) trouvé(s), en orange dans la vue — Z %2 (vidés entièrement en finition)")
                      .arg(zfa.size()).arg(zl.join(" / "));
         }
@@ -934,6 +939,8 @@ void Usinage3DEditor::setModeleBlk(const QJsonObject &m)
 void Usinage3DEditor::charger(const QJsonObject &d)
 {
     m_chargement = true;
+    m_pouce = Unites::pouces();
+    Unites::preparerSpins(this, m_pouce);                 // décimales et « in » avant les valeurs
     m_d = d;
     // opérations (ancien bloc : converti) ; les anciennes clés d'outil sortent du bloc
     m_ops = Usinage3DGenerator::operations(d);
@@ -951,6 +958,7 @@ void Usinage3DEditor::charger(const QJsonObject &d)
     m_bZp->setValue(d["brutZp"].toDouble(1.0)); m_bZm->setValue(d["brutZm"].toDouble(3.0));
     m_bL->setValue(d["brutL"].toDouble(220.0)); m_bW->setValue(d["brutW"].toDouble(70.0));
     m_bH->setValue(d["brutH"].toDouble(15.0));
+    affPouces({m_bSx, m_bSy, m_bZp, m_bZm, m_bL, m_bW, m_bH});
     m_opCour = -1;
     m_chargement = false;
     effacerChemin(QString::fromUtf8("« Valider » pour calculer et voir le chemin outil de ce bloc"));
@@ -960,6 +968,7 @@ void Usinage3DEditor::charger(const QJsonObject &d)
     majOrigine();
     m_selAJour = true;
     if (m_tmrVue) m_tmrVue->start(50);
+    Unites::adapterTextes(this);                          // pouces : « mm » -> « in »
 }
 
 QJsonObject Usinage3DEditor::donnees() const
@@ -973,9 +982,11 @@ QJsonObject Usinage3DEditor::donnees() const
     d["origRef"]      = m_refOrig->currentIndex();
     d["origZ"]        = m_zOrig->currentIndex();
     d["brutMode"]     = m_modeBrut->currentIndex();
-    d["brutSx"] = m_bSx->value(); d["brutSy"] = m_bSy->value();
-    d["brutZp"] = m_bZp->value(); d["brutZm"] = m_bZm->value();
-    d["brutL"]  = m_bL->value();  d["brutW"]  = m_bW->value(); d["brutH"] = m_bH->value();
+    // cases en pouces -> mm (une valeur inchangée garde sa valeur exacte)
+    auto lg = [&](const char *k, const QDoubleSpinBox *s) {
+        d[k] = m_pouce ? Unites::lireMm(s->value(), m_d.value(k).toDouble(s->value() * Unites::MM_PAR_POUCE)) : s->value(); };
+    lg("brutSx", m_bSx); lg("brutSy", m_bSy); lg("brutZp", m_bZp); lg("brutZm", m_bZm);
+    lg("brutL", m_bL); lg("brutW", m_bW); lg("brutH", m_bH);
     if (blkFige()) {                      // origine et brut : ceux du BLK FORM figé
         d["fichier"] = m_blk["fichier"];
         for (const char *k : {"orient", "origMode", "origPoint", "origRef3", "origPos", "origRef", "origZ", "brutMode",
@@ -1117,6 +1128,19 @@ QJsonObject Usinage3DEditor::opDepuisChamps(const QJsonObject &base) const
     o["zBas"] = m_zBas->value();
     o["zBasModele"] = m_zBasModele;
     o["decoupeSous"] = m_decoupe->value();
+    if (m_pouce) {                     // pouces affichés -> mm (valeurs inchangées : exactes)
+        for (const char *k : {"passe", "surepLat", "avanceFinCt", "rEntreeCt", "surepFond", "pas", "passeProf",
+                              "seuilReprise", "avance", "avPlongee", "zBas", "decoupeSous"}) {
+            if (!o.value(k).isDouble()) continue;
+            const double v = o.value(k).toDouble();
+            o[k] = base.value(k).isDouble() ? Unites::lireMm(v, base.value(k).toDouble()) : v * Unites::MM_PAR_POUCE;
+        }
+        if (o.value("modeS").toInt() == 1) {           // Vc : SFM -> m/min
+            const double v = o.value("s").toDouble(), anc = base.value("s").toDouble(-1);
+            o["s"] = (base.value("modeS").toInt() == 1 && std::fabs(anc * Unites::PIEDS_PAR_METRE - v) <= 0.01)
+                         ? anc : v / Unites::PIEDS_PAR_METRE;
+        }
+    }
     return o;
 }
 
@@ -1194,6 +1218,18 @@ void Usinage3DEditor::chargerOp(const QJsonObject &op)
     }
     m_chargement = false;
     majCalculs();
+    // mm -> pouces à l'affichage : seulement les cases que cette opération vient de remplir
+    if (ct)      affPouces({m_passeEb, m_surepLat, m_avFinCt, m_rEntreeCt});
+    else if (eb) affPouces({m_passeEb, m_surepLat, m_surepFond});
+    else         affPouces({m_passeFin, m_pasFin, m_passeProf, m_seuilReprise});
+    affPouces({c.f, c.fp, m_zBas});
+    affPouces({m_decoupe});
+    if (m_pouce && c.ms->currentIndex() == 1) {        // Vc : m/min -> SFM
+        const bool ch = m_chargement; m_chargement = true;
+        c.s->setValue(c.s->value() * Unites::PIEDS_PAR_METRE);
+        m_chargement = ch;
+    }
+    if (m_pouce) majCalculs();
 }
 
 void Usinage3DEditor::choisirOperation(int i)
@@ -1352,7 +1388,8 @@ void Usinage3DEditor::majCalculs()
         const double D = td ? td->Routil * 2.0 : 0.0;
         const int z = td ? td->nbDents : 0;
         double S = c->s->value();
-        if (c->ms->currentIndex() == 1) S = D > 0 ? c->s->value() * 1000.0 / (M_PI * D) : 0.0;
+        const double vcMmin = m_pouce ? c->s->value() / Unites::PIEDS_PAR_METRE : c->s->value();   // SFM -> m/min
+        if (c->ms->currentIndex() == 1) S = D > 0 ? vcMmin * 1000.0 / (M_PI * D) : 0.0;
         auto F = [&](QDoubleSpinBox *v, QComboBox *m) -> double {
             switch (m->currentIndex()) {
             case 1: return v->value() * S;                       // Fu mm/tr
@@ -1364,7 +1401,7 @@ void Usinage3DEditor::majCalculs()
         if (S <= 0) txt = "→ choisir l'outil (Ø) pour calculer S";
         else {
             const double f = F(c->f, c->mf), fp = F(c->fp, c->mfp);
-            txt = QString("→ S %1 tr/min   F %2 mm/min   F plongée %3 mm/min")
+            txt = Unites::texte(QString("→ S %1 tr/min   F %2 mm/min   F plongée %3 mm/min"))
                       .arg(qRound(S)).arg(f > 0 ? QString::number(qRound(f)) : "?")
                       .arg(fp > 0 ? QString::number(qRound(fp)) : "?");
             if ((c->mf->currentIndex() == 2 || c->mfp->currentIndex() == 2) && z <= 0)
@@ -1416,9 +1453,9 @@ void Usinage3DEditor::majOrigine()
             m_d["brutMin"] = QJsonArray{mn.x(), mn.y(), mn.z()};
             m_d["brutMax"] = QJsonArray{mx.x(), mx.y(), mx.z()};
             const bool av = m_chargement; m_chargement = true;
-            m_zBas->setValue(m_zBasModele - om.z());
+            m_zBas->setValue(m_pouce ? (m_zBasModele - om.z()) / Unites::MM_PAR_POUCE : m_zBasModele - om.z());
             m_chargement = av;
-            auto f = [](double v){ return QString::number(v, 'f', 2); };
+            auto f = [this](double v){ return m_pouce ? QString::number(v / Unites::MM_PAR_POUCE, 'f', 3) : QString::number(v, 'f', 2); };
             QString piece;
             if (pa.size() == 3 && pb.size() == 3)
                 piece = QString::fromUtf8("   Pièce %1 × %2 × %3 mm").arg(f(pb[0].toDouble() - pa[0].toDouble()),
@@ -1429,6 +1466,7 @@ void Usinage3DEditor::majOrigine()
                 .arg(f(a[0].toDouble() - o[0].toDouble()), f(b[0].toDouble() - o[0].toDouble()),
                      f(a[1].toDouble() - o[1].toDouble()), f(b[1].toDouble() - o[1].toDouble()),
                      f(a[2].toDouble() - o[2].toDouble()), f(b[2].toDouble() - o[2].toDouble())));
+            m_infoBrut->setText(Unites::texte(m_infoBrut->text()));   // mm -> in
         }
         if (!m_chargement) emit dataChanged();
         return;
@@ -1451,14 +1489,14 @@ void Usinage3DEditor::majOrigine()
     double pMin[3], pMax[3], bMin[3], bMax[3];
     for (int i = 0; i < 3; ++i) { pMin[i] = mi[i].toDouble(); pMax[i] = ma[i].toDouble(); }
     if (!fixe) {
-        const double s[3] = {m_bSx->value(), m_bSy->value(), 0.0};
+        const double s[3] = {vm(m_bSx), vm(m_bSy), 0.0};
         for (int i = 0; i < 2; ++i) { bMin[i] = pMin[i] - s[i]; bMax[i] = pMax[i] + s[i]; }
-        bMin[2] = pMin[2] - m_bZm->value(); bMax[2] = pMax[2] + m_bZp->value();
+        bMin[2] = pMin[2] - vm(m_bZm); bMax[2] = pMax[2] + vm(m_bZp);
     } else {
         const double cx = (pMin[0] + pMax[0]) / 2, cy = (pMin[1] + pMax[1]) / 2;
-        bMin[0] = cx - m_bL->value() / 2; bMax[0] = cx + m_bL->value() / 2;
-        bMin[1] = cy - m_bW->value() / 2; bMax[1] = cy + m_bW->value() / 2;
-        bMax[2] = pMax[2] + m_bZp->value(); bMin[2] = bMax[2] - m_bH->value();
+        bMin[0] = cx - vm(m_bL) / 2; bMax[0] = cx + vm(m_bL) / 2;
+        bMin[1] = cy - vm(m_bW) / 2; bMax[1] = cy + vm(m_bW) / 2;
+        bMax[2] = pMax[2] + vm(m_bZp); bMin[2] = bMax[2] - vm(m_bH);
     }
     const int pos = m_grpOrig->checkedId() > 0 ? m_grpOrig->checkedId() : 7;
     const double *rMin = m_refOrig->currentIndex() == 0 ? bMin : pMin;
@@ -1473,10 +1511,10 @@ void Usinage3DEditor::majOrigine()
 
     // Z bas affiché dans le repère pièce
     const bool av = m_chargement; m_chargement = true;
-    m_zBas->setValue(m_zBasModele - o[2]);
+    m_zBas->setValue(m_pouce ? (m_zBasModele - o[2]) / Unites::MM_PAR_POUCE : m_zBasModele - o[2]);
     m_chargement = av;
 
-    auto f = [](double v){ return QString::number(v, 'f', 2); };
+    auto f = [this](double v){ return m_pouce ? QString::number(v / Unites::MM_PAR_POUCE, 'f', 3) : QString::number(v, 'f', 2); };
     m_infoBrut->setText(QString::fromUtf8(
         "Brut %1 × %2 × %3 mm   —   dans le repère pièce :  X %4 / %5   Y %6 / %7   Z %8 / %9\n"
         "Pièce :  X %10 / %11   Y %12 / %13   Z %14 / %15")
@@ -1485,6 +1523,7 @@ void Usinage3DEditor::majOrigine()
         .arg(f(bMin[2] - o[2]), f(bMax[2] - o[2]),
              f(pMin[0] - o[0]), f(pMax[0] - o[0]), f(pMin[1] - o[1]), f(pMax[1] - o[1]),
              f(pMin[2] - o[2]), f(pMax[2] - o[2])));
+    m_infoBrut->setText(Unites::texte(m_infoBrut->text()));   // mm -> in
     if (!m_chargement) emit dataChanged();
 }
 
@@ -1786,18 +1825,18 @@ void Usinage3DEditor::majChampsFin()
     const int T = m_outilFin ? m_outilFin->text().trimmed().toInt(&ok) : 0;
     if (ok && T > 0) {
         if (const ToolData *td = ToolDatabase::instance().toolByT(T)) {
-            const double r = td->Routil, p = m_pasFin->value();
+            const double r = td->Routil, p = vm(m_pasFin);
             if (r > 0) {
                 if (td->toolType == ToolData::Boule) {
                     const double h = (p * 0.5 < r) ? r - std::sqrt(r * r - p * p * 0.25) : r;
-                    t = QString::fromUtf8("crête ≈ %1 mm").arg(QLocale().toString(h, 'f', h < 0.01 ? 4 : 3));
+                    t = QString::fromUtf8("crête ≈ %1 %2").arg(Unites::nb(h, h < 0.01 ? 4 : 3), Unites::lg());
                     // Z constant : l'écart n'est tenu que sur les parois ; sur un dessus
                     // peu pentu les couches s'écartent beaucoup (le plat n'est pas usiné)
                     if (s == 0 || s == 2)
                         t += QString::fromUtf8(" sur les parois — dessus peu pentu : bien plus (mixte conseillé)");
                     else if (hypo && m_angleSep)
-                        t += QString::fromUtf8(" partout (parois : pas Z auto %1 mm)")
-                                 .arg(QLocale().toString(p * std::sin(qDegreesToRadians(m_angleSep->value())), 'f', 3));
+                        t += QString::fromUtf8(" partout (parois : pas Z auto %1 %2)")
+                                 .arg(Unites::nb(p * std::sin(qDegreesToRadians(m_angleSep->value()))), Unites::lg());
                 } else {
                     t = (p < 2.0 * r) ? QString::fromUtf8("fraise plate : passes jointives")
                                       : QString::fromUtf8("pas plus grand que l'outil !");
@@ -1891,4 +1930,18 @@ void Usinage3DEditor::effacerChemin(const QString &etat)
     m_cheminCoupe.clear(); m_cheminRapide.clear();
     m_cheminAffiche = false;
     if (m_infoChemin) m_infoChemin->setText(etat);
+}
+
+// ── Pouces (Configuration → Unités) ─────────────────────────────
+double Usinage3DEditor::vm(const QDoubleSpinBox *s) const
+{
+    return m_pouce ? s->value() * Unites::MM_PAR_POUCE : s->value();
+}
+void Usinage3DEditor::affPouces(std::initializer_list<QDoubleSpinBox *> cases)
+{
+    if (!m_pouce) return;
+    const bool ch = m_chargement; m_chargement = true;
+    for (QDoubleSpinBox *s : cases)
+        if (s) s->setValue(s->value() / Unites::MM_PAR_POUCE);
+    m_chargement = ch;
 }

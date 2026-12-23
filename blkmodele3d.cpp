@@ -17,6 +17,7 @@
 #include <QButtonGroup>
 #include <QComboBox>
 #include <QDoubleSpinBox>
+#include "unites.h"
 #include <QFileDialog>
 #include <QFileInfo>
 #include <QMessageBox>
@@ -458,8 +459,9 @@ void BlkModele3DWidget::miseEnPlace()
     auto *form = new QFormLayout;
     auto champ = [this, &dlg](const char *cle, double defaut, double maxi) {
         auto *s = new ChampPoint;
-        s->setRange(0, maxi); s->setDecimals(2); s->setSuffix(" mm");
-        s->setValue(m_d[QString::fromLatin1(cle)].toDouble(defaut));
+        // mm ou pouces (Configuration → Unités) ; m_d reste en mm
+        s->setRange(0, maxi); s->setDecimals(Unites::pouces() ? 4 : 2); s->setSuffix(" " + Unites::lg());
+        s->setValue(Unites::aff(m_d[QString::fromLatin1(cle)].toDouble(defaut)));
         s->setButtonSymbols(QAbstractSpinBox::NoButtons);
         s->setStyleSheet("QDoubleSpinBox{font-size:12pt;color:#0000CC;background:#FFFFFF;padding:2px 6px;"
                          "border:1px solid #909090;border-radius:3px;}");
@@ -568,10 +570,10 @@ void BlkModele3DWidget::miseEnPlace()
             int a, sg; axeModele(nouv, k, a, sg);
             int ka = k; for (int j = 0; j < 3; ++j) if (anc.m[j][a] != 0) ka = j;
             m_d[QString::fromLatin1(cf[k])] = f[ka];
-            bf[k]->blockSignals(true); bf[k]->setValue(f[ka]); bf[k]->blockSignals(false);
+            bf[k]->blockSignals(true); bf[k]->setValue(Unites::aff(f[ka])); bf[k]->blockSignals(false);
             if (k < 2 && ka < 2) {
                 m_d[QString::fromLatin1(cs[k])] = s[ka];
-                bs[k]->blockSignals(true); bs[k]->setValue(s[ka]); bs[k]->blockSignals(false);
+                bs[k]->blockSignals(true); bs[k]->setValue(Unites::aff(s[ka])); bs[k]->blockSignals(false);
             }
         }
         m_d["orient"] = nouv.json();
@@ -675,7 +677,8 @@ void BlkModele3DWidget::miseEnPlace()
 
     // Brut
     auto lier = [=, &dlg](QDoubleSpinBox *s, const char *cle){
-        connect(s, &QDoubleSpinBox::valueChanged, &dlg, [=](double x){ m_d[QString::fromLatin1(cle)] = x; change(); });
+        connect(s, &QDoubleSpinBox::valueChanged, &dlg, [=](double x){
+            m_d[QString::fromLatin1(cle)] = Unites::lireMm(x, m_d[QString::fromLatin1(cle)].toDouble()); change(); });
     };
     lier(sx, "brutSx"); lier(sy, "brutSy"); lier(zp, "brutZp"); lier(zm, "brutZm");
     lier(sL, "brutL"); lier(sW, "brutW"); lier(sH, "brutH");
@@ -685,8 +688,8 @@ void BlkModele3DWidget::miseEnPlace()
             m_d["brutMode"] = 0;
             calculer(doc, pMin, pMax, o, bMin, bMax);
             m_d["brutFixeInit"] = true;
-            sL->setValue(std::ceil(bMax[0] - bMin[0])); sW->setValue(std::ceil(bMax[1] - bMin[1]));
-            sH->setValue(std::ceil(bMax[2] - bMin[2]));
+            sL->setValue(Unites::aff(std::ceil(bMax[0] - bMin[0]))); sW->setValue(Unites::aff(std::ceil(bMax[1] - bMin[1])));
+            sH->setValue(Unites::aff(std::ceil(bMax[2] - bMin[2])));
         }
         m_d["brutMode"] = f ? 1 : 0; majBrutVisible(); change();
     });

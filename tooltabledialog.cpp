@@ -2,6 +2,7 @@
 #include "dossiers.h"
 #include "tooltabledialog.h"
 #include "translator.h"
+#include "unites.h"
 
 #include <utility>
 #include <QTableView>
@@ -166,7 +167,7 @@ QVariant ToolTableModel::headerData(int section, Qt::Orientation ori, int role) 
         "R bec mm", "R ép. mm", "Angle °", "R pointe mm",
         "Dents", "DL mm", "DR mm"
     };
-    return (section < hdrs.size()) ? QVariant(trf(hdrs[section])) : QVariant{};
+    return (section < hdrs.size()) ? QVariant(Unites::texte(trf(hdrs[section]))) : QVariant{};
 }
 
 QVariant ToolTableModel::data(const QModelIndex &idx, int role) const
@@ -206,8 +207,9 @@ QVariant ToolTableModel::data(const QModelIndex &idx, int role) const
 
     if (role != Qt::DisplayRole && role != Qt::EditRole) return {};
 
+    // cotes en mm ou en pouces (Configuration → Unités)
     auto fmt = [](double v, int dec = 3) -> QString {
-        return v > 1e-9 ? QString::number(v, 'f', dec) : QString("—");
+        return v > 1e-9 ? Unites::nb(v, dec) : QString("—");
     };
 
     switch (col) {
@@ -227,11 +229,11 @@ QVariant ToolTableModel::data(const QModelIndex &idx, int role) const
                    ? QString::number(d.AnglePointe,'f',1)+"°"
                    : QString("—");
     case ColRayonPointe: return d.rayonPointe > 1e-9
-                   ? QString::number(d.rayonPointe,'f',3)
+                   ? Unites::nb(d.rayonPointe)
                    : QString("—");
     case ColNbDents:     return d.nbDents > 0 ? QVariant(d.nbDents) : QVariant("—");
-    case ColDL:          return d.DL != 0.0 ? QString::number(d.DL,'f',3) : QString("");
-    case ColDR:          return d.DR != 0.0 ? QString::number(d.DR,'f',3) : QString("");
+    case ColDL:          return d.DL != 0.0 ? Unites::nb(d.DL) : QString("");
+    case ColDR:          return d.DR != 0.0 ? Unites::nb(d.DR) : QString("");
     }
     return {};
 }
@@ -257,19 +259,19 @@ bool ToolTableModel::setData(const QModelIndex &idx, const QVariant &value, int 
     case ColDescription: d.description  = value.toString();  break;
     case ColType:        d.toolType     = ToolData::toolTypeFromIndex(value.toInt()); break;
     case ColRoutil: {
-        d.Routil = value.toDouble();
+        d.Routil = Unites::lireMm(value.toDouble(), d.Routil);
         // Ø se met à jour
         emit dataChanged(index(idx.row(),ColDiametre), index(idx.row(),ColDiametre), {Qt::DisplayRole});
         break;
     }
-    case ColLu:          d.Lu          = value.toDouble(); break;
-    case ColRoutil2:     d.Routil2     = value.toDouble(); break;
-    case ColREpaulement: d.REpaulement = value.toDouble(); break;
+    case ColLu:          d.Lu          = Unites::lireMm(value.toDouble(), d.Lu); break;
+    case ColRoutil2:     d.Routil2     = Unites::lireMm(value.toDouble(), d.Routil2); break;
+    case ColREpaulement: d.REpaulement = Unites::lireMm(value.toDouble(), d.REpaulement); break;
     case ColAnglePointe: d.AnglePointe = value.toDouble(); break;
-    case ColRayonPointe: d.rayonPointe = value.toDouble(); break;
+    case ColRayonPointe: d.rayonPointe = Unites::lireMm(value.toDouble(), d.rayonPointe); break;
     case ColNbDents:     d.nbDents     = value.toInt();    break;
-    case ColDL:          d.DL          = value.toDouble(); break;
-    case ColDR:          d.DR          = value.toDouble(); break;
+    case ColDL:          d.DL          = Unites::lireMm(value.toDouble(), d.DL); break;
+    case ColDR:          d.DR          = Unites::lireMm(value.toDouble(), d.DR); break;
     default: return false;
     }
 
@@ -613,16 +615,17 @@ void ToolTableDialog::onSelectionChanged()
     if (!has) { m_lblInfo->setText("Sélectionnez un outil"); return; }
 
     const ToolData &d = m_model->toolAt(row);
-    QString info = QString("T%1  ·  %2  ·  %3  ·  Ø=%4 mm  ·  R=%5 mm")
+    const QString u = Unites::lg();
+    QString info = QString("T%1  ·  %2  ·  %3  ·  Ø=%4 %6  ·  R=%5 %6")
                        .arg(d.T)
                        .arg(d.description.isEmpty() ? "—" : d.description)
                        .arg(trf(ToolData::toolTypeName(d.toolType)))
-                       .arg(d.Routil*2.0, 0,'f',2)
-                       .arg(d.Routil,     0,'f',3);
-    if (d.Long > 0)    info += QString("  ·  H CNC12=%1 mm").arg(d.Long,0,'f',2);
+                       .arg(Unites::nb(d.Routil*2.0, 2))
+                       .arg(Unites::nb(d.Routil), u);
+    if (d.Long > 0)    info += QString("  ·  H CNC12=%1 %2").arg(Unites::nb(d.Long, 2), u);
     if (d.nbDents > 0) info += trf(QString::fromUtf8("  ·  %1 dents")).arg(d.nbDents);
-    if (d.DL != 0.0)   info += QString("  ·  DL=%1").arg(d.DL,0,'f',3);
-    if (d.DR != 0.0)   info += QString("  ·  DR=%1").arg(d.DR,0,'f',3);
+    if (d.DL != 0.0)   info += QString("  ·  DL=%1").arg(Unites::nb(d.DL));
+    if (d.DR != 0.0)   info += QString("  ·  DR=%1").arg(Unites::nb(d.DR));
     m_lblInfo->setText(info);
 
     // Charge l'outil sélectionné dans le formulaire de droite.
@@ -836,17 +839,17 @@ void ToolPreviewWidget::paintEvent(QPaintEvent *)
         p.drawText(QRectF(0, y - 8, xg, 16), Qt::AlignRight | Qt::AlignVCenter, t);
     };
     auto droite = [&](double y, const QString &t) { p.drawText(QPointF(xd, y + 4), t); };
-    if (m_L > Lu)   droite(yAt(Htot) + 8, QString("L = %1").arg(m_L, 0, 'f', 1));
-    if (m_rQueue > 0) gauche(yAt((Htot + Lu) / 2), QString("Rq = %1").arg(m_rQueue, 0, 'f', 2));
-    droite((yAt(Lu) + yTip) / 2, QString("Lu = %1").arg(Lu, 0, 'f', 1));
+    if (m_L > Lu)   droite(yAt(Htot) + 8, QString("L = %1").arg(Unites::nb(m_L, 1)));
+    if (m_rQueue > 0) gauche(yAt((Htot + Lu) / 2), QString("Rq = %1").arg(Unites::nb(m_rQueue, 2)));
+    droite((yAt(Lu) + yTip) / 2, QString("Lu = %1").arg(Unites::nb(Lu, 1)));
     if (Lc < Lu) {
-        droite(yCut + 4, QString("Lc = %1").arg(Lc, 0, 'f', 1));
-        if (m_rEpaul > 0) gauche((yAt(Lu) + yCut) / 2, QString("Rep = %1").arg(m_rEpaul, 0, 'f', 2));
+        droite(yCut + 4, QString("Lc = %1").arg(Unites::nb(Lc, 1)));
+        if (m_rEpaul > 0) gauche((yAt(Lu) + yCut) / 2, QString("Rep = %1").arg(Unites::nb(m_rEpaul, 2)));
     }
-    if (m_Lpince > 0) droite(yAt(m_Lpince) - 4, QString("Lsp = %1").arg(m_Lpince, 0, 'f', 1));
-    gauche((yCut + yTip) / 2, QString("R = %1").arg(R, 0, 'f', 2));
+    if (m_Lpince > 0) droite(yAt(m_Lpince) - 4, QString("Lsp = %1").arg(Unites::nb(m_Lpince, 1)));
+    gauche((yCut + yTip) / 2, QString("R = %1").arg(Unites::nb(R, 2)));
     if (m_R2 > 0 && m_type != ToolData::Boule && m_type != ToolData::Foret)
-        gauche(yTip - 4, QString("R2 = %1").arg(m_R2, 0, 'f', 2));
+        gauche(yTip - 4, QString("R2 = %1").arg(Unites::nb(m_R2, 2)));
     if (m_nbDents > 0) p.drawText(QPointF(margin, margin - 8), QString("Z = %1").arg(m_nbDents));
     if (m_type == ToolData::Conique || m_type == ToolData::Foret)
         gauche(yTip - 4, QString::fromUtf8("%1°").arg(m_anglePointe > 1.0 ? m_anglePointe : (m_type == ToolData::Conique ? 90.0 : 118.0), 0, 'f', 0));
@@ -1078,15 +1081,15 @@ void ToolTableDialog::buildFormPanel()
         for (const QPointF &q : p) { if (q.y() <= rPointe + 1e-3) lc = q.x(); else break; }
         double lu = p.last().x();                            // où le corps atteint la queue
         for (const QPointF &q : p) if (q.y() >= rMax - 1e-3) { lu = q.x(); break; }
-        m_fR->setText(QString::number(rPointe, 'f', 3));
-        m_fLcoupe->setText(QString::number(lc, 'f', 2));
-        m_fLu->setText(QString::number(lu, 'f', 2));
-        m_fRayonQueue->setText(QString::number(rMax, 'f', 3));
-        if (m_fLong->text().toDouble() <= 0) m_fLong->setText(QString::number(p.last().x(), 'f', 2));
+        m_fR->setText(Unites::nb(rPointe));
+        m_fLcoupe->setText(Unites::nb(lc, 2));
+        m_fLu->setText(Unites::nb(lu, 2));
+        m_fRayonQueue->setText(Unites::nb(rMax));
+        if (m_fLong->text().toDouble() <= 0) m_fLong->setText(Unites::nb(p.last().x(), 2));
         majLblForme();
         if (m_fPreview) m_fPreview->setForme(m_profilForm);
         QString detail;
-        for (const QPointF &q : p) detail += QString("  h %1  Ø %2\n").arg(q.x(), 0, 'f', 2).arg(2 * q.y(), 0, 'f', 3);
+        for (const QPointF &q : p) detail += QString("  h %1  Ø %2\n").arg(Unites::nb(q.x(), 2), Unites::nb(2 * q.y()));
         QMessageBox::information(this, QString::fromUtf8("Forme depuis STL"),
             QString::fromUtf8("Forme lue (%1 points), de la pointe vers la queue :\n\n%2\nVérifie les champs puis Valider.")
                 .arg(p.size()).arg(detail));
@@ -1120,24 +1123,26 @@ void ToolTableDialog::buildFormPanel()
         d.toolType      = (ToolData::ToolType)m_fType->currentIndex();
         // Longueur physique de l'outil : propre à EazyNC, jamais envoyée
         // à CNC12 (la hauteur H reste celle mesurée par CNC12).
-        d.Ltotale       = m_fLong->text().toDouble();
-        d.Routil        = m_fR->text().toDouble();
-        d.LsousPince    = m_fLsousPince->text().toDouble();
-        d.Lu            = m_fLu->text().toDouble();
-        d.Lcoupe        = m_fLcoupe->text().toDouble();
-        d.rayonQueue    = m_fRayonQueue->text().toDouble();
+        // cotes affichées (mm ou pouces) -> mm ; une valeur inchangée garde sa valeur exacte
+        auto lg = [](QLineEdit *f, double ancien) { return Unites::lireMm(f->text().replace(',', '.').toDouble(), ancien); };
+        d.Ltotale       = lg(m_fLong, d.Ltotale);
+        d.Routil        = lg(m_fR, d.Routil);
+        d.LsousPince    = lg(m_fLsousPince, d.LsousPince);
+        d.Lu            = lg(m_fLu, d.Lu);
+        d.Lcoupe        = lg(m_fLcoupe, d.Lcoupe);
+        d.rayonQueue    = lg(m_fRayonQueue, d.rayonQueue);
         d.profil        = m_profilForm;
-        d.Routil2       = m_fR2->text().toDouble();
-        d.REpaulement   = m_fREpaulement->text().toDouble();
+        d.Routil2       = lg(m_fR2, d.Routil2);
+        d.REpaulement   = lg(m_fREpaulement, d.REpaulement);
         d.AnglePointe   = m_fAnglePointe->text().toDouble();
-        d.rayonPointe   = m_fRayonPointe->text().toDouble();
+        d.rayonPointe   = lg(m_fRayonPointe, d.rayonPointe);
         d.angleRampe    = m_fAngleRampe->text().toDouble();
-        d.pitch         = m_fPitch->text().toDouble();
+        d.pitch         = lg(m_fPitch, d.pitch);
         d.nbDents       = m_fNbDents->text().toInt();
-        d.DL            = m_fDL->text().toDouble();
-        d.DR            = m_fDR->text().toDouble();
+        d.DL            = lg(m_fDL, d.DL);
+        d.DR            = lg(m_fDR, d.DR);
         d.jaugeMode     = qBound(0, m_fJauge->currentIndex(), 3);
-        d.jaugeValeur   = d.jaugeMode == 3 ? qMax(0.0, m_fJaugeVal->text().toDouble()) : 0.0;
+        d.jaugeValeur   = d.jaugeMode == 3 ? qMax(0.0, lg(m_fJaugeVal, d.jaugeValeur)) : 0.0;
         // Longueur : CNC12 en est maître (macro M6) -> on garde sa valeur
         ToolDatabase::instance().save();
         bool versCnc = false;
@@ -1156,16 +1161,16 @@ void ToolTableDialog::buildFormPanel()
     //  le dessin dynamique de l'outil (façon BrutPreviewWidget).
     auto refreshPreview = [this]{
         if (!m_fPreview) return;
-        m_fPreview->setProfil(m_fLong->text().toDouble(), m_fRayonQueue->text().toDouble(),
-                              m_fREpaulement->text().toDouble(), m_fLsousPince->text().toDouble());
+        m_fPreview->setProfil(Unites::mm(m_fLong->text().toDouble()), Unites::mm(m_fRayonQueue->text().toDouble()),
+                              Unites::mm(m_fREpaulement->text().toDouble()), Unites::mm(m_fLsousPince->text().toDouble()));
         m_fPreview->setTool(
             (ToolData::ToolType)m_fType->currentIndex(),
-            m_fR->text().toDouble(),
-            m_fR2->text().toDouble(),
-            m_fLu->text().toDouble(),
-            m_fLcoupe->text().toDouble(),
+            Unites::mm(m_fR->text().toDouble()),
+            Unites::mm(m_fR2->text().toDouble()),
+            Unites::mm(m_fLu->text().toDouble()),
+            Unites::mm(m_fLcoupe->text().toDouble()),
             m_fAnglePointe->text().toDouble(),
-            m_fRayonPointe->text().toDouble(),
+            Unites::mm(m_fRayonPointe->text().toDouble()),
             m_fNbDents->text().toInt());
     };
     for (QLineEdit *le : { m_fR, m_fR2, m_fLu, m_fLcoupe,
@@ -1191,7 +1196,7 @@ void ToolTableDialog::majJauge()
     m_fJaugeVal->setEnabled(mode != 0);
     if (!libre) {
         const double v = mode == 1 ? R : mode == 2 ? qMax(0.0, R - R2) : 0.0;
-        m_fJaugeVal->setText(mode == 0 ? QString() : QString::number(v, 'f', 3));
+        m_fJaugeVal->setText(mode == 0 ? QString() : QString::number(v, 'f', Unites::pouces() ? 4 : 3));   // R, R2 déjà affichés
     }
     if (mode == 2 && R2 <= 1e-9)
         m_fJaugeVal->setToolTip(QString::fromUtf8("R2 vide : renseigner le rayon de bec (R2) de la grande avance"));
@@ -1209,7 +1214,7 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     if (!m_formPanel) return;
     m_currentT = t.T;   // mémorise l'outil chargé (par son T, stable au tri)
     auto numOrEmpty = [](double v, int dec = 3) -> QString {
-        return v > 1e-9 ? QString::number(v, 'f', dec) : QString();
+        return v > 1e-9 ? Unites::nb(v, dec) : QString();              // mm ou pouces
     };
     m_fT->setText(QString::number(t.T));
     m_fNom->setText(t.description);
@@ -1219,7 +1224,7 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fLong->setReadOnly(m_lectureSeule);
     m_fLong->setToolTip(QString::fromUtf8("Longueur physique de l'outil (n'est pas envoyée à CNC12 : "
                                           "la hauteur H reste celle mesurée par CNC12)"));
-    m_fR->setText(QString::number(t.Routil, 'f', 3));
+    m_fR->setText(Unites::nb(t.Routil));
 
     m_fLsousPince->setText(numOrEmpty(t.LsousPince));
     m_fLu->setText(numOrEmpty(t.Lu));
@@ -1238,9 +1243,9 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fPitch->setText(numOrEmpty(t.pitch));
     m_fNbDents->setText(t.nbDents > 0 ? QString::number(t.nbDents) : QString());
 
-    m_fDL->setText(t.DL != 0.0 ? QString::number(t.DL, 'f', 3) : QString());
-    m_fDR->setText(t.DR != 0.0 ? QString::number(t.DR, 'f', 3) : QString());
-    m_fJaugeVal->setText(t.jaugeMode == 3 ? QString::number(t.jaugeValeur, 'f', 3) : QString());
+    m_fDL->setText(t.DL != 0.0 ? Unites::nb(t.DL) : QString());
+    m_fDR->setText(t.DR != 0.0 ? Unites::nb(t.DR) : QString());
+    m_fJaugeVal->setText(t.jaugeMode == 3 ? Unites::nb(t.jaugeValeur) : QString());
     m_fJauge->setCurrentIndex(qBound(0, t.jaugeMode, 3));
     majJauge();
 
@@ -1249,6 +1254,7 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
         m_fPreview->setTool(t.toolType, t.Routil, t.Routil2,
                             t.Lu, t.Lcoupe,
                             t.AnglePointe, t.rayonPointe, t.nbDents);
+    Unites::adapterTextes(m_formPanel);                // pouces : « mm » -> « in »
 }
 
 // ═══════════════════════════════════════════════════════════════
