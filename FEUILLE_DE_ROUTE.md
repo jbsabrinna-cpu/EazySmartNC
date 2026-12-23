@@ -99,7 +99,7 @@ Une case cochée = fonction faite **et validée sur la machine**.
 - [x] Saisie en pouces dans les blocs et le BLK FORM (cotes, avances in/min, in/tr, in/dent, Vc en SFM) ; programmes toujours enregistrés en mm, valeurs non modifiées gardées exactes
 - [x] Pouces aussi dans : table d'outils, éditeur de contours (.cnt), fichiers de points, DXF ($INSUNITS, sinon $MEASUREMENT, sinon l'unité choisie), usinage 3D
 - [ ] À tester encore en pouces : éditeur de fichiers de points, arcs de poches/contours dans la simulation
-- [ ] Unités en pouces : cotes, avances IPM, vitesse de coupe en SFM (S = SFM × 12 / (π × D)), avance par dent en pouces, table d'outils, contours, points, DXF
+- [x] Unités en pouces : cotes, avances IPM, vitesse de coupe en SFM (S = SFM × 12 / (π × D)), avance par dent en pouces, table d'outils, contours, points, DXF
 - [x] Configuration → Unités : Automatique (lit v300_DefaultUnitsOfMeasure de CNC12 : 20 = pouces, 21 = mm) / Millimètres / Pouces
 - [x] Taraudage : toutes les normes (ISO M et MF, UNC, UNF, UNEF, BSW, BSF, G, Rc, NPT, NPS, Pg), pas pouce = 25,4 / filets par pouce
 - [ ] Unité enregistrée dans chaque programme (BLK FORM), alerte si elle diffère de celle de CNC12
