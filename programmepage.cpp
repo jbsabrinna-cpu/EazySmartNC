@@ -21,6 +21,7 @@
 #include "cadimporter.h"
 #include "contour3d.h"
 #include "translator.h"
+#include "unites.h"
 #include "contoureditor.h"
 #include "pocherectgenerator.h"   // architecture Strategy : cycle poche rect
 #include "surfacagegenerator.h"   // cycle surfaçage (233)
@@ -809,6 +810,67 @@ static void clearDirectPositionFields(FraisageTrouData &d)
     d.cercleNbPts = 4;
 }
 
+// ── Sortie en pouces (Configuration → Unités) ───────────────────
+//  Tout est calculé en mm ; en pouces, le G-code est converti ici :
+//  cotes X Y Z I J K R Q ÷ 25,4 (4 décimales), F en pouces/min,
+//  G21 → G20, et lignes de brut « :::: X- = … » (lues par CNC12).
+//  Rien ne change dans les commentaires entre parenthèses ni après « ; ».
+static QString pouce(double mm, int dec)
+{
+    QString t = QString::number(mm / Unites::MM_PAR_POUCE, 'f', dec);
+    if (t.contains('.')) { while (t.endsWith('0')) t.chop(1); if (t.endsWith('.')) t += '0'; }
+    if (t == "-0.0") t = "0.0";
+    return t;
+}
+static void convertirPouces(QVector<GCodeLine> &lines)
+{
+    static const QRegularExpression reBrut(R"(=\s*(-?\d+(?:\.\d+)?))");
+    static const QRegularExpression reG21(R"(\bG0*21\b)");
+    static const QRegularExpression reG68(R"(\bG68\b)");
+    for (GCodeLine &l : lines) {
+        if (l.type == GCodeLine::Comment || l.type == GCodeLine::Blank || l.code.isEmpty()) continue;
+        if (l.code.contains(QLatin1String("::::"))) {            // brut au format Intercon
+            QString out; int p = 0;
+            auto it = reBrut.globalMatch(l.code);
+            while (it.hasNext()) {
+                const auto m = it.next();
+                out += l.code.mid(p, m.capturedStart(1) - p) + pouce(m.captured(1).toDouble(), 4);
+                p = m.capturedEnd(1);
+            }
+            l.code = out + l.code.mid(p);
+            continue;
+        }
+        const QString &c = l.code;
+        const bool g68 = reG68.match(c).hasMatch();             // R = angle de rotation
+        QString out; int k = 0; const int n = c.size(); int prof = 0;
+        while (k < n) {
+            const QChar ch = c[k];
+            if (ch == '(') { ++prof; out += ch; ++k; continue; }
+            if (ch == ')') { if (prof) --prof; out += ch; ++k; continue; }
+            if (ch == ';' && !prof) { out += c.mid(k); break; }
+            const QChar u = ch.toUpper();
+            const bool lettre = !prof && u.isLetter() && (k == 0 || !c[k - 1].isLetter());
+            const bool longueur = QStringLiteral("XYZIJKQ").contains(u) || (u == 'R' && !g68);
+            if (lettre && (longueur || u == 'F')) {
+                int a = k + 1; while (a < n && c[a] == ' ') ++a;
+                int b = a; if (b < n && (c[b] == '-' || c[b] == '+')) ++b;
+                while (b < n && (c[b].isDigit() || c[b] == '.')) ++b;
+                bool ok = false; const double v = c.mid(a, b - a).toDouble(&ok);
+                if (b > a && ok) {
+                    out += c.mid(k, a - k) + pouce(v, 4);
+                    k = b; continue;
+                }
+            }
+            out += ch; ++k;
+        }
+        l.code = out;
+        if (reG21.match(l.code).hasMatch()) {
+            l.code.replace(reG21, QStringLiteral("G20"));
+            if (l.comment.contains(QLatin1String("millim"), Qt::CaseInsensitive)) l.comment = QStringLiteral("Unites : pouces");
+        }
+    }
+}
+
 // ── Commentaires du G-code dans la langue de l'utilisateur ──────
 //  Tous les textes entre parenthèses et les commentaires des lignes
 //  passent par le dictionnaire (rien à faire en français).
@@ -1467,6 +1529,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
         }
     }
     zMaxMachine(lines);
+    if (Unites::pouces()) convertirPouces(lines);
     traduireGCode(lines);
     return lines;
 }
@@ -4416,7 +4479,10 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
             // « M8×1.25 » (ou « pas 1.25 ») au lieu d'un Ø0.0 sans intérêt
             const QString nom = b.data["tarTaraud"].toString();
             const double pas  = b.data["tarPas"].toDouble();
-            QString t = nom.isEmpty() ? QString("pas %1").arg(pas) : QString::fromUtf8("%1×%2").arg(nom).arg(pas);
+            // métrique gros pas : « M8×1.25 » ; autres normes : la désignation seule (« 1/4-20 UNC »)
+            static const QRegularExpression reMgros(R"(^M\d+(\.\d+)?$)");
+            QString t = nom.isEmpty() ? QString("pas %1").arg(pas)
+                      : reMgros.match(nom).hasMatch() ? QString::fromUtf8("%1×%2").arg(nom).arg(pas) : nom;
             if (b.data["tarGauche"].toBool()) t += QString::fromUtf8(" à gauche");
             dim = QString("  %1  Z%2").arg(t)
                       .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);

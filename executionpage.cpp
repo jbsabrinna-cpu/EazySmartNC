@@ -2,6 +2,7 @@
 #include <QVector3D>
 #include <QFontMetrics>
 #include "executionpage.h"
+#include "unites.h"
 #include "iconesection.h"
 #include "sim3dwidget.h"
 #include "simulationpage.h"
@@ -590,6 +591,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
     {
         double x = 0, y = 0, z = 0, f = 1000, t = 0;
         int mode = 0;
+        const double rapide = 5000.0 / Unites::facteurMm(lignes);   // mm/min ou pouces/min
         for (int i = 0; i < lignes.size(); ++i) {
             const GCodeLine &l = lignes[i];
             if (l.type != GCodeLine::Comment && l.type != GCodeLine::Blank && !l.code.isEmpty()
@@ -623,7 +625,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
                 }
                 if (bouge && !g28) {
                     const double d = std::sqrt((nx - x) * (nx - x) + (ny - y) * (ny - y) + (nz - z) * (nz - z));
-                    t += d / (mode == 0 ? 5000.0 : f) * 60.0;
+                    t += d / (mode == 0 ? rapide : f) * 60.0;
                     x = nx; y = ny; z = nz;
                 }
             }

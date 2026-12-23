@@ -1,6 +1,7 @@
 #pragma execution_character_set("utf-8")
 
 #include "uniteditor.h"
+#include "taraudsnormes.h"
 
 #include <QLineEdit>
 // Case d'avance en rapide : « F-rapide » écrit dans la case (gras, figée)
@@ -1069,14 +1070,12 @@ void UnitEditor::setupTrouTab()
     {
         auto *s0 = sepLine(); auto *l0 = secLabel("TARAUDAGE");
         form->addRow(s0); form->addRow(l0);
+        // 23/12/2026 : toutes les normes, métriques et pouces (Tarauds::normes())
+        m_tarNorme = new QComboBox;
+        for (const auto &n : Tarauds::normes()) m_tarNorme->addItem(trf(n.titre), n.code);
         m_tarTaraud = new QComboBox;
-        const QList<QPair<QString, double>> iso = {
-            {"M3", 0.5}, {"M4", 0.7}, {"M5", 0.8}, {"M6", 1.0}, {"M8", 1.25}, {"M10", 1.5},
-            {"M12", 1.75}, {"M14", 2.0}, {"M16", 2.0}, {"M18", 2.5}, {"M20", 2.5},
-            {"M22", 2.5}, {"M24", 3.0} };
-        for (const auto &t : iso)
-            m_tarTaraud->addItem(trf(QString::fromUtf8("%1 × %2 (pas ISO)")).arg(t.first).arg(t.second), t.second);
-        m_tarTaraud->addItem(trf(QString::fromUtf8("Pas libre (pas fin…)")), 0.0);
+        m_tarTaraud->setMaxVisibleItems(20);
+        remplirTarauds(0);
         m_tarPas = new QLineEdit("1.25"); m_tarPas->setPlaceholderText("mm");
         m_tarGauche = new QCheckBox(QString::fromUtf8("Pas à gauche (G74, broche M4)"));
         m_tarPasse = new QLineEdit("0"); m_tarPasse->setPlaceholderText(QString::fromUtf8("mm — 0 = d'un coup"));
@@ -1085,16 +1084,26 @@ void UnitEditor::setupTrouTab()
             "CNC12 : potentiomètre d'avance et FEED HOLD inactifs pendant le taraudage."));
         info->setWordWrap(true);
         info->setStyleSheet("color:#6a6f78;font-size:12px;");
+        form->addRow("Norme", m_tarNorme);
         form->addRow("Taraud", m_tarTaraud);
         form->addRow("Pas de vis", m_tarPas);
         form->addRow("", m_tarGauche);
         form->addRow(QString::fromUtf8("Profondeur par passe (brise-copeaux)"), m_tarPasse);
         form->addRow(info);
-        m_lignesTaraud << s0 << l0 << m_tarTaraud << m_tarPas << m_tarGauche << m_tarPasse << info;
-        m_tarTaraud->setCurrentIndex(4);                       // M8 par défaut
+        m_lignesTaraud << s0 << l0 << m_tarNorme << m_tarTaraud << m_tarPas << m_tarGauche << m_tarPasse << info;
+        {   int a = 0, b = 0;                                    // M8 par défaut
+            if (Tarauds::trouver("M8", a, b)) { m_tarNorme->setCurrentIndex(a); remplirTarauds(a); m_tarTaraud->setCurrentIndex(b); } }
+        connect(m_tarNorme, &QComboBox::currentIndexChanged, this, [this](int i) {
+            remplirTarauds(i);
+            m_tarTaraud->setCurrentIndex(0);
+            const double p = m_tarTaraud->itemData(0).toDouble();
+            if (p > 0 && m_tarPas) { QSignalBlocker b(m_tarPas); m_tarPas->setText(QString::number(p, 'g', 10)); }
+            emit dataChanged();
+        });
         connect(m_tarTaraud, &QComboBox::currentIndexChanged, this, [this](int i) {
             const double p = m_tarTaraud->itemData(i).toDouble();
-            if (p > 0 && m_tarPas) { QSignalBlocker b(m_tarPas); m_tarPas->setText(QString::number(p)); }
+            if (p > 0 && m_tarPas) { QSignalBlocker b(m_tarPas); m_tarPas->setText(QString::number(p, 'g', 10)); }
+            emit dataChanged();                                  // nom du bloc dans la liste
         });
         connect(m_tarPas, &QLineEdit::textEdited, this, [this](const QString &t) {
             // Pas tapé à la main : si ce n'est plus le pas ISO du taraud choisi -> « Pas libre »
@@ -3117,14 +3126,16 @@ void UnitEditor::load(const TrouData &d)
     // Taraudage
     m_trouCycle = d.cycle;
     if (m_tarTaraud && m_tarPas && m_tarGauche && m_tarPasse) {
-        QSignalBlocker b1(m_tarTaraud), b2(m_tarPas), b3(m_tarGauche);
-        int idx = m_tarTaraud->count() - 1;                    // pas libre par défaut
-        for (int i = 0; i < m_tarTaraud->count() - 1; ++i)
-            if (m_tarTaraud->itemText(i).startsWith(d.tarTaraud + QString::fromUtf8(" ×"))) { idx = i; break; }
-        if (d.tarTaraud.isEmpty() && d.tarPas <= 0) idx = 4;   // nouveau bloc : M8
+        QSignalBlocker b1(m_tarTaraud), b2(m_tarPas), b3(m_tarGauche), b4(m_tarNorme);
+        int iN = m_tarNorme->currentIndex(), iT = -1;
+        const QString nom = (d.tarTaraud.isEmpty() && d.tarPas <= 0) ? QStringLiteral("M8") : d.tarTaraud;  // nouveau bloc : M8
+        if (!Tarauds::trouver(nom, iN, iT)) iT = -1;
+        m_tarNorme->setCurrentIndex(qMax(0, iN));
+        remplirTarauds(qMax(0, iN));
+        const int idx = iT >= 0 ? iT : m_tarTaraud->count() - 1;   // pas libre si inconnu
         m_tarTaraud->setCurrentIndex(idx);
         const double p = d.tarPas > 0 ? d.tarPas : m_tarTaraud->itemData(idx).toDouble();
-        m_tarPas->setText(p > 0 ? QString::number(p) : QString());
+        m_tarPas->setText(p > 0 ? QString::number(p, 'g', 10) : QString());
         m_tarGauche->setChecked(d.tarGauche);
         m_tarPasse->setText(QString::number(d.tarPasse));
         if (d.cycle == 3) (d.tarGauche ? ui->radioM04 : ui->radioM03)->setChecked(true);
@@ -3235,7 +3246,7 @@ TrouData UnitEditor::saveTrou() const
     d.cycle = m_trouCycle;
     if (m_tarTaraud && m_tarPas && m_tarGauche && m_tarPasse) {
         const int i = m_tarTaraud->currentIndex();
-        d.tarTaraud = (i >= 0 && i < m_tarTaraud->count() - 1) ? m_tarTaraud->itemText(i).section(' ', 0, 0) : QString();
+        d.tarTaraud = (i >= 0 && i < m_tarTaraud->count() - 1) ? m_tarTaraud->itemData(i, Qt::UserRole + 1).toString() : QString();
         d.tarPas    = m_tarPas->text().replace(',', '.').toDouble();
         d.tarGauche = m_tarGauche->isChecked();
         d.tarPasse  = m_tarPasse->text().replace(',', '.').toDouble();
@@ -5230,4 +5241,19 @@ void UnitEditor::setSurfacageMode(bool on)
     for (int i = 0; i < ui->tabWidget->count(); ++i)
         if (ui->tabWidget->widget(i) == ui->tabPMpoche)
             ui->tabWidget->setTabText(i, on ? QString::fromUtf8("PM surfaçage") : QString::fromUtf8("PM poche"));
+}
+
+// Liste des tarauds de la norme choisie, puis « Pas libre »
+void UnitEditor::remplirTarauds(int iNorme)
+{
+    if (!m_tarTaraud) return;
+    QSignalBlocker b(m_tarTaraud);
+    m_tarTaraud->clear();
+    const auto &n = Tarauds::normes();
+    if (iNorme >= 0 && iNorme < n.size())
+        for (const auto &t : n[iNorme].tarauds) {
+            m_tarTaraud->addItem(Tarauds::texte(t), t.pasMm);
+            m_tarTaraud->setItemData(m_tarTaraud->count() - 1, t.nom, Qt::UserRole + 1);
+        }
+    m_tarTaraud->addItem(trf(QString::fromUtf8("Pas libre (pas fin…)")), 0.0);
 }

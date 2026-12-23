@@ -10908,3 +10908,111 @@
 [*]
  fr: "Position pièce (mm)"
  en: "Workpiece position (mm)"
+
+[*]
+ fr: "Unités du G-code"
+ en: "G-code units"
+
+[*]
+ fr: "EazySmartNC calcule en millimètres. En pouces, le G-code sort converti : G20, cotes en pouces, avances en pouces/min."
+ en: "EazySmartNC computes in millimetres. In inches, the G-code is converted on output: G20, dimensions in inches, feeds in inches/min."
+
+[*]
+ fr: "Automatique : comme CNC12"
+ en: "Automatic: same as CNC12"
+
+[*]
+ fr: "Pouces (G20)"
+ en: "Inches (G20)"
+
+[*]
+ fr: "pouces"
+ en: "inches"
+
+[*]
+ fr: "millimètres"
+ en: "millimetres"
+
+[*]
+ fr: "inconnue (cncmcfg.xml introuvable)"
+ en: "unknown (cncmcfg.xml not found)"
+
+[*]
+ fr: "CNC12 est réglé en : %1.  Le G-code sortira en : %2."
+ en: "CNC12 is set to: %1.  The G-code will be output in: %2."
+
+[*]
+ fr: "pouces (G20)"
+ en: "inches (G20)"
+
+[*]
+ fr: "millimètres (G21)"
+ en: "millimetres (G21)"
+
+[*]
+ fr: "Pour l'instant, la saisie dans les blocs reste en millimètres (Vc en m/min). Après un changement d'unité, régénérer le G-code des programmes."
+ en: "For now, values in the blocks are still entered in millimetres (Vc in m/min). After changing units, regenerate the programs' G-code."
+
+[*]
+ fr: "Norme"
+ en: "Standard"
+
+[*]
+ fr: "ISO métrique pas gros (M)"
+ en: "ISO metric coarse (M)"
+
+[*]
+ fr: "ISO métrique pas fin (MF)"
+ en: "ISO metric fine (MF)"
+
+[*]
+ fr: "Unifié pas gros (UNC)"
+ en: "Unified coarse (UNC)"
+
+[*]
+ fr: "Unifié pas fin (UNF)"
+ en: "Unified fine (UNF)"
+
+[*]
+ fr: "Unifié extra fin (UNEF)"
+ en: "Unified extra fine (UNEF)"
+
+[*]
+ fr: "Whitworth pas gros (BSW)"
+ en: "Whitworth coarse (BSW)"
+
+[*]
+ fr: "Whitworth pas fin (BSF)"
+ en: "Whitworth fine (BSF)"
+
+[*]
+ fr: "Gaz cylindrique (G / BSPP)"
+ en: "Pipe parallel (G / BSPP)"
+
+[*]
+ fr: "Gaz conique (Rc / BSPT)"
+ en: "Pipe taper (Rc / BSPT)"
+
+[*]
+ fr: "Américain conique (NPT / NPTF)"
+ en: "American taper pipe (NPT / NPTF)"
+
+[*]
+ fr: "Américain cylindrique (NPS / NPSM)"
+ en: "American straight pipe (NPS / NPSM)"
+
+[*]
+ fr: "Presse-étoupe (Pg)"
+ en: "Cable gland (Pg)"
+
+[*]
+ fr: "%1  —  %2 filets/pouce (%3 mm)"
+ en: "%1  —  %2 TPI (%3 mm)"
+
+[*]
+ fr: "%1  —  pas %2 mm"
+ en: "%1  —  pitch %2 mm"
+
+[*]
+ fr: "Unites : pouces"
+ en: "Units: inches"

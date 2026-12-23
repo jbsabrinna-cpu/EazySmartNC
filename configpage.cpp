@@ -29,6 +29,8 @@
 #include <QFile>
 #include <QSettings>
 #include "defautsprogramme.h"
+#include "unites.h"
+#include <QButtonGroup>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
 #include <QComboBox>
@@ -695,11 +697,33 @@ QWidget *ConfigPage::construireUnites()
     auto *w = new QWidget; w->setObjectName("panneau");
     auto *v = new QVBoxLayout(w);
     v->setContentsMargins(14, 10, 14, 10);
-    v->addWidget(titre(U("Unités")));
-    auto *mm = new QRadioButton(U("Millimètres (G21)"), w); mm->setChecked(true);
-    auto *po = new QRadioButton(U("Pouces (G20) — à venir"), w); po->setEnabled(false);
-    v->addWidget(mm); v->addWidget(po);
-    v->addWidget(note(w, U("Le mode pouce est dans la feuille de route.")));
+    v->addWidget(titre(U("Unités du G-code"),
+                       U("EazySmartNC calcule en millimètres. En pouces, le G-code sort converti : "
+                         "G20, cotes en pouces, avances en pouces/min.")));
+    auto *au = new QRadioButton(U("Automatique : comme CNC12"), w);
+    auto *mm = new QRadioButton(U("Millimètres (G21)"), w);
+    auto *po = new QRadioButton(U("Pouces (G20)"), w);
+    auto *grp = new QButtonGroup(w);
+    grp->addButton(au, Unites::Automatique);
+    grp->addButton(mm, Unites::Millimetres);
+    grp->addButton(po, Unites::Pouces);
+    if (QAbstractButton *b = grp->button(Unites::mode())) b->setChecked(true);
+    v->addWidget(au); v->addWidget(mm); v->addWidget(po);
+    auto *etat = note(w, QString());
+    auto majEtat = [etat]{
+        const int c = Unites::uniteCnc12();
+        const QString cnc = c == 20 ? U("pouces") : c == 21 ? U("millimètres") : U("inconnue (cncmcfg.xml introuvable)");
+        etat->setText(trf(U("CNC12 est réglé en : %1.  Le G-code sortira en : %2."))
+                          .arg(trf(cnc), trf(Unites::pouces() ? U("pouces (G20)") : U("millimètres (G21)"))));
+    };
+    majEtat();
+    connect(grp, &QButtonGroup::idClicked, w, [majEtat](int id){
+        Unites::setMode(Unites::Mode(id));
+        majEtat();
+    });
+    v->addWidget(etat);
+    v->addWidget(note(w, U("Pour l'instant, la saisie dans les blocs reste en millimètres (Vc en m/min). "
+                           "Après un changement d'unité, régénérer le G-code des programmes.")));
     v->addStretch(1);
     return w;
 }

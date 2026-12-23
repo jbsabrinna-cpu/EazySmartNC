@@ -310,7 +310,7 @@ public:
             // Arc I,J,K,R
             if(isArc){ double ii=0,jj=0,kk=0,rr=0; bool hr=parseParam(code,'R',rr);
                 parseParam(code,'I',ii); parseParam(code,'J',jj); parseParam(code,'K',kk);
-                mv.i=au(ii); mv.j=au(jj); mv.k=au(kk); mv.r=rr; mv.hasR=hr; }
+                mv.i=au(ii); mv.j=au(jj); mv.k=au(kk); mv.r=au(rr); mv.hasR=hr; }
 
             // Mouvements initiaux G0 : skip jusqu'au premier G0 XY inclus
             // Évite le mouvement parasite (0,0,0)→(0,0,Z) visible en simulation

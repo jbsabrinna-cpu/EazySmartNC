@@ -29,6 +29,7 @@
 #include <QFileInfo>
 #include <QDir>
 #include "translator.h"
+#include "unites.h"
 #include <QVector>
 #include <QTimer>
 #include <QShowEvent>
@@ -884,7 +885,12 @@ private:
         }
     }
 
+    // Brut en mm, que le programme soit en mm (G21) ou en pouces (G20)
     static StockData inferStock(const QVector<GCodeLine> &lines)
+    {
+        return Unites::stockEnMm(inferStockUnites(lines), Unites::facteurMm(lines));
+    }
+    static StockData inferStockUnites(const QVector<GCodeLine> &lines)
     {
         // ── Algorithme ────────────────────────────────────────
         // XY : max des moves coupe (trajectoires centre outil) — marge 1 mm seulement

@@ -14,6 +14,7 @@
 
 #include "gcodeengine.h"
 #include "sim3dwidget.h"
+#include "unites.h"
 #include "sim2dviews.h"
 #include "Ncfileparser.h"
 #include "contourelement.h"
@@ -188,6 +189,10 @@ private:
     // ── inferStock depuis G-code (lignes ::::) ────────────────
     StockData inferStock(const QVector<GCodeLine> &lines)
     {
+        return Unites::stockEnMm(inferStockUnites(lines), Unites::facteurMm(lines));
+    }
+    StockData inferStockUnites(const QVector<GCodeLine> &lines)
+    {
         static const QRegularExpression rX(
             R"(::::.*X-\s*=\s*(-?[\d.]+).*X\+\s*=\s*(-?[\d.]+))",
             QRegularExpression::CaseInsensitiveOption);
@@ -232,6 +237,10 @@ private:
 
     // ── Stock depuis segments GCodeLine ───────────────────────
     StockData stockFromLines(const QVector<GCodeLine> &lines)
+    {
+        return Unites::stockEnMm(stockFromLinesUnites(lines), Unites::facteurMm(lines));
+    }
+    StockData stockFromLinesUnites(const QVector<GCodeLine> &lines)
     {
         StockData s;
         double xMn=1e9,xMx=-1e9,yMn=1e9,yMx=-1e9;

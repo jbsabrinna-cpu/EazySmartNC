@@ -108,6 +108,8 @@ HEADERS += \
     contoureditor.h \
     contourelement.h \
     crashhandler.h \
+    unites.h \
+    taraudsnormes.h \
     pntfilebrowserdialog.h \
     eazyfiledialog.h \
     pointfile.h \

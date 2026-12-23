@@ -17,6 +17,7 @@
 #include <QLabel>
 #include <QMap>
 #include "translator.h"
+#include "unites.h"
 #include <QRegularExpression>
 #include <functional>
 #include <cmath>
@@ -578,6 +579,7 @@ public:
         QVector<PlanSeg> segs; segs.reserve(lines.size()*2);
         double x=0,y=0,z=0; int mode=0;
         double rotAngle=0.0;  // G68 rotation en radians
+        const double kMm=Unites::facteurMm(lines);   // programme en pouces (G20) -> mm
         static const QRegularExpression reG68(R"(\bG68\b)");
         static const QRegularExpression reG69(R"(\bG69\b)");
         for(int li=0;li<lines.size();++li){
@@ -590,9 +592,9 @@ public:
             if(up.contains(reG69)){ rotAngle=0.0; }
             updateMode(gl,mode);
             double nx=x,ny=y,nz=z; bool mv=false; double tmp;
-            if(pv(gl.code,'X',tmp)){nx=tmp;mv=true;}
-            if(pv(gl.code,'Y',tmp)){ny=tmp;mv=true;}
-            if(pv(gl.code,'Z',tmp)){nz=tmp;mv=true;}
+            if(pv(gl.code,'X',tmp)){nx=tmp*kMm;mv=true;}
+            if(pv(gl.code,'Y',tmp)){ny=tmp*kMm;mv=true;}
+            if(pv(gl.code,'Z',tmp)){nz=tmp*kMm;mv=true;}
             // Appliquer rotation G68
             if(rotAngle!=0.0 && mv){
                 double cosA=cos(rotAngle), sinA=sin(rotAngle);
@@ -604,6 +606,7 @@ public:
                 if(mode==2||mode==3){
                     double ii=0,jj=0,rr=0; bool hasR=pv(gl.code,'R',rr);
                     pv(gl.code,'I',ii); pv(gl.code,'J',jj);
+                    ii*=kMm; jj*=kMm; rr*=kMm;
                     bool cw=(mode==2);
                     QVector<QVector3D> arc=hasR
                                                  ?tessArcR({float(x),float(y),float(z)},{float(nx),float(ny),float(nz)},rr,cw)

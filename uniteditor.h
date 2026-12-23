@@ -611,7 +611,9 @@ private:
     QLineEdit    *m_trouTempoFond     = nullptr;  // tempo fond (s)
     // Taraudage (cycle == 3) : champs propres, et lignes du perçage masquées
     QFormLayout  *m_trouForm          = nullptr;
+    QComboBox    *m_tarNorme          = nullptr;   // norme du filetage (M, MF, UNC, UNF, G, NPT…)
     QComboBox    *m_tarTaraud         = nullptr;
+    void remplirTarauds(int iNorme);
     QLineEdit    *m_tarPas            = nullptr;
     QCheckBox    *m_tarGauche         = nullptr;
     QLineEdit    *m_tarPasse          = nullptr;
