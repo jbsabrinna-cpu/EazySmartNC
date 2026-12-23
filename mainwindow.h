@@ -127,6 +127,8 @@ private:
 
     // ── Page Mode manuel (mise en page refaite en C++) ──────
     void construirePageManuel();
+    void construirePageMdi();                  // MDI : même thème que le Mode manuel
+    void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI
     void ajouterMessageCnc(const QString &msg);
     void majCouleursPupitre(bool forcer = false);
     QLabel      *m_lblMsgDernier = nullptr;    // dernier message CNC12 (bandeau)
@@ -172,6 +174,9 @@ private:
     bool         m_pomRequise = false;         // CNC12 éteint / non référencé : POM à faire
     bool         m_pomLancee = false, m_pomVueEnCours = false, m_pomVuNonFaites = false;      // « Plus tard » : plus affiché jusqu'aux prochaines POM
     void majCadrePom(bool pomFaites);
+    QWidget     *m_colVcp = nullptr;           // pupitre (colonne droite du Mode manuel)
+    QBoxLayout  *m_racineManuel = nullptr;
+    QBoxLayout  *m_racineMdi = nullptr;
     QPushButton *m_btnPom = nullptr;           // POM (= RESET HOME CNC12)
     // Boutons doubles du pupitre : la moitié du mode actif est allumée
     QPushButton *m_btnInc = nullptr, *m_btnCont = nullptr;      // INC | CONT

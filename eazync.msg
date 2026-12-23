@@ -10904,3 +10904,7 @@
 [*]
  fr: "sk sélectionner dans tableau"
  en: "softkey: select in table"
+
+[*]
+ fr: "Position pièce (mm)"
+ en: "Workpiece position (mm)"

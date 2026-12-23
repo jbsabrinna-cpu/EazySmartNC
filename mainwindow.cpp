@@ -672,6 +672,7 @@ MainWindow::MainWindow(QWidget *parent)
 
     // ── PAGE MODE MANUEL : mise en page ──────────────────────
     construirePageManuel();
+    construirePageMdi();
 
     // ── ÉTAT INITIAL ─────────────────────────────────────────
     refreshIncCont();
@@ -1393,6 +1394,8 @@ void MainWindow::construirePageManuel()
     colDroite->setLayout(droite);
     droite->setContentsMargins(0, 0, 0, 0);
     racine->addWidget(colDroite);
+    m_colVcp = colDroite;
+    m_racineManuel = racine;
 
     auto jauge = [&](QLabel *lbl, QProgressBar *g, QGridLayout *gr, int ligne) {
         lbl->setStyleSheet("QLabel{color:#404040;font-size:8pt;font-weight:bold;background:transparent;border:none;}");
@@ -1904,6 +1907,119 @@ void MainWindow::verifBrocheAuto(const QString &cmd, std::function<void()> suite
         return;
     }
     QTimer::singleShot(100, this, [this, cmd, suite, essai]{ verifBrocheAuto(cmd, suite, essai + 1); });
+}
+
+// ─────────────────────────────────────────────────────────────
+//  PAGE MDI : même thème que le Mode manuel
+//  gauche : position pièce (cadres bleus), outil / avance / broche,
+//  journal ; centre : programme MDI ; droite : le pupitre du Mode
+//  manuel (broche, déplacement, avance, cycle), déplacé d'une page
+//  à l'autre (un seul pupitre, mêmes boutons, mêmes états).
+// ─────────────────────────────────────────────────────────────
+void MainWindow::construirePageMdi()
+{
+    QWidget *p = ui->pageMdi;
+    delete p->layout();
+    for (QWidget *w : p->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
+        w->hide();
+
+    auto *racine = new QHBoxLayout(p);
+    racine->setContentsMargins(8, 8, 8, 8);
+    racine->setSpacing(8);
+    m_racineMdi = racine;
+
+    const QString mono = "'IBM Plex Mono','Consolas','Courier New',monospace";
+    const QString styleTitre = "QLabel{color:#6a6a7a;font-size:8pt;font-weight:bold;background:transparent;border:none;}";
+
+    // ── Colonne gauche ──────────────────────────────────────
+    auto *colG = new QWidget(p);
+    colG->setFixedWidth(330);
+    auto *v = new QVBoxLayout(colG);
+    v->setContentsMargins(0, 0, 0, 0);
+    v->setSpacing(6);
+    {
+        auto *tp = new QLabel(QString::fromUtf8("Position pièce (mm)"), colG);
+        tp->setStyleSheet(styleTitre);
+        v->addWidget(tp);
+        const std::pair<QPushButton*, QLabel*> axes[3] = {
+            { ui->btnMdiWorkX, ui->lblMdiWorkX }, { ui->btnMdiWorkY, ui->lblMdiWorkYDro }, { ui->btnMdiWorkZ, ui->lblMdiWorkZDro } };
+        const char *noms = "XYZ";
+        for (int i = 0; i < 3; ++i) {
+            auto *f = new QFrame(colG);
+            f->setObjectName("cadreDro");
+            f->setStyleSheet("QFrame#cadreDro{background:#E3EEFA;border:2px solid #3E6E9E;border-radius:7px;}");
+            f->setFixedHeight(62);
+            auto *h = new QHBoxLayout(f); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(0);
+            QPushButton *b = axes[i].first;
+            QLabel *l = axes[i].second;
+            b->setParent(f);
+            b->setText(QString(QChar(noms[i])));
+            b->setFixedWidth(58);
+            b->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Expanding);
+            Theme::poser(b, "QPushButton{background:#2F5C8A;color:#FFFFFF;font-size:20pt;font-weight:bold;border:none;"
+                            "border-right:2px solid #3E6E9E;border-top-left-radius:5px;border-bottom-left-radius:5px;}"
+                            "QPushButton:hover{background:#3A6C9E;}QPushButton:pressed{background:#24496E;}");
+            b->show();
+            l->setParent(f);
+            l->setStyleSheet(QString("QLabel{font-family:%1;font-size:24pt;font-weight:bold;color:#13263A;"
+                                     "background:transparent;border:none;padding-right:8px;}").arg(mono));
+            l->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            l->show();
+            h->addWidget(b);
+            h->addWidget(l, 1);
+            v->addWidget(f);
+        }
+    }
+    {
+        auto *g = new QGridLayout; g->setHorizontalSpacing(10); g->setVerticalSpacing(1);
+        const QString styleVal = "QLabel{font-size:10pt;font-weight:bold;color:#000000;background:transparent;border:none;}";
+        int ligne = 0;
+        auto info = [&](const QString &titre, QLabel *val) {
+            auto *t = new QLabel(titre, colG); t->setStyleSheet(styleTitre);
+            val->setParent(colG);
+            val->setStyleSheet(styleVal); val->show();
+            g->addWidget(t, ligne, 0); g->addWidget(val, ligne, 1); ++ligne;
+        };
+        info("Outil", ui->lblMdiTool2);
+        info("Avance", ui->lblMdiFeedrate2);
+        info("Broche", ui->lblMdiSpindle2);
+        g->setColumnStretch(1, 1);
+        v->addWidget(cadreVert(colG, QString(), g));
+    }
+    {
+        auto *vj = new QVBoxLayout; vj->setSpacing(0);
+        ui->txtMdiHistory->setParent(colG);
+        ui->txtMdiHistory->setReadOnly(true);
+        ui->txtMdiHistory->setStyleSheet(QString("QTextEdit{background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;"
+                                                 "font-family:%1;font-size:9pt;color:#404040;}").arg(mono));
+        ui->txtMdiHistory->show();
+        vj->addWidget(ui->txtMdiHistory, 1);
+        v->addWidget(cadreVert(colG, QString::fromUtf8("Journal (lignes envoyées)"), vj), 1);
+    }
+    racine->addWidget(colG);
+
+    // ── Centre : programme MDI ──────────────────────────────
+    if (m_mdi) {
+        auto *vc = new QVBoxLayout; vc->setContentsMargins(0, 0, 0, 0);
+        auto *cadre = cadreVert(p, QString(), vc);
+        m_mdi->setParent(cadre);
+        vc->addWidget(m_mdi, 1);
+        m_mdi->show();
+        racine->addWidget(cadre, 1);
+    }
+    // ── Droite : le pupitre du Mode manuel y vient quand la page MDI s'affiche
+}
+
+void MainWindow::placerPupitre(bool mdi)
+{
+    if (!m_colVcp || !m_racineManuel || !m_racineMdi) return;
+    QBoxLayout *cible = mdi ? m_racineMdi : m_racineManuel;
+    if (cible->indexOf(m_colVcp) >= 0) return;
+    QBoxLayout *source = mdi ? m_racineManuel : m_racineMdi;
+    source->removeWidget(m_colVcp);
+    m_colVcp->setParent(mdi ? ui->pageMdi : ui->pageManuel);
+    cible->addWidget(m_colVcp);
+    m_colVcp->show();
 }
 
 void MainWindow::setupMdi()
@@ -2630,6 +2746,8 @@ void MainWindow::switchPage(int index)
     }
 
     m_currentPage = index;
+    if (index == 0) placerPupitre(false);          // le pupitre suit la page
+    else if (index == 3) placerPupitre(true);
     ui->stackedPages->setCurrentIndex(index);
 
     if (index == 0) {
@@ -2740,6 +2858,14 @@ void MainWindow::appliquerTheme()
         "QTextEdit{background:#FFFFFF;color:#000000;}"
         "QLabel{color:#000000;}");
     Theme::appliquer(ui->pageManuel);
+    // Page MDI : même thème (le pupitre est partagé avec le Mode manuel)
+    ui->pageMdi->setObjectName("pageMdi");
+    Theme::poser(ui->pageMdi,
+        "QWidget#pageMdi{background:#E8E8E8;}"
+        "QLineEdit{background:#FFFFFF;color:#000000;border:1px solid #B0B0B0;}"
+        "QTextEdit{background:#FFFFFF;color:#000000;}"
+        "QLabel{color:#000000;}");
+    Theme::appliquer(ui->pageMdi);
     majCouleursPupitre(true);
     majBoutonsAxes();
 }

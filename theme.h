@@ -155,6 +155,7 @@ inline void appliquer(QWidget *racine)
     QList<QWidget*> ws = racine->findChildren<QWidget*>();
     ws.prepend(racine);
     for (QWidget *w : ws) {
+        if (w->property("themeFixe").toBool()) continue;   // ex. éditeur G-code : reste clair (couleurs du code)
         QVariant v = w->property("qssClair");
         if (!v.isValid()) {
             if (w->styleSheet().isEmpty()) continue;

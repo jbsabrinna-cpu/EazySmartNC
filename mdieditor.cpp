@@ -39,6 +39,7 @@ MdiEditor::MdiEditor(QWidget *parent) : QWidget(parent)
 
     // Éditeur façon Notepad++ : numéros de ligne, ligne courante, couleurs
     m_edit = new EditeurGCode(this);
+    m_edit->setProperty("themeFixe", true);        // fond blanc même en mode sombre (couleurs du G-code)
     m_edit->setPremierNumero(0);           // 0 = BEGIN PGM, comme sur la TNC
     m_edit->installEventFilter(this);      // saisie guidée : le clavier écrit dans le bloc
     auto *ve = new QVBoxLayout;            // éditeur + barre d'état collés
