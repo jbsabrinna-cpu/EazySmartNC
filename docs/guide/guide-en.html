@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>EazySmartNC — Getting started guide</title>
+<style>
+@page { size: A4; margin: 18mm 17mm 18mm 17mm;
+  @bottom-center { content: counter(page); font: 9pt "DejaVu Sans"; color:#777; } }
+body { font-family: "DejaVu Sans", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color:#1d2430; }
+h1 { font-size: 26pt; color:#2f6b3a; margin: 0 0 4mm; }
+h2 { font-size: 15pt; color:#fff; background:#3d5a6c; padding: 2mm 3mm; margin: 0 0 3mm; page-break-before: always; }
+h3 { font-size: 11.5pt; color:#2f6b3a; margin: 4mm 0 1.5mm; border-bottom: 1px solid #c9d6c9; }
+p { margin: 1.5mm 0; }
+ul { margin: 1mm 0 2mm; padding-left: 6mm; } li { margin: 0.8mm 0; }
+img { max-width: 100%; max-height: 92mm; object-fit: contain; border: 1px solid #aab; display:block; margin: 2mm auto; }
+.cap { text-align:center; font-size: 8.5pt; color:#667; margin-top:-1mm; }
+.note { background:#eef4ea; border-left: 4px solid #4c9a4c; padding: 2mm 3mm; margin: 2.5mm 0; }
+.warn { background:#fbf0e4; border-left: 4px solid #d9822b; padding: 2mm 3mm; margin: 2.5mm 0; }
+table { border-collapse: collapse; width:100%; font-size: 9.5pt; margin: 2mm 0; }
+td, th { border: 1px solid #bcc6cf; padding: 1.2mm 2mm; vertical-align: top; }
+th { background:#e4ebf0; text-align:left; }
+.cover { text-align:center; padding-top: 35mm; }
+.cover .sub { font-size: 13pt; color:#3d5a6c; }
+.cover img { width: 92%; margin-top: 12mm; }
+.toc li { margin: 1.2mm 0; font-size: 11pt; }
+kbd { border:1px solid #999; border-radius:2px; padding:0 1.2mm; font-size:9pt; background:#f4f4f4; }
+.two { display:flex; gap:3mm; } .two img { width: 49%; }
+</style></head><body>
+<div class="cover">
+<h1>EazySmartNC</h1>
+<div class="sub">Conversational CAM for Centroid CNC12<br>in the spirit of Heidenhain controls (smarT.NC)</div>
+<p style="margin-top:6mm">Getting started guide — test version, December 2026</p>
+<img src="img/en-programme.jpg">
+<p style="margin-top:10mm;font-size:9pt;color:#666">Free software (GPL v3) — github.com/jbsabrinna-cpu/EazySmartNC<br>
+Written by a machinist, for machinists.</p>
+</div>
+
+<h2>Contents</h2>
+<ol class="toc">
+<li>Install and run</li>
+<li>Organising programs: customer, part, program</li>
+<li>The screen: pages and softkeys</li>
+<li>Settings</li>
+<li>The tool table</li>
+<li>Writing a program: BLK FORM and blocks</li>
+<li>Copy, cut, insert and delete blocks</li>
+<li>Available cycles</li>
+<li>Contours and points: one file for several operations</li>
+<li>The DXF converter</li>
+<li>3D machining from a STEP or STL</li>
+<li>Generating G-code and simulating</li>
+<li>Manual mode, MDI, probing and execution</li>
+<li>Working in inches</li>
+<li>Good practice and safety</li>
+</ol>
+<div class="warn"><b>Test version.</b> EazySmartNC is still being tested. Always check the program in simulation before machining, and run the first pass with care (reduced feed, high safe Z, hand near the emergency stop).</div>
+
+<h2>1. Install and run</h2>
+<ul>
+<li>Windows 10 or 11, 64-bit. Nothing to install: unzip the folder anywhere, then run <b>Start EazyNC.bat</b> (or <b>EazyNC.exe</b>).</li>
+<li><b>SmartScreen</b>: the first time, Windows may show "Windows protected your PC" because the software is not signed. Click <b>More info</b>, then <b>Run anyway</b>.</li>
+<li><b>Without CNC12</b>: EazySmartNC is used to program, simulate and write the <code>.nc</code>. An example tool table (8 tools) is offered on first start.</li>
+<li><b>With CNC12</b> (Acorn, AcornSix, Oak…): EazySmartNC starts CNC12, reads the machine state live and sends programs to it.</li>
+<li>Graphics: an up-to-date OpenGL driver is needed for the 3D view.</li>
+<li>Language: <b>Settings → Language</b> (applies at the next start).</li>
+</ul>
+<div class="note">The window opens full screen, without a title bar, like a control panel. <kbd>F11</kbd> switches between full screen and a normal window. The Windows taskbar shows up when the mouse goes to the very bottom of the screen (if Windows is set to "Automatically hide the taskbar").</div>
+
+<h2>2. Organising programs: customer, part, program</h2>
+<p>An EazySmartNC program is not a single file: it uses <b>contours</b> (<code>.cnt</code>), <b>point files</b> (<code>.pnt</code>), sometimes a DXF, STEP or STL, and it produces <b>G-code</b> (<code>.nc</code>). EazySmartNC stores the <code>.cnt</code> and <code>.pnt</code> files it creates <b>in the program's folder</b>. If every program sits in the same folder, files soon get mixed up. The right way: <b>one folder per customer, one sub-folder per part</b>, and the program inside.</p>
+<table>
+<tr><th>Level</th><th>Example</th><th>Contents</th></tr>
+<tr><td>Programs folder</td><td><code>C:\cncm\ncfiles</code></td><td>The customer folders.</td></tr>
+<tr><td>Customer</td><td><code>CLIENT-DEMO</code></td><td>One sub-folder per part for that customer.</td></tr>
+<tr><td>Part</td><td><code>DEMO-001</code></td><td>The part's programs (OP1, OP2…), their <code>.cnt</code>, <code>.pnt</code>, <code>.nc</code>, the PDF drawing, the DXF, the STEP.</td></tr>
+</table>
+<h3>Creating a new program, step by step</h3>
+<ol>
+<li><b>Files</b> page. In the tree on the left, open the programs folder (<code>NCFILES</code>).</li>
+<li><b>NEW FOLDER</b> softkey: customer name (e.g. <code>CLIENT-DEMO</code>). Double-click to go in.</li>
+<li><b>NEW FOLDER</b> again: part number (e.g. <code>DEMO-001</code>). Double-click to go in.</li>
+<li>Copy the part's drawing, DXF or STEP there (<b>COPY</b> / <b>COPY TO…</b> softkeys, or from Windows).</li>
+<li><b>NEW FILE</b> softkey: program name (e.g. <code>OP1-MILLING</code>). It is created in this folder and opens in the Program page with its BLK FORM.</li>
+</ol>
+<p>From then on, every <code>.cnt</code> or <code>.pnt</code> created from this program, and the generated <code>.nc</code>, go into <code>DEMO-001</code>. Everything about the part is in one place: easy to find, and the whole part can be archived or copied at once.</p>
+<img src="img/en-fichiers.jpg">
+<div class="cap">The CLIENT-DEMO folder and its part DEMO-001: programs (.ENC), G-code (.NC), DXF, STEP and contours (.CNT) together. Bottom left: preview of the selected program.</div>
+<h3>File manager softkeys</h3>
+<table>
+<tr><td style="width:30%">RECENT FILES</td><td>The last files opened.</td></tr>
+<tr><td>PAGE up / down</td><td>Scroll the list.</td></tr>
+<tr><td>DELETE, RENAME</td><td>Delete or rename the selected file.</td></tr>
+<tr><td>COPY, MARK, COPY TO…</td><td>Copy a file, mark several, copy them to another folder.</td></tr>
+<tr><td>G1 → G0 FUSION</td><td>Fix rapids written as G1 (Fusion Personal programs).</td></tr>
+<tr><td>SELECT. TYPE</td><td>Show only one file type (.enc, .nc, .cnt, .pnt, .dxf…).</td></tr>
+<tr><td>NEW FILE, NEW FOLDER</td><td>Create a program or a folder in the open folder.</td></tr>
+<tr><td>OPEN</td><td>A <code>.enc</code> opens in Program, a <code>.nc</code> in Execution, a <code>.dxf</code> in the converter, a PDF or image with Windows.</td></tr>
+</table>
+
+<h2>3. The screen: pages and softkeys</h2>
+<p>At the top, a row of tabs opens the pages. At the bottom, a row of <b>softkeys</b> changes with the page, as on a TNC. The <b>◁</b> and <b>▷</b> arrows at each end switch between softkey bars.</p>
+<table>
+<tr><th style="width:22%">Page</th><th>What it is for</th></tr>
+<tr><td>Manual mode</td><td>Large workpiece DRO, jog, spindle and feed with percentage bars, probing, setting datums.</td></tr>
+<tr><td>Program</td><td>Write the program in blocks: list on the left, form in the middle, animated help on the right.</td></tr>
+<tr><td>Execution</td><td>Load and run the program on the machine, with the 3D view following the real machine.</td></tr>
+<tr><td>MDI</td><td>Type and run G-code lines, with guided entry like the TNC $MDI.</td></tr>
+<tr><td>Simulation</td><td>3D simulation with material removal, block by block or line by line.</td></tr>
+<tr><td>Files</td><td>File manager (chapter 2).</td></tr>
+<tr><td>Settings</td><td>Machine, language, display, CNC12 link, units, folders.</td></tr>
+</table>
+<p>The <b>Light mode / Dark mode</b> button changes the theme. On the right, a light shows the state of the CNC12 link.</p>
+<img src="img/en-manuel.jpg">
+<div class="cap">Manual mode: workpiece DRO, distance to go, machine position, spindle and feed, 3D view and jog panel.</div>
+
+<h2>4. Settings</h2>
+<p><b>Settings</b> button at the top of the pages. One section per setting:</p>
+<ul>
+<li><b>Machine</b>: each machine is a folder in <code>machines/</code>. You create, duplicate, rename and choose the active machine. Five tabs: Type (gantry, moving table, fixed head), Travels (read from CNC12), Table (tapped steel, T-slots, spoilboard), Spindle, Alignment. Without a CAD file, the machine is drawn in blocks from these settings.</li>
+<li><b>Language</b>: French or English. Everything follows: menus, softkeys, messages, G-code comments, help animations. Applies at the next start.</li>
+<li><b>Display</b>: theme and view settings.</li>
+<li><b>CNC12 link</b>: automatic or not; with the EazyNC PLC, jogging goes through the PLC (three feeds, handwheel rotated in 3D ROT).</li>
+<li><b>Units</b>: Automatic (same as CNC12), Millimetres (G21) or Inches (G20). See chapter 14.</li>
+<li><b>Folders</b>: where the programs folder is.</li>
+</ul>
+
+<h2>5. The tool table</h2>
+<p><b>Tool table</b> softkey (Program and Manual pages). The magazine is on the left, the selected tool's sheet on the right, with a small sketch that updates.</p>
+<ul>
+<li><b>Identification</b>: T number, name, type (2-flute, 4-flute, ball nose, drill, taper…).</li>
+<li><b>Dimensions</b>: radius R, length out of holder, usable length, cutting length, shank radius, corner radius R2, shoulder radius.</li>
+<li><b>Geometry</b>: point angle, ramp angle, thread pitch, number of teeth Z.</li>
+<li><b>Wear</b>: DL and DR.</li>
+<li><b>Shape from STL…</b>: reads the real shape of a drawn tool (tip, tapered neck, shank), used by the simulation and the 3D computation.</li>
+<li><b>Sync CNC12 / Send all to CNC12</b>: CNC12 stays in charge of measured H heights; EazySmartNC handles the name and diameter.</li>
+</ul>
+<img src="img/en-outils.jpg">
+<div class="cap">Tool table.</div>
+
+<h2>6. Writing a program</h2>
+<h3>The principle</h3>
+<p>A program (<code>.enc</code>) is a list of <b>blocks</b>. You do not type G-code: you fill in one form per operation, and EazySmartNC computes the toolpaths. The first block is always the <b>Material (BLK FORM)</b>.</p>
+<h3>The BLK FORM</h3>
+<ul>
+<li><b>Dimensions</b>: X−/X+, Y−/Y+, Z−/Z+ of the stock relative to the workpiece datum (<b>I</b> button = incremental value).</li>
+<li><b>Parameters</b> inherited by every block: approach Z, clearance height (<b>M</b> button = <code>G53 G0 Z0</code>, top of the machine travel), link Z, link feed, datum G54…</li>
+<li><b>3D Model</b>: setting up a STEP or STL (chapter 11).</li>
+</ul>
+<h3>A block's form</h3>
+<ul>
+<li><b>Summary</b> tab: tool, speed, feeds, depths, allowances on a single page. The other tabs (Tool, PM…, Position, Global data) give the details.</li>
+<li><b>Annotation</b> field at the top: a free note (clamping, tool to check…) written as a comment in the G-code.</li>
+<li><b>HELP</b> frame on the right: a 3D animation of the selected field (stepover, plunge, depth of cut…).</li>
+<li>Bottom softkeys: choose the cycle family, then the cycle; the new block is inserted after the selected one. <b>Generate G-code</b> and <b>Tool table</b> are on the same bar.</li>
+</ul>
+<img src="img/en-programme.jpg">
+<div class="cap">Program page: block list, Summary form of a contour pocket, contour used at the bottom.</div>
+
+<h2>7. Copy, cut, insert and delete blocks</h2>
+<p>As on a TNC, block editing is on the second softkey bar: press <b>▷</b> (on the right) in the Program page.</p>
+<table>
+<tr><td style="width:28%"><b>SELECT BLOCK</b></td><td>Enters selection mode: <b>NEXT BLOCK ▼</b> adds the block below. Several consecutive blocks can be marked (e.g. spot drilling + drilling + tapping).</td></tr>
+<tr><td><b>COPY BLOCK</b></td><td>Copies the selected block(s).</td></tr>
+<tr><td><b>CUT BLOCK</b></td><td>Copies then removes the block(s): to move them.</td></tr>
+<tr><td><b>INSERT BLOCK</b></td><td>Pastes the copied or cut blocks <b>after the selected block</b>. Greyed out until something has been copied.</td></tr>
+<tr><td><b>DELETE BLOCK</b></td><td>Deletes the selected block.</td></tr>
+</table>
+<img src="img/en-edition-blocs.jpg">
+<div class="cap">Block editing bar (▷).</div>
+<h3>Typical uses</h3>
+<ul>
+<li><b>Same operation somewhere else</b>: copy the block, insert it, then change only the positions.</li>
+<li><b>Separate roughing and finishing</b>: copy a pocket, set the first one to <b>Roughing</b> with one cutter and the copy to <b>Finishing</b> with another.</li>
+<li><b>Change the order of operations</b>: cut the block, select the block it must follow, insert.</li>
+</ul>
+<div class="note">A copied block keeps the same contour or point file: it does not duplicate them (chapter 9).</div>
+
+<h2>8. Available cycles</h2>
+<table>
+<tr><th style="width:28%">Family</th><th>Cycles</th></tr>
+<tr><td>Drilling</td><td>Simple drilling (G81), peck drilling (G83), spot drilling (G82), reaming (G85), tapping (G84).</td></tr>
+<tr><td>Hole milling</td><td>Helical boring with an end mill.</td></tr>
+<tr><td>Pockets</td><td>Rectangular pocket, circular pocket, <b>contour pocket</b> with islands and stepped pockets.</td></tr>
+<tr><td>Contours</td><td>Profile: outside with adaptive roughing from the stock, or R0 / RL / RR; perpendicular, arc or tangent approach and exit.</td></tr>
+<tr><td>Slots, facing</td><td>Straight slot, circular slot, face milling.</td></tr>
+<tr><td>3D</td><td>3D machining: layer roughing, finishing (constant Z, raster, mixed, corners + contour, spiral).</td></tr>
+<tr><td>Utilities</td><td>Insert .nc (program from another CAM, remaining material recomputed), chapter Title.</td></tr>
+</table>
+<p style="font-size:9pt;color:#666">Studs (rectangular, circular, polygon) are planned but not done yet.</p>
+<h3>Tapping: every standard</h3>
+<p>Choose the <b>standard</b>, then the <b>tap</b>: M, MF, UNC, UNF, UNEF, BSW, BSF, G, Rc, NPT, NPS, PG. The pitch is filled in automatically (inch: 25.4 / threads per inch).</p>
+<h3>Common settings</h3>
+<ul>
+<li>Straight, helical or ramp plunge; climb or conventional milling.</li>
+<li>Roughing + finishing, roughing only or finishing only; side and floor allowances.</li>
+<li>Feeds per minute, per revolution or per tooth; spindle speed in rpm or by cutting speed.</li>
+<li>Radius compensation is computed by EazySmartNC: the G-code stays in G40.</li>
+</ul>
+
+<h2>9. Contours and points: one file for several operations</h2>
+<p>A contour (<code>.cnt</code>) or a point file (<code>.pnt</code>) is a separate file, stored in the part's folder. Several blocks can <b>call the same file</b>. This is the TNC way: describe the geometry once, machine it as many times as needed.</p>
+<h3>Choosing a block's contour</h3>
+<p>Click the <b>Contour (click to choose)</b> field at the bottom of the form. Four softkeys appear:</p>
+<table>
+<tr><td style="width:24%"><b>New .cnt</b></td><td>Creates an empty contour (the name is asked once) and opens the editor.</td></tr>
+<tr><td><b>.cnt file</b></td><td>Picks an <b>existing</b> contour: this is how the same contour is called from another block.</td></tr>
+<tr><td><b>Edit .cnt</b></td><td>Opens the block's contour in the editor.</td></tr>
+<tr><td><b>DXF</b></td><td>Takes the contour from a DXF (chapter 10).</td></tr>
+</table>
+<img src="img/en-contour-choix.jpg">
+<div class="cap">Contour field and its softkeys.</div>
+<h3>Choosing the positions of a drilling or pocket cycle</h3>
+<p><b>Point pattern</b> field (bottom of the Summary, see the picture in chapter 7): softkeys <b>New</b>, <b>File</b>, <b>Edit</b>, <b>DXF</b>, then the patterns: single point, line, grid, bolt circle, table of points. Up to 3 positions can be typed directly in the Summary.</p>
+<h3>Examples</h3>
+<ul>
+<li><b>Tapped holes</b>: one <code>HOLES-M6.pnt</code> called by the <b>spot drilling</b>, the <b>Ø5 drilling</b> and the <b>M6 tapping</b>. Copying the drilling block with <b>COPY BLOCK</b> keeps the same file.</li>
+<li><b>Part outline</b>: one <code>OUTSIDE.cnt</code> for the <b>roughing profile</b>, the <b>finishing profile</b> and the <b>deburring</b> with a chamfer cutter.</li>
+<li><b>Pocket</b>: the same <code>.cnt</code> for the contour pocket (roughing) then a wall finish.</li>
+</ul>
+<div class="warn"><b>Careful:</b> changing a <code>.cnt</code> or <code>.pnt</code> changes <b>every</b> block that uses it. That is the point (a dimension corrected once is corrected everywhere), but remember to regenerate the G-code and check it in simulation. For a variant, create a new file.</div>
+<h3>The contour editor</h3>
+<p>TNC-style programming with <b>L</b>, <b>CHF</b>, <b>RND</b>, <b>CC</b>, <b>C</b>, <b>CR</b>, <b>CT</b>, direction <b>DR+ / DR−</b>, absolute or incremental values (<b>I</b>), and polar values (PR / PA). The contour holds only the geometry: feeds, RL/RR compensation, allowances and depths are in the block.</p>
+<ul>
+<li>Double-click an element in the list to edit it, then <b>Edit</b>.</li>
+<li>Whether the contour is closed, its number of elements and its direction are shown in green.</li>
+<li>Right-click in the drawing: picks up the X/Y coordinates.</li>
+<li><b>Save and close</b> stores the <code>.cnt</code>.</li>
+</ul>
+<img src="img/en-editeur-contour.jpg">
+<div class="cap">Contour editor: editing a CR arc.</div>
+
+<h2>10. The DXF converter</h2>
+<ul>
+<li>Open a <code>.dxf</code> from the Files page, or from a block (<b>DXF</b> softkey of the Contour or Point pattern field).</li>
+<li>1. Place the part <b>datum</b> on the drawing.</li>
+<li>2. <b>Contour selection</b> tool (∩), click one element: the contour chains by itself (adjustable tolerance). The list on the right shows the elements, to tick TNC-style; the ⇄ button reverses the direction.</li>
+<li>3. <b>Export</b> as <code>.cnt</code>: the contour goes straight into the block and into the part's folder.</li>
+<li>Drilling positions: window selection, diameter filter, <code>.pnt</code> export.</li>
+<li>Layers to show or hide, measuring between two points, <b>mm / inch</b> button for the drawing's unit.</li>
+</ul>
+<img src="img/en-dxf.jpg">
+<div class="cap">Converter: the clicked contour is chained (green), its 8 elements on the right.</div>
+
+<h2>11. 3D machining from a STEP or STL</h2>
+<h3>Set-up (BLK FORM → 3D Model)</h3>
+<ol>
+<li><b>Axis directions</b>: click the faces of the part box; the 3rd axis is deduced.</li>
+<li><b>Datum</b>: on the stock box, on the part box (3×3 pad + top / middle / bottom) or on a point of the part.</li>
+<li><b>Stock</b>: around the part (allowances) or with fixed dimensions.</li>
+<li><b>Compute and lock</b>: fills in the BLK FORM. 3D blocks use this locked datum.</li>
+</ol>
+<h3>3D blocks</h3>
+<ul>
+<li><b>Zone</b>: whole part, automatic area, or edges / faces clicked in the 3D view (clicking an edge takes the whole loop). Cavities to exclude in red.</li>
+<li><b>3D roughing</b> layer by layer from the stock; machining bottom Z, tool, spindle, feeds, depth of cut, stepover.</li>
+<li><b>Finishing</b>: constant Z, raster, mixed (steep walls + tops), corners + contour, spiral.</li>
+<li><b>Recompute the layers</b> to see the toolpaths (roughing orange, finishing green) before generating.</li>
+</ul>
+<img src="img/en-3d.jpg">
+<div class="cap">3D roughing block on a STEP.</div>
+
+<h2>12. Generating G-code and simulating</h2>
+<ul>
+<li><b>Generate G-code</b> softkey (Program page): writes the <code>.nc</code> into the part's folder. If the program changed since, EazySmartNC offers to regenerate before simulating.</li>
+<li>The G-code is commented (block names, tools, annotations) and the stock is written at the top for the simulation.</li>
+<li><b>Simulation</b> page: <b>Load</b> the program, then <b>BLOCKS</b> or <b>G-CODE</b> view. Click a block: simulate <b>Only</b> that block or <b>From</b> that block.</li>
+<li>Adjustable speed (− / +), Play, Pause, Reset, go to line, fit, zoom, stock display; one colour per tool.</li>
+</ul>
+<img src="img/en-simulation.jpg">
+<div class="cap">Simulation by blocks.</div>
+
+<h2>13. Manual mode, MDI, probing and execution</h2>
+<h3>Manual mode</h3>
+<ul>
+<li>Large workpiece DRO: click an axis to set the datum. Distance to go and machine position.</li>
+<li>X / Y / Z jog, x1 / x10 / x100 feeds (tortoise / hare), INC or CONT, handwheel (MPG).</li>
+<li>Spindle (S) and feed (F) shown large, with override percentage bars.</li>
+<li>Softkeys: Spindle, Manual probing, Preset management, 3D ROT, Tool table, Quit EazyNC.</li>
+</ul>
+<h3>Probing</h3>
+<p>Choose the function, then the direction (X+, X−, Y+, Y−, Z−, Z+), touch the part and press <b>Memorize</b>: ROT, Corner ROT, Corner without ROT, Face, Middle X / Y, Centre. The result goes into the current datum or into another one (<b>Write to</b> G55, G56…). A locked datum is never changed.</p>
+<h3>MDI</h3>
+<p>Several lines kept from one session to the next; guided-entry softkeys (G0, G1, G2/G3, S/M, T M6, G54…); <b>Run line</b> sends the line at the cursor. Executed lines are green, refused ones red.</p>
+<h3>Execution</h3>
+<p>The program as blocks or G-code, with the 3D view following the machine. CNC12 messages (M0, M1…) are shown in EazySmartNC.</p>
+
+<h2>14. Working in inches</h2>
+<p><b>Settings → Units</b>: <b>Automatic</b> (same as CNC12), <b>Millimetres (G21)</b> or <b>Inches (G20)</b>. In inches, the whole screen switches to inches:</p>
+<ul>
+<li>Dimensions with 4 decimals, feeds in in/min, in/rev or in/tooth, cutting speed in SFM.</li>
+<li>BLK FORM, blocks, tool table, contour editor, point files, DXF converter and 3D machining.</li>
+<li>The G-code is output in <b>G20</b>: dimensions and feeds in inches.</li>
+<li>UNC / UNF / BSW… taps are offered directly (e.g. 1/4-20 UNC).</li>
+</ul>
+<h3>What about DXF files?</h3>
+<table>
+<tr><th>The DXF says…</th><th>EazySmartNC does…</th></tr>
+<tr><td>"inches" (<code>$INSUNITS</code> = 1)</td><td>Read in inches.</td></tr>
+<tr><td>"mm" (<code>$INSUNITS</code> = 4, or drawing marked metric)</td><td>Read in mm and shown converted to inches.</td></tr>
+<tr><td>No unit written</td><td>Read in the unit chosen in Settings. The converter's <b>mm/inch</b> button corrects it if needed.</td></tr>
+</table>
+<div class="note">Programs are always stored in mm internally. You can switch units back and forth without loss: a value you do not change keeps its exact value.</div>
+
+<h2>15. Good practice and safety</h2>
+<ul>
+<li>One folder per customer, one sub-folder per part (chapter 2): no contours or point files lying around everywhere.</li>
+<li>Before changing a contour or point file, check which blocks use it.</li>
+<li>Always <b>simulate</b> before machining, and read the first G-code lines (G20/G21, datum, start Z).</li>
+<li>Check the <b>tool table</b>: a wrong radius or length makes the whole toolpath wrong.</li>
+<li>First pass at <b>reduced feed</b>, high safe Z, hand near the emergency stop.</li>
+<li>Clearance height: <b>M</b> button (<code>G53 G0 Z0</code>) when clamps are tall or the Z travel is short.</li>
+<li>To report a problem: on GitHub (Issues) or to the developer, with the part's folder and a screenshot.</li>
+</ul>
+<div class="warn">EazySmartNC comes with no warranty (GPL v3 licence). The programmer and the operator remain responsible for what is machined.</div>
+</body></html>
