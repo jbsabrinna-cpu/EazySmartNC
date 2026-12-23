@@ -6,6 +6,7 @@
 //  Calqué sur la macro fraisage_trou_g41.nc validée en simulation
 //  et sur machine réelle (formule d'arc d'amorce/retour cx∓rOutil).
 // ═══════════════════════════════════════════════════════════════
+#include <cmath>
 #include "fraisagetrougenerator.h"
 #include "../tooldatabase.h"
 #include "../pointfile.h"
@@ -185,7 +186,7 @@ FraisageTrouGenerator::computePositionsZ(const FraisageTrouData &d)
     case 3: { // ── Cercle ────────────────────────────────────
         if (d.cercleNbPts < 1) break;
         double angDep = qDegreesToRadians(d.cercleAngDep);
-        double step   = qDegreesToRadians(d.cercleAngInc);
+        double step   = qDegreesToRadians((d.cercleNbPts > 1 && std::fmod(std::fabs(d.cercleAngInc), 360.0) < 1e-6) ? 360.0 / d.cercleNbPts : d.cercleAngInc);   // 0 ou 360 : réparti sur le tour
         for (int i = 0; i < d.cercleNbPts; ++i) {
             double a = angDep + i * step;
             pts << PositionPt{d.cercleCX + d.cercleRayon * qCos(a),

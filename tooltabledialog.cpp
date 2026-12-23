@@ -29,8 +29,49 @@
 #include <QPainterPath>
 #include <QEvent>
 #include <QtMath>
+#include <QSettings>
 
 // ─────────────────────────────────────────────────────────────
+// ─────────────────────────────────────────────────────────────
+//  Tri du tableau : n° d'outil, type puis Ø, ou Ø seul.
+//  Le tri se fait dans le proxy : les lignes du modèle ne bougent pas,
+//  la sélection passe toujours par mapToSource.
+// ─────────────────────────────────────────────────────────────
+namespace {
+class ToolSortProxy : public QSortFilterProxyModel
+{
+public:
+    using QSortFilterProxyModel::QSortFilterProxyModel;
+    int mode = 0;                         // 0 = n° outil, 1 = type puis Ø, 2 = Ø
+    void appliquer(int m) { mode = m; invalidate(); sort(0, Qt::AscendingOrder); }
+protected:
+    static int rangType(int t)
+    {
+        switch (t) {                      // fraises d'abord, puis perçage, alésage, taraudage
+        case ToolData::Fraise2T: return 0;  case ToolData::Fraise4T: return 1;
+        case ToolData::Torique:  return 2;  case ToolData::Boule:    return 3;
+        case ToolData::Conique:  return 4;  case ToolData::Foret:    return 5;
+        case ToolData::Alesoir:  return 6;  case ToolData::Taraud:   return 7;
+        default:                 return 8;
+        }
+    }
+    bool lessThan(const QModelIndex &a, const QModelIndex &b) const override
+    {
+        auto *m = static_cast<ToolTableModel *>(sourceModel());
+        const ToolData &x = m->toolAt(a.row()), &y = m->toolAt(b.row());
+        if (mode == 1) {
+            const int tx = rangType(x.toolType), ty = rangType(y.toolType);
+            if (tx != ty) return tx < ty;
+        }
+        if (mode >= 1) {                  // outils sans diamètre à la fin de leur groupe
+            const double rx = x.Routil > 1e-9 ? x.Routil : 1e12, ry = y.Routil > 1e-9 ? y.Routil : 1e12;
+            if (std::fabs(rx - ry) > 1e-9) return rx < ry;
+        }
+        return x.T < y.T;
+    }
+};
+} // namespace
+
 static const QString DIALOG_STYLE = R"(
 QDialog { background: #d8dadd; }
 QLabel#dlgTitle {
@@ -397,13 +438,34 @@ void ToolTableDialog::setupUi()
     m_search->setPlaceholderText("Rechercher...");
     m_search->setClearButtonEnabled(true);
     connect(m_search, &QLineEdit::textChanged, this, &ToolTableDialog::onSearch);
+    auto *lblTri = new QLabel(trf(QString::fromUtf8("Trier :")));
+    auto *triBox = new QComboBox;
+    triBox->addItems({trf(QString::fromUtf8("N° d'outil")),
+                      trf(QString::fromUtf8("Type puis Ø")),
+                      trf(QString::fromUtf8("Ø"))});
+    triBox->setToolTip(trf(QString::fromUtf8("Ordre d'affichage du tableau (les numéros d'outil ne changent pas)")));
+    topRow->addSpacing(12);
+    topRow->addWidget(lblTri);
+    topRow->addWidget(triBox);
+    topRow->addSpacing(12);
     topRow->addWidget(m_search);
     root->addLayout(topRow);
 
     // ── Modèle + proxy ────────────────────────────────────────
     m_model = new ToolTableModel(this);
-    m_proxy = new QSortFilterProxyModel(this);
+    auto *proxyTri = new ToolSortProxy(this);
+    m_proxy = proxyTri;
     m_proxy->setSourceModel(m_model);
+    m_proxy->setDynamicSortFilter(true);
+    {
+        const int triMem = qBound(0, QSettings("EazyNC", "EazyNC").value("outils/tri", 0).toInt(), 2);
+        triBox->setCurrentIndex(triMem);
+        proxyTri->appliquer(triMem);
+        connect(triBox, QOverload<int>::of(&QComboBox::currentIndexChanged), this, [proxyTri](int i) {
+            proxyTri->appliquer(i);
+            QSettings("EazyNC", "EazyNC").setValue("outils/tri", i);
+        });
+    }
     m_proxy->setFilterCaseSensitivity(Qt::CaseInsensitive);
     m_proxy->setFilterKeyColumn(-1);
 
@@ -651,9 +713,11 @@ void ToolTableDialog::onDoubleClick(const QModelIndex &idx)
 
 void ToolTableDialog::onAddTool()
 {
+    const int avant = m_model->rowCount();
     m_model->addTool();
-    m_table->scrollToBottom();
-    m_table->selectRow(m_proxy->rowCount() - 1);
+    if (m_model->rowCount() <= avant) return;
+    const QModelIndex pi = m_proxy->mapFromSource(m_model->index(m_model->rowCount() - 1, 0));
+    if (pi.isValid()) { m_table->selectRow(pi.row()); m_table->scrollTo(pi); }
 }
 
 void ToolTableDialog::onRemoveTool()

@@ -4894,6 +4894,37 @@ QString ProgrammePage::demanderNouveauFichier(const QString &titre, const QStrin
     }
 }
 
+// Nouveau bloc de trous (pointage, perçage, taraudage, alésage) : il reprend
+// les positions du dernier bloc de trous au-dessus (point, ligne, grille,
+// cercle, tableau ou fichier de points), pour ne pas tout ressaisir.
+void ProgrammePage::reprendrePositionsTrous(BlockData &b)
+{
+    if (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()) saveCurrentBlock();
+    int i = (m_currentIndex >= 0) ? qMin(m_currentIndex, int(m_blocks.size()) - 1) : int(m_blocks.size()) - 1;
+    for (; i >= 0; --i) {
+        const BlockData &s = m_blocks[i];
+        const bool trou = s.type == BlockType::Trou || s.type == BlockType::Percage
+                       || s.type == BlockType::PercageDebourr || s.type == BlockType::Pointage
+                       || s.type == BlockType::Taraudage || s.type == BlockType::Alesage;
+        if (!trou || s.data.isEmpty()) continue;
+        const TrouData src = trouFromJson(s.data);
+        TrouData d;                                   // valeurs par défaut, positions reprises
+        d.positionMode  = src.positionMode;   d.fichierPoints = src.fichierPoints;
+        d.posX = src.posX; d.posY = src.posY; d.posZ = src.posZ;
+        d.tableauPts    = src.tableauPts;
+        d.ligneP1X = src.ligneP1X; d.ligneP1Y = src.ligneP1Y; d.ligneP2X = src.ligneP2X; d.ligneP2Y = src.ligneP2Y;
+        d.ligneNbPts    = src.ligneNbPts;
+        d.grilleOX = src.grilleOX; d.grilleOY = src.grilleOY; d.grilleOZ = src.grilleOZ;
+        d.grillePasX = src.grillePasX; d.grillePasY = src.grillePasY;
+        d.grilleNbX = src.grilleNbX; d.grilleNbY = src.grilleNbY;
+        d.cercleCX = src.cercleCX; d.cercleCY = src.cercleCY; d.cercleZ = src.cercleZ;
+        d.cercleRayon = src.cercleRayon; d.cercleNbPts = src.cercleNbPts;
+        d.cercleAngDep = src.cercleAngDep; d.cercleAngFin = src.cercleAngFin;
+        b.data = trouToJson(d);
+        return;
+    }
+}
+
 void ProgrammePage::insertBlkForm()
 {
     marquerModifie();
@@ -4910,15 +4941,15 @@ void ProgrammePage::insertPocheCirc()
 void ProgrammePage::insertFraisageTrou()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::FraisageTrou;   b.name="Fraisage trou";  addBlock(b); }
 void ProgrammePage::insertPercage()
-{ BlockData b; b.id=m_nextId++; b.type=BlockType::Percage;        b.name="Percage";         addBlock(b); }
+{ BlockData b; b.id=m_nextId++; b.type=BlockType::Percage;        b.name="Percage";         reprendrePositionsTrous(b); addBlock(b); }
 void ProgrammePage::insertPercageDebourr()
-{ BlockData b; b.id=m_nextId++; b.type=BlockType::PercageDebourr; b.name="Perc. debourr."; addBlock(b); }
+{ BlockData b; b.id=m_nextId++; b.type=BlockType::PercageDebourr; b.name="Perc. debourr."; reprendrePositionsTrous(b); addBlock(b); }
 void ProgrammePage::insertPointage()
-{ BlockData b; b.id=m_nextId++; b.type=BlockType::Pointage;       b.name="Pointage";        addBlock(b); }
+{ BlockData b; b.id=m_nextId++; b.type=BlockType::Pointage;       b.name="Pointage";        reprendrePositionsTrous(b); addBlock(b); }
 void ProgrammePage::insertTaraudage()
-{ BlockData b; b.id=m_nextId++; b.type=BlockType::Taraudage;      b.name="Taraudage";       addBlock(b); }
+{ BlockData b; b.id=m_nextId++; b.type=BlockType::Taraudage;      b.name="Taraudage";       reprendrePositionsTrous(b); addBlock(b); }
 void ProgrammePage::insertAlesage()
-{ BlockData b; b.id=m_nextId++; b.type=BlockType::Alesage;        b.name="Alesage";         addBlock(b); }
+{ BlockData b; b.id=m_nextId++; b.type=BlockType::Alesage;        b.name="Alesage";         reprendrePositionsTrous(b); addBlock(b); }
 void ProgrammePage::insertContour()
 {
     // Bloc CONTOUR : la fraise suit le trait (cycle 25 TNC)

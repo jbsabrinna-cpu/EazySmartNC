@@ -71,7 +71,7 @@ QVector<QPointF> PercageGenerator::computePositionsPercage() const
         // valeur du champ "incrément"). On l'utilise donc comme pas
         // angulaire entre deux trous — même résultat que le cycle poche.
         double angDep = qDegreesToRadians(d.cercleAngDep);
-        double step   = qDegreesToRadians(d.cercleAngFin);
+        double step   = qDegreesToRadians((d.cercleNbPts > 1 && std::fmod(std::fabs(d.cercleAngFin), 360.0) < 1e-6) ? 360.0 / d.cercleNbPts : d.cercleAngFin);   // 0 ou 360 : réparti sur le tour
         for (int i = 0; i < d.cercleNbPts; ++i) {
             double a = angDep + i * step;
             pts << QPointF(d.cercleCX + d.cercleRayon * qCos(a),

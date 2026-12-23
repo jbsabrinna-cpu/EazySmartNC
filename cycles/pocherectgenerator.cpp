@@ -9,6 +9,7 @@
 //  Aucune logique d'usinage n'a ete modifiee : seules les
 //  signatures et l'acces aux donnees (m_d) ont change.
 // ═══════════════════════════════════════════════════════════════
+#include <cmath>
 #include "pocherectgenerator.h"
 #include "../tooldatabase.h"
 #include "../clipper2utils.h"
@@ -194,7 +195,7 @@ QVector<QPointF> PocheRectGenerator::positions(const PocheData &d)
         // Centre (cercleCX, cercleCY) + rayon + Z départ + nb pts + incrément
         if (d.cercleNbPts < 1) break;
         double angDep = qDegreesToRadians(d.cercleAngDep);
-        double step   = qDegreesToRadians(d.cercleAngInc);
+        double step   = qDegreesToRadians((d.cercleNbPts > 1 && std::fmod(std::fabs(d.cercleAngInc), 360.0) < 1e-6) ? 360.0 / d.cercleNbPts : d.cercleAngInc);   // 0 ou 360 : réparti sur le tour
         for (int i = 0; i < d.cercleNbPts; ++i) {
             double a = angDep + i * step;
             pts << QPointF(d.cercleCX + d.cercleRayon * qCos(a),

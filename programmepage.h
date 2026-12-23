@@ -306,6 +306,7 @@ private slots:
 private:
     void    setupUi();
     void    importCadFile(const QString &cadPath);
+    void    reprendrePositionsTrous(BlockData &b);   // nouveau bloc de trous : positions du précédent
     void    addBlock(BlockData b);
     void    refreshList();
     void    showBlockInEditor(int index);

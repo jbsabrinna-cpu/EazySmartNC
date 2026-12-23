@@ -2029,6 +2029,23 @@ void UnitEditor::installLeEventFilters()
     for (QLineEdit *le : numFields)
         le->installEventFilter(this);
 
+    // Cercle de trous : l'incrément suit le nombre de trous (5 trous -> 72°),
+    // sauf si on a saisi un cercle partiel (incrément × nombre ≠ 360).
+    if (ui->spinCercleNbPts && ui->editCercleAngInc) {
+        ui->spinCercleNbPts->setProperty("nbPrec", ui->spinCercleNbPts->value());
+        connect(ui->spinCercleNbPts, QOverload<int>::of(&QSpinBox::valueChanged), this, [this](int n) {
+            const int nPrec = qMax(1, ui->spinCercleNbPts->property("nbPrec").toInt());
+            ui->spinCercleNbPts->setProperty("nbPrec", n);
+            if (m_syncing || n < 1) return;
+            const double inc = ui->editCercleAngInc->text().replace(',', '.').toDouble();
+            const bool cercleComplet = std::fabs(inc) < 1e-9
+                                    || std::fabs(std::fmod(std::fabs(inc), 360.0)) < 1e-6
+                                    || std::fabs(std::fabs(inc) * nPrec - 360.0) < 0.01;
+            if (cercleComplet)
+                ui->editCercleAngInc->setText(QString::number(360.0 / n, 'g', 8));
+        });
+    }
+
     if (ui->spinGlobRecouvrement)
         connect(ui->spinGlobRecouvrement, QOverload<int>::of(&QSpinBox::valueChanged),
                 this, [this](int){ emit helpRequested("recouvrement"); });
@@ -3250,7 +3267,12 @@ void UnitEditor::load(const TrouData &d)
     if (ui->editCercleRayon) ui->editCercleRayon->setText(QString::number(d.cercleRayon));
     if (ui->spinCercleNbPts) ui->spinCercleNbPts->setValue(d.cercleNbPts);
     if (ui->editCercleAngDep)ui->editCercleAngDep->setText(QString::number(d.cercleAngDep));
-    if (ui->editCercleAngInc)ui->editCercleAngInc->setText(QString::number(d.cercleAngFin));
+    if (ui->editCercleAngInc) {                // 360 (ancienne valeur par défaut) = trous l'un sur l'autre
+        double inc = d.cercleAngFin;
+        if (d.cercleNbPts > 1 && (std::fabs(inc) < 1e-9 || std::fmod(std::fabs(inc), 360.0) < 1e-6)) inc = 360.0 / d.cercleNbPts;
+        ui->editCercleAngInc->setText(QString::number(inc, 'g', 8));
+    }
+    if (ui->spinCercleNbPts) ui->spinCercleNbPts->setProperty("nbPrec", d.cercleNbPts);
 
     if (ui->tablePoints) {                     // mode Tableau (avant : jamais rechargé)
         ui->tablePoints->blockSignals(true);

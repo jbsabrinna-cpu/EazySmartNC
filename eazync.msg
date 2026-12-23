@@ -11280,3 +11280,19 @@
 [*]
  fr: "Rainures répétées : chacune tournée de l'incrément autour du centre du cercle"
  en: "Repeated slots: each rotated by the increment around the circle centre"
+
+[*]
+ fr: "Trier :"
+ en: "Sort:"
+
+[*]
+ fr: "N° d'outil"
+ en: "Tool number"
+
+[*]
+ fr: "Type puis Ø"
+ en: "Type then Ø"
+
+[*]
+ fr: "Ordre d'affichage du tableau (les numéros d'outil ne changent pas)"
+ en: "Display order of the table (tool numbers do not change)"
