@@ -918,9 +918,9 @@ QIcon FileBrowserPage::iconForDir() const
 
 QString FileBrowserPage::formatSize(qint64 bytes) const
 {
-    if (bytes < 1024)       return QString("%1 o").arg(bytes);
-    if (bytes < 1024*1024)  return QString("%1 Ko").arg(bytes / 1024);
-    return QString("%1 Mo").arg(bytes / (1024LL * 1024));
+    if (bytes < 1024)       return trf("%1 o").arg(bytes);
+    if (bytes < 1024*1024)  return trf("%1 Ko").arg(bytes / 1024);
+    return trf("%1 Mo").arg(bytes / (1024LL * 1024));
 }
 
 QString FileBrowserPage::askName(const QString &title, const QString &def)

@@ -299,9 +299,9 @@ MainWindow::MainWindow(QWidget *parent)
                 if (estEnc && (m_previousPage == 4 || m_previousPage == 2)) {
                     // Chaque page a SON programme : rien n'est imposé aux autres pages
                     if (!QFileInfo::exists(nc)) {
-                        QMessageBox::information(this, fi.completeBaseName(), QString::fromUtf8(
+                        QMessageBox::information(this, fi.completeBaseName(), trf(QString::fromUtf8(
                             "Le G-code de « %1 » n'est pas encore généré.\n"
-                            "Ouvrez-le dans la page Programme et faites « Générer G-code ».").arg(fi.completeBaseName()));
+                            "Ouvrez-le dans la page Programme et faites « Générer G-code ».")).arg(fi.completeBaseName()));
                         return;
                     }
                     if (m_previousPage == 4 && m_simPage) { m_simPage->loadNcFile(nc); Recents::setDernier("simulation", nc); }
@@ -2414,8 +2414,8 @@ void MainWindow::setupSoftkeys()
     connect(m_programmePage, &ProgrammePage::encOuvert, this, [this](const QString &nc, bool aJour){
         Recents::setDernier("programme", m_programmePage->currentEncPath());
         if (aJour || QFileInfo(nc) != QFileInfo(m_executionPage->currentNcPath())) return;
-        m_executionPage->setPerime(QString::fromUtf8(
-            "« %1 » : G-code pas à jour (page Programme → Générer G-code).").arg(QFileInfo(nc).completeBaseName()));
+        m_executionPage->setPerime(trf(QString::fromUtf8(
+            "« %1 » : G-code pas à jour (page Programme → Générer G-code).")).arg(QFileInfo(nc).completeBaseName()));
     });
     // Programme modifié sans régénérer : CNC12 a encore l'ancienne version
     connect(m_programmePage, &ProgrammePage::gcodeAJourChanged, this, [this](bool aJour){
@@ -2425,8 +2425,8 @@ void MainWindow::setupSoftkeys()
         const QFileInfo fe(enc);
         const QString nc = fe.absolutePath() + "/" + fe.completeBaseName() + ".nc";
         if (QFileInfo(nc) != QFileInfo(m_executionPage->currentNcPath())) return;
-        m_executionPage->setPerime(QString::fromUtf8(
-            "« %1 » MODIFIÉ dans la page Programme : G-code pas régénéré.").arg(fe.completeBaseName()));
+        m_executionPage->setPerime(trf(QString::fromUtf8(
+            "« %1 » MODIFIÉ dans la page Programme : G-code pas régénéré.")).arg(fe.completeBaseName()));
     });
 }
 
@@ -2448,12 +2448,12 @@ void MainWindow::verifierProgrammeCnc12()
     if (charge.compare(cible, Qt::CaseInsensitive) == 0) { m_executionPage->setAlerteCnc12(QString()); return; }
     const QString nomVoulu = QFileInfo(voulu).fileName();
     if (bridge->programmeEnCours()) {
-        m_executionPage->setAlerteCnc12(QString::fromUtf8(
-            "⚠ CNC12 EXÉCUTE « %1 » — ce n'est PAS le programme affiché (« %2 »).").arg(nomCharge, nomVoulu));
+        m_executionPage->setAlerteCnc12(trf(QString::fromUtf8(
+            "⚠ CNC12 EXÉCUTE « %1 » — ce n'est PAS le programme affiché (« %2 »).")).arg(nomCharge, nomVoulu));
         return;
     }
-    m_executionPage->setAlerteCnc12(QString::fromUtf8(
-        "⚠ CNC12 a « %1 » chargé, pas « %2 » : envoi en cours… NE PAS faire Départ cycle.").arg(nomCharge, nomVoulu));
+    m_executionPage->setAlerteCnc12(trf(QString::fromUtf8(
+        "⚠ CNC12 a « %1 » chargé, pas « %2 » : envoi en cours… NE PAS faire Départ cycle.")).arg(nomCharge, nomVoulu));
     // un essai toutes les 25 s max pour le même fichier (le chargement attend 20 s la confirmation)
     if (m_gardeEssai.isValid() && m_gardeCible == cible && m_gardeEssai.elapsed() < 25000) return;
     CrashHandler::journal(QString("Garde-fou : CNC12 a %1 au lieu de %2 -> chargement").arg(charge, cible));
@@ -2553,19 +2553,19 @@ void MainWindow::onGCodeReady(const QVector<BlockData>  &blocks,
         const QFileInfo fe(enc);
         const QString nc = fe.absolutePath() + "/" + fe.completeBaseName() + ".nc";
         if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
-            m_executionPage->setPerime(QString::fromUtf8(
-                "« %1 » régénéré pendant l'usinage : la nouvelle version sera à recharger après.").arg(fe.completeBaseName()));
+            m_executionPage->setPerime(trf(QString::fromUtf8(
+                "« %1 » régénéré pendant l'usinage : la nouvelle version sera à recharger après.")).arg(fe.completeBaseName()));
         } else if (QMessageBox::question(this, QString::fromUtf8("Nouvelle version"),
-                       QString::fromUtf8("« %1 » est le programme chargé en Exécution.\n\n"
-                                         "Recharger la nouvelle version dans l'Exécution et dans CNC12 ?")
+                       trf(QString::fromUtf8("« %1 » est le programme chargé en Exécution.\n\n"
+                                         "Recharger la nouvelle version dans l'Exécution et dans CNC12 ?"))
                            .arg(fe.completeBaseName()),
                        QMessageBox::Yes | QMessageBox::No, QMessageBox::Yes) == QMessageBox::Yes) {
             m_executionPage->offerProgram(blocks, gcode, name);
             m_executionPage->setNcPath(nc);
             if (bridge && bridge->isLoaded()) chargerDansCnc12(nc, nullptr);   // chargement seul, jamais de départ cycle
         } else {
-            m_executionPage->setPerime(QString::fromUtf8(
-                "« %1 » régénéré mais PAS rechargé : l'Exécution a l'ancienne version.").arg(fe.completeBaseName()));
+            m_executionPage->setPerime(trf(QString::fromUtf8(
+                "« %1 » régénéré mais PAS rechargé : l'Exécution a l'ancienne version.")).arg(fe.completeBaseName()));
         }
     }
 

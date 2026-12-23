@@ -424,7 +424,7 @@ void ConfigPage::chargerFormulaire(const QString &nom)
     }
     m_cfg = c; m_nomCfg = nom;
     m_lblNom->setText(nom);
-    m_lblSource->setText(c.source == "importee" ? U("Modèle importé (CAO)") : U("Modèle simple (blocs)"));
+    m_lblSource->setText(trf(c.source == "importee" ? U("Modèle importé (CAO)") : U("Modèle simple (blocs)")));
     const int t = c.type == "table" ? 1 : c.type == "col" ? 2 : 0;
     if (m_rbType[t]) m_rbType[t]->setChecked(true);
     m_sL->setValue(c.tableL); m_sW->setValue(c.tableW); m_sEp->setValue(c.tableEp);

@@ -14,6 +14,7 @@
 //  restent toujours identiques) : rien ne change dans le .enc.
 // ═══════════════════════════════════════════════════════════════
 #include "uniteditor.h"
+#include "translator.h"
 #include "ui_UnitEditor.h"
 #include "modeusin_widget.h"
 #include <QButtonGroup>
@@ -441,8 +442,8 @@ void UnitEditor::majSommaireExtras()
             }
         }
         for (int i = 0; i < 3; ++i) { poser(m_somPX[i], px[i]); poser(m_somPY[i], py[i]); poser(m_somPZ[i], pz[i]); }
-        m_somPosPlus->setText(autres > 0 ? QString::fromUtf8("+ %1 autre(s) position(s) dans l'onglet Position").arg(autres)
-                                         : QString::fromUtf8("Plus de 3 positions, ligne, grille, cercle : onglet Position"));
+        m_somPosPlus->setText(autres > 0 ? trf(QString::fromUtf8("+ %1 autre(s) position(s) dans l'onglet Position")).arg(autres)
+                                         : trf(QString::fromUtf8("Plus de 3 positions, ligne, grille, cercle : onglet Position")));
     }
 
     // « Modèle de points » reste toujours visible : c'est en cliquant dessus

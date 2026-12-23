@@ -620,7 +620,7 @@ void ToolTableDialog::onSelectionChanged()
                        .arg(d.Routil*2.0, 0,'f',2)
                        .arg(d.Routil,     0,'f',3);
     if (d.Long > 0)    info += QString("  ·  H CNC12=%1 mm").arg(d.Long,0,'f',2);
-    if (d.nbDents > 0) info += QString("  ·  %1 dents").arg(d.nbDents);
+    if (d.nbDents > 0) info += trf(QString::fromUtf8("  ·  %1 dents")).arg(d.nbDents);
     if (d.DL != 0.0)   info += QString("  ·  DL=%1").arg(d.DL,0,'f',3);
     if (d.DR != 0.0)   info += QString("  ·  DR=%1").arg(d.DR,0,'f',3);
     m_lblInfo->setText(info);

@@ -9151,3 +9151,1756 @@
 [*]
  fr: "« %1 » est le programme chargé en Exécution.\n\nRecharger la nouvelle version dans l'Exécution et dans CNC12 ?"
  en: "“%1” is the program loaded in Execution.\n\nReload the new version into Execution and CNC12?"
+
+
+# ═══════════════════════════════════════════════════════════════
+#  Traduction complétée le 2026-12-23
+# ═══════════════════════════════════════════════════════════════
+
+[*]
+ fr: "fichier"
+ en: "file"
+
+[*]
+ fr: "L'origine du modèle 3D n'est pas figée dans le BLK FORM."
+ en: "The 3D model origin is not locked in the BLK FORM."
+
+[*]
+ fr: "Choisir le contour sur le modèle 3D"
+ en: "Pick the contour on the 3D model"
+
+[*]
+ fr: "Contours par niveau (clic = choisir) :"
+ en: "Contours by level (click = pick):"
+
+[*]
+ fr: "(aucun)"
+ en: "(none)"
+
+[*]
+ fr: "Clic : choisir cette partie pour « Exécuter ce bloc » / « Exécuter à partir du bloc »"
+ en: "Click: pick this part for “Run this block” / “Run from block”"
+
+[*]
+ fr: "Outil T"
+ en: "Tool T"
+
+[*]
+ fr: "Pas de chapitre ni de bloc"
+ en: "No chapter or block"
+
+[*]
+ fr: "profondeur"
+ en: "depth"
+
+[*]
+ fr: "avance"
+ en: "feed"
+
+[*]
+ fr: "angle +"
+ en: "angle +"
+
+[*]
+ fr: "M : saut de bride en Z max machine (G53 Z0)"
+ en: "M: clamp clearance at machine Z max (G53 Z0)"
+
+[*]
+ fr: "en haut de la course Z, quelle que soit l'origine pièce"
+ en: "at the top of Z travel, whatever the work offset"
+
+[*]
+ fr: "%1 × %2 (pas ISO)"
+ en: "%1 × %2 (ISO pitch)"
+
+[*]
+ fr: "mm — 0 = d'un coup"
+ en: "mm — 0 = in one go"
+
+[*]
+ fr: "Coins + contour"
+ en: "Corners + contour"
+
+[*]
+ fr: "Nettoie d'abord les coins que l'outil d'ébauche n'a pas pu faire,"
+ en: "First cleans the corners the roughing tool could not reach,"
+
+[*]
+ fr: "puis repasse tout le contour."
+ en: "then goes round the whole contour again."
+
+[*]
+ fr: "CONTOUR"
+ en: "CONTOUR"
+
+[*]
+ fr: "🧊  Depuis le modèle 3D"
+ en: "🧊  From the 3D model"
+
+[*]
+ fr: "Choisir le contour sur le modèle 3D (STEP ou STL) du BLK FORM"
+ en: "Pick the contour on the BLK FORM 3D model (STEP or STL)"
+
+[*]
+ fr: "Contour"
+ en: "Contour"
+
+[*]
+ fr: "Cliquer un contour sur le modèle 3D du BLK FORM (STEP ou STL) :"
+ en: "Click a contour on the BLK FORM 3D model (STEP or STL):"
+
+[*]
+ fr: "sur un STL, les bords des surfaces planes (fond, dessus du cadre)"
+ en: "on an STL, the edges of flat faces (floor, top of the frame)"
+
+[*]
+ fr: "sont proposés. Z départ et profondeur sont remplis tout seuls."
+ en: "are offered. Start Z and depth are filled in automatically."
+
+[*]
+ fr: "▭  Brut (poche ouverte)"
+ en: "▭  Stock (open pocket)"
+
+[*]
+ fr: "Poche ouverte : le rectangle du brut agrandi (la fraise sort du brut)."
+ en: "Open pocket: the stock rectangle enlarged (the cutter goes outside the stock)."
+
+[*]
+ fr: "Ajoutez ensuite l'îlot (ex. bord intérieur du cadre) depuis le modèle 3D :"
+ en: "Then add the island (e.g. inner edge of the frame) from the 3D model:"
+
+[*]
+ fr: "la profondeur de la poche prend celle de l'îlot."
+ en: "the pocket depth takes the island depth."
+
+[*]
+ fr: "Modèle de points :"
+ en: "Point pattern:"
+
+[*]
+ fr: "STEP %1 — contour %2, %3 points"
+ en: "STEP %1 — contour %2, %3 points"
+
+[*]
+ fr: "Angle °"
+ en: "Angle °"
+
+[*]
+ fr: "Sélectionnez un outil  ·  modifiez-le à droite puis « Valider »  ·  « Éditer » pour ajouter ou supprimer"
+ en: "Select a tool  ·  edit it on the right then “Confirm”  ·  “Edit” to add or delete"
+
+[*]
+ fr: "PALPAGE LONGUEUR (JAUGE)"
+ en: "LENGTH PROBING (GAUGE)"
+
+[*]
+ fr: "Centre (coupe au centre)"
+ en: "Center (center cutting)"
+
+[*]
+ fr: "Bord : décalé du rayon R"
+ en: "Edge: offset by radius R"
+
+[*]
+ fr: "Grande avance : décalé de R − R2"
+ en: "High feed: offset by R − R2"
+
+[*]
+ fr: "Où le palpeur d'outil touche la fraise pendant le M6."
+ en: "Where the tool setter touches the cutter during M6."
+
+[*]
+ fr: "Fraise sans coupe au centre (plaquettes, grande avance) :"
+ en: "Cutter not center cutting (inserts, high feed):"
+
+[*]
+ fr: "la macro décale l'outil en X+ de cette valeur avant de palper."
+ en: "the macro shifts the tool in X+ by this value before probing."
+
+[*]
+ fr: "Décalage X+ palpage (mm)"
+ en: "Probing X+ offset (mm)"
+
+[*]
+ fr: "Lire la forme réelle de l'outil dans un STL (dessiné dans Fusion :"
+ en: "Read the real tool shape from an STL (drawn in Fusion:"
+
+[*]
+ fr: "clic droit sur le corps > Enregistrer en tant que maillage > STL)."
+ en: "right-click the body > Save As Mesh > STL)."
+
+[*]
+ fr: "L'usinage 3D tient alors compte du vrai cou, du cône et de l'épaulement."
+ en: "3D machining then takes the real neck, taper and shoulder into account."
+
+[*]
+ fr: "Passe d'abord en mode Éditer."
+ en: "Switch to Edit mode first."
+
+[*]
+ fr: "Forme de l'outil (STL)"
+ en: "Tool shape (STL)"
+
+[*]
+ fr: "Forme lue (%1 points), de la pointe vers la queue :"
+ en: "Shape read (%1 points), from tip to shank:"
+
+[*]
+ fr: "Vérifie les champs puis Valider."
+ en: "Check the fields then Confirm."
+
+[*]
+ fr: "R2 vide : renseigner le rayon de bec (R2) de la grande avance"
+ en: "R2 empty: enter the corner radius (R2) of the high-feed cutter"
+
+[*]
+ fr: "Décalage en X+ au-dessus du palpeur d'outil avant de palper la longueur"
+ en: "X+ offset above the tool setter before probing the length"
+
+[*]
+ fr: "Longueur physique de l'outil (n'est pas envoyée à CNC12 : la hauteur H reste celle mesurée par CNC12)"
+ en: "Physical tool length (not sent to CNC12: the H height stays the one measured by CNC12)"
+
+[*]
+ fr: "Centre X="
+ en: "Center X="
+
+[*]
+ fr: "RÉGION"
+ en: "REGION"
+
+[*]
+ fr: "origine"
+ en: "origin"
+
+[*]
+ fr: "• Contour du relief : silhouette de ce qui dépasse du fond plat (personnage d'un portrait)"
+ en: "• Relief outline: silhouette of what rises above the flat floor (figure of a portrait)"
+
+[*]
+ fr: "• Parties non planes : tout sauf les grandes surfaces planes (pour la boule)"
+ en: "• Non-flat areas: everything except large flat faces (for the ball mill)"
+
+[*]
+ fr: "• Parties planes : fond, dessus du cadre... (fraise plate à grand pas)"
+ en: "• Flat areas: floor, top of the frame... (flat end mill, large stepover)"
+
+[*]
+ fr: "Contour du relief"
+ en: "Relief outline"
+
+[*]
+ fr: "Débord autour de la silhouette (mm) :"
+ en: "Overlap around the silhouette (mm):"
+
+[*]
+ fr: "l'outil travaille jusqu'à cette distance au-delà du pied du relief."
+ en: "the tool works up to this distance beyond the foot of the relief."
+
+[*]
+ fr: "Débord sur les parties planes (mm) :"
+ en: "Overlap onto flat areas (mm):"
+
+[*]
+ fr: "recouvrement avec la finition des plats."
+ en: "overlap with the flat-area finishing."
+
+[*]
+ fr: "Parties planes (fraise plate)"
+ en: "Flat areas (flat end mill)"
+
+[*]
+ fr: "Débord (mm, négatif = rentrer dans les plats) :"
+ en: "Overlap (mm, negative = stay inside the flats):"
+
+[*]
+ fr: "Seulement la matière restante, plus de"
+ en: "Only remaining stock, more than"
+
+[*]
+ fr: "Reprise : la matière laissée par les opérations précédentes (blocs d'avant) est calculée ;"
+ en: "Rest machining: the stock left by previous operations (earlier blocks) is calculated;"
+
+[*]
+ fr: "cette finition ne passe que là où il en reste plus que le seuil"
+ en: "this finishing only passes where more than the threshold remains"
+
+[*]
+ fr: "(ex. : copier le bloc de la boule, mettre une fraise plus petite, cocher)."
+ en: "(e.g. copy the ball mill block, set a smaller cutter, tick)."
+
+[*]
+ fr: "Angle"
+ en: "Angle"
+
+[*]
+ fr: "Réglages changés : « Valider » pour recalculer le chemin outil"
+ en: "Settings changed: “Confirm” to recalculate the toolpath"
+
+[*]
+ fr: "Modèle 3D"
+ en: "3D model"
+
+[*]
+ fr: "%1 (automatique), débord %2 mm"
+ en: "%1 (automatic), overlap %2 mm"
+
+[*]
+ fr: "outil"
+ en: "tool"
+
+[*]
+ fr: "passe"
+ en: "pass"
+
+[*]
+ fr: ", %1 contour(s)"
+ en: ", %1 contour(s)"
+
+[*]
+ fr: "ebauche"
+ en: "roughing"
+
+[*]
+ fr: "🔒 Origine et brut : BLK FORM (figé)"
+ en: "🔒 Origin and stock: BLK FORM (locked)"
+
+[*]
+ fr: "Brut %1 × %2 × %3 mm%4"
+ en: "Stock %1 × %2 × %3 mm%4"
+
+[*]
+ fr: "Dans le repère pièce :  X %5 / %6   Y %7 / %8   Z %9 / %10"
+ en: "In part coordinates:  X %5 / %6   Y %7 / %8   Z %9 / %10"
+
+[*]
+ fr: "Figez d'abord l'origine dans le BLK FORM (Modèle 3D)."
+ en: "Lock the origin in the BLK FORM first (3D model)."
+
+[*]
+ fr: "✔ Chemin outil calculé"
+ en: "✔ Toolpath calculated"
+
+[*]
+ fr: "Opérations"
+ en: "Operations"
+
+[*]
+ fr: "Ébauche + finition"
+ en: "Roughing + finishing"
+
+[*]
+ fr: "Ébauche"
+ en: "Roughing"
+
+[*]
+ fr: "outil qui a ébauché, ex : T19"
+ en: "tool that roughed, e.g. T19"
+
+[*]
+ fr: "Outil qui a déjà ébauché la poche (ex : T19)."
+ en: "Tool that already roughed the pocket (e.g. T19)."
+
+[*]
+ fr: "L'outil de cette unit enlève seulement la matière restante"
+ en: "The tool of this unit removes only the remaining stock"
+
+[*]
+ fr: "jusqu'aux surépaisseurs, puis fait les passes de finition."
+ en: "down to the allowances, then makes the finishing passes."
+
+[*]
+ fr: "Contour seul"
+ en: "Contour only"
+
+[*]
+ fr: "Seulement les angles où l'outil de pré-évidement a laissé de la matière"
+ en: "Only the corners where the pre-clearing tool left stock"
+
+[*]
+ fr: "Les angles d'abord, puis le tour complet, à chaque profondeur"
+ en: "Corners first, then the full contour, at each depth"
+
+[*]
+ fr: "Le tour complet, sans passage spécial dans les angles"
+ en: "The full contour, with no special pass in the corners"
+
+[*]
+ fr: "Surép. finition"
+ en: "Finish allowance"
+
+[*]
+ fr: "Laissée par les passes en profondeur, enlevée par une dernière passe."
+ en: "Left by the depth passes, removed by a last pass."
+
+[*]
+ fr: "0 = pas de passe de finition séparée."
+ en: "0 = no separate finishing pass."
+
+[*]
+ fr: "Profondeur de passe de la finition (libre)."
+ en: "Finishing depth of cut (free)."
+
+[*]
+ fr: "Vide ou 0 = la même que la profondeur de passe."
+ en: "Empty or 0 = same as the depth of cut."
+
+[*]
+ fr: "Correction par côté, comme le DR de la TNC."
+ en: "Correction per side, like the TNC DR."
+
+[*]
+ fr: "Négatif = enlève plus. Écart mesuré sur une cote ÷ 2."
+ en: "Negative = removes more. Measured error on a dimension ÷ 2."
+
+[*]
+ fr: "= profondeur de passe"
+ en: "= depth of cut"
+
+[*]
+ fr: "0   (par côté, - = enlève plus)"
+ en: "0   (per side, - = removes more)"
+
+[*]
+ fr: "Point de réf."
+ en: "Ref. point"
+
+[*]
+ fr: "5 = centre de la poche sur X/Y"
+ en: "5 = pocket center in X/Y"
+
+[*]
+ fr: "7 9 1 3 = un coin"
+ en: "7 9 1 3 = a corner"
+
+[*]
+ fr: "1 = bout gauche · 3 = milieu · 5 = bout droit"
+ en: "1 = left end · 3 = middle · 5 = right end"
+
+[*]
+ fr: "Positions  (X · Y · Z départ)"
+ en: "Positions  (X · Y · start Z)"
+
+[*]
+ fr: "Pré-évidement"
+ en: "Pre-clearing"
+
+[*]
+ fr: "vide = contour simple ; ex : T18 (grosse fraise d'avant)"
+ en: "empty = simple contour; e.g. T18 (big cutter used before)"
+
+[*]
+ fr: "+ %1 autre(s) position(s) dans l'onglet Position"
+ en: "+ %1 more position(s) in the Position tab"
+
+[*]
+ fr: "Softkey Broche pour lancer la broche (S, M3/M4/M5) · clic sur X, Y, Z pour l'origine"
+ en: "Spindle softkey to start the spindle (S, M3/M4/M5) · click X, Y, Z for the origin"
+
+[*]
+ fr: "Vitesse de broche puis Entrée · Ignorer = vitesse inchangée · Échap pour annuler"
+ en: "Spindle speed then Enter · Skip = speed unchanged · Esc to cancel"
+
+[*]
+ fr: "Sens ?"
+ en: "Direction?"
+
+[*]
+ fr: "Softkeys : M3 droite · M4 gauche · M5 arrêt — la commande part tout de suite (broche en AUTO) · Entrée = vitesse seule"
+ en: "Softkeys: M3 clockwise · M4 counterclockwise · M5 stop — the command is sent at once (spindle in AUTO) · Enter = speed only"
+
+[*]
+ fr: "Milieu ="
+ en: "Middle ="
+
+[*]
+ fr: "Choisis la fonction dans les softkeys en bas :"
+ en: "Choose the function in the softkeys below:"
+
+[*]
+ fr: "ROT : angle de la pièce posée de travers (2 points sur un côté)"
+ en: "ROT: angle of a part set down crooked (2 points on one side)"
+
+[*]
+ fr: "Coin ROT : ROT + origine X/Y sur le coin (2 points par côté)"
+ en: "ROT corner: ROT + X/Y origin on the corner (2 points per side)"
+
+[*]
+ fr: "Coin sans ROT : X/Y à l'intersection de 2 côtés quelconques (pentes), rotation non touchée"
+ en: "Corner without ROT: X/Y at the intersection of any 2 sides (slopes), rotation unchanged"
+
+[*]
+ fr: "Face : origine sur une face (X, Y ou Z), avec le rayon de l'outil"
+ en: "Face: origin on a face (X, Y or Z), with the tool radius"
+
+[*]
+ fr: "Milieu X / Milieu Y : milieu entre deux faces opposées"
+ en: "Middle X / Middle Y: middle between two opposite faces"
+
+[*]
+ fr: "Centre : X puis Y, centre d'une poche, d'un alésage ou d'un îlot"
+ en: "Center: X then Y, center of a pocket, a bore or a boss"
+
+[*]
+ fr: "Coin sans ROT"
+ en: "Corner without ROT"
+
+[*]
+ fr: "Coin ROT"
+ en: "ROT corner"
+
+[*]
+ fr: "Tangente une face, puis choisis dans les softkeys le sens dans lequel tu es venu."
+ en: "Touch off a face, then choose in the softkeys the direction you came from."
+
+[*]
+ fr: "Palpage Z+ : tu es monté sous %1."
+ en: "Probing Z+: you came up under %1."
+
+[*]
+ fr: "Outil : Z = %1 − cale %2 = %3"
+ en: "Tool: Z = %1 − gauge %2 = %3"
+
+[*]
+ fr: "Centre ="
+ en: "Center ="
+
+[*]
+ fr: "Mesure terminée : tape la valeur du milieu, puis « Écrire »."
+ en: "Measurement done: type the middle value, then “Write”."
+
+[*]
+ fr: "Tangente %1 en %2, puis « Mémoriser »."
+ en: "Touch off %1 in %2, then “Store”."
+
+[*]
+ fr: "Choisis le sens %1 ou %2 dans les softkeys (%3 ou %4)."
+ en: "Choose direction %1 or %2 in the softkeys (%3 or %4)."
+
+[*]
+ fr: "Choisis le sens %1 dans les softkeys, tangente %2, puis « Mémoriser »."
+ en: "Choose direction %1 in the softkeys, touch off %2, then “Store”."
+
+[*]
+ fr: "Milieu %1 %2 = %3 · longueur %4"
+ en: "Middle %1 %2 = %3 · length %4"
+
+[*]
+ fr: "coin X / Y"
+ en: "corner X / Y"
+
+[*]
+ fr: "la 1re pente"
+ en: "the 1st slope"
+
+[*]
+ fr: "Point 3 : choisis le sens (X+ X− Y+ Y−) pour palper la 2e pente."
+ en: "Point 3: choose the direction (X+ X− Y+ Y−) to probe the 2nd slope."
+
+[*]
+ fr: "Point 4 : sur ce même côté, le plus loin possible du point 3, toujours en %1, puis « Mémoriser »."
+ en: "Point 4: on the same side, as far as possible from point 3, still in %1, then “Store”."
+
+[*]
+ fr: "Coin impossible : points 3–4 trop proches ou côtés presque parallèles. « Recommencer »."
+ en: "Corner impossible: points 3–4 too close or sides almost parallel. “Restart”."
+
+[*]
+ fr: "Coin mesuré : « Écrire origine actuelle » ou « Écrire dans » le n° choisi (X + Y, la rotation n'est pas touchée)."
+ en: "Corner measured: “Write active origin” or “Write to” the chosen no. (X + Y, rotation unchanged)."
+
+[*]
+ fr: "Angle et coin mesurés : « Écrire origine actuelle » ou « Écrire dans » le n° choisi (angle + X + Y)."
+ en: "Angle and corner measured: “Write active origin” or “Write to” the chosen no. (angle + X + Y)."
+
+[*]
+ fr: "Angle mesuré : « Écrire origine actuelle » ou « Écrire dans » le n° choisi."
+ en: "Angle measured: “Write active origin” or “Write to” the chosen no."
+
+[*]
+ fr: "Angle entre les côtés : %1"
+ en: "Angle between sides: %1"
+
+[*]
+ fr: "Angle entre les côtés : —"
+ en: "Angle between sides: —"
+
+[*]
+ fr: "Équerrage du coin : %1"
+ en: "Corner squareness: %1"
+
+[*]
+ fr: "⚠  Origine active inconnue (CNC12 non connecté ?)"
+ en: "⚠  Active origin unknown (CNC12 not connected?)"
+
+[*]
+ fr: "✓  Coin X %1 Y %2 écrit dans l'origine %3 (rotation non modifiée)"
+ en: "✓  Corner X %1 Y %2 written to origin %3 (rotation unchanged)"
+
+[*]
+ fr: "Palpage coin sans ROT origine %1 : X %2, Y %3"
+ en: "Corner probing without ROT, origin %1: X %2, Y %3"
+
+[*]
+ fr: "COIN"
+ en: "CORNER"
+
+[*]
+ fr: "CENTRE"
+ en: "CENTER"
+
+[*]
+ fr: "Écrire dans"
+ en: "Write to"
+
+[*]
+ fr: "Programme Fusion 360 (licence perso) : remet les déplacements rapides en G0"
+ en: "Fusion 360 program (personal licence): puts rapid moves back to G0"
+
+[*]
+ fr: "Fusion licence perso sort les rapides à l'avance de coupe."
+ en: "Fusion personal licence outputs rapids at cutting feed."
+
+[*]
+ fr: "Les mouvements qui restent au-dessus de ce Z (dessus du brut + marge)"
+ en: "Moves that stay above this Z (top of stock + margin)"
+
+[*]
+ fr: "passent en G0 ; les descentes se font en G0 jusqu'à ce Z puis en G1."
+ en: "become G0; plunges go in G0 down to this Z, then in G1."
+
+[*]
+ fr: "Z du dessus du brut + marge :"
+ en: "Z of stock top + margin:"
+
+[*]
+ fr: "Aucun déplacement au-dessus de Z%1 : rien à convertir."
+ en: "No move above Z%1: nothing to convert."
+
+[*]
+ fr: "Impossible d'écrire"
+ en: "Cannot write"
+
+[*]
+ fr: "%1 déplacements passés en G0 (dont %2 découpés Z / XY)."
+ en: "%1 moves changed to G0 (of which %2 split Z / XY)."
+
+[*]
+ fr: "Fichier : %3"
+ en: "File: %3"
+
+[*]
+ fr: "Arc (centre CC) — X Y DR+/-"
+ en: "Arc (center CC) — X Y DR+/-"
+
+[*]
+ fr: "angle"
+ en: "angle"
+
+[*]
+ fr: "CENTRE CC"
+ en: "CENTER CC"
+
+[*]
+ fr: "USINAGE DÉJÀ FAIT AVANT (AUTRE LOGICIEL)"
+ en: "MACHINING ALREADY DONE BEFORE (OTHER SOFTWARE)"
+
+[*]
+ fr: "Programme .nc passé avant celui-ci (ex. ébauche Fusion) : il est rejoué pour connaître la matière restante (reprise, entrées dans le vide, poches)."
+ en: ".nc program run before this one (e.g. Fusion roughing): it is replayed to know the remaining stock (rest machining, entries in air, pockets)."
+
+[*]
+ fr: "aucun — le brut est entier"
+ en: "none — the stock is whole"
+
+[*]
+ fr: "Choisissez d'abord le fichier STEP, IGES ou STL."
+ en: "Choose the STEP, IGES or STL file first."
+
+[*]
+ fr: "Impossible d'ouvrir"
+ en: "Cannot open"
+
+[*]
+ fr: "Barre de softkeys précédente / retour"
+ en: "Previous softkey bar / back"
+
+[*]
+ fr: "Machine"
+ en: "Machine"
+
+[*]
+ fr: "Ma machine"
+ en: "My machine"
+
+[*]
+ fr: "Courses de cette machine (machine.json) :"
+ en: "Travels of this machine (machine.json):"
+
+[*]
+ fr: "Utilisées pour l'aperçu tant que CNC12 n'a pas donné les siennes."
+ en: "Used for the preview until CNC12 gives its own."
+
+[*]
+ fr: "Zone à usiner : cliquez une ARÊTE (toute la boucle est prise) ou des FACES. Elles passent en vert ; re-clic pour enlever.   (orange = fonds plats trouvés)"
+ en: "Area to machine: click an EDGE (the whole loop is taken) or FACES. They turn green; click again to remove.   (orange = flat floors found)"
+
+[*]
+ fr: "brut"
+ en: "stock"
+
+[*]
+ fr: "EazyNC s'est fermé anormalement la dernière fois."
+ en: "EazySmartNC closed abnormally last time."
+
+[*]
+ fr: "Le journal de cette session est gardé dans le dossier « journaux » d'EazyNC :"
+ en: "The log of that session is kept in EazySmartNC's “journaux” folder:"
+
+[*]
+ fr: "Envoyez-le avec une description de ce que vous faisiez : il aide à trouver la cause."
+ en: "Send it with a description of what you were doing: it helps find the cause."
+
+[*]
+ fr: "Ouvrir le dossier"
+ en: "Open folder"
+
+[*]
+ fr: "Saut de bride : Z max machine"
+ en: "Clamp clearance: machine Z max"
+
+[*]
+ fr: "largeur"
+ en: "width"
+
+[*]
+ fr: "fichier vide"
+ en: "empty file"
+
+[*]
+ fr: "aucun outil choisi"
+ en: "no tool selected"
+
+[*]
+ fr: "!! ATTENTION : poche ebauchee par %1 (bloc %2) mais \"Outil d'ebauche\" vide : la matiere que %1 n'a pas pu atteindre ne sera pas reprise -> mettre %1 !!"
+ en: "!! WARNING: pocket roughed by %1 (block %2) but \"Roughing tool\" empty: stock %1 could not reach will not be removed -> enter %1 !!"
+
+[*]
+ fr: "Le titre regroupe les blocs qui le suivent, jusqu'au titre suivant : comme un chapitre et ses paragraphes. Double-clic sur le titre dans la liste pour replier ou déplier."
+ en: "The title groups the blocks that follow it, up to the next title: like a chapter and its paragraphs. Double-click the title in the list to collapse or expand."
+
+[*]
+ fr: "Dans le G-code il sort en commentaire ( == CHAPITRE : … == ) et la page Exécution l'affiche pour retrouver ou relancer tout le chapitre."
+ en: "In the G-code it is output as a comment ( == CHAPITRE : … == ) and the Execution page shows it to find or rerun the whole chapter."
+
+[*]
+ fr: "ex. USINAGE DES M12"
+ en: "e.g. M12 HOLES MACHINING"
+
+[*]
+ fr: "Poche depuis le modèle 3D"
+ en: "Pocket from the 3D model"
+
+[*]
+ fr: "Mettez d'abord le modèle (STEP ou STL) dans le BLK FORM (onglet Modèle 3D) et figez l'origine."
+ en: "First put the model (STEP or STL) in the BLK FORM (3D model tab) and lock the origin."
+
+[*]
+ fr: "Une poche demande un contour fermé."
+ en: "A pocket needs a closed contour."
+
+[*]
+ fr: "%1 autre(s) contour(s) au même niveau avec de la matière au-dessus"
+ en: "%1 other contour(s) at the same level with stock above"
+
+[*]
+ fr: "(mèches, autres parties du relief...)."
+ en: "(strands of hair, other parts of the relief...)."
+
+[*]
+ fr: "Les ajouter comme îlots ?"
+ en: "Add them as islands?"
+
+[*]
+ fr: "Contour depuis le modèle 3D"
+ en: "Contour from the 3D model"
+
+[*]
+ fr: "Poche ouverte"
+ en: "Open pocket"
+
+[*]
+ fr: "note libre sur ce bloc (bridage, outil à vérifier…) — sort en commentaire dans le G-code"
+ en: "free note on this block (clamping, tool to check…) — output as a comment in the G-code"
+
+[*]
+ fr: "1re cote (X) et 2e cote (Y) depuis le point de départ : le signe donne le sens (+ ou -)"
+ en: "1st dimension (X) and 2nd dimension (Y) from the start point: the sign gives the direction (+ or -)"
+
+[*]
+ fr: "Profondeur à enlever depuis le dessus du brut (mm)"
+ en: "Depth to remove from the top of the stock (mm)"
+
+[*]
+ fr: "Matière laissée au fond par l'ébauche, enlevée en finition (mm)"
+ en: "Stock left on the floor by roughing, removed by finishing (mm)"
+
+[*]
+ fr: "Matière laissée contre les parois par l'ébauche, enlevée en finition (mm)"
+ en: "Stock left on the walls by roughing, removed by finishing (mm)"
+
+[*]
+ fr: "Pas latéral entre lignes en % du diamètre outil"
+ en: "Stepover between lines in % of tool diameter"
+
+[*]
+ fr: "Distance entre l'outil et la pièce au départ, côté libre (mm)"
+ en: "Distance between tool and part at start, free side (mm)"
+
+[*]
+ fr: "Côtés avec paroi : l'outil s'arrête contre, et finit la paroi"
+ en: "Sides with a wall: the tool stops against it and finishes the wall"
+
+[*]
+ fr: "Aller-retour, décalage de ligne hors de la pièce"
+ en: "Zigzag, line step outside the part"
+
+[*]
+ fr: "Aller-retour, décalage de ligne au bord de la pièce"
+ en: "Zigzag, line step at the part edge"
+
+[*]
+ fr: "Un seul sens, retour hors pièce en rapide"
+ en: "One direction, rapid return outside the part"
+
+[*]
+ fr: "Un seul sens, fin de ligne au bord, redescente toujours hors matière"
+ en: "One direction, line ends at the edge, plunge always outside stock"
+
+[*]
+ fr: "Escargot : boucles de l'extérieur vers le centre"
+ en: "Spiral: loops from outside to center"
+
+[*]
+ fr: "Longueur de bout à bout et largeur de la rainure (bouts arrondis R = largeur/2)"
+ en: "End-to-end length and slot width (rounded ends R = width/2)"
+
+[*]
+ fr: "Rainure fermée : descente en rampe le long de l'axe, puis tours"
+ en: "Closed slot: ramp down along the axis, then loops"
+
+[*]
+ fr: "Ouverte d'un côté : descente hors matière devant le bout ouvert"
+ en: "Open on one side: plunge outside stock in front of the open end"
+
+[*]
+ fr: "Ouverte des deux côtés : lignes traversantes, descente hors matière"
+ en: "Open on both sides: through lines, plunge outside stock"
+
+[*]
+ fr: "Point de référence sur l'axe : extrémités, centres des arrondis ou centre"
+ en: "Reference point on the axis: ends, arc centers or center"
+
+[*]
+ fr: "Rotation de la rainure autour du point de référence (degrés)"
+ en: "Slot rotation about the reference point (degrees)"
+
+[*]
+ fr: "Ce bloc ou un bloc d'avant a changé : « Valider » pour recalculer le chemin outil"
+ en: "This block or an earlier one changed: “Confirm” to recalculate the toolpath"
+
+[*]
+ fr: "%1  Matière  %2×%3  ep%4"
+ en: "%1  Material  %2×%3  th%4"
+
+[*]
+ fr: "%1  Matière"
+ en: "%1  Material"
+
+[*]
+ fr: "(titre à saisir)"
+ en: "(enter a title)"
+
+[*]
+ fr: "— choisir le fichier"
+ en: "— choose the file"
+
+[*]
+ fr: "Double-clic : replier / déplier le chapitre"
+ en: "Double-click: collapse / expand the chapter"
+
+[*]
+ fr: "Détourage"
+ en: "Profiling"
+
+[*]
+ fr: "contour"
+ en: "contour"
+
+[*]
+ fr: "%1 — CNC12 non connecté : rien envoyé"
+ en: "%1 — CNC12 not connected: nothing sent"
+
+[*]
+ fr: "C:/cncm/cncm.exe, lancé automatiquement par EazyNC"
+ en: "C:/cncm/cncm.exe, started automatically by EazySmartNC"
+
+[*]
+ fr: "programme"
+ en: "program"
+
+[*]
+ fr: "Un programme est en cours dans CNC12."
+ en: "A program is running in CNC12."
+
+[*]
+ fr: "Arrête-le avant de quitter EazyNC."
+ en: "Stop it before closing EazySmartNC."
+
+[*]
+ fr: "Tortue : x1 / x10 (un clic bascule) — Lièvre : x100, vitesse maxi"
+ en: "Turtle: x1 / x10 (one click toggles) — Hare: x100, max speed"
+
+[*]
+ fr: "Origine %1 : %2 est verrouillée (Gestion pt origine)"
+ en: "Origin %1: %2 is locked (Origin management)"
+
+[*]
+ fr: "Origine %1 : %2 a une rotation (%3°) — écris dans l'origine active, ou active %2 avant de palper"
+ en: "Origin %1: %2 has a rotation (%3°) — write to the active origin, or activate %2 before probing"
+
+[*]
+ fr: "origine active"
+ en: "active origin"
+
+[*]
+ fr: "Origine %1 : la valeur relue n'est pas celle voulue, vérifie dans CNC12"
+ en: "Origin %1: the value read back is not the one wanted, check in CNC12"
+
+[*]
+ fr: "Jog incrémental (un pas par appui)"
+ en: "Incremental jog (one step per press)"
+
+[*]
+ fr: "Pause des axes (Feed Hold)"
+ en: "Axis pause (Feed Hold)"
+
+[*]
+ fr: "▶ départ : rien à reprendre. En Mode manuel, il ne lance pas le programme (la commande Broche s'exécute tout de suite ; le programme se lance depuis la page Exécution)."
+ en: "▶ start: nothing to resume. In Manual mode it does not start the program (the Spindle command runs at once; the program is started from the Execution page)."
+
+[*]
+ fr: "Broche en MAN : passe en AUTO, puis renvoie %1"
+ en: "Spindle in MAN: switch to AUTO, then send %1 again"
+
+[*]
+ fr: "AUTO non confirmé : %1 n'est pas envoyé. Vérifie le bouton AUTO/MAN."
+ en: "AUTO not confirmed: %1 is not sent. Check the AUTO/MAN button."
+
+[*]
+ fr: "Journal (lignes envoyées)"
+ en: "Log (lines sent)"
+
+[*]
+ fr: "Affichée"
+ en: "Shown"
+
+[*]
+ fr: "Cachée"
+ en: "Hidden"
+
+[*]
+ fr: "« %1 » : G-code pas à jour (page Programme → Générer G-code)."
+ en: "“%1”: G-code out of date (Program page → Generate G-code)."
+
+[*]
+ fr: "« %1 » régénéré pendant l'usinage : la nouvelle version sera à recharger après."
+ en: "“%1” regenerated during machining: reload the new version afterwards."
+
+[*]
+ fr: "« %1 » régénéré mais PAS rechargé : l'Exécution a l'ancienne version."
+ en: "“%1” regenerated but NOT reloaded: Execution has the old version."
+
+[*]
+ fr: "broche"
+ en: "spindle"
+
+[*]
+ fr: "Insérer .nc"
+ en: "Insert .nc"
+
+[*]
+ fr: "EazyNC : limite dynamique axe %1 atteinte, mouvement tourné bloqué"
+ en: "EazySmartNC: dynamic limit of axis %1 reached, rotated move blocked"
+
+[*]
+ fr: "EazyNC : jog refusé, courses machine inconnues (faire la POM)"
+ en: "EazySmartNC: jog refused, machine travels unknown (home the machine)"
+
+[*]
+ fr: "EazyNC : fin de course, jog %1 arrêté à 0,5 mm de la limite"
+ en: "EazySmartNC: limit reached, jog %1 stopped 0.5 mm from the limit"
+
+[*]
+ fr: "INSERTION D'UN PROGRAMME .NC"
+ en: "INSERT A .NC PROGRAM"
+
+[*]
+ fr: "FICHIER"
+ en: "FILE"
+
+[*]
+ fr: "Programme à insérer"
+ en: "Program to insert"
+
+[*]
+ fr: "Choisissez le programme .nc à insérer."
+ en: "Choose the .nc program to insert."
+
+[*]
+ fr: "aucun changement d'outil"
+ en: "no tool change"
+
+[*]
+ fr: "%1 rapides repassés en G0"
+ en: "%1 rapids changed back to G0"
+
+[*]
+ fr: "retour XY machine de fin retiré (l'outil reste au-dessus de la pièce)"
+ en: "end machine XY return removed (the tool stays above the part)"
+
+[*]
+ fr: "Programme MDI"
+ en: "MDI program"
+
+[*]
+ fr: "mdi.nc · gardé à la fermeture"
+ en: "mdi.nc · kept on close"
+
+[*]
+ fr: "Clic ou flèches ↑/↓ pour choisir la ligne · « Exécuter ligne » (ou ▶ départ) l'exécute, puis le curseur passe à la suivante"
+ en: "Click or ↑/↓ arrows to choose the line · “Run line” (or ▶ start) runs it, then the cursor moves to the next"
+
+[*]
+ fr: "Exécuter"
+ en: "Run"
+
+[*]
+ fr: "précédent"
+ en: "previous"
+
+[*]
+ fr: "Correction de rayon ? R0 = G40 (sans) · RL = G41 (à gauche) · RR = G42 (à droite) · Ignorer = inchangé"
+ en: "Radius compensation? R0 = G40 (none) · RL = G41 (left) · RR = G42 (right) · Skip = unchanged"
+
+[*]
+ fr: "Avance F ? en mm/min"
+ en: "Feed F? in mm/min"
+
+[*]
+ fr: "Rayon de l'arc R ? (CR) · négatif = arc de plus de 180°"
+ en: "Arc radius R? (CR) · negative = arc over 180°"
+
+[*]
+ fr: "Sens de rotation ? DR− = G2 (sens horaire) · DR+ = G3 (sens trigo)"
+ en: "Direction? DR− = G2 (clockwise) · DR+ = G3 (counterclockwise)"
+
+[*]
+ fr: "Vitesse de broche S ? en tr/min · Ignorer si pas de S"
+ en: "Spindle speed S? in rpm · Skip if no S"
+
+[*]
+ fr: "Fonction M ? M3 = broche à droite · M4 = à gauche · M5 = arrêt · ou tape un autre M"
+ en: "M function? M3 = spindle clockwise · M4 = counterclockwise · M5 = stop · or type another M"
+
+[*]
+ fr: "Numéro d'outil T ? : le bloc T… M6 puis G43 H… (longueur) est créé"
+ en: "Tool number T?: the T… M6 then G43 H… (length) block is created"
+
+[*]
+ fr: "Origine G ? : 54 à 59 (G54 = origine 1)"
+ en: "Origin G?: 54 to 59 (G54 = origin 1)"
+
+[*]
+ fr: "Envoyée à CNC12"
+ en: "Sent to CNC12"
+
+[*]
+ fr: "Prêt"
+ en: "Ready"
+
+[*]
+ fr: "Sélection"
+ en: "Selection"
+
+[*]
+ fr: "Mesure : %1 mm  |  Dx=%2  Dy=%3  Angle=%4 deg"
+ en: "Measure: %1 mm  |  Dx=%2  Dy=%3  Angle=%4 deg"
+
+[*]
+ fr: "Export : %1  (%2 éléments)"
+ en: "Export: %1  (%2 elements)"
+
+[*]
+ fr: "Contour exporté :"
+ en: "Contour exported:"
+
+[*]
+ fr: "%2 éléments%3"
+ en: "%2 elements%3"
+
+[*]
+ fr: "(fermé)"
+ en: "(closed)"
+
+[*]
+ fr: "Sélectionnez au moins un contour avant d'exporter."
+ en: "Select at least one contour before exporting."
+
+[*]
+ fr: "%2 éléments"
+ en: "%2 elements"
+
+[*]
+ fr: "Mise à l'échelle"
+ en: "Scaling"
+
+[*]
+ fr: "Sous-programme"
+ en: "Subprogram"
+
+[*]
+ fr: "Aucune avance rapide donnee : rien a convertir."
+ en: "No rapid feed given: nothing to convert."
+
+[*]
+ fr: "machine"
+ en: "machine"
+
+[*]
+ fr: "Partie simulée jusqu'au bout."
+ en: "Part simulated to the end."
+
+[*]
+ fr: "Clic sur la surface pour mesurer."
+ en: "Click on the surface to measure."
+
+[*]
+ fr: "Pas de chapitre ni de bloc (programme sans repères EazySmartNC)"
+ en: "No chapter or block (program without EazySmartNC markers)"
+
+[*]
+ fr: "Préparation du parcours… « %1 » sera simulé dès que c'est prêt"
+ en: "Preparing the toolpath… “%1” will be simulated as soon as it is ready"
+
+[*]
+ fr: "Simulation à partir de : %1 (ligne %2)"
+ en: "Simulation from: %1 (line %2)"
+
+[*]
+ fr: "Simulation de : %1 (lignes %2 à %3)"
+ en: "Simulation of: %1 (lines %2 to %3)"
+
+[*]
+ fr: "Sommaire — clic : simuler"
+ en: "Summary — click: simulate"
+
+[*]
+ fr: "Clic : simuler seulement ce chapitre ou ce bloc"
+ en: "Click: simulate only this chapter or block"
+
+[*]
+ fr: "À partir de"
+ en: "From"
+
+[*]
+ fr: "Clic : simuler de ce chapitre ou ce bloc jusqu'à la fin du programme"
+ en: "Click: simulate from this chapter or block to the end of the program"
+
+[*]
+ fr: "Clic sur un chapitre ou un bloc : la matière d'avant est calculée, puis seule cette partie est simulée"
+ en: "Click a chapter or block: the earlier stock is calculated, then only this part is simulated"
+
+[*]
+ fr: "Charger un programme .enc ou un fichier .nc dans la simulation"
+ en: "Load an .enc program or an .nc file into the simulation"
+
+[*]
+ fr: "Programme EazyNC (.enc)"
+ en: "EazySmartNC program (.enc)"
+
+[*]
+ fr: "Fichier G-code (.nc)"
+ en: "G-code file (.nc)"
+
+[*]
+ fr: "Aucun programme — bouton « Charger »"
+ en: "No program — “Load” button"
+
+[*]
+ fr: "Clic sur un bloc : simuler"
+ en: "Click a block: simulate"
+
+[*]
+ fr: "Clic sur un bloc : la matière d'avant est calculée, puis le bloc est simulé"
+ en: "Click a block: the earlier stock is calculated, then the block is simulated"
+
+[*]
+ fr: "Centre X"
+ en: "Center X"
+
+[*]
+ fr: "Centre Y"
+ en: "Center Y"
+
+[*]
+ fr: "( ATTENTION S limitee a %1 tr/min, broche maxi - le calcul donnait %2 : verifier la Vc )"
+ en: "( WARNING S limited to %1 rpm, spindle max - calculation gave %2: check Vc )"
+
+[*]
+ fr: "ATTENTION S limitee a %1 tr/min, broche maxi - le calcul donnait %2 : verifier la Vc"
+ en: "WARNING S limited to %1 rpm, spindle max - calculation gave %2: check Vc"
+
+[*]
+ fr: "Z approche au-dessus de la passe"
+ en: "Approach Z above the pass"
+
+[*]
+ fr: "> rayon coin"
+ en: "> corner radius"
+
+[*]
+ fr: ": rayons non respectes dans la poche"
+ en: ": radii not respected in the pocket"
+
+[*]
+ fr: "ERREUR TARAUDAGE : pas de vis non renseigne - aucun mouvement"
+ en: "TAPPING ERROR: thread pitch not set - no motion"
+
+[*]
+ fr: "ERREUR TARAUDAGE : vitesse de broche nulle - aucun mouvement"
+ en: "TAPPING ERROR: spindle speed zero - no motion"
+
+[*]
+ fr: "═══ TARAUDAGE %1 pas %2 %3  prof.%4  — %5 trou(s) ═══"
+ en: "═══ TAPPING %1 pitch %2 %3  depth %4  — %5 hole(s) ═══"
+
+[*]
+ fr: "S=%1 tr/min  F = pas x S = %2 mm/min  (porte-taraud flottant)"
+ en: "S=%1 rpm  F = pitch x S = %2 mm/min  (floating tap holder)"
+
+[*]
+ fr: "CNC12 : potentiometre d'avance et FEED HOLD inactifs pendant le taraudage"
+ en: "CNC12: feed override and FEED HOLD inactive during tapping"
+
+[*]
+ fr: "Passe %1/%2"
+ en: "Pass %1/%2"
+
+[*]
+ fr: "Fin du cycle"
+ en: "End of cycle"
+
+[*]
+ fr: "BLOC %1 - TARAUDAGE"
+ en: "BLOCK %1 - TAPPING"
+
+[*]
+ fr: "POCHE DEJA FAITE (au-dessus du surfacage) :"
+ en: "POCKET ALREADY DONE (above facing):"
+
+[*]
+ fr: "Surfacage deja fait plus haut : poche commencee a Z%1 (dessus de la matiere)"
+ en: "Facing already done above: pocket started at Z%1 (top of stock)"
+
+[*]
+ fr: "Tranche Z%1 a Z%2 deja videe par les blocs d'avant : sautee"
+ en: "Slice Z%1 to Z%2 already cleared by earlier blocks: skipped"
+
+[*]
+ fr: "poche deja videe par les blocs d'avant"
+ en: "pocket already cleared by earlier blocks"
+
+[*]
+ fr: "ATTENTION : outil d'ebauche %1 absent de la table -> reprise ignoree, toute la poche est videe"
+ en: "WARNING: roughing tool %1 not in the table -> rest machining ignored, the whole pocket is cleared"
+
+[*]
+ fr: "ATTENTION : outil d'ebauche %1 (D%2) pas plus gros que T%3 (D%4) -> rien a reprendre"
+ en: "WARNING: roughing tool %1 (D%2) not larger than T%3 (D%4) -> nothing to rest-machine"
+
+[*]
+ fr: "ATTENTION : tranche Z%1 a Z%2 : il reste de la matiere que T%3 (D%4) ne peut pas atteindre"
+ en: "WARNING: slice Z%1 to Z%2: stock remains that T%3 (D%4) cannot reach"
+
+[*]
+ fr: "Reprise : %1 a tout atteint, pas de matiere restante pour T%2"
+ en: "Rest machining: %1 reached everything, no remaining stock for T%2"
+
+[*]
+ fr: "Reprise des restes entre passes"
+ en: "Rest machining between passes"
+
+[*]
+ fr: "Paroi Z%1 a Z%2 : %3 passe(s)"
+ en: "Wall Z%1 to Z%2: %3 pass(es)"
+
+[*]
+ fr: "Aller-retour non gere par le bloc Contour : passes en avalant"
+ en: "Zigzag not handled by the Contour block: climb passes"
+
+[*]
+ fr: "!! ATTENTION : outil de pre-evidement %1 absent de la table -> contour seul !!"
+ en: "!! WARNING: pre-clearing tool %1 not in the table -> contour only !!"
+
+[*]
+ fr: "!! Coins : seulement pour un contour ferme avec RL/RR -> contour seul !!"
+ en: "!! Corners: only for a closed contour with RL/RR -> contour only !!"
+
+[*]
+ fr: "!! ATTENTION : T%1 n'est pas plus petite que l'outil de pre-evidement %2 : pas de matiere dans les angles !!"
+ en: "!! WARNING: T%1 is not smaller than pre-clearing tool %2: no stock in the corners !!"
+
+[*]
+ fr: "!! Bloc du pre-evidement %1 introuvable plus haut sur ce contour : surepaisseur laissee comptee 0 !!"
+ en: "!! Pre-clearing block %1 not found above on this contour: allowance left counted as 0 !!"
+
+[*]
+ fr: "Pas de matiere dans les angles"
+ en: "No stock in the corners"
+
+[*]
+ fr: "Debut angle"
+ en: "Corner start"
+
+[*]
+ fr: "-- CONTOUR : %1, surep. %2%3%4 --"
+ en: "-- CONTOUR: %1, allow. %2%3%4 --"
+
+[*]
+ fr: "R0 sur le trait"
+ en: "R0 on the line"
+
+[*]
+ fr: "fraise a l'exterieur"
+ en: "cutter outside"
+
+[*]
+ fr: "fraise a l'interieur"
+ en: "cutter inside"
+
+[*]
+ fr: ", finition %1"
+ en: ", finishing %1"
+
+[*]
+ fr: "Rien a usiner (strategie Coins sans matiere dans les angles)"
+ en: "Nothing to machine (Corners strategy with no stock in the corners)"
+
+[*]
+ fr: "Strategie : coins + contour"
+ en: "Strategy: corners + contour"
+
+[*]
+ fr: "Passe %1/%2  Z=%3"
+ en: "Pass %1/%2  Z=%3"
+
+[*]
+ fr: "!! ATTENTION : passe de finition %1 plus grande que la longueur de coupe de T%2 (%3) !!"
+ en: "!! WARNING: finishing pass %1 larger than the cutting length of T%2 (%3) !!"
+
+[*]
+ fr: "-- FINITION : %1 passe(s) --"
+ en: "-- FINISHING: %1 pass(es) --"
+
+[*]
+ fr: "Passes eloignees reduites aux zones utiles (coins du brut)"
+ en: "Far passes reduced to useful areas (stock corners)"
+
+[*]
+ fr: "!! Reprise : pas d'operation avant ce bloc, toute la zone est usinee"
+ en: "!! Rest machining: no operation before this block, the whole area is machined"
+
+[*]
+ fr: "Reprise : matiere restante > %1 mm sur %2 mm2 (%3 zones)"
+ en: "Rest machining: remaining stock > %1 mm over %2 mm2 (%3 areas)"
+
+[*]
+ fr: "centre"
+ en: "center"
+
+[*]
+ fr: "--- %1 tours a pas constant (rayons concentriques R%2 dans les angles) + %3 passes de remplissage ---"
+ en: "--- %1 constant-step loops (concentric radii R%2 in the corners) + %3 fill passes ---"
+
+[*]
+ fr: "--- Degrossissage sur le chemin de finition : %1 passe(s) de %2 mm la ou il reste jusqu'a %3 mm ---"
+ en: "--- Roughing on the finishing path: %1 pass(es) of %2 mm where up to %3 mm remains ---"
+
+[*]
+ fr: "Machine Coord."
+ en: "Machine Coord."
+
+[*]
+ fr: "MACHINE COORD."
+ en: "MACHINE COORD."
+
+[*]
+ fr: "Le titre regroupe les blocs qui le suivent, jusqu'au titre suivant : comme un chapitre et ses paragraphes. Double-clic sur le titre dans la liste pour replier ou déplier le chapitre."
+ en: "The title groups the blocks that follow it, up to the next title: like a chapter and its paragraphs. Double-click the title in the list to collapse or expand the chapter."
+
+[*]
+ fr: "CNC12 : programme PLC modifié détecté. CNC12 conseille de redémarrer la commande (couper puis remettre la carte), sinon résultats imprévisibles. Si CNC12 affiche son avertissement, appuyer sur F1 dans CNC12 pour continuer."
+ en: "CNC12: modified PLC program detected. CNC12 advises restarting the control (power the board off and on), otherwise results are unpredictable. If CNC12 shows its warning, press F1 in CNC12 to continue."
+
+[*]
+ fr: "Le programme choisi (Fusion, autre FAO, fait main…) est inséré tel quel à cet endroit de la gamme. Il doit être dans la même origine que ce programme. Les blocs placés après en tiennent compte (matière restante, reprise, poches)."
+ en: "The chosen program (Fusion, other CAM, hand-written…) is inserted as is at this point of the sequence. It must use the same origin as this program. Blocks placed after it take it into account (remaining stock, rest machining, pockets)."
+
+[*]
+ fr: "Fusion perso sort les rapides en G1 à l'avance de coupe. Cochez pour les repasser en G0 : les mouvements qui restent au-dessus du Z donné passent en G0, les descentes se font en G0 jusqu'à ce Z puis en G1."
+ en: "Fusion personal outputs rapids as G1 at cutting feed. Tick to change them back to G0: moves that stay above the given Z become G0, plunges go in G0 down to this Z, then in G1."
+
+[*]
+ fr: "Cote %1 ? · tape la valeur (− pour changer le signe) · touches ou softkeys X/Y/Z pour changer d'axe · ENT = suivant · Ignorer (NO ENT) si pas de %1 · « ; » = commentaire · FIN = bloc terminé"
+ en: "Coordinate %1? · type the value (− to change the sign) · X/Y/Z keys or softkeys to change axis · ENT = next · Skip (NO ENT) if no %1 · “;” = comment · END = block done"
+
+[*]
+ fr: "Plus de 3 positions, ligne, grille, cercle : onglet Position"
+ en: "More than 3 positions, line, grid, circle: Position tab"
+
+[*]
+ fr: "Point de jauge"
+ en: "Gauge point"
+
+[*]
+ fr: "Valeur libre"
+ en: "Free value"
+
+[*]
+ fr: "Forme depuis STL…"
+ en: "Shape from STL…"
+
+[*]
+ fr: "Effacer forme"
+ en: "Clear shape"
+
+[*]
+ fr: "Forme depuis STL"
+ en: "Shape from STL"
+
+[*]
+ fr: "Forme STL : pointe Ø%1, queue Ø%2, %3 points"
+ en: "STL shape: tip Ø%1, shank Ø%2, %3 points"
+
+[*]
+ fr: "Forme STL — L %1"
+ en: "STL shape — L %1"
+
+[*]
+ fr: "FACE PLANE"
+ en: "FLAT FACE"
+
+[*]
+ fr: "Zone auto ▾"
+ en: "Auto area ▾"
+
+[*]
+ fr: "Zones automatiques :"
+ en: "Automatic areas:"
+
+[*]
+ fr: "Parties non planes (boule)"
+ en: "Non-flat areas (ball mill)"
+
+[*]
+ fr: "Parties non planes"
+ en: "Non-flat areas"
+
+[*]
+ fr: "Parties planes"
+ en: "Flat areas"
+
+[*]
+ fr: ": %1 m en usinage, %2 m en rapide (rouge)"
+ en: ": %1 m cutting, %2 m rapid (red)"
+
+[*]
+ fr: "Impossible de lire"
+ en: "Cannot read"
+
+[*]
+ fr: "Usinage fait avant"
+ en: "Machining done before"
+
+[*]
+ fr: "en bas"
+ en: "at the bottom"
+
+[*]
+ fr: "en haut"
+ en: "at the top"
+
+[*]
+ fr: "Mise en place —"
+ en: "Setup —"
+
+[*]
+ fr: "STL vide ou illisible"
+ en: "STL empty or unreadable"
+
+[*]
+ fr: "STL vide ou illisible :"
+ en: "STL empty or unreadable:"
+
+[*]
+ fr: "Profil introuvable"
+ en: "Profile not found"
+
+[*]
+ fr: "Barre de softkeys suivante"
+ en: "Next softkey bar"
+
+[*]
+ fr: "INSERTION NC"
+ en: "NC INSERT"
+
+[*]
+ fr: "( Fin de l'insertion )"
+ en: "( End of insert )"
+
+[*]
+ fr: "Fin de l'insertion"
+ en: "End of insert"
+
+[*]
+ fr: "TITRE DE CHAPITRE"
+ en: "CHAPTER TITLE"
+
+[*]
+ fr: "Mode de plongee : Helice / Rampe / Directe"
+ en: "Plunge mode: Helix / Ramp / Direct"
+
+[*]
+ fr: "CNC12 non connecte"
+ en: "CNC12 not connected"
+
+[*]
+ fr: "Jog continu"
+ en: "Continuous jog"
+
+[*]
+ fr: "Message CNC12 — M%1"
+ en: "CNC12 message — M%1"
+
+[*]
+ fr: "Message de CNC12"
+ en: "Message from CNC12"
+
+[*]
+ fr: "CNC12 occupe (deplacement precedent)"
+ en: "CNC12 busy (previous move)"
+
+[*]
+ fr: "mouvement en cours"
+ en: "move in progress"
+
+[*]
+ fr: "delai depasse"
+ en: "timeout"
+
+[*]
+ fr: "RAPIDES FUSION (LICENCE PERSO)"
+ en: "FUSION RAPIDS (PERSONAL LICENCE)"
+
+[*]
+ fr: "Convertir G1 → G0 au-dessus de Z"
+ en: "Convert G1 → G0 above Z"
+
+[*]
+ fr: "Dessin en pouces détecté : converti en mm"
+ en: "Drawing in inches detected: converted to mm"
+
+[*]
+ fr: "Vue dessus — X / Y"
+ en: "Top view — X / Y"
+
+[*]
+ fr: "Vue de face — X / Z"
+ en: "Front view — X / Z"
+
+[*]
+ fr: "Vue lat. — Y / Z"
+ en: "Side view — Y / Z"
+
+[*]
+ fr: "2 clics = distance entre points."
+ en: "2 clicks = distance between points."
+
+[*]
+ fr: "Descente hors matiere (F-rapide)"
+ en: "Plunge outside stock (F-rapid)"
+
+[*]
+ fr: "Brise-copeaux : %1 passes de %2 mm, ressortie complete entre chaque"
+ en: "Chip breaking: %1 passes of %2 mm, full retract between each"
+
+[*]
+ fr: "Matiere deja enlevee au-dessus de Z%1 (blocs d'avant) : tranche commencee a Z%1"
+ en: "Stock already removed above Z%1 (earlier blocks): slice started at Z%1"
+
+[*]
+ fr: "-- REPRISE MATIERE RESTANTE apres %1 (D%2) : ae=%3, plongee %4 --"
+ en: "-- REST MACHINING after %1 (D%2): ae=%3, plunge %4 --"
+
+[*]
+ fr: "Pre-evidement %1 (R%2) : surepaisseur laissee %3"
+ en: "Pre-clearing %1 (R%2): allowance left %3"
+
+[*]
+ fr: "ERREUR : decalage impossible (surepaisseur trop grande ?)"
+ en: "ERROR: offset impossible (allowance too large?)"
+
+[*]
+ fr: "forme STL"
+ en: "STL shape"
+
+[*]
+ fr: "Fin degrossissage"
+ en: "End of roughing"
+
+[*]
+ fr: "A DROITE (G84 M3)"
+ en: "RIGHT-HAND (G84 M3)"
+
+[*]
+ fr: "A GAUCHE (G74 M4)"
+ en: "LEFT-HAND (G74 M4)"
+
+[*]
+ fr: "SOMMAIRE"
+ en: "SUMMARY"
+
+[*]
+ fr: "Charger"
+ en: "Load"
+
+[*]
+ fr: "Seulement"
+ en: "Only"
+
+[*]
+ fr: "%1 o"
+ en: "%1 B"
+
+[*]
+ fr: "%1 Ko"
+ en: "%1 KB"
+
+[*]
+ fr: "%1 Mo"
+ en: "%1 MB"
+
+[*]
+ fr: "Modèle simple (blocs)"
+ en: "Simple model (blocks)"
+
+[*]
+ fr: "G0\nrapide"
+ en: "G0\nrapid"
+
+[*]
+ fr: "G1\ndroite"
+ en: "G1\nline"
+
+[*]
+ fr: "G2 / G3\narc R"
+ en: "G2 / G3\narc R"
+
+[*]
+ fr: "▲\nligne"
+ en: "▲\nline"
+
+[*]
+ fr: "▼\nligne"
+ en: "▼\nline"
+
+[*]
+ fr: "Supprimer\nligne"
+ en: "Delete\nline"
+
+[*]
+ fr: "Exécuter\nligne ▶"
+ en: "Run\nline ▶"
+
+[*]
+ fr: "M3\ndroite"
+ en: "M3\nCW"
+
+[*]
+ fr: "M4\ngauche"
+ en: "M4\nCCW"
+
+[*]
+ fr: "M5\narrêt"
+ en: "M5\nstop"
+
+[*]
+ fr: "%1 ligne(s)"
+ en: "%1 line(s)"
+
+[*]
+ fr: "Effacer"
+ en: "Clear"
+
+[*]
+ fr: "Reprise"
+ en: "Rest machining"
+
+[*]
+ fr: "Titre"
+ en: "Title"
+
+[*]
+ fr: "Coins"
+ en: "Corners"
+
+[*]
+ fr: "Correction"
+ en: "Correction"
+
+[*]
+ fr: "Pos. angulaire (°)"
+ en: "Angular pos. (°)"
+
+[*]
+ fr: "►\nsuivant"
+ en: "►\nnext"
+
+[*]
+ fr: "Ignorer\n(NO ENT)"
+ en: "Skip\n(NO ENT)"
+
+[*]
+ fr: "FIN\n(END)"
+ en: "END\n(END)"
+
+[*]
+ fr: "porte-taraud flottant"
+ en: "floating tap holder"
+
+[*]
+ fr: "CNC%1 : connexion…"
+ en: "CNC%1: connecting…"
+
+[*]
+ fr: "Convertir G%1 → G%2 au-dessus de Z"
+ en: "Convert G%1 → G%2 above Z"
+
+[*]
+ fr: "Écrire origine\nactuelle"
+ en: "Write active\norigin"
+
+[*]
+ fr: "sk sélectionner dans tableau"
+ en: "softkey: select in table"

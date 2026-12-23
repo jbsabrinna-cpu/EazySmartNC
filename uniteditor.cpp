@@ -1075,8 +1075,8 @@ void UnitEditor::setupTrouTab()
             {"M12", 1.75}, {"M14", 2.0}, {"M16", 2.0}, {"M18", 2.5}, {"M20", 2.5},
             {"M22", 2.5}, {"M24", 3.0} };
         for (const auto &t : iso)
-            m_tarTaraud->addItem(QString::fromUtf8("%1 × %2 (pas ISO)").arg(t.first).arg(t.second), t.second);
-        m_tarTaraud->addItem(QString::fromUtf8("Pas libre (pas fin…)"), 0.0);
+            m_tarTaraud->addItem(trf(QString::fromUtf8("%1 × %2 (pas ISO)")).arg(t.first).arg(t.second), t.second);
+        m_tarTaraud->addItem(trf(QString::fromUtf8("Pas libre (pas fin…)")), 0.0);
         m_tarPas = new QLineEdit("1.25"); m_tarPas->setPlaceholderText("mm");
         m_tarGauche = new QCheckBox(QString::fromUtf8("Pas à gauche (G74, broche M4)"));
         m_tarPasse = new QLineEdit("0"); m_tarPasse->setPlaceholderText(QString::fromUtf8("mm — 0 = d'un coup"));

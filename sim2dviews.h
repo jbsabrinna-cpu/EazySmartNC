@@ -16,6 +16,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QMap>
+#include "translator.h"
 #include <QRegularExpression>
 #include <functional>
 #include <cmath>
@@ -89,7 +90,7 @@ protected:
         if (m_segs.isEmpty()&&!m_stock.valid) {
             QFont f; f.setPointSize(8); p.setFont(f);
             p.setPen(QColor(0xAA,0xAA,0xBB));
-            p.drawText(rc,Qt::AlignCenter,"(aucun programme)");
+            p.drawText(rc,Qt::AlignCenter,TRF("(aucun programme)"));
             return;
         }
 
@@ -235,7 +236,7 @@ private:
         }
     }
     QString axisLabel() const {
-        switch(m_axis){case XY:return"Vue dessus — X / Y";case XZ:return"Vue de face — X / Z";case YZ:return"Vue lat. — Y / Z";}
+        switch(m_axis){case XY:return TRF("Vue dessus — X / Y");case XZ:return TRF("Vue de face — X / Z");case YZ:return TRF("Vue lat. — Y / Z");}
         return"";
     }
     QString uLabel() const { return(m_axis==YZ)?"Y":"X"; }

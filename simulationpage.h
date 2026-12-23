@@ -217,7 +217,7 @@ public:
         populateGcodeList(lines);
         QElapsedTimer c2; c2.start();
         loadIntoView(stock, lines,
-                     QString("Fichier NC  |  %1 lignes").arg(lines.size()));
+                     trf(QString::fromUtf8("Fichier NC  |  %1 lignes")).arg(lines.size()));
         qDebug() << "[SIM] mise en vue 3D en" << c2.elapsed() << "ms, total" << chrono.elapsed() << "ms";
     }
 
@@ -596,7 +596,7 @@ private:
                 x.icone = iconeSection(type);
                 x.niv = 1;
             } else if ((m = reOp.match(c)).hasMatch()) {
-                x.nom = m.captured(1) + ". " + m.captured(3);
+                x.nom = m.captured(1) + ". " + trf(m.captured(3));
                 x.icone = iconeSection(m.captured(3));
                 x.niv = 2;
             } else continue;
@@ -1208,7 +1208,7 @@ private:
             }
             connect(m_bVueBlocs, &QPushButton::clicked, this, [this]{ choisirVue(0); });
             connect(m_bVueGcode, &QPushButton::clicked, this, [this]{ choisirVue(1); });
-            auto *bCharger = new QPushButton(QString::fromUtf8("Charger  ▾"));
+            auto *bCharger = new QPushButton(TRF("Charger") + QString::fromUtf8("  ▾"));
             bCharger->setFocusPolicy(Qt::NoFocus);
             bCharger->setToolTip(TRF("Charger un programme .enc ou un fichier .nc dans la simulation"));
             bCharger->setStyleSheet("QPushButton{background:#fff;border:1px solid #808080;border-radius:6px;padding:6px 10px;font-weight:bold;font-size:10pt;color:#1E241E;}"

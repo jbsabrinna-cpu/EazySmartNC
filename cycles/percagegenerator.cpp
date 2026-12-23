@@ -9,6 +9,7 @@
 #include "percagegenerator.h"
 #include "../tooldatabase.h"
 #include "../pointfile.h"
+#include "../translator.h"
 
 #include <QtMath>
 #include <cmath>
@@ -379,10 +380,10 @@ QVector<GCodeLine> PercageGenerator::taraudage(int blkId) const
     }
     niveaux << zFin;
 
-    out << comment(QString("═══ TARAUDAGE %1 pas %2 %3  prof.%4  — %5 trou(s) ═══")
+    out << comment(trf(QString::fromUtf8("═══ TARAUDAGE %1 pas %2 %3  prof.%4  — %5 trou(s) ═══"))
                        .arg(d.taraudNom.isEmpty() ? QString() : d.taraudNom)
                        .arg(fc(pas))
-                       .arg(d.taraudGauche ? "A GAUCHE (G74 M4)" : "A DROITE (G84 M3)")
+                       .arg(trf(d.taraudGauche ? "A GAUCHE (G74 M4)" : "A DROITE (G84 M3)"))
                        .arg(fc(std::fabs(zFin)))
                        .arg(pts.size()), blkId);
     out << comment(QString("S=%1 tr/min  F = pas x S = %2 mm/min  (porte-taraud flottant)")
