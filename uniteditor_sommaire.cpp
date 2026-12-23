@@ -212,7 +212,8 @@ void UnitEditor::construireSommaireExtras()
     {
         auto *h = new QHBoxLayout(m_somAngleRow);
         h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
-        h->addWidget(libelle(QString::fromUtf8("Pos. angulaire (°)")));
+        m_somAngleLbl = libelle(QString::fromUtf8("Pos. angulaire (°)"));
+        h->addWidget(m_somAngleLbl);
         m_somAngle = new QLineEdit;
         h->addWidget(m_somAngle, 1);
     }
@@ -291,6 +292,41 @@ void UnitEditor::construireSommaireExtras()
         v->addLayout(h3);
     }
     lay->addWidget(m_somRainRow);
+
+    // ── Rainure circulaire : point de référence, ouverture, nombre ──
+    m_somRcRow = new QWidget;
+    {
+        auto *v = new QVBoxLayout(m_somRcRow);
+        v->setContentsMargins(0, 0, 0, 0); v->setSpacing(4);
+        auto *h1 = new QHBoxLayout; h1->setSpacing(4);
+        h1->addWidget(libelle(QString::fromUtf8("Point de réf.")));
+        m_somRcRef = new QButtonGroup(this); m_somRcRef->setExclusive(true);
+        for (int i = 0; i <= 3; ++i) { auto *b = petitBouton(QString::number(i), 34); m_somRcRef->addButton(b, i); h1->addWidget(b); }
+        auto *aide = new QLabel(trf(QString::fromUtf8("0 = centre · 1 = départ · 2 = milieu · 3 = fin")));
+        aide->setStyleSheet("color:#666;font-size:10px;");
+        h1->addWidget(aide, 1);
+        v->addLayout(h1);
+        auto *h2 = new QHBoxLayout; h2->setSpacing(4);
+        h2->addWidget(libelle(QString::fromUtf8("Ouverture (°)")));
+        m_somRcOuv = new QLineEdit; h2->addWidget(m_somRcOuv, 1);
+        h2->addWidget(libelle(QString::fromUtf8("Nombre")));
+        m_somRcNb = new QLineEdit; m_somRcNb->setMaximumWidth(60); h2->addWidget(m_somRcNb);
+        v->addLayout(h2);
+    }
+    lay->addWidget(m_somRcRow);
+    connect(m_somRcRef, &QButtonGroup::idClicked, this, [this](int id) {
+        if (m_somSync || !m_rcRef) return;
+        if (auto *b = m_rcRef->button(id)) b->click();
+        prevoirMajSommaire();
+    });
+    auto relierTexte = [this](QLineEdit *som, std::function<QLineEdit*()> cible) {
+        connect(som, &QLineEdit::textChanged, this, [this, cible](const QString &t) {
+            if (m_somSync) return;
+            if (QLineEdit *le = cible()) { m_somSync = true; le->setText(t); m_somSync = false; }
+        });
+    };
+    relierTexte(m_somRcOuv, [this]{ return m_rcOuv; });
+    relierTexte(m_somRcNb,  [this]{ return m_rcNb; });
     auto relier = [this](QButtonGroup *som, std::function<QButtonGroup*()> cible) {
         connect(som, &QButtonGroup::idClicked, this, [this, cible](int id) {
             if (m_somSync) return;
@@ -343,12 +379,16 @@ void UnitEditor::construireSommaireExtras()
     const char *clesOp[] = {"mode_eb_fin", "mode_ebauche", "mode_finition"};
     for (int i = 0; i < 3; ++i) { const QString k = clesOp[i]; aide(m_somOp->button(i), [k]{ return k; }); }
     aide(m_somAngle, [this]{
+        if (m_rcModeOn) return QString("rc_angles");
         if (m_rainModeOn) return QString("rain_angle");
         return QString("posang_%1").arg(m_posGroup ? m_posGroup->checkedId() : 5); });
     for (int id : {7, 9, 5, 1, 3}) aide(m_somRef->button(id), [id]{ return QString("posref_%1").arg(id); });
     for (int i = 0; i < 3; ++i) aide(m_somRainMode->button(i), [i]{ return QString("rain_mode_%1").arg(i); });
     for (int i = 0; i < 2; ++i) aide(m_somRainCote->button(i), []{ return QString("rain_mode_1"); });
     for (int i = 1; i <= 5; ++i) aide(m_somRainRef->button(i), []{ return QString("rain_ref"); });
+    for (int i = 0; i <= 3; ++i) aide(m_somRcRef->button(i), []{ return QString("rc_ref"); });
+    aide(m_somRcOuv, []{ return QString("rc_angles"); });
+    aide(m_somRcNb,  []{ return QString("rc_repet"); });
 
     vbox->insertWidget(idx, m_somXBox);
 }
@@ -402,7 +442,9 @@ void UnitEditor::majSommaireExtras()
         m_somAngle->setText(ui->editPMAngulaire->text());
 
     // Point de référence poche
-    const bool ref = rect && !m_surfMode && !m_rainModeOn;
+    if (m_somAngleLbl)
+        m_somAngleLbl->setText(trf(QString::fromUtf8(m_rcModeOn ? "Angle départ (°)" : "Pos. angulaire (°)")));
+    const bool ref = rect && !m_surfMode && !m_rainModeOn && !m_rcModeOn;
     m_somRefRow->setVisible(ref);
     if (ref && m_posGroup) if (auto *b = m_somRef->button(m_posGroup->checkedId())) b->setChecked(true);
 
@@ -414,6 +456,15 @@ void UnitEditor::majSommaireExtras()
         if (auto *b = m_somRainCote->button(qMax(0, m_rainCote->checkedId()))) b->setChecked(true);
         if (auto *b = m_somRainRef->button(qMax(1, m_rainRef->checkedId())))   b->setChecked(true);
         m_somRainCoteRow->setVisible(m_rainMode->checkedId() == 1);
+    }
+
+    // Rainure circulaire
+    const bool rc = rect && m_rcModeOn && m_rcRef && m_rcOuv && m_rcNb;
+    m_somRcRow->setVisible(rc);
+    if (rc) {
+        if (auto *b = m_somRcRef->button(qMax(0, m_rcRef->checkedId()))) b->setChecked(true);
+        if (!m_somRcOuv->hasFocus() && m_somRcOuv->text() != m_rcOuv->text()) m_somRcOuv->setText(m_rcOuv->text());
+        if (!m_somRcNb->hasFocus()  && m_somRcNb->text()  != m_rcNb->text())  m_somRcNb->setText(m_rcNb->text());
     }
 
     // Positions : seulement en mode Point / Tableau sans fichier de points

@@ -11084,3 +11084,199 @@
  fr: "BLOC %1 - ALESAGE"
  en: "BLOCK %1 - REAMING"
 
+
+[*]
+ fr: "BLOC %1 - RAINURE CIRCULAIRE"
+ en: "BLOCK %1 - CIRCULAR SLOT"
+
+[*]
+ fr: "ERREUR : diametre primitif ou largeur nul"
+ en: "ERROR: pitch diameter or width is zero"
+
+[*]
+ fr: "ERREUR : rayon primitif plus petit que la demi-largeur"
+ en: "ERROR: pitch radius smaller than half the width"
+
+[*]
+ fr: "ERREUR : angle d'ouverture nul"
+ en: "ERROR: opening angle is zero"
+
+[*]
+ fr: "ERREUR : angle d'ouverture trop grand (max %1 deg)"
+ en: "ERROR: opening angle too large (max %1 deg)"
+
+[*]
+ fr: "=== RAINURE CIRC. D%1 larg.%2  depart %3  ouverture %4  prof.%5  ref %6 ==="
+ en: "=== CIRCULAR SLOT D%1 width %2  start %3  opening %4  depth %5  ref %6 ==="
+
+[*]
+ fr: "%1 rainures, increment %2 deg"
+ en: "%1 slots, increment %2 deg"
+
+[*]
+ fr: "Rainure %1/%2  %3 -> %4 deg"
+ en: "Slot %1/%2  %3 -> %4 deg"
+
+[*]
+ fr: "Milieu rainure"
+ en: "Slot middle"
+
+[*]
+ fr: "Rainure suivante"
+ en: "Next slot"
+
+[*]
+ fr: "Fin rainure circ."
+ en: "End of circular slot"
+
+[*]
+ fr: "RAINURE CIRCULAIRE"
+ en: "CIRCULAR SLOT"
+
+[*]
+ fr: "Point de référence (position X / Y)"
+ en: "Reference point (X / Y position)"
+
+[*]
+ fr: "Centre du cercle"
+ en: "Circle centre"
+
+[*]
+ fr: "Centre de l'arrondi de départ"
+ en: "Centre of start rounding"
+
+[*]
+ fr: "Milieu de la rainure"
+ en: "Middle of the slot"
+
+[*]
+ fr: "Centre de l'arrondi de fin"
+ en: "Centre of end rounding"
+
+[*]
+ fr: "+ sens trigo, − sens horaire"
+ en: "+ counterclockwise, − clockwise"
+
+[*]
+ fr: "Angle d'ouverture (°)"
+ en: "Opening angle (°)"
+
+[*]
+ fr: "Incrément angulaire (°)"
+ en: "Angle increment (°)"
+
+[*]
+ fr: "Nombre d'usinages"
+ en: "Number of repetitions"
+
+[*]
+ fr: "Ø cercle primitif"
+ en: "Pitch circle Ø"
+
+[*]
+ fr: "Ø primitif"
+ en: "Pitch Ø"
+
+[*]
+ fr: "Angle de départ (°)"
+ en: "Start angle (°)"
+
+[*]
+ fr: "PM rainure circ."
+ en: "Circ. slot parameters"
+
+[*]
+ fr: "0 = centre · 1 = départ · 2 = milieu · 3 = fin"
+ en: "0 = centre · 1 = start · 2 = middle · 3 = end"
+
+[*]
+ fr: "Ouverture (°)"
+ en: "Opening (°)"
+
+[*]
+ fr: "Nombre"
+ en: "Count"
+
+[*]
+ fr: "Angle départ (°)"
+ en: "Start angle (°)"
+
+[*]
+ fr: "Ø cercle primitif et largeur"
+ en: "Pitch circle Ø and width"
+
+[*]
+ fr: "Le cercle primitif passe au milieu de la rainure"
+ en: "The pitch circle runs through the middle of the slot"
+
+[*]
+ fr: "Point de référence"
+ en: "Reference point"
+
+[*]
+ fr: "0  centre du cercle"
+ en: "0  circle centre"
+
+[*]
+ fr: "1  centre de l'arrondi de départ"
+ en: "1  centre of start rounding"
+
+[*]
+ fr: "2  milieu de la rainure"
+ en: "2  middle of the slot"
+
+[*]
+ fr: "3  centre de l'arrondi de fin"
+ en: "3  centre of end rounding"
+
+[*]
+ fr: "Angle de départ et angle d'ouverture"
+ en: "Start angle and opening angle"
+
+[*]
+ fr: "départ"
+ en: "start"
+
+[*]
+ fr: "ouverture"
+ en: "opening"
+
+[*]
+ fr: "Angles mesurés aux centres des arrondis, depuis +X"
+ en: "Angles measured at the rounding centres, from +X"
+
+[*]
+ fr: "Incrément angulaire et nombre d'usinages"
+ en: "Angle increment and number of repetitions"
+
+[*]
+ fr: "incrément"
+ en: "increment"
+
+[*]
+ fr: "Rainures tournées autour du centre du cercle"
+ en: "Slots rotated around the circle centre"
+
+[*]
+ fr: "Rainure circulaire : rampe puis tours"
+ en: "Circular slot: ramp then loops"
+
+[*]
+ fr: "Descente en rampe le long de l'arc, puis tours le long des flancs"
+ en: "Ramp down along the arc, then loops along the walls"
+
+[*]
+ fr: "Ø du cercle qui passe au milieu de la rainure, et largeur de la rainure"
+ en: "Ø of the circle through the middle of the slot, and slot width"
+
+[*]
+ fr: "Point donné en X / Y : centre du cercle, centre d'un arrondi ou milieu de la rainure"
+ en: "Point given in X / Y: circle centre, a rounding centre or slot middle"
+
+[*]
+ fr: "Angle de départ et angle d'ouverture, mesurés aux centres des arrondis (+ = sens trigo)"
+ en: "Start and opening angles, measured at the rounding centres (+ = counterclockwise)"
+
+[*]
+ fr: "Rainures répétées : chacune tournée de l'incrément autour du centre du cercle"
+ en: "Repeated slots: each rotated by the increment around the circle centre"

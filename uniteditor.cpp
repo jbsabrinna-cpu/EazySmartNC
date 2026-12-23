@@ -3005,6 +3005,13 @@ void UnitEditor::load(const PocheData &d)
         m_surfAppLat->setText(QString::number(d.surfApprocheLat));
         if (m_surfSchema) m_surfSchema->update();
     }
+    if (m_rcBox) {                                      // rainure circulaire
+        if (auto *b = m_rcRef->button(qBound(0, d.rcRef, 3))) b->setChecked(true);
+        m_rcOuv->setText(QString::number(d.rcOuverture));
+        m_rcInc->setText(QString::number(d.rcIncrement));
+        m_rcNb->setText(QString::number(qMax(1, d.rcNombre)));
+        if (m_rcSchema) m_rcSchema->update();
+    }
     if (m_rainBox) {                                    // rainure
         if (auto *b = m_rainMode->button(qBound(0, d.rainMode, 2))) b->setChecked(true);
         if (auto *b = m_rainCote->button(d.rainCoteOuvert == 0 ? 0 : 1)) b->setChecked(true);
@@ -3071,6 +3078,12 @@ PocheData UnitEditor::save() const
         d.surfLimites = 0;
         for (int i = 0; i < 4; ++i) if (m_surfLim[i]->isChecked()) d.surfLimites |= (1 << i);
         d.surfApprocheLat = m_surfAppLat->text().replace(',', '.').toDouble();
+    }
+    if (m_rcBox) {                                      // rainure circulaire
+        d.rcRef = qMax(0, m_rcRef->checkedId());
+        d.rcOuverture = m_rcOuv->text().replace(',', '.').toDouble();
+        d.rcIncrement = m_rcInc->text().replace(',', '.').toDouble();
+        d.rcNombre = qMax(1, m_rcNb->text().trimmed().toInt());
     }
     if (m_rainBox) {                                    // rainure
         d.rainMode = qMax(0, m_rainMode->checkedId());
@@ -5285,6 +5298,180 @@ void UnitEditor::setRainureMode(bool on)
     for (int i = 0; i < ui->tabWidget->count(); ++i)
         if (ui->tabWidget->widget(i) == ui->tabPMpoche)
             ui->tabWidget->setTabText(i, QString::fromUtf8("PM rainure"));
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  RAINURE CIRCULAIRE (cycle 254)
+// ═══════════════════════════════════════════════════════════════
+namespace {
+// Rainure en arc vue de dessus dans r ; ref = point mis en évidence (0..3), -1 aucun
+void dessinRainureCirc(QPainter &p, const QRectF &r, double ouvDeg, int ref, bool cotes)
+{
+    p.setRenderHint(QPainter::Antialiasing);
+    const QColor matiere(0xB8, 0xBE, 0xC6), vide(0xF4, 0xF6, 0xF8), bord(0x40, 0x40, 0x40);
+    const double ouv = qBound(10.0, std::fabs(ouvDeg), 300.0);
+    const double rp = qMin(r.width(), r.height()) * 0.36, b = rp * 0.22;
+    const QPointF c = r.center() + QPointF(0, r.height() * 0.06);
+    const double a0 = 90 - ouv / 2, a1 = 90 + ouv / 2;
+    auto pt = [&](double rr, double a) { const double t = qDegreesToRadians(a); return QPointF(c.x() + rr * std::cos(t), c.y() - rr * std::sin(t)); };
+    p.setPen(QPen(bord, 1)); p.setBrush(matiere); p.drawRect(r);
+    QPainterPath s;
+    const double ro = rp + b, ri = rp - b;
+    s.moveTo(pt(ro, a0));
+    s.arcTo(QRectF(c.x() - ro, c.y() - ro, 2 * ro, 2 * ro), a0, a1 - a0);
+    const QPointF e1 = pt(rp, a1), e0 = pt(rp, a0);
+    s.arcTo(QRectF(e1.x() - b, e1.y() - b, 2 * b, 2 * b), a1, 180);
+    s.arcTo(QRectF(c.x() - ri, c.y() - ri, 2 * ri, 2 * ri), a1, -(a1 - a0));
+    s.arcTo(QRectF(e0.x() - b, e0.y() - b, 2 * b, 2 * b), a0 + 180, 180);
+    s.closeSubpath();
+    p.setPen(QPen(bord, 1.2)); p.setBrush(vide); p.drawPath(s);
+    p.setPen(QPen(QColor(0x80, 0x80, 0x80), 0.8, Qt::DashDotLine)); p.setBrush(Qt::NoBrush);
+    p.drawArc(QRectF(c.x() - rp, c.y() - rp, 2 * rp, 2 * rp), int((a0 - 12) * 16), int((a1 - a0 + 24) * 16));
+    p.drawLine(c + QPointF(-4, 0), c + QPointF(4, 0)); p.drawLine(c + QPointF(0, -4), c + QPointF(0, 4));
+    const QPointF pts[4] = {c, e0, pt(rp, 90), e1};
+    if (cotes) {
+        QFont f = p.font(); f.setPointSizeF(8); f.setBold(true); p.setFont(f);
+        for (int i = 0; i < 4; ++i) {
+            if (i != ref) { p.setPen(QPen(QColor(0x2A, 0x7A, 0xD5), 1)); p.setBrush(Qt::white); p.drawEllipse(pts[i], 2.6, 2.6); }
+            p.setPen(QColor(0x2A, 0x7A, 0xD5));
+            const QPointF off = (i == 0) ? QPointF(0, 11) : QPointF(0, -b - 8);
+            p.drawText(QRectF(pts[i].x() - 8 + off.x(), pts[i].y() - 6 + off.y(), 16, 12), Qt::AlignCenter, QString::number(i));
+        }
+    }
+    if (ref >= 0 && ref <= 3) {
+        p.setPen(QPen(QColor(0xC8, 0x28, 0x28), 1.5)); p.setBrush(QColor(0xC8, 0x28, 0x28));
+        p.drawEllipse(pts[ref], 3.2, 3.2);
+    }
+}
+
+QIcon iconeRainureCirc(int ref)
+{
+    QPixmap pm(56, 44); pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    dessinRainureCirc(p, QRectF(2, 2, 52, 40), 120, ref, false);
+    return QIcon(pm);
+}
+
+class SchemaRainureCirc : public QWidget {
+public:
+    std::function<void(double &, int &)> lire;
+    explicit SchemaRainureCirc(QWidget *p = nullptr) : QWidget(p) { setMinimumSize(220, 130); }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        double ouv = 90; int ref = 0;
+        if (lire) lire(ouv, ref);
+        QPainter p(this);
+        p.fillRect(rect(), Qt::white);
+        const double h = qMin(110.0, height() - 22.0);
+        dessinRainureCirc(p, QRectF((width() - h * 1.6) / 2, 4, h * 1.6, h), ouv, ref, true);
+        QFont f = p.font(); f.setPointSizeF(7.5); p.setFont(f);
+        p.setPen(QColor(0x50, 0x50, 0x50));
+        p.drawText(QRectF(0, height() - 14, width(), 12), Qt::AlignCenter,
+                   TRF("●  point de référence  —  gris = matière"));
+    }
+};
+} // namespace
+
+void UnitEditor::construireRainureCirc()
+{
+    if (m_rcBox) return;
+    m_rcBox = new QWidget;
+    auto *v = new QVBoxLayout(m_rcBox);
+    v->setContentsMargins(0, 6, 0, 0);
+    auto *titre = new QLabel(TRF("RAINURE CIRCULAIRE"));
+    titre->setStyleSheet("font-weight:bold;color:#404040;letter-spacing:2px;");
+    v->addWidget(titre);
+    const QString style = "QToolButton{border:1px solid #b0b0b0;border-radius:3px;background:white;}"
+                          "QToolButton:checked{border:2px solid #2a7ad5;background:#dceaff;}";
+    v->addWidget(new QLabel(TRF("Point de référence (position X / Y)")));
+    auto *hr = new QHBoxLayout; hr->setSpacing(4);
+    m_rcRef = new QButtonGroup(this);
+    static const char *bulles[] = {"Centre du cercle", "Centre de l'arrondi de départ",
+                                   "Milieu de la rainure", "Centre de l'arrondi de fin"};
+    for (int i = 0; i <= 3; ++i) {
+        auto *b = new QToolButton;
+        b->setCheckable(true);
+        b->setIcon(iconeRainureCirc(i)); b->setIconSize(QSize(56, 44));
+        b->setText(QString::number(i));
+        b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+        b->setToolTip(trf(QString::fromUtf8(bulles[i])));
+        b->setMinimumSize(72, 70);
+        b->setStyleSheet(style);
+        m_rcRef->addButton(b, i);
+        hr->addWidget(b);
+    }
+    hr->addStretch();
+    v->addLayout(hr);
+
+    auto *sch = new SchemaRainureCirc;
+    sch->lire = [this](double &ouv, int &ref) {
+        ouv = m_rcOuv ? m_rcOuv->text().replace(',', '.').toDouble() : 90.0;
+        ref = m_rcRef ? qMax(0, m_rcRef->checkedId()) : 0;
+    };
+    m_rcSchema = sch;
+    v->addWidget(sch);
+
+    auto *f = new QFormLayout; f->setContentsMargins(0, 0, 0, 0);
+    m_rcOuv = new QLineEdit("90");
+    m_rcInc = new QLineEdit("0");
+    m_rcNb  = new QLineEdit("1");
+    m_rcOuv->setPlaceholderText(TRF("+ sens trigo, − sens horaire"));
+    f->addRow(TRF("Angle d'ouverture (°)"), m_rcOuv);
+    f->addRow(TRF("Incrément angulaire (°)"), m_rcInc);
+    f->addRow(TRF("Nombre d'usinages"), m_rcNb);
+    v->addLayout(f);
+    m_rcRef->button(0)->setChecked(true);
+
+    auto chg = [this]{ if (m_rcSchema) m_rcSchema->update(); prevoirMajSommaire(); if (!m_syncing) emit dataChanged(); };
+    connect(m_rcRef, &QButtonGroup::idClicked, this, [this, chg](int){ emit helpRequested("rc_ref"); chg(); });
+    for (QLineEdit *le : {m_rcOuv, m_rcInc, m_rcNb})
+        connect(le, &QLineEdit::textChanged, this, [chg](const QString &){ chg(); });
+    {
+        struct Survol : QObject {
+            UnitEditor *ed; QString k;
+            Survol(UnitEditor *e, const QString &key, QObject *p) : QObject(p), ed(e), k(key) {}
+            bool eventFilter(QObject*, QEvent *ev) override {
+                if (ev->type() == QEvent::Enter || ev->type() == QEvent::FocusIn) emit ed->helpRequested(k);
+                return false;
+            }
+        };
+        for (int i = 0; i <= 3; ++i)
+            m_rcRef->button(i)->installEventFilter(new Survol(this, "rc_ref", m_rcRef->button(i)));
+        m_rcOuv->installEventFilter(new Survol(this, "rc_angles", m_rcOuv));
+        m_rcInc->installEventFilter(new Survol(this, "rc_repet", m_rcInc));
+        m_rcNb->installEventFilter(new Survol(this, "rc_repet", m_rcNb));
+    }
+    ui->layoutPMpoche->insertWidget(1, m_rcBox);
+    m_rcBox->setVisible(false);
+}
+
+void UnitEditor::setRainureCircMode(bool on)
+{
+    if (on) construireRainureCirc();
+    const bool etait = m_rcModeOn;
+    m_rcModeOn = on;
+    prevoirMajSommaire();
+    if (m_rcBox) m_rcBox->setVisible(on);
+    if (!on) {
+        if (etait && ui->lblPMAngulaire) ui->lblPMAngulaire->setText(trf(QString::fromUtf8("Position angulaire (°)")));
+        return;
+    }
+    if (ui->lblPMLongueur)  ui->lblPMLongueur->setText(trf(QString::fromUtf8("Ø cercle primitif")));
+    if (ui->lblPMLargeur)   ui->lblPMLargeur->setText(trf(QString::fromUtf8("Largeur de rainure")));
+    if (ui->lblSomLongueur) ui->lblSomLongueur->setText(trf(QString::fromUtf8("Ø primitif")));
+    if (ui->lblSomLargeur)  ui->lblSomLargeur->setText(trf(QString::fromUtf8("Largeur")));
+    if (ui->lblPMAngulaire) ui->lblPMAngulaire->setText(trf(QString::fromUtf8("Angle de départ (°)")));
+    for (QWidget *w : {static_cast<QWidget*>(ui->lblPMRayon), static_cast<QWidget*>(ui->editPMRayon),
+                       static_cast<QWidget*>(ui->lblSomRayon), static_cast<QWidget*>(ui->editSomRayon),
+                       static_cast<QWidget*>(ui->lblPMRayonES), static_cast<QWidget*>(ui->editPMRayonES),
+                       static_cast<QWidget*>(ui->lblPMPositionPoche), static_cast<QWidget*>(ui->widgetPositionPoche)})
+        if (w) w->setVisible(false);
+    for (QWidget *w : {static_cast<QWidget*>(ui->lblPMAngulaire), static_cast<QWidget*>(ui->editPMAngulaire)})
+        if (w) w->setVisible(true);
+    for (int i = 0; i < ui->tabWidget->count(); ++i)
+        if (ui->tabWidget->widget(i) == ui->tabPMpoche)
+            ui->tabWidget->setTabText(i, trf(QString::fromUtf8("PM rainure circ.")));
+    Unites::adapterTextes(m_rcBox);
 }
 
 void UnitEditor::setSurfacageMode(bool on)

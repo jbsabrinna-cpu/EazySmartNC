@@ -114,7 +114,8 @@ bool HelpAnimWidget::sceneDessinee(const QString &key)
         "surf_cotes", "surf_profondeur", "surf_passe", "surf_surep_fond", "surf_surep_lat",
         "surf_rayon", "surf_recouvrement", "surf_app_lat", "surf_limites",
         "surf_strat_0", "surf_strat_1", "surf_strat_2", "surf_strat_3", "surf_strat_4",
-        "rain_cotes", "rain_mode_0", "rain_mode_1", "rain_mode_2", "rain_ref", "rain_angle"
+        "rain_cotes", "rain_mode_0", "rain_mode_1", "rain_mode_2", "rain_ref", "rain_angle",
+        "rc_cotes", "rc_ref", "rc_angles", "rc_repet", "rc_usinage"
     };
     return keys.contains(key);
 }
@@ -220,6 +221,7 @@ void HelpAnimWidget::paintEvent(QPaintEvent *)
     else if (m_key == "diametre")         sceneDiametre(p, t);
     else if (m_key == "surep_lat_circ")   sceneSurepLatCirc(p, t);
     else if (m_key.startsWith("rain_"))    sceneRainure(p, t, m_key);
+    else if (m_key.startsWith("rc_"))      sceneRainureCirc(p, t, m_key);
     else if (m_key == "surf_cotes")        sceneSurfCotes(p, t);
     else if (m_key == "surf_profondeur")   sceneSurfPasses(p, t, false);
     else if (m_key == "surf_passe")        sceneSurfPasses(p, t, true);
@@ -1631,4 +1633,136 @@ void HelpAnimWidget::sceneRainure(QPainter &p, double t, const QString &k)
     }
     texteFond(p, QPointF(200, 236), u < uBascule ? leg1 : leg2, kCote, false, Qt::AlignHCenter);
     texteFond(p, QPointF(200, 258), QString::fromUtf8("Flancs en avalant (sens trigo vu de dessus)"), kCote, false, Qt::AlignHCenter);
+}
+
+
+// ═════════════════════════════════════════════════════════════
+//  RAINURE CIRCULAIRE (cycle 254)
+// ═════════════════════════════════════════════════════════════
+namespace {
+// point à l'angle a (degrés, sens trigo vu de dessus) sur le cercle (c, r), repère écran
+QPointF ptPol(QPointF c, double r, double aDeg)
+{
+    const double a = qDegreesToRadians(aDeg);
+    return QPointF(c.x() + r * std::cos(a), c.y() - r * std::sin(a));
+}
+// contour de la rainure : arc de a0 à a1 (a0 < a1), rayon primitif rp, demi-largeur b
+QPainterPath contourRainureCirc(QPointF c, double rp, double b, double a0, double a1)
+{
+    QPainterPath s;
+    const double ro = rp + b, ri = rp - b;
+    s.moveTo(ptPol(c, ro, a0));
+    s.arcTo(QRectF(c.x() - ro, c.y() - ro, 2 * ro, 2 * ro), a0, a1 - a0);
+    const QPointF e1 = ptPol(c, rp, a1);
+    s.arcTo(QRectF(e1.x() - b, e1.y() - b, 2 * b, 2 * b), a1, 180);
+    s.arcTo(QRectF(c.x() - ri, c.y() - ri, 2 * ri, 2 * ri), a1, -(a1 - a0));
+    const QPointF e0 = ptPol(c, rp, a0);
+    s.arcTo(QRectF(e0.x() - b, e0.y() - b, 2 * b, 2 * b), a0 + 180, 180);
+    s.closeSubpath();
+    return s;
+}
+} // namespace
+
+void HelpAnimWidget::sceneRainureCirc(QPainter &p, double t, const QString &k)
+{
+    const QPointF c(170, 175);
+    const double rp = 100, b = 22;
+    const double a0 = 20, a1 = 130;
+    auto fond = [&](double d0, double d1) {
+        drawMatiere(p, QRectF(30, 40, 340, 225));
+        p.setPen(QPen(kBord, 1.2)); p.setBrush(kFace);
+        p.drawPath(contourRainureCirc(c, rp, b, d0, d1));
+        p.setPen(QPen(kCote, 0.8, Qt::DashDotLine)); p.setBrush(Qt::NoBrush);
+        p.drawArc(QRectF(c.x() - rp, c.y() - rp, 2 * rp, 2 * rp), int((d0 - 15) * 16), int((d1 - d0 + 30) * 16));
+        p.setPen(QPen(kCote, 1)); p.drawLine(c + QPointF(-6, 0), c + QPointF(6, 0)); p.drawLine(c + QPointF(0, -6), c + QPointF(0, 6));
+    };
+
+    if (k == "rc_cotes") {
+        drawTitre(p, QString::fromUtf8("Ø cercle primitif et largeur"));
+        fond(a0, a1);
+        const bool dActif = std::fmod(t, 1.0) < 0.5;
+        const QPointF m = ptPol(c, rp, 75);
+        drawCote(p, c, m, "", dActif);
+        texteFond(p, (c + m) / 2 + QPointF(10, 6), QString::fromUtf8("Ø/2"), dActif ? kActif : kCote, dActif);
+        const QPointF i1 = ptPol(c, rp - b, 105), o1 = ptPol(c, rp + b, 105);
+        drawCote(p, i1, o1, "", !dActif);
+        texteFond(p, o1 + QPointF(-6, -10), "Largeur", !dActif ? kActif : kCote, !dActif, Qt::AlignRight);
+        texteFond(p, QPointF(200, 266), QString::fromUtf8("Le cercle primitif passe au milieu de la rainure"), kCote, false, Qt::AlignHCenter);
+        return;
+    }
+    if (k == "rc_ref") {
+        drawTitre(p, QString::fromUtf8("Point de référence"));
+        fond(a0, a1);
+        const QPointF pts[4] = {c, ptPol(c, rp, a0), ptPol(c, rp, (a0 + a1) / 2), ptPol(c, rp, a1)};
+        static const char *noms[4] = {"0  centre du cercle", "1  centre de l'arrondi de départ",
+                                      "2  milieu de la rainure", "3  centre de l'arrondi de fin"};
+        const int act = qBound(0, int(std::fmod(t, 1.0) * 4), 3);
+        for (int i = 0; i < 4; ++i) {
+            const bool on = (i == act);
+            p.setPen(QPen(on ? kRapide : kActif, 1.5)); p.setBrush(on ? kRapide : QColor(Qt::white));
+            p.drawEllipse(pts[i], on ? 6 : 4.5, on ? 6 : 4.5);
+            texteFond(p, pts[i] + QPointF(10, i == 0 ? 14 : -12), QString::number(i), on ? kRapide : kActif, on);
+        }
+        texteFond(p, QPointF(200, 266), QString::fromUtf8(noms[act]), kRapide, true, Qt::AlignHCenter);
+        return;
+    }
+    if (k == "rc_angles") {
+        drawTitre(p, QString::fromUtf8("Angle de départ et angle d'ouverture"));
+        const double u = qBound(0.0, seg(t, 0.1, 0.7), 1.0);
+        fond(a0, a0 + (a1 - a0) * qMax(0.02, u));
+        p.setPen(QPen(kCote, 0.8, Qt::DashLine));
+        p.drawLine(c, c + QPointF(rp + 60, 0));
+        p.drawLine(c, ptPol(c, rp + 40, a0));
+        p.drawLine(c, ptPol(c, rp + 40, a0 + (a1 - a0) * u));
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(kRapide, 1.5));
+        p.drawArc(QRectF(c.x() - 45, c.y() - 45, 90, 90), 0, int(a0 * 16));
+        texteFond(p, ptPol(c, 58, a0 / 2), QString::fromUtf8("départ"), kRapide, true);
+        p.setPen(QPen(kActif, 1.5));
+        p.drawArc(QRectF(c.x() - 70, c.y() - 70, 140, 140), int(a0 * 16), int((a1 - a0) * u * 16));
+        texteFond(p, ptPol(c, 80, a0 + (a1 - a0) * u / 2) + QPointF(-30, 0), QString::fromUtf8("ouverture"), kActif, true, Qt::AlignRight);
+        texteFond(p, QPointF(200, 266), QString::fromUtf8("Angles mesurés aux centres des arrondis, depuis +X"), kCote, false, Qt::AlignHCenter);
+        return;
+    }
+    if (k == "rc_repet") {
+        drawTitre(p, QString::fromUtf8("Incrément angulaire et nombre d'usinages"));
+        drawMatiere(p, QRectF(30, 40, 340, 225));
+        const QPointF c2(200, 160);
+        const double r2 = 80, b2 = 16, ouv = 50, inc = 90;
+        const int n = qBound(1, 1 + int(std::fmod(t, 1.0) * 4), 4);
+        for (int i = 0; i < 4; ++i) {
+            const double d0 = 10 + i * inc;
+            if (i < n) { p.setPen(QPen(kBord, 1.2)); p.setBrush(kFace); }
+            else       { p.setPen(QPen(kCote, 0.8, Qt::DashLine)); p.setBrush(Qt::NoBrush); }
+            p.drawPath(contourRainureCirc(c2, r2, b2, d0, d0 + ouv));
+        }
+        p.setPen(QPen(kActif, 1.5)); p.setBrush(Qt::NoBrush);
+        p.drawArc(QRectF(c2.x() - 40, c2.y() - 40, 80, 80), 10 * 16, int(inc * 16));
+        texteFond(p, ptPol(c2, 50, 55), QString::fromUtf8("incrément"), kActif, true);
+        texteFond(p, c2 + QPointF(0, 8), QString("%1").arg(n), kRapide, true, Qt::AlignHCenter);
+        texteFond(p, QPointF(200, 266), QString::fromUtf8("Rainures tournées autour du centre du cercle"), kCote, false, Qt::AlignHCenter);
+        return;
+    }
+    // rc_usinage : rampe sur l'arc puis tours
+    drawTitre(p, QString::fromUtf8("Rainure circulaire : rampe puis tours"));
+    drawMatiere(p, QRectF(30, 40, 340, 225));
+    p.setPen(QPen(kCote, 0.9, Qt::DashLine)); p.setBrush(Qt::NoBrush);
+    p.drawPath(contourRainureCirc(c, rp, b, a0, a1));
+    const double r = 9, e = b - r;
+    QPainterPath traj;
+    traj.moveTo(ptPol(c, rp, a0));
+    traj.arcTo(QRectF(c.x() - rp, c.y() - rp, 2 * rp, 2 * rp), a0, a1 - a0);
+    traj.arcTo(QRectF(c.x() - rp, c.y() - rp, 2 * rp, 2 * rp), a1, -(a1 - a0));
+    traj.lineTo(ptPol(c, rp + e, a0));
+    QPainterPath boucle = contourRainureCirc(c, rp, e, a0, a1);
+    traj.addPath(boucle);
+    const double u = seg(t, 0.05, 0.9);
+    p.save(); p.setClipPath(contourRainureCirc(c, rp, b, a0, a1));
+    p.setPen(QPen(kFace, 2 * r, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+    p.drawPath(cheminPartiel(traj, u));
+    p.restore();
+    p.setPen(QPen(kAvance, 1.5)); p.setBrush(Qt::NoBrush);
+    p.drawPath(cheminPartiel(traj, u));
+    drawOutilDessus(p, traj.pointAtPercent(qBound(0.0, u, 1.0)), r, t * 3600);
+    texteFond(p, QPointF(200, 266), QString::fromUtf8("Descente en rampe le long de l'arc, puis tours le long des flancs"), kCote, false, Qt::AlignHCenter);
 }

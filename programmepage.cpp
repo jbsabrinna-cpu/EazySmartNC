@@ -26,6 +26,7 @@
 #include "pocherectgenerator.h"   // architecture Strategy : cycle poche rect
 #include "surfacagegenerator.h"   // cycle surfaçage (233)
 #include "rainuregenerator.h"     // cycle rainure droite
+#include "rainurecircgenerator.h" // cycle rainure circulaire (254)
 #include "pochecircgenerator.h"   // architecture Strategy : cycle poche circ
 #include "contourgenerator.h"
 #include "pochecontourgenerator.h"
@@ -241,6 +242,10 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["rainCoteOuvert"] = d.rainCoteOuvert;
     o["rainRef"]        = d.rainRef;
     o["rainApprocheLat"]= d.rainApprocheLat;
+    o["rcOuverture"]    = d.rcOuverture;
+    o["rcIncrement"]    = d.rcIncrement;
+    o["rcNombre"]       = d.rcNombre;
+    o["rcRef"]          = d.rcRef;
     o["posG0"]          = d.positionnementG0;
     o["positionnementF"]= d.positionnementF;
     o["modeFraisage"]   = d.modeFraisage;
@@ -337,6 +342,10 @@ static PocheData pocheFromJson(const QJsonObject &o)
     d.rainCoteOuvert   = o["rainCoteOuvert"].toInt(1);
     d.rainRef          = o["rainRef"].toInt(3);
     d.rainApprocheLat  = o["rainApprocheLat"].toDouble(2.0);
+    d.rcOuverture      = o["rcOuverture"].toDouble(90.0);
+    d.rcIncrement      = o["rcIncrement"].toDouble(0.0);
+    d.rcNombre         = o["rcNombre"].toInt(1);
+    d.rcRef            = o["rcRef"].toInt(0);
     d.positionnementG0 = o["posG0"].toBool(true);
     d.positionnementF  = o["positionnementF"].toDouble();
     d.modeFraisage     = o["modeFraisage"].toInt();
@@ -1158,7 +1167,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                    || b.type == BlockType::TenonCirc
                    || b.type == BlockType::Surfacage) {
             if (b.data.isEmpty()) { skipNote(b, "aucune donnee"); continue; }
-            if (b.type == BlockType::Rainure) {             // rainure droite : fermée / ouverte 1 ou 2 côtés
+            if (b.type == BlockType::Rainure || b.type == BlockType::RainureCirc) {   // rainures droite / circulaire
                 PocheData d = pocheFromJson(b.data);
                 if (d.profondeur <= 0 || d.profPasse <= 0) { skipNote(b, "profondeur ou passe nulle"); continue; }
                 if (!d.approcheLocal)      d.approche      = gZApproche;
@@ -1177,8 +1186,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 }
                 if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
                 if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
-                RainureGenerator gen(d);
-                lines << gen.generate(b.id);
+                if (b.type == BlockType::RainureCirc) { RainureCircGenerator gen(d); lines << gen.generate(b.id); }
+                else                                  { RainureGenerator gen(d);     lines << gen.generate(b.id); }
                 continue;
             }
             if (b.type == BlockType::Surfacage) {           // cycle 233 : rectangle, limites, stratégies
@@ -3569,6 +3578,13 @@ void ProgrammePage::showHelp(const QString &svgKey)
             animKey = versOuv.value(animKey, animKey);
         }
     }
+    // Rainure circulaire : dessins propres
+    if (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()
+        && m_blocks[m_currentIndex].type == BlockType::RainureCirc) {
+        if (animKey == "longueur_largeur") animKey = "rc_cotes";
+        else if (animKey.startsWith("posang_")) animKey = "rc_angles";
+        else if (animKey == "mode_plongee" || animKey.startsWith("plongee_")) animKey = "rc_usinage";
+    }
     static const QHash<QString,QString> tipsSurf = {
         {"surf_cotes",        "1re cote (X) et 2e cote (Y) depuis le point de départ : le signe donne le sens (+ ou -)"},
         {"surf_profondeur",   "Profondeur à enlever depuis le dessus du brut (mm)"},
@@ -3590,6 +3606,11 @@ void ProgrammePage::showHelp(const QString &svgKey)
         {"rain_mode_2",       "Ouverte des deux côtés : lignes traversantes, descente hors matière"},
         {"rain_ref",          "Point de référence sur l'axe : extrémités, centres des arrondis ou centre"},
         {"rain_angle",        "Rotation de la rainure autour du point de référence (degrés)"},
+        {"rc_cotes",          "Ø du cercle qui passe au milieu de la rainure, et largeur de la rainure"},
+        {"rc_ref",            "Point donné en X / Y : centre du cercle, centre d'un arrondi ou milieu de la rainure"},
+        {"rc_angles",         "Angle de départ et angle d'ouverture, mesurés aux centres des arrondis (+ = sens trigo)"},
+        {"rc_repet",          "Rainures répétées : chacune tournée de l'incrément autour du centre du cercle"},
+        {"rc_usinage",        "Descente en rampe le long de l'arc, puis tours le long des flancs"},
     };
     if (m_helpAnim && HelpAnimWidget::hasScene(animKey)
         && !(m_brutPreview && m_brutPreview->isVisible())) {
@@ -4396,6 +4417,11 @@ void ProgrammePage::showBlockInEditor(int index)
             m_editor->setBlockMode(bm);
             m_editor->setSurfacageMode(b.type == BlockType::Surfacage);
             m_editor->setRainureMode(b.type == BlockType::Rainure);
+            m_editor->setRainureCircMode(b.type == BlockType::RainureCirc);
+            if (b.type == BlockType::RainureCirc && b.data.isEmpty()) { // nouveau : valeurs de départ
+                d.longueur = 60; d.largeur = 10; d.posAngulaire = 0; d.rcOuverture = 90;
+                d.rcIncrement = 0; d.rcNombre = 1; d.rcRef = 0; d.recouvrement = 70;
+            }
             if (b.type == BlockType::Rainure && b.data.isEmpty()) {     // nouveau : valeurs de départ
                 d.rainMode = 0; d.rainCoteOuvert = 1; d.rainRef = 3; d.rainApprocheLat = 2.0; d.recouvrement = 70;
             }
@@ -4630,9 +4656,16 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
     case BlockType::RainureCirc: {
         QString dim;
         if (!b.data.isEmpty())
-            dim = QString("  Ø%1  Z%2")
-                      .arg(b.data["diametre"].toDouble(),0,'f',1)
+        {
+            dim = QString::fromUtf8("  Ø%1  l.%2  %3°→%4°  Z%5")
+                      .arg(b.data["longueur"].toDouble(),0,'f',1)
+                      .arg(b.data["largeur"].toDouble(),0,'f',1)
+                      .arg(b.data["posAngulaire"].toDouble(),0,'f',1)
+                      .arg(b.data["posAngulaire"].toDouble() + b.data["rcOuverture"].toDouble(90.0),0,'f',1)
                       .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
+            const int n = b.data["rcNombre"].toInt(1);
+            if (n > 1) dim += QString("  x%1").arg(n);
+        }
         return QString("%1  Rainure circ.%2").arg(num, dim);
     }
     case BlockType::TenonRect: {

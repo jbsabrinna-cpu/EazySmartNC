@@ -122,6 +122,15 @@ struct PocheData {
     int     rainCoteOuvert  = 1;
     int     rainRef         = 3;
     double  rainApprocheLat = 2.0;
+    // ── Rainure circulaire (cycle 254) ──
+    //  longueur = Ø du cercle primitif (milieu de la rainure), largeur = largeur,
+    //  posAngulaire = angle de départ (centre de l'arrondi de départ)
+    //  référence : 0 centre du cercle, 1 centre arrondi de départ,
+    //              2 milieu de la rainure, 3 centre arrondi de fin
+    double  rcOuverture  = 90.0;   // angle d'ouverture (entre les centres des arrondis)
+    double  rcIncrement  = 0.0;    // incrément angulaire entre deux rainures
+    int     rcNombre     = 1;      // nombre d'usinages
+    int     rcRef        = 0;
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -493,6 +502,8 @@ public slots:
     void setSurfacageMode(bool on);
     // Bascule la page PM poche en mode « Rainure »
     void setRainureMode(bool on);
+    // Bascule la page PM poche en mode « Rainure circulaire » (cycle 254)
+    void setRainureCircMode(bool on);
     void majLignePendul();
     void applyToolData(const ToolData &tool);
     void rafraichirOutil();   // nom de l'outil relu dans la base (après édition du tableau)
@@ -706,6 +717,20 @@ private:
     QWidget      *m_rainSchema = nullptr;
     void construireRainure();
     void majRainure();
+    // ── Rainure circulaire ──
+    bool          m_rcModeOn  = false;
+    QWidget      *m_rcBox     = nullptr;
+    QButtonGroup *m_rcRef     = nullptr;   // 0..3
+    QLineEdit    *m_rcOuv     = nullptr;
+    QLineEdit    *m_rcInc     = nullptr;
+    QLineEdit    *m_rcNb      = nullptr;
+    QWidget      *m_rcSchema  = nullptr;
+    void construireRainureCirc();
+    QWidget      *m_somRcRow  = nullptr;
+    QButtonGroup *m_somRcRef  = nullptr;
+    QLineEdit    *m_somRcOuv  = nullptr;
+    QLineEdit    *m_somRcNb   = nullptr;
+    QLabel       *m_somAngleLbl = nullptr;
     QWidget      *m_cntBtnRow  = nullptr;  // Ouvrir .cnt / Dessiner / DXF
     QWidget      *m_cntStepRow = nullptr;  // Choisir sur le STEP
     void majModeStep();

@@ -41,6 +41,7 @@ SOURCES += \
     cycles/pocherectgenerator.cpp \
     cycles/surfacagegenerator.cpp \
     cycles/rainuregenerator.cpp \
+    cycles/rainurecircgenerator.cpp \
     cycles/percagegenerator.cpp \
     cycles/fraisagetrougenerator.cpp \
     cycles/usinage3dgenerator.cpp \
@@ -98,6 +99,7 @@ HEADERS += \
     cycles/pocherectgenerator.h \
     cycles/surfacagegenerator.h \
     cycles/rainuregenerator.h \
+    cycles/rainurecircgenerator.h \
     cycles/percagegenerator.h \
     cycles/fraisagetrougenerator.h \
     cycles/usinage3dgenerator.h \

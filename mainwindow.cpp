@@ -3717,8 +3717,13 @@ void MainWindow::setupProgSoftkeys()
                                       {":/unit/fraisage de trou.png",                "Fraisage trou"},
                                       {":/unit/surfacage.png",                       QString::fromUtf8("Surfaçage")},
                                       {":/unit/rainure rectangulaire.png",           "Rainure"},
+                                      {":/unit/rainure circulaire.png",              "Rainure circ."},
                                       }, btns, m_programmePage);
     m_skIdx_poches = stack->indexOf(pgPoch);
+    connect(btns[5], &QToolButton::clicked, this, [this]{
+        m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertRainureCirc();
+    });
     connect(btns[4], &QToolButton::clicked, this, [this]{
         m_navHistory.clear(); showProgPage(0);
         m_programmePage->insertRainure();
