@@ -766,31 +766,47 @@ QWidget *ConfigPage::construireProgrammes()
     };
     auto *spApp = spin(DefautsProgramme::zApproche());
     auto *spSaut = spin(DefautsProgramme::zSautBride());
-    auto *cbSaut = new QComboBox(w);
-    cbSaut->addItem(U("Absolu (cote pièce)"));
-    cbSaut->addItem(U("Incrémental (au-dessus du départ)"));
-    cbSaut->addItem(U("Coordonnée machine (G53)"));
-    cbSaut->setCurrentIndex(DefautsProgramme::zSautBrideMachine() ? 2 : DefautsProgramme::zSautBrideInc() ? 1 : 0);
+    // Mode du saut de bride : boutons radio ; « Z max » = G53 Z0, la cote ne sert plus (grisée)
+    auto *rbAbs = new QRadioButton(U("Absolu (cote pièce)"), w);
+    auto *rbInc = new QRadioButton(U("Incrémental (au-dessus du Z départ de chaque bloc)"), w);
+    auto *rbMax = new QRadioButton(U("Z max, origine machine (G53 Z0) : en haut de la course"), w);
+    auto *grpSaut = new QButtonGroup(w);
+    grpSaut->addButton(rbAbs, 0); grpSaut->addButton(rbInc, 1); grpSaut->addButton(rbMax, 2);
+    const int modeSaut = DefautsProgramme::zSautBrideMachine() ? 2 : DefautsProgramme::zSautBrideInc() ? 1 : 0;
+    grpSaut->button(modeSaut)->setChecked(true);
+    auto *boxSaut = new QWidget(w);
+    boxSaut->setObjectName("transparent");          // fond du panneau, pas blanc
+    {
+        auto *vb = new QVBoxLayout(boxSaut); vb->setContentsMargins(0, 0, 0, 0); vb->setSpacing(2);
+        vb->addWidget(rbAbs); vb->addWidget(rbInc); vb->addWidget(rbMax);
+    }
     auto *spLiai = spin(DefautsProgramme::zLiaison());
     auto *cbM25 = new QComboBox(w);
     cbM25->addItem(U("M25 (origine machine)"));
     cbM25->addItem(U("G28 (point de référence)"));
     cbM25->setCurrentIndex(DefautsProgramme::m25RetourOrigine() ? 0 : 1);
     f->addRow(U("Z approche"), spApp);
-    f->addRow(U("Z saut de bride"), spSaut);
-    f->addRow(U("Mode du saut de bride"), cbSaut);
+    f->addRow(U("Mode du saut de bride"), boxSaut);
+    auto *lblSaut = new QLabel(U("Z saut de bride"), w);
+    f->addRow(lblSaut, spSaut);
     f->addRow(U("Z de liaison"), spLiai);
     f->addRow(U("Retour Z en fin de programme"), cbM25);
-    for (QWidget *c : {static_cast<QWidget*>(spApp), static_cast<QWidget*>(spSaut), static_cast<QWidget*>(cbSaut),
+    for (QWidget *c : {static_cast<QWidget*>(spApp), static_cast<QWidget*>(spSaut),
                        static_cast<QWidget*>(spLiai), static_cast<QWidget*>(cbM25)})
         c->setMaximumWidth(320);
     v->addLayout(f);
     connect(spApp,  &QDoubleSpinBox::valueChanged, this, [](double x){ DefautsProgramme::enregistrer("zApproche", x); });
     connect(spSaut, &QDoubleSpinBox::valueChanged, this, [](double x){ DefautsProgramme::enregistrer("zSautBride", x); });
     connect(spLiai, &QDoubleSpinBox::valueChanged, this, [](double x){ DefautsProgramme::enregistrer("zLiaison", x); });
-    connect(cbSaut, &QComboBox::currentIndexChanged, this, [](int i){
+    auto majSaut = [spSaut, lblSaut](int i) {
+        spSaut->setEnabled(i != 2);                 // Z max : la cote est ignorée
+        lblSaut->setEnabled(i != 2);
+    };
+    majSaut(modeSaut);
+    connect(grpSaut, &QButtonGroup::idClicked, this, [majSaut](int i){
         DefautsProgramme::enregistrer("zSautBrideInc", i == 1);
         DefautsProgramme::enregistrer("zSautBrideMachine", i == 2);
+        majSaut(i);
     });
     connect(cbM25, &QComboBox::currentIndexChanged, this, [](int i){ DefautsProgramme::enregistrer("m25RetourOrigine", i == 0); });
     v->addWidget(note(w, U("Enregistré tout de suite, sur ce PC. Chacun garde ses propres réglages.")));
