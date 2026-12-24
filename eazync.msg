@@ -11836,3 +11836,11 @@
 [*]
  fr: "Sélectionner"
  en: "Select"
+
+[*]
+ fr: "✓  Sélectionner"
+ en: "✓  Select"
+
+[*]
+ fr: "Cliquez sur l'outil puis « Sélectionner », ou double-cliquez dessus"
+ en: "Click the tool then « Select », or double-click it"
