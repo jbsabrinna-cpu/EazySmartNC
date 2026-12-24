@@ -485,6 +485,40 @@ void UnitEditor::construireSommaireExtras()
         h->addWidget(m_somTenW, 1);
     }
     lay->addWidget(m_somTenRow);
+    // Tenon : rayon / chanfrein + position d'approche
+    m_somTenRow2 = new QWidget;
+    {
+        auto *h = new QHBoxLayout(m_somTenRow2);
+        h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+        h->addWidget(libelle(QString::fromUtf8("Angles")));
+        m_somTenAngle = new QButtonGroup(this); m_somTenAngle->setExclusive(true);
+        for (int i = 0; i < 2; ++i) {
+            auto *b = petitBouton(trf(QString::fromUtf8(i == 0 ? "Rayon" : "Chanfrein")));
+            m_somTenAngle->addButton(b, i); h->addWidget(b);
+        }
+        h->addSpacing(10);
+        h->addWidget(new QLabel(trf(QString::fromUtf8("Approche"))));
+        auto *g = new QWidget; auto *grid = new QGridLayout(g);
+        grid->setContentsMargins(0, 0, 0, 0); grid->setSpacing(2);
+        m_somTenApp = new QButtonGroup(this); m_somTenApp->setExclusive(true);
+        const struct { int id, r, c; } pos[] = {{7,0,0},{8,0,1},{9,0,2},{4,1,0},{6,1,2},{1,2,0},{2,2,1},{3,2,2}};
+        for (const auto &ps : pos) {
+            auto *b = petitBouton(QString::number(ps.id), 30);
+            b->setMinimumHeight(20);
+            m_somTenApp->addButton(b, ps.id); grid->addWidget(b, ps.r, ps.c);
+        }
+        h->addWidget(g);
+        h->addStretch(1);
+    }
+    lay->addWidget(m_somTenRow2);
+    connect(m_somTenAngle, &QButtonGroup::idClicked, this, [this](int id) {
+        if (m_somSync || !m_tenAngle) return;
+        if (auto *b = m_tenAngle->button(id)) b->click();
+    });
+    connect(m_somTenApp, &QButtonGroup::idClicked, this, [this](int id) {
+        if (m_somSync || !m_tenApp) return;
+        if (auto *b = m_tenApp->button(id)) b->click();
+    });
     connect(m_somRcRef, &QButtonGroup::idClicked, this, [this](int id) {
         if (m_somSync || !m_rcRef) return;
         if (auto *b = m_rcRef->button(id)) b->click();
@@ -564,6 +598,7 @@ void UnitEditor::construireSommaireExtras()
     aide(m_somRcNb,  []{ return QString("rc_repet"); });
     aide(m_somTenL,  []{ return QString("ten_brut"); });
     aide(m_somTenW,  []{ return QString("ten_brut"); });
+    for (int id : {7, 8, 9, 4, 6, 1, 2, 3}) aide(m_somTenApp->button(id), []{ return QString("ten_app_lat"); });
 
     vbox->insertWidget(idx, m_somXBox);
 }
@@ -648,6 +683,13 @@ void UnitEditor::majSommaireExtras()
     // Tenon rectangulaire : brut
     const bool ten = rect && m_tenModeOn && m_tenBrutL && m_tenBrutW;
     m_somTenRow->setVisible(ten);
+    m_somTenRow2->setVisible(ten && m_tenAngle && m_tenApp);
+    if (ten && m_tenAngle && m_tenApp) {
+        const bool s = m_somSync; m_somSync = true;
+        if (auto *b = m_somTenAngle->button(qMax(0, m_tenAngle->checkedId()))) b->setChecked(true);
+        if (auto *b = m_somTenApp->button(m_tenApp->checkedId())) b->setChecked(true);
+        m_somSync = s;
+    }
     if (ten) {
         if (!m_somTenL->hasFocus() && m_somTenL->text() != m_tenBrutL->text()) m_somTenL->setText(m_tenBrutL->text());
         if (!m_somTenW->hasFocus() && m_somTenW->text() != m_tenBrutW->text()) m_somTenW->setText(m_tenBrutW->text());

@@ -139,6 +139,8 @@ struct PocheData {
     double  tenBrutL       = 0.0;  // longueur du brut
     double  tenBrutW       = 0.0;  // largeur du brut
     double  tenApprocheLat = 2.0;  // descente à cette distance du brut
+    int     tenAngleType   = 0;    // 0 = rayon, 1 = chanfrein (rayonAngle = côté du chanfrein)
+    int     tenApproche    = 2;    // position d'approche, pavé 7 8 9 / 4 6 / 1 2 3
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -772,6 +774,12 @@ private:
     QLineEdit    *m_tenBrutW   = nullptr;
     QLineEdit    *m_tenAppLat  = nullptr;
     QWidget      *m_tenSchema  = nullptr;
+    QButtonGroup *m_tenAngle   = nullptr;   // 0 rayon, 1 chanfrein
+    QButtonGroup *m_tenApp     = nullptr;   // position d'approche (1..9 sauf 5)
+    QButtonGroup *m_somTenAngle = nullptr;
+    QButtonGroup *m_somTenApp   = nullptr;
+    QWidget      *m_somTenRow2  = nullptr;
+    void majTenonAngle();
     void construireTenon();
     QWidget      *m_somTenRow  = nullptr;
     QLineEdit    *m_somTenL    = nullptr;

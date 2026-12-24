@@ -47,6 +47,10 @@ static void caseRapide(QLineEdit *e, bool rapide)
 #include <QPainter>
 #include <QToolButton>
 #include <QFormLayout>
+#include <QGridLayout>
+#include <QButtonGroup>
+#include <QPushButton>
+#include <QPolygonF>
 #include <QPaintEvent>
 #include <functional>
 #include <cmath>
@@ -3092,6 +3096,10 @@ void UnitEditor::load(const PocheData &d)
         m_tenBrutL->setText(d.tenBrutL > 0 ? QString::number(d.tenBrutL) : QString());
         m_tenBrutW->setText(d.tenBrutW > 0 ? QString::number(d.tenBrutW) : QString());
         m_tenAppLat->setText(QString::number(d.tenApprocheLat));
+        if (auto *b = m_tenAngle->button(qBound(0, d.tenAngleType, 1))) b->setChecked(true);
+        if (auto *b = m_tenApp->button(d.tenApproche)) b->setChecked(true);
+        else m_tenApp->button(2)->setChecked(true);
+        majTenonAngle();
         if (m_tenSchema) m_tenSchema->update();
     }
     if (m_rainBox) {                                    // rainure
@@ -3171,6 +3179,8 @@ PocheData UnitEditor::save() const
         d.tenBrutL = m_tenBrutL->text().replace(',', '.').toDouble();
         d.tenBrutW = m_tenBrutW->text().replace(',', '.').toDouble();
         d.tenApprocheLat = m_tenAppLat->text().replace(',', '.').toDouble();
+        d.tenAngleType   = qMax(0, m_tenAngle->checkedId());
+        d.tenApproche    = m_tenApp->checkedId() > 0 ? m_tenApp->checkedId() : 2;
     }
     if (m_rainBox) {                                    // rainure
         d.rainMode = qMax(0, m_rainMode->checkedId());
@@ -5760,6 +5770,8 @@ namespace {
 class SchemaTenon : public QWidget {
 public:
     std::function<void(double &, double &, double &, double &, double &)> lire;
+    std::function<int()> typeAngle;                    // 0 rayon, 1 chanfrein
+    std::function<int()> approche;                     // pavé 1..9 (sauf 5)
     explicit SchemaTenon(QWidget *p = nullptr) : QWidget(p) { setMinimumSize(260, 200); }
 protected:
     void paintEvent(QPaintEvent *) override {
@@ -5783,7 +5795,28 @@ protected:
         p.setPen(QPen(QColor(0x40, 0x40, 0x40), 1.4));
         p.setBrush(QColor(0xB8, 0xBE, 0xC6));
         const double r = qMin(rc * k, qMin(ten.width(), ten.height()) / 2);
-        p.drawRoundedRect(ten, r, r);
+        if (typeAngle && typeAngle() == 1 && r > 0.5) {               // chanfrein
+            QPolygonF pg;
+            pg << QPointF(ten.left() + r, ten.top()) << QPointF(ten.right() - r, ten.top())
+               << QPointF(ten.right(), ten.top() + r) << QPointF(ten.right(), ten.bottom() - r)
+               << QPointF(ten.right() - r, ten.bottom()) << QPointF(ten.left() + r, ten.bottom())
+               << QPointF(ten.left(), ten.bottom() - r) << QPointF(ten.left(), ten.top() + r);
+            p.drawPolygon(pg);
+        } else {
+            p.drawRoundedRect(ten, r, r);
+        }
+        // position d'approche : l'outil hors du brut
+        {
+            const int a = approche ? approche() : 2;
+            const int col = (a - 1) % 3, lig = (a - 1) / 3;          // 1 2 3 en bas, 7 8 9 en haut
+            const double fx = col == 0 ? -1 : (col == 1 ? 0 : 1);
+            const double fy = lig == 0 ? 1 : (lig == 1 ? 0 : -1);      // écran : y vers le bas
+            const double ro = 7;
+            const QPointF o(c.x() + fx * (brut.width() / 2 + ro + 3) , c.y() + fy * (brut.height() / 2 + ro + 3));
+            p.setPen(QPen(QColor(0xC0, 0x60, 0x00), 1.3));
+            p.setBrush(QColor(0xFF, 0xC8, 0x60));
+            p.drawEllipse(o, ro, ro);
+        }
         // cotes
         QFont f = p.font(); f.setPointSizeF(7.5); f.setBold(true); p.setFont(f);
         auto coteH = [&](double y, double x0, double x1, const QString &t, const QColor &col) {
@@ -5839,9 +5872,55 @@ void UnitEditor::construireTenon()
     f->addRow(trf(QString::fromUtf8("Largeur du brut")), m_tenBrutW);
     f->addRow(trf(QString::fromUtf8("Approche latérale (hors du brut)")), m_tenAppLat);
     v->addLayout(f);
+    // Angles du tenon : rayon ou chanfrein (la valeur est dans « Rayon / Chanfrein »)
+    {
+        auto *h = new QHBoxLayout; h->setContentsMargins(0, 4, 0, 0);
+        h->addWidget(new QLabel(trf(QString::fromUtf8("Angles du tenon"))));
+        m_tenAngle = new QButtonGroup(this); m_tenAngle->setExclusive(true);
+        const QString st = "QPushButton{padding:5px 16px;font-size:13px;}"
+                           "QPushButton:checked{background:#A6CE39;color:#000;font-weight:bold;}";
+        for (int i = 0; i < 2; ++i) {
+            auto *b = new QPushButton(trf(QString::fromUtf8(i == 0 ? "Rayon" : "Chanfrein")));
+            b->setCheckable(true); b->setStyleSheet(st);
+            m_tenAngle->addButton(b, i); h->addWidget(b);
+        }
+        m_tenAngle->button(0)->setChecked(true);
+        h->addStretch(1);
+        v->addLayout(h);
+    }
+    // Position d'approche : 8 boutons autour du brut (pavé 7 8 9 / 4 6 / 1 2 3)
+    {
+        auto *h = new QHBoxLayout; h->setContentsMargins(0, 4, 0, 0);
+        h->addWidget(new QLabel(trf(QString::fromUtf8("Position d'approche"))));
+        auto *g = new QWidget; auto *grid = new QGridLayout(g);
+        grid->setContentsMargins(0, 0, 0, 0); grid->setSpacing(3);
+        m_tenApp = new QButtonGroup(this); m_tenApp->setExclusive(true);
+        const QString st = "QPushButton{min-width:30px;min-height:24px;font-size:12px;}"
+                           "QPushButton:checked{background:#FFC860;font-weight:bold;}";
+        const struct { int id, r, c; } pos[] = {{7,0,0},{8,0,1},{9,0,2},{4,1,0},{6,1,2},{1,2,0},{2,2,1},{3,2,2}};
+        for (const auto &ps : pos) {
+            auto *b = new QPushButton(QString::number(ps.id));
+            b->setCheckable(true); b->setStyleSheet(st);
+            m_tenApp->addButton(b, ps.id); grid->addWidget(b, ps.r, ps.c);
+        }
+        auto *mil = new QLabel(trf(QString::fromUtf8("tenon")));
+        mil->setAlignment(Qt::AlignCenter); mil->setStyleSheet("color:#666;font-size:10px;");
+        grid->addWidget(mil, 1, 1);
+        m_tenApp->button(2)->setChecked(true);
+        h->addWidget(g);
+        auto *aide = new QLabel(trf(QString::fromUtf8("la fraise descend hors du brut\nà cet endroit, puis tourne\nautour du tenon")));
+        aide->setStyleSheet("color:#666;font-size:10px;");
+        h->addWidget(aide, 1);
+        v->addLayout(h);
+    }
+    sch->typeAngle = [this]{ return m_tenAngle ? qMax(0, m_tenAngle->checkedId()) : 0; };
+    sch->approche  = [this]{ return m_tenApp ? qMax(1, m_tenApp->checkedId()) : 2; };
     auto chg = [this]{ if (m_tenSchema) m_tenSchema->update(); prevoirMajSommaire(); if (!m_syncing) emit dataChanged(); };
     for (QLineEdit *le : {m_tenBrutL, m_tenBrutW, m_tenAppLat})
         connect(le, &QLineEdit::textChanged, this, [chg](const QString &){ chg(); });
+    connect(m_tenAngle, &QButtonGroup::idClicked, this, [this, chg](int){ majTenonAngle(); chg();
+        emit helpRequested("ten_cotes"); });
+    connect(m_tenApp, &QButtonGroup::idClicked, this, [this, chg](int){ chg(); emit helpRequested("ten_app_lat"); });
     for (QLineEdit *le : {ui->editPMLongueur, ui->editPMLargeur, ui->editPMRayon})
         if (le) connect(le, &QLineEdit::textChanged, this, [this](const QString &){ if (m_tenSchema) m_tenSchema->update(); });
     {
@@ -5869,6 +5948,7 @@ void UnitEditor::setTenonMode(bool on)
     m_tenModeOn = on;
     prevoirMajSommaire();
     if (m_tenBox) m_tenBox->setVisible(on);
+    if (!on && etait && ui->lblSomRayon) ui->lblSomRayon->setText(trf(QString::fromUtf8("Rayon angle")));
     // la descente se fait hors matière : pas de mode de plongée ni d'avance pendulaire
     for (QWidget *w : {static_cast<QWidget*>(ui->lblGlobModePlongee), static_cast<QWidget*>(ui->widgetModePlongee)})
         if (w && (on || etait)) w->setVisible(!on);
@@ -5876,13 +5956,24 @@ void UnitEditor::setTenonMode(bool on)
     setPendulVisible(false);
     if (ui->lblPMLongueur)  ui->lblPMLongueur->setText(trf(QString::fromUtf8("Longueur du tenon")));
     if (ui->lblPMLargeur)   ui->lblPMLargeur->setText(trf(QString::fromUtf8("Largeur du tenon")));
-    if (ui->lblPMRayon)     ui->lblPMRayon->setText(trf(QString::fromUtf8("Rayon d'angle du tenon")));
+    majTenonAngle();
     if (ui->lblSomLongueur) ui->lblSomLongueur->setText(trf(QString::fromUtf8("Long. tenon")));
     if (ui->lblSomLargeur)  ui->lblSomLargeur->setText(trf(QString::fromUtf8("Larg. tenon")));
     for (int i = 0; i < ui->tabWidget->count(); ++i)
         if (ui->tabWidget->widget(i) == ui->tabPMpoche)
             ui->tabWidget->setTabText(i, trf(QString::fromUtf8("PM tenon")));
     if (m_tenSchema) m_tenSchema->update();
+}
+
+// Libellés « rayon » ou « chanfrein » des angles du tenon
+void UnitEditor::majTenonAngle()
+{
+    if (!m_tenModeOn) return;
+    const bool chf = m_tenAngle && m_tenAngle->checkedId() == 1;
+    if (ui->lblPMRayon)  ui->lblPMRayon->setText(trf(QString::fromUtf8(chf ? "Chanfrein des angles (côté)" : "Rayon d'angle du tenon")));
+    if (ui->lblSomRayon) ui->lblSomRayon->setText(trf(QString::fromUtf8(chf ? "Chanfrein" : "Rayon angle")));
+    if (m_tenSchema) m_tenSchema->update();
+    prevoirMajSommaire();
 }
 
 // Liste des tarauds de la norme choisie, puis « Pas libre »

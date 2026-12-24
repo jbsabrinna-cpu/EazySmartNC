@@ -12076,3 +12076,27 @@
 [*]
  fr: "5 = centre de la poche sur X/Y\n7 9 1 3 = un coin"
  en: "5 = pocket centre on X/Y\n7 9 1 3 = a corner"
+
+[*]
+ fr: "Angles du tenon"
+ en: "Stud corners"
+
+[*]
+ fr: "Chanfrein"
+ en: "Chamfer"
+
+[*]
+ fr: "Position d'approche"
+ en: "Approach position"
+
+[*]
+ fr: "la fraise descend hors du brut\nà cet endroit, puis tourne\nautour du tenon"
+ en: "the cutter plunges outside the blank\nhere, then goes round\nthe stud"
+
+[*]
+ fr: "Chanfrein des angles (côté)"
+ en: "Corner chamfer (side)"
+
+[*]
+ fr: "Angles"
+ en: "Corners"

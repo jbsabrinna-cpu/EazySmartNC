@@ -249,6 +249,8 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["tenBrutL"]       = d.tenBrutL;
     o["tenBrutW"]       = d.tenBrutW;
     o["tenApprocheLat"] = d.tenApprocheLat;
+    o["tenAngleType"]   = d.tenAngleType;
+    o["tenApproche"]    = d.tenApproche;
     o["rcOuverture"]    = d.rcOuverture;
     o["rcIncrement"]    = d.rcIncrement;
     o["rcNombre"]       = d.rcNombre;
@@ -353,6 +355,8 @@ static PocheData pocheFromJson(const QJsonObject &o)
     d.tenBrutL         = o["tenBrutL"].toDouble(0.0);
     d.tenBrutW         = o["tenBrutW"].toDouble(0.0);
     d.tenApprocheLat   = o["tenApprocheLat"].toDouble(2.0);
+    d.tenAngleType     = o["tenAngleType"].toInt(0);
+    d.tenApproche      = o["tenApproche"].toInt(2);
     d.rcOuverture      = o["rcOuverture"].toDouble(90.0);
     d.rcIncrement      = o["rcIncrement"].toDouble(0.0);
     d.rcNombre         = o["rcNombre"].toInt(1);
