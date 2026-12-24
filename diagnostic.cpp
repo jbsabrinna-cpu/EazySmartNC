@@ -87,7 +87,7 @@ QString Diagnostic::etatVoyants()
     s += v(1084) ? " x10" : "";
     s += v(1085) ? " x100" : "";
     s += v(1086) ? " MPG" : "";
-    s += v(1094) ? " jog-LENT(voyant1094)" : " jog-RAPIDE";
+    s += v(1094) ? " lievre/tortue(1094)=1" : " lievre/tortue(1094)=0";
     s += v(1058) ? " AUTO" : " MAN";
 #ifdef WITH_CENTROID_API
     int fo = -1; if (CNC_State_GetFeedrateOverride(&fo) == OK) s += QString(" avance%=%1").arg(fo);
@@ -333,35 +333,39 @@ QString Diagnostic::etatJogPlc(QString *cle)
         bool ok = false; const int v = motPlc(QString::fromLatin1(n), &ok);
         if (ok) { w.insert(QString::fromLatin1(n), v); mots << QString("%1=%2").arg(QString::fromLatin1(n)).arg(v); }
     }
-    const bool lent = m_bridge->voyant(1094);
+    const bool lievre = m_bridge->voyant(1094), mpgLed = m_bridge->voyant(1086);
     const int echelle = w.value("UsbScaleMonitor_W", -1);
     const int axeUsb = w.value("UsbAxisMonitor_W", 0);
     const int axeExt = w.value("ExtUsb_MPGAxisSelect_W", 0);
-    const bool mpgSf = on.contains("MPG_M"), volant = on.contains("HandWheel_M");
-    double p441 = 0;
-#ifdef WITH_CENTROID_API
-    CNC_Parameter_GetMachineParameterValue(441, &p441);
-#endif
-    const bool axeChoisi = axeUsb > 0 || (!mpgSf && (volant ? p441 != 0 : axeExt > 0));
+    const bool mpgOn = on.contains("UsbMpgOn_M");
     QStringList raisons;
-    if (axeChoisi && (echelle == 1 || echelle == 10))
-        raisons << QString("MANIVELLE : axe choisi (usb %1 ext %2%3) + echelle x%4 -> le PLC force le jog lent")
-                   .arg(axeUsb).arg(axeExt).arg(volant ? QString(" P441=%1").arg(p441) : QString()).arg(echelle);
-    if (axeChoisi && echelle == 100 && on.contains("MpgZAxisLocked_M")) raisons << "MANIVELLE x100 avec Z verrouille";
-    if (on.contains("DoorOpenSlowJog_M")) raisons << "PORTE OUVERTE (jog lent)";
+    // PLC Acorn d'origine (JogPanelStage, x1/x10/x100) : quand la manivelle sans fil a
+    // un axe choisi (UsbMpgOn_M) ET que le voyant MPG est allumé, c'est l'ÉCHELLE DE LA
+    // MANIVELLE qui fixe x1/x10/x100 : les boutons x1/x10/x100 du VCP sont ignorés.
+    // Le voyant MPG se rallume tout seul quand on tourne le sélecteur d'axe de la manivelle.
+    if (mpgOn && mpgLed)
+        raisons << QString("MANIVELLE ACTIVE (axe %1, voyant MPG allume) : l'echelle de la manivelle x%2 IMPOSE x1/x10/x100, "
+                           "les boutons x1/x10/x100 sont ignores%3")
+                   .arg(axeUsb).arg(echelle)
+                   .arg(echelle == 1 ? " -> jog BLOQUE EN x1 (lent)" : QString());
+    else if (mpgOn)
+        raisons << QString("manivelle : axe %1 choisi, echelle x%2, mais voyant MPG eteint -> boutons x1/x10/x100 libres").arg(axeUsb).arg(echelle);
+    else if (axeExt > 0)
+        raisons << QString("manivelle externe : axe %1 choisi").arg(axeExt);
+    if (on.contains("MpgZAxisLocked_M")) raisons << "Z verrouille en x100 par la manivelle (passe en x10)";
+    if (on.contains("DoorOpenSlowJog_M")) raisons << "PORTE OUVERTE (jog lent / x10 maxi)";
     if ((on.contains("ProbeToolTripped_M") || on.contains("AuxToolTripped_M")) && on.contains("ProbeProtectionEnable_M"))
-        raisons << "PALPEUR / TT DECLENCHE -> jog lent tant qu'il reste declenche";
+        raisons << "PALPEUR / TT DECLENCHE (le PLC change le lievre/tortue et bloque le sens du contact)";
     if (on.contains("AllJogDisabled_M")) raisons << "JOG BLOQUE (AllJogDisabled)";
     if (on.contains("JogProbeFault_M")) raisons << "defaut palpeur pendant jog";
-    QString diag;
-    if (lent) diag = raisons.isEmpty() ? "jog LENT : choisi au bouton lievre/tortue ou au demarrage (P856)"
-                                       : "jog LENT car : " + raisons.join(" ; ");
-    else diag = raisons.isEmpty() ? "jog RAPIDE, rien ne bride" : "jog RAPIDE mais : " + raisons.join(" ; ");
+    const QString diag = QString("lievre/tortue(voyant1094)=%1 MPG(voyant1086)=%2 -> ")
+                             .arg(lievre ? "allume" : "eteint", mpgLed ? "allume" : "eteint")
+                         + (raisons.isEmpty() ? QString("rien ne bride le jog") : raisons.join(" ; "));
     if (cle) {
         QStringList k = on; k.removeAll("UsbMpgWheelMoving_M");
         QStringList km; for (auto it = w.begin(); it != w.end(); ++it) if (it.key() != "InfoMsg_W" && it.key() != "ErrorMsg_W") km << QString("%1=%2").arg(it.key()).arg(it.value());
         km.sort();
-        *cle = k.join(',') + "|" + km.join(',') + "|" + (lent ? "L" : "R");
+        *cle = k.join(',') + "|" + km.join(',') + "|" + (lievre ? "L" : "R") + (mpgLed ? "M" : "-");
     }
     return diag + "   [bits : " + (on.isEmpty() ? QString("aucun") : on.join(' ')) + "]  [mots : " + mots.join(' ') + "]";
 }
