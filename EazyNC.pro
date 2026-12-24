@@ -300,3 +300,6 @@ contains(CONFIG, WITH_OCC) {
         QMAKE_POST_LINK += copy /Y \"$$WRAP_DLL\" \"$$EXE_DIR\\CentroidWrapper.dll\" $$escape_expand(\\n\\t)
     }
 }
+
+# Icone du logiciel (exe, explorateur, barre des taches)
+win32: RC_ICONS = icons/eazysmartnc.ico

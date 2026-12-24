@@ -10,6 +10,7 @@
 #include <QTranslator>
 #include <QLibraryInfo>
 #include <QTimer>
+#include <QIcon>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QDesktopServices>
@@ -103,6 +104,7 @@ int main(int argc, char *argv[])
     // Fond: #D6D6D6  Bordure: #737373  Selection: #0000FF
     // Police: TNC640Global (placer TNC640Global.ttf a cote de EazyNC.exe)
     applyTnc620Theme(a);
+    a.setWindowIcon(QIcon(QStringLiteral(":/icons/eazysmartnc.png")));   // fenetre + barre des taches
 
 #ifdef WITH_CENTROID_API
     // CNC12 pas encore lancé : on demande avant de le lancer (programmer sans machine)

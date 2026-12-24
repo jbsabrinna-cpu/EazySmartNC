@@ -1,5 +1,6 @@
 <RCC>
     <qresource prefix="/icons">
+        <file alias="eazysmartnc.png">icons/eazysmartnc.png</file>
         <file>icons/broche_marche.png</file>
         <file>icons/broche_stop.png</file>
         <file>icons/cycle_go.png</file>
