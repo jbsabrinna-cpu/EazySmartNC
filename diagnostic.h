@@ -23,6 +23,8 @@
 #include <QPointer>
 #include <QVector>
 #include <QString>
+#include <QHash>
+#include <QStringList>
 
 class CentroidBridgeWrapper;
 class QWidget;
@@ -53,6 +55,21 @@ public:
     void commandeEnvoyee(const QString &cmd, int rc);
 private:
     QString etatVoyants();
+    // ── PLC : bits et mots qui brident le jog (lus par leur nom dans plc.map) ──
+    void chargerSymbolesPlc();
+    int  memPlc(const QString &nom);           // -1 si inconnu
+    int  motPlc(const QString &nom, bool *ok = nullptr);
+    QString etatJogPlc(QString *cle = nullptr);
+    void surveillerPlc();                      // 500 ms : écrit si ça change
+    void infosFichiers();                      // fichiers PLC / config + copie
+    void listerUsb(bool tout);                 // appareils USB : branché / débranché
+    QHash<QString, int> m_symMem, m_symMot;    // numéros (MEM n / W n), base 1
+    bool m_plcEazync = false, m_symOk = false;
+    int m_decMem = 0, m_decMot = 0;            // calage base 0 / base 1 de l'API
+    QString m_dernierePlc;
+    QStringList m_usb;
+    qint64 m_tAppuiJog = -1;
+    int m_compteur = 0;
 
     CentroidBridgeWrapper *m_bridge = nullptr;
     QPointer<QWidget> m_fenetre;
