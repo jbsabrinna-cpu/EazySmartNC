@@ -220,12 +220,7 @@ struct PatternEntry
         e.cercleZ=o["cercleZ"].toDouble(); e.cercleRayon=o["cercleRayon"].toDouble(20);
         e.cercleAngDep=o["cercleAngDep"].toDouble(); e.cercleAngInc=o["cercleAngInc"].toDouble(90);
         e.cercleNb=o["cercleNb"].toInt(4);
-        if (o.contains("cerclePartiel")) e.cerclePartiel = o["cerclePartiel"].toBool();
-        else {                                // anciens fichiers : partiel si l'incrément ne fait pas le tour
-            const double inc = std::fabs(e.cercleAngInc);
-            e.cerclePartiel = e.cercleNb > 1 && inc > 1e-9 && std::fmod(inc, 360.0) > 1e-6
-                              && std::fabs(inc * e.cercleNb - 360.0) > 0.01;
-        }
+        e.cerclePartiel = o["cerclePartiel"].toBool(false);   // anciens fichiers : cercle complet
         for (const auto &v : o["tableauPts"].toArray())
             e.tableauPts << PointEntry::fromJson(v.toObject());
         return e;
