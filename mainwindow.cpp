@@ -176,6 +176,7 @@ void MainWindow::sendCommand(const QString &cmd)
         return;
     }
     const int rc = bridge->sendMdiCommand(cmd);
+    Diagnostic::instance().commandeEnvoyee(cmd, rc);
     if (rc == 0) {
         ui->txtMdiHistory->append(QString("<span style='color:#0000AA;'>%1</span>").arg(cmd.toHtmlEscaped()));
         return;
@@ -1399,6 +1400,7 @@ void MainWindow::construirePageManuel()
         // Envoi direct : cette version de CNC12 refuse toujours (code 1) le
         // mode « attendre Départ cycle » de l'API
         const int rc = bridge->sendMdiCommand(cmd, false);
+        Diagnostic::instance().commandeEnvoyee("IMD " + cmd, rc);
         if (rc != 0) {
             const QString prog = QFileInfo(bridge->programmeCharge()).fileName();
             const QString msg = QString::fromUtf8("%1 — REFUSÉ par CNC12 (code %2) : rien n'a été exécuté. "
@@ -1632,7 +1634,7 @@ void MainWindow::construirePageManuel()
             if (!bridge || !bridge->isLoaded()) { ajouterMessageCnc(QString::fromUtf8("CNC12 non connecté")); return; }
             // Même commande que resources/vcp/Buttons/reset_home, lancée tout de suite comme le VCP
             const QString cmd = QString::fromLatin1("G65 \"#400\\system\\home_machine_cycle.cnc\"");
-            bridge->sendMdiCommand(cmd, false);
+            Diagnostic::instance().commandeEnvoyee("POM " + cmd, bridge->sendMdiCommand(cmd, false));
             m_pomLancee = true; m_pomVueEnCours = false;
             qDebug() << "[POM]" << cmd;
         });
@@ -2160,6 +2162,7 @@ void MainWindow::setupMdi()
         }
         // Exécution directe (CNC12 refuse le mode « attendre Départ cycle »)
         const int rc = bridge->sendMdiCommand(cmd, false);
+        Diagnostic::instance().commandeEnvoyee("MDI " + cmd, rc);
         if (rc != 0) {
             const QString prog = QFileInfo(bridge->programmeCharge()).fileName();
             const QString msg = QString::fromUtf8("%1 — REFUSÉ par CNC12 (code %2) : rien n'a été exécuté. "
@@ -4457,6 +4460,7 @@ bool MainWindow::jogTourne(int axe, int signe)
               .arg(l, 0, 'f', 3).arg(lMax, 0, 'f', 3).arg(f));
     m_jogDemarre = false;
     const int rc = bridge->sendMdiCommand(ligne);
+    Diagnostic::instance().commandeEnvoyee("jog tourne " + ligne, rc);
     if (rc != 0) return refus(TRF("jog tourné refusé par CNC12 (code %1) : CNC12 doit être sur son écran principal").arg(rc));
     if (!modeInc) {                                    // arrêt au relâché
         m_jogEnvoi.start();

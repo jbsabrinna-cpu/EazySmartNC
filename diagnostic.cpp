@@ -204,6 +204,14 @@ void Diagnostic::verifierFenetres()
 #endif
 }
 
+void Diagnostic::commandeEnvoyee(const QString &cmd, int rc)
+{
+    if (!actif()) return;
+    if (m_bouge) finirMouvement("nouvelle commande");
+    note(QString("commande EazySmartNC -> CNC12 : %1  (%2)   | voyants : %3")
+         .arg(cmd, rc == 0 ? QStringLiteral("acceptee") : QString("REFUSEE code %1").arg(rc), etatVoyants()));
+}
+
 // ── Fin d'un mouvement : distance par axe, vitesse moyenne et maxi (sur 0,3 s) ──
 void Diagnostic::finirMouvement(const QString &pourquoi)
 {

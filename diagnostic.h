@@ -48,6 +48,10 @@ private:
     void verifierFenetres();                   // 1 s
     void instantaneCnc(const QString &pourquoi, bool toutesEntrees);
     void finirMouvement(const QString &pourquoi);
+public:
+    // commande envoyée par EazySmartNC à CNC12 (MDI, position repos, broche…)
+    void commandeEnvoyee(const QString &cmd, int rc);
+private:
     QString etatVoyants();
 
     CentroidBridgeWrapper *m_bridge = nullptr;
