@@ -32,6 +32,7 @@
 #include <QSettings>
 #include <QToolButton>
 #include <QButtonGroup>
+#include <QRadioButton>
 #include "taraudsnormes.h"
 
 // ─────────────────────────────────────────────────────────────
@@ -1009,23 +1010,36 @@ void ToolPreviewWidget::paintEvent(QPaintEvent *)
         p.drawRect(QRectF(cx - rp, yCut, 2 * rp, yB - yCut));
         p.drawChord(QRectF(cx - rp, yB - px(rb), 2 * rp, 2 * px(rb)), 180 * 16, 180 * 16);
     } else if (m_type == ToolData::FraiseFileter) {
-        // Fraise à fileter : filets en dents de scie (pas à l'échelle si connu)
-        const double pasPx = m_pitch > 0 ? qMax(4.0, px(m_pitch)) : qMax(6.0, rp * 0.5);
-        const double hCoupe = yTip - yCut;
-        const int n = qMax(1, int(hCoupe / pasPx));
-        const double rc = rp * 0.62;                            // fond des filets
+        // Fraise à fileter : col, puis N dents en V (angle de la dent, pas à l'échelle)
+        const int n = qMax(1, m_filets);
+        const double ang = (m_anglePointe > 10 && m_anglePointe < 170) ? m_anglePointe : 60.0;
+        double pasPx = m_pitch > 0 ? px(m_pitch) : 0;
+        const double hDent = rp * 0.45;                              // hauteur de la dent (radiale)
+        const double largDent = 2.0 * hDent * qTan(qDegreesToRadians(ang / 2.0));
+        if (pasPx < largDent) pasPx = largDent;                      // dents jointives au minimum
+        const double hTete = n * pasPx;
+        const double rCol = rp - hDent;
+        const double yHaut = qMax(yCut, yTip - hTete);
+        // col (du haut de la coupe aux dents)
+        if (yHaut > yCut) p.drawRect(QRectF(cx - rCol * 0.8, yCut, 2 * rCol * 0.8, yHaut - yCut));
         QPolygonF pg;
-        pg << QPointF(cx - rc, yCut) << QPointF(cx + rc, yCut);
+        pg << QPointF(cx - rCol, yHaut) << QPointF(cx + rCol, yHaut);
         for (int k = 0; k < n; ++k) {
-            const double y = yCut + k * pasPx;
-            pg << QPointF(cx + rp, y + pasPx * 0.5) << QPointF(cx + rc, y + pasPx);
+            const double yc = yHaut + (k + 0.5) * pasPx;
+            pg << QPointF(cx + rCol, yc - largDent / 2) << QPointF(cx + rp, yc) << QPointF(cx + rCol, yc + largDent / 2);
         }
-        pg << QPointF(cx - rc, yCut + n * pasPx);
+        pg << QPointF(cx + rCol, yHaut + n * pasPx) << QPointF(cx - rCol, yHaut + n * pasPx);
         for (int k = n - 1; k >= 0; --k) {
-            const double y = yCut + k * pasPx;
-            pg << QPointF(cx - rp, y + pasPx * 0.5) << QPointF(cx - rc, y);
+            const double yc = yHaut + (k + 0.5) * pasPx;
+            pg << QPointF(cx - rCol, yc + largDent / 2) << QPointF(cx - rp, yc) << QPointF(cx - rCol, yc - largDent / 2);
         }
         p.drawPolygon(pg);
+        // angle de la dent
+        p.setPen(QColor(0x1a, 0x3a, 0x6a));                          // à gauche : la droite porte Lu / Lc
+        QString t = QString::fromUtf8("%1°").arg(ang, 0, 'f', 0);
+        if (n > 1 && m_pitch > 0) t += QString::fromUtf8("  pas %1").arg(m_pitch);
+        p.drawText(QRectF(0, yTip + 4, cx - rp + 40, 16), Qt::AlignRight | Qt::AlignVCenter, t);
+        p.setPen(trait);
     } else {
         // Fraise : cylindre, avec congé R2 en bout s'il est renseigné
         const double r2 = px(qBound(0.0, m_R2, qMin(R, Lc)));
@@ -1172,6 +1186,7 @@ void ToolTableDialog::buildFormPanel()
         auto *lbl = fieldLabel(label);
         lbl->setMinimumWidth(170);
         edit = new QLineEdit;
+        edit->setProperty("libelle", QVariant::fromValue<QObject*>(lbl));
         edit->setProperty("helpKey", helpKey);
         edit->installEventFilter(this);
         row->addWidget(lbl);
@@ -1198,6 +1213,30 @@ void ToolTableDialog::buildFormPanel()
     addLine(cl, "Angle de pointe (°)",  m_fAnglePointe, "anglePointe");
     addLine(cl, "Rayon de pointe (mm)", m_fRayonPointe, "rayonPointe");
     addLine(cl, "Angle de rampe (°)",   m_fAngleRampe,  "angleRampe");
+    // Fraise à fileter : un filet ou plusieurs filets (24/12/2026)
+    {
+        m_fFilTypeRow = new QWidget;
+        auto *row = new QHBoxLayout(m_fFilTypeRow);
+        row->setContentsMargins(0, 0, 0, 0); row->setSpacing(8);
+        auto *lbl = fieldLabel(QString::fromUtf8("Fraise à fileter"));
+        lbl->setMinimumWidth(170);
+        row->addWidget(lbl);
+        const QString st = "QRadioButton{background:#eef0f4;border:1px solid #b8bcc6;border-radius:4px;"
+                           "padding:6px 16px;font-weight:600;}"
+                           "QRadioButton::indicator{width:0;height:0;}"
+                           "QRadioButton:checked{background:#dbe7fb;border:2px solid #3b7ddd;color:#0a2a5a;}";
+        m_fFilUn = new QRadioButton(QString::fromUtf8("Un filet"));
+        m_fFilPlus = new QRadioButton(QString::fromUtf8("Plusieurs filets"));
+        for (QRadioButton *rb : {m_fFilUn, m_fFilPlus}) { rb->setStyleSheet(st); row->addWidget(rb); }
+        row->addStretch();
+        auto *grp = new QButtonGroup(m_fFilTypeRow);
+        grp->addButton(m_fFilUn, 0); grp->addButton(m_fFilPlus, 1);
+        m_fFilUn->setChecked(true);
+        cl->addWidget(m_fFilTypeRow);
+        connect(grp, &QButtonGroup::idToggled, this, [this](int, bool on) { if (on) majLigneFiletage(); });
+    }
+    addLine(cl, QString::fromUtf8("Nombre de filets"), m_fNbFilets, "nbFilets");
+    m_fNbFilets->setPlaceholderText(QString::fromUtf8("filets sur la hauteur de la fraise"));
     // Taraud / fraise à fileter : choisir le filetage remplit le pas
     //  (et le Ø pour un taraud) — 24/12/2026
     {
@@ -1411,6 +1450,7 @@ void ToolTableDialog::buildFormPanel()
         d.angleRampe    = m_fAngleRampe->text().toDouble();
         d.pitch         = lg(m_fPitch, d.pitch);
         d.nbDents       = m_fNbDents->text().toInt();
+        d.nbFilets      = (m_fFilPlus && m_fFilPlus->isChecked()) ? qMax(2, m_fNbFilets->text().toInt()) : 1;
         d.DL            = lg(m_fDL, d.DL);
         d.DR            = lg(m_fDR, d.DR);
         d.jaugeMode     = qBound(0, m_fJauge->currentIndex(), 3);
@@ -1456,6 +1496,7 @@ void ToolTableDialog::buildFormPanel()
     connect(m_fPitch, &QLineEdit::textChanged, this, [this](const QString &t){
         if (m_fPreview) m_fPreview->setPitch(QString(t).replace(',', '.').toDouble());
     });
+    connect(m_fNbFilets, &QLineEdit::textChanged, this, [this](const QString &){ majLigneFiletage(); });
     majLigneFiletage();
 }
 
@@ -1464,7 +1505,23 @@ void ToolTableDialog::majLigneFiletage()
 {
     if (!m_fFilRow || !m_fType) return;
     const auto t = ToolData::toolTypeFromIndex(m_fType->currentIndex());
-    m_fFilRow->setVisible(t == ToolData::Taraud || t == ToolData::FraiseFileter);
+    const bool fil = (t == ToolData::FraiseFileter);
+    const bool plus = fil && m_fFilPlus && m_fFilPlus->isChecked();
+    auto ligne = [](QLineEdit *le, bool vis) {
+        if (!le) return;
+        le->setVisible(vis);
+        if (auto *l = qobject_cast<QWidget*>(le->property("libelle").value<QObject*>())) l->setVisible(vis);
+    };
+    if (m_fFilTypeRow) m_fFilTypeRow->setVisible(fil);
+    ligne(m_fNbFilets, plus);
+    // pas : taraud, fraise à plusieurs filets (une fraise à un filet fait tous les pas)
+    ligne(m_fPitch, t == ToolData::Taraud || plus || (t != ToolData::FraiseFileter && !m_fPitch->text().trimmed().isEmpty()));
+    m_fFilRow->setVisible(t == ToolData::Taraud || plus);
+    // angle de la dent pour la fraise à fileter (60 métrique, 55 Whitworth…)
+    if (auto *l = qobject_cast<QLabel*>(m_fAnglePointe->property("libelle").value<QObject*>()))
+        l->setText(fil ? QString::fromUtf8("Angle de la dent (°)") : QString::fromUtf8("Angle de pointe (°)"));
+    m_fAnglePointe->setPlaceholderText(fil ? QString::fromUtf8("60 métrique, 55 Whitworth…") : QString());
+    if (m_fPreview) m_fPreview->setFilets(plus ? qMax(2, m_fNbFilets->text().toInt()) : 1);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1527,6 +1584,12 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fPitch->setText(numOrEmpty(t.pitch));
     if (m_fPreview) m_fPreview->setPitch(t.pitch);
     m_fNbDents->setText(t.nbDents > 0 ? QString::number(t.nbDents) : QString());
+    if (m_fFilUn) {
+        (t.nbFilets > 1 ? m_fFilPlus : m_fFilUn)->setChecked(true);
+        m_fNbFilets->setText(t.nbFilets > 1 ? QString::number(t.nbFilets) : QString());
+        if (m_fPreview) m_fPreview->setFilets(t.nbFilets);
+    }
+    majLigneFiletage();
 
     m_fDL->setText(t.DL != 0.0 ? Unites::nb(t.DL) : QString());
     m_fDR->setText(t.DR != 0.0 ? Unites::nb(t.DR) : QString());

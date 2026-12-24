@@ -47,6 +47,7 @@ QJsonObject ToolData::toJson() const
     o["AnglePointe"] = AnglePointe;
     o["rayonPointe"] = rayonPointe;
     o["nbDents"]     = nbDents;
+    o["nbFilets"]    = nbFilets;
     o["angleRampe"]  = angleRampe;
     o["pitch"]       = pitch;
     o["DL"]          = DL;
@@ -91,6 +92,7 @@ ToolData ToolData::fromJson(const QJsonObject &o)
     d.AnglePointe = o["AnglePointe"].toDouble();
     d.rayonPointe = o["rayonPointe"].toDouble();
     d.nbDents     = o["nbDents"].toInt(0);
+    d.nbFilets    = qMax(1, o["nbFilets"].toInt(1));
     d.angleRampe  = o["angleRampe"].toDouble(15.0);
     d.pitch       = o["pitch"].toDouble();
     d.DL          = o["DL"].toDouble();
@@ -358,6 +360,7 @@ void ToolDatabase::mergeJson(const QJsonObject &root)
         td->AnglePointe = o["AnglePointe"].toDouble(td->AnglePointe);
         td->rayonPointe = o["rayonPointe"].toDouble(td->rayonPointe);
         td->nbDents     = o["nbDents"].toInt(td->nbDents);
+        td->nbFilets    = qMax(1, o["nbFilets"].toInt(td->nbFilets));
         td->angleRampe  = o["angleRampe"].toDouble(td->angleRampe);
         td->pitch       = o["pitch"].toDouble(td->pitch);
         td->jaugeMode   = qBound(0, o["jaugeMode"].toInt(td->jaugeMode), 3);

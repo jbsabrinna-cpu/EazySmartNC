@@ -71,6 +71,8 @@ struct ToolData
                                  // L_pointe = (Routil - rayonPointe)/tan(AnglePointe/2)
     int     nbDents     = 0;     // nombre de dents / arêtes
     double  angleRampe  = 15.0;  // angle descente hélicoïdale/rampe (°)
+    int     nbFilets    = 1;     // fraise à fileter : 1 = un seul filet, sinon nombre de filets
+                                 //   (l'angle de la dent est dans AnglePointe : 60, 55…)
     double  pitch       = 0.0;   // pas de filetage (mm) — taraud, fraise à fileter
                                  //   ex. M8x1.25 -> pitch = 1.25
 

@@ -4297,6 +4297,15 @@ void UnitEditor::setupFraisageTrouTab()
             });
         for (QLineEdit *le : {m_ftDiamFini, m_ftProfondeur, ui->editSomT})
             if (le) connect(le, &QLineEdit::textChanged, this, [this](const QString &) { majFiletInfo(); });
+        // Outil choisi : « Filets de la fraise » repris du tableau d'outils
+        connect(ui->editSomT, &QLineEdit::textChanged, this, [this](const QString &t0) {
+            if (!m_filetMode || m_syncing || !m_filNb) return;
+            QString t = t0.trimmed();
+            if (t.startsWith('T', Qt::CaseInsensitive)) t = t.mid(1);
+            const ToolData *td = ToolDatabase::instance().toolByT(t.toInt());
+            if (td && td->toolType == ToolData::FraiseFileter)
+                m_filNb->setText(QString::number(qMax(1, td->nbFilets)));
+        });
         for (QWidget *w : m_ftLignesFilet + m_ftLignesChanfrein) form->setRowVisible(w, false);
     }
 
@@ -5795,12 +5804,12 @@ void UnitEditor::majFiletInfo()
             l << trf(QString::fromUtf8("Fraise T%1 Ø%2 trop grosse pour ce filetage")).arg(ti).arg(Unites::nb(2 * td->Routil));
         else
             l << trf(QString::fromUtf8("Centre de la fraise sur un cercle de Ø%1")).arg(Unites::nb(dTraj));
-        if (td->pitch > 0 && pas > 0 && std::fabs(td->pitch - pas) > 1e-6)
+        if (td->nbFilets > 1 && td->pitch > 0 && pas > 0 && std::fabs(td->pitch - pas) > 1e-6)
             l << trf(QString::fromUtf8("Attention : la fraise T%1 est au pas %2, le filetage au pas %3"))
                      .arg(ti).arg(td->pitch).arg(pas);
-        if (td->Lcoupe > 0 && pas > 0)
-            l << trf(QString::fromUtf8("Ta fraise a environ %1 filets (longueur de coupe / pas)"))
-                     .arg(int(td->Lcoupe / pas + 1e-6));
+        if (td->toolType == ToolData::FraiseFileter)
+            l << (td->nbFilets > 1 ? trf(QString::fromUtf8("Fraise T%1 : %2 filets au pas %3")).arg(ti).arg(td->nbFilets).arg(td->pitch)
+                                   : trf(QString::fromUtf8("Fraise T%1 : un seul filet")).arg(ti));
     } else if (ok && ti > 0) {
         l << trf(QString::fromUtf8("Outil T%1 sans diamètre dans le tableau : trajectoire impossible à calculer")).arg(ti);
     }

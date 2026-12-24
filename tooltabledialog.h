@@ -12,6 +12,7 @@
 
 class QToolButton;
 class QAbstractButton;
+class QRadioButton;
 // Icônes dessinées des outils (vue de profil) et logo « tous les outils »
 QPixmap iconeTypeOutil(int type, int h);
 QPixmap iconeTousOutils(int h);
@@ -111,6 +112,8 @@ public:
     void setForme(const QVector<QPointF> &f) { m_forme = f; update(); }
     // Pas des filets (fraise à fileter), mm
     void setPitch(double p) { m_pitch = p; update(); }
+    // Nombre de filets (fraise à fileter)
+    void setFilets(int n) { m_filets = n; update(); }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -125,6 +128,7 @@ private:
     double m_rayonPointe = 0.0;
     int    m_nbDents     = 0;
     double m_pitch       = 0.0;
+    int    m_filets      = 1;
     double m_L           = 0.0;
     double m_rQueue      = 0.0;
     double m_rEpaul      = 0.0;
@@ -196,6 +200,9 @@ private:
     QWidget   *m_fFilRow      = nullptr;   // filetage normalisé (taraud, fraise à fileter)
     QComboBox *m_fFilNorme    = nullptr;
     QComboBox *m_fFilChoix    = nullptr;
+    QWidget   *m_fFilTypeRow  = nullptr;   // fraise à fileter : un filet / plusieurs filets
+    QRadioButton *m_fFilUn = nullptr, *m_fFilPlus = nullptr;
+    QLineEdit *m_fNbFilets    = nullptr;
 
     // Dessin dynamique (en haut à droite)
     ToolPreviewWidget *m_fPreview = nullptr;

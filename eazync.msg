@@ -11900,3 +11900,35 @@
 [*]
  fr: "Cercle partiel  %1 pts"
  en: "Partial circle  %1 pts"
+
+[*]
+ fr: "Un filet"
+ en: "Single row"
+
+[*]
+ fr: "Plusieurs filets"
+ en: "Multi-row"
+
+[*]
+ fr: "Nombre de filets"
+ en: "Number of rows"
+
+[*]
+ fr: "filets sur la hauteur de la fraise"
+ en: "rows along the cutter"
+
+[*]
+ fr: "Angle de la dent (°)"
+ en: "Tooth angle (°)"
+
+[*]
+ fr: "60 métrique, 55 Whitworth…"
+ en: "60 metric, 55 Whitworth…"
+
+[*]
+ fr: "Fraise T%1 : %2 filets au pas %3"
+ en: "Cutter T%1: %2 rows, pitch %3"
+
+[*]
+ fr: "Fraise T%1 : un seul filet"
+ en: "Cutter T%1: single row"
