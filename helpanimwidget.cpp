@@ -115,7 +115,9 @@ bool HelpAnimWidget::sceneDessinee(const QString &key)
         "surf_rayon", "surf_recouvrement", "surf_app_lat", "surf_limites",
         "surf_strat_0", "surf_strat_1", "surf_strat_2", "surf_strat_3", "surf_strat_4",
         "rain_cotes", "rain_mode_0", "rain_mode_1", "rain_mode_2", "rain_ref", "rain_angle",
-        "rc_cotes", "rc_ref", "rc_angles", "rc_repet", "rc_usinage"
+        "rc_cotes", "rc_ref", "rc_angles", "rc_repet", "rc_usinage",
+        "h_approche", "h_saut_abs", "h_saut_inc", "h_saut_max", "h_liaison", "liaison_entre",
+        "h_retour", "h_repos"
     };
     return keys.contains(key);
 }
@@ -222,6 +224,7 @@ void HelpAnimWidget::paintEvent(QPaintEvent *)
     else if (m_key == "surep_lat_circ")   sceneSurepLatCirc(p, t);
     else if (m_key.startsWith("rain_"))    sceneRainure(p, t, m_key);
     else if (m_key.startsWith("rc_"))      sceneRainureCirc(p, t, m_key);
+    else if (m_key.startsWith("h_") || m_key == "liaison_entre") sceneHauteurs(p, t, m_key);
     else if (m_key == "surf_cotes")        sceneSurfCotes(p, t);
     else if (m_key == "surf_profondeur")   sceneSurfPasses(p, t, false);
     else if (m_key == "surf_passe")        sceneSurfPasses(p, t, true);
@@ -1765,4 +1768,130 @@ void HelpAnimWidget::sceneRainureCirc(QPainter &p, double t, const QString &k)
     p.drawPath(cheminPartiel(traj, u));
     drawOutilDessus(p, traj.pointAtPercent(qBound(0.0, u, 1.0)), r, t * 3600);
     texteFond(p, QPointF(200, 266), QString::fromUtf8("Descente en rampe le long de l'arc, puis tours le long des flancs"), kCote, false, Qt::AlignHCenter);
+}
+
+
+// ═════════════════════════════════════════════════════════════
+//  HAUTEURS : approche, saut de bride, liaison, retour, repos
+//  (vue de face : pièce, brides, poches, trajet de l'outil)
+// ═════════════════════════════════════════════════════════════
+void HelpAnimWidget::sceneHauteurs(QPainter &p, double t, const QString &k)
+{
+    const double yTable = 250, yTop = 175, xP0 = 40, xP1 = 330;
+    const double yApp = 165, yLiai = 150, ySaut = 82, yMax = 34;
+    const double xA = 120, xB = 250;            // centres des deux poches
+    const double yFondA = 212, yFondB = 212;
+    const bool inc = (k == "h_saut_inc");
+    const double yTopB = inc ? 200 : yTop;      // 2e poche plus basse (marche) en incrémental
+
+    auto bride = [&](double x0, double x1) {
+        p.save();
+        p.setPen(QPen(kBride.darker(130), 1.0)); p.setBrush(kBride);
+        p.drawRect(QRectF(x0, yTop - 22, x1 - x0, 22));
+        p.drawRect(QRectF((x0 + x1) / 2 - 3, yTop - 34, 6, 12));
+        p.restore();
+    };
+    // pièce (avec marche à droite en incrémental) et poches
+    p.save(); p.setPen(Qt::NoPen); p.setBrush(QColor(0x80, 0x84, 0x8A));
+    p.drawRect(QRectF(10, yTable, 380, 10)); p.restore();
+    QPainterPath piece;
+    piece.moveTo(xP0, yTable); piece.lineTo(xP0, yTop);
+    if (inc) { piece.lineTo(190, yTop); piece.lineTo(190, yTopB); piece.lineTo(xP1, yTopB); }
+    else piece.lineTo(xP1, yTop);
+    piece.lineTo(xP1, yTable); piece.closeSubpath();
+    QPainterPath poches;
+    poches.addRect(QRectF(xA - 22, yTop - 1, 44, yFondA - yTop + 1));
+    poches.addRect(QRectF(xB - 22, yTopB - 1, 44, yFondB - yTopB + 1));
+    drawMatierePath(p, piece.subtracted(poches));
+    bride(xP0 - 25, xP0 + 18);
+    bride(xP1 - 18, xP1 + 25);
+    const bool brideMilieu = (k == "liaison_entre");
+    if (brideMilieu) bride(170, 200);
+
+    // Trajet : liste de points + rapide ou avance
+    struct Pt { QPointF p; bool rapide; };
+    QVector<Pt> tr;
+    QString titre, legende;
+    const double u = std::fmod(t, 1.0);
+    auto niveau = [&](double y, const QString &txt, const QColor &c) { drawNiveau(p, y, 20, 330, txt, c); };
+
+    if (k == "h_approche") {
+        titre = "Z approche";
+        legende = "Rapide jusqu'au Z approche, puis descente en avance";
+        niveau(yApp, "approche", kActif);
+        tr = {{{xA, ySaut}, true}, {{xA, yApp}, true}, {{xA, yFondA - 6}, false}};
+        drawCote(p, QPointF(xA + 34, yApp), QPointF(xA + 34, yTop), "", true);
+    } else if (k == "h_saut_abs") {
+        titre = "Saut de bride : absolu";
+        legende = "Cote Z depuis l'origine pièce (Z0), au-dessus des brides";
+        niveau(ySaut, "saut de bride", kActif);
+        niveau(yTop, "Z0 pièce", kCote);
+        drawCote(p, QPointF(355, yTop), QPointF(355, ySaut), "", true);
+        tr = {{{xA, yFondA - 6}, false}, {{xA, ySaut}, true}, {{xB, ySaut}, true}, {{xB, yApp}, true}};
+    } else if (k == "h_saut_inc") {
+        titre = "Saut de bride : incrémental";
+        legende = "Au-dessus du Z départ de chaque bloc : la même hauteur au-dessus de chaque surface";
+        const double h = yTop - ySaut;
+        niveau(ySaut, "bloc 1", kActif);
+        niveau(yTopB - h, "bloc 2", kActif);
+        drawCote(p, QPointF(xA + 34, yTop), QPointF(xA + 34, ySaut), "", true);
+        drawCote(p, QPointF(xB + 34, yTopB), QPointF(xB + 34, yTopB - h), "", true);
+        tr = {{{xA, yFondA - 6}, false}, {{xA, ySaut}, true}, {{xB, ySaut}, true}, {{xB, yTopB - h}, true}, {{xB, yTopB - 10}, true}};
+    } else if (k == "h_saut_max" || k == "h_retour") {
+        titre = k == "h_retour" ? "Retour Z en fin de programme" : "Saut de bride : Z max machine";
+        legende = k == "h_retour" ? "M25 : l'outil remonte à l'origine machine (tout en haut)"
+                                  : "G53 Z0 : en haut de la course, quelle que soit l'origine pièce";
+        niveau(yMax, "Z max machine", kActif);
+        tr = {{{xA, yFondA - 6}, false}, {{xA, yMax + 4}, true}};
+        if (k == "h_saut_max") tr << Pt{{xB, yMax + 4}, true} << Pt{{xB, yApp}, true};
+    } else if (k == "h_liaison") {
+        titre = "Z liaison";
+        legende = "Entre deux positions du même bloc : on reste bas, juste au-dessus de la pièce";
+        niveau(yLiai, "liaison", kActif);
+        niveau(ySaut, "saut de bride", kCote);
+        tr = {{{xA, yFondA - 6}, false}, {{xA, yLiai}, true}, {{xB, yLiai}, true}, {{xB, yApp}, true}, {{xB, yFondB - 6}, false}};
+    } else if (k == "liaison_entre") {
+        const bool coche = u >= 0.5;
+        titre = coche ? "Coché : remonte au saut de bride" : "Décoché : reste au Z liaison";
+        legende = coche ? "Une bride entre deux positions : l'outil passe au-dessus"
+                        : "Rien entre les positions : plus rapide";
+        niveau(yLiai, "liaison", coche ? kCote : kActif);
+        niveau(ySaut, "saut de bride", coche ? kActif : kCote);
+        if (coche) tr = {{{xA, yFondA - 6}, false}, {{xA, ySaut}, true}, {{xB, ySaut}, true}, {{xB, yApp}, true}};
+        else       tr = {{{xA, yFondA - 6}, false}, {{xA, yLiai}, true}, {{xB, yLiai}, true}, {{xB, yApp}, true}};
+        if (!coche) texteFond(p, QPointF(185, yLiai - 26), QString::fromUtf8("⚠ bride !"), kRapide, true, Qt::AlignHCenter);
+    } else if (k == "h_repos") {
+        titre = "Position repos";
+        legende = "1) Z remonte tout en haut  2) puis X et Y ensemble";
+        niveau(yMax, "Z max machine", kActif);
+        tr = {{{xA, yApp}, true}, {{xA, yMax + 4}, true}, {{360, yMax + 4}, true}};
+        texteFond(p, QPointF(xA + 8, (yApp + yMax) / 2), "1", kActif, true);
+        texteFond(p, QPointF(240, yMax - 10), "2  X Y", kActif, true, Qt::AlignHCenter);
+    }
+    drawTitre(p, titre);
+
+    // trajet parcouru jusqu'à u (le cas « brides » repart à chaque demi-cycle)
+    double uu = (k == "liaison_entre") ? std::fmod(u * 2.0, 1.0) : u;
+    uu = qBound(0.0, uu / 0.85, 1.0);
+    double total = 0; QVector<double> L;
+    for (int i = 1; i < tr.size(); ++i) { L << QLineF(tr[i - 1].p, tr[i].p).length(); total += L.last(); }
+    double reste = uu * total;
+    QPointF bout = tr.isEmpty() ? QPointF(xA, ySaut) : tr[0].p;
+    for (int i = 1; i < tr.size() && reste > 0; ++i) {
+        const double f = qMin(1.0, reste / qMax(1e-6, L[i - 1]));
+        const QPointF b = tr[i - 1].p + (tr[i].p - tr[i - 1].p) * f;
+        p.save();
+        p.setPen(QPen(tr[i].rapide ? kRapide : kAvance, 1.8, tr[i].rapide ? Qt::DashLine : Qt::SolidLine));
+        p.drawLine(tr[i - 1].p, b);
+        p.restore();
+        bout = b; reste -= L[i - 1];
+    }
+    // outil (profil simple)
+    p.save();
+    p.setPen(QPen(kOutilB, 1.2)); p.setBrush(kOutil);
+    p.drawRect(QRectF(bout.x() - 7, bout.y() - 30, 14, 30));
+    p.setBrush(kQueue); p.setPen(QPen(QColor(0x60, 0x60, 0x60), 1.0));
+    p.drawRect(QRectF(bout.x() - 5, bout.y() - 52, 10, 22));
+    p.restore();
+    texteFond(p, QPointF(200, 272), legende, kCote, false, Qt::AlignHCenter);
 }

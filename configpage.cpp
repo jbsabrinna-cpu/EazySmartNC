@@ -31,6 +31,8 @@
 #include <QPainter>
 #include "defautsprogramme.h"
 #include "unites.h"
+#include "helpanimwidget.h"
+#include <functional>
 #include <QButtonGroup>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -751,9 +753,32 @@ QWidget *ConfigPage::construireDossiers()
 // Réglages par défaut des nouveaux programmes (copiés dans chaque nouveau BLK FORM)
 QWidget *ConfigPage::construireProgrammes()
 {
-    auto *w = new QWidget; w->setObjectName("panneau");
+    auto *panneau = new QWidget; panneau->setObjectName("panneau");
+    auto *hp = new QHBoxLayout(panneau);
+    hp->setContentsMargins(14, 10, 14, 10);
+    hp->setSpacing(16);
+    auto *w = new QWidget(panneau); w->setObjectName("transparent");
     auto *v = new QVBoxLayout(w);
-    v->setContentsMargins(14, 10, 14, 10);
+    v->setContentsMargins(0, 0, 0, 0);
+    hp->addWidget(w, 3);
+    // Dessin d'aide à droite : change au survol / clic d'un réglage
+    auto *aide = new HelpAnimWidget(panneau);
+    aide->setMinimumSize(400, 280);
+    aide->setMaximumHeight(420);
+    {
+        auto *col = new QVBoxLayout; col->addWidget(aide); col->addStretch(1);
+        hp->addLayout(col, 2);
+    }
+    aide->setScene("h_approche");
+    struct Survol : QObject {
+        HelpAnimWidget *a; std::function<QString()> cle;
+        Survol(HelpAnimWidget *x, std::function<QString()> c, QObject *p) : QObject(p), a(x), cle(std::move(c)) {}
+        bool eventFilter(QObject *, QEvent *ev) override {
+            if (ev->type() == QEvent::Enter || ev->type() == QEvent::FocusIn) a->setScene(cle());
+            return false;
+        }
+    };
+    auto survol = [aide](QWidget *x, std::function<QString()> c) { if (x) x->installEventFilter(new Survol(aide, std::move(c), x)); };
     v->addWidget(titre(U("Réglages par défaut des programmes"),
                        U("Chaque nouveau programme (BLK FORM) part de ces valeurs. "
                          "Les programmes déjà faits gardent les leurs.")));
@@ -803,6 +828,17 @@ QWidget *ConfigPage::construireProgrammes()
         lblSaut->setEnabled(i != 2);
     };
     majSaut(modeSaut);
+    auto cleSaut = [grpSaut]() { const int i = grpSaut->checkedId();
+        return QString(i == 2 ? "h_saut_max" : i == 1 ? "h_saut_inc" : "h_saut_abs"); };
+    survol(spApp, []{ return QString("h_approche"); });
+    survol(rbAbs, []{ return QString("h_saut_abs"); });
+    survol(rbInc, []{ return QString("h_saut_inc"); });
+    survol(rbMax, []{ return QString("h_saut_max"); });
+    survol(spSaut, cleSaut);
+    survol(spLiai, []{ return QString("h_liaison"); });
+    survol(cbM25, []{ return QString("h_retour"); });
+    connect(grpSaut, &QButtonGroup::idClicked, aide, [aide](int i){
+        aide->setScene(i == 2 ? "h_saut_max" : i == 1 ? "h_saut_inc" : "h_saut_abs"); });
     connect(grpSaut, &QButtonGroup::idClicked, this, [majSaut](int i){
         DefautsProgramme::enregistrer("zSautBrideInc", i == 1);
         DefautsProgramme::enregistrer("zSautBrideMachine", i == 2);
@@ -887,6 +923,9 @@ QWidget *ConfigPage::construireProgrammes()
             f.write(txt); f.close();
             etat->setText(U("park.mac écrit : Z0 machine, puis X %1  Y %2 machine.").arg(n1, n2));
         };
+        survol(spX, []{ return QString("h_repos"); });
+        survol(spY, []{ return QString("h_repos"); });
+        survol(croix, []{ return QString("h_repos"); });
         connect(spX, &QDoubleSpinBox::editingFinished, this, ecrireMacro);
         connect(spY, &QDoubleSpinBox::editingFinished, this, ecrireMacro);
         connect(croix, &QToolButton::clicked, this, [this, spX, spY, ecrireMacro] {
@@ -906,7 +945,7 @@ QWidget *ConfigPage::construireProgrammes()
                                "mettez le paramètre 413 sur 1 (macro park.mac).")));
     }
     v->addStretch(1);
-    return w;
+    return panneau;
 }
 
 void ConfigPage::majInfos()

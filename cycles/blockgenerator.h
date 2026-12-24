@@ -63,6 +63,14 @@ protected:
     static GCodeLine blank();
     static GCodeLine comment(const QString &txt, int blkId = 0);
 
+    // ── Entre deux positions d'un même bloc ─────────────────────
+    //  Position 0 (ou zEntre NaN / pas plus bas que le saut de bride) :
+    //  « G0 Z sautBride ». Positions suivantes : le dernier retrait au
+    //  saut de bride de la position précédente est ramené au Z de
+    //  liaison, et on reste à ce Z pour aller à la position suivante.
+    static GCodeLine planPosition(QVector<GCodeLine> &out, int idx,
+                                  double sautBride, double zEntre, int blkId);
+
     // ── Conversion d'avance ─────────────────────────────────────
     //  Convertit une valeur d'avance en F mm/min selon le mode
     //  choisi (mm/min, mm/tr, mm/dent...).

@@ -278,7 +278,7 @@ QVector<GCodeLine> PocheCircGenerator::pocheCircBody(int blkId) const
         else if (d.positionMode==4 && posIdx<d.tableauPts.size()) zDep=d.tableauPts[posIdx].z;
 
         const double cx=ref.x(), cy=ref.y();
-        out<<line(GCodeLine::Rapid,"G0 Z"+fc(d.sautBride),"Plan saut bride",blkId);
+        out<<planPosition(out, posIdx, d.sautBride, d.zEntre, blkId);
         out<<line(GCodeLine::Rapid,"G0 X"+fc(cx)+" Y"+fc(cy),"Centre poche circ.",blkId);
 
         const double zSurf  = zDep;

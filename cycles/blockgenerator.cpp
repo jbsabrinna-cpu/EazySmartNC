@@ -7,6 +7,7 @@
 //  GCodeEngine pour garantir un comportement strictement
 //  equivalent apres le decoupage.
 // ═══════════════════════════════════════════════════════════════
+#include <cmath>
 #include "blockgenerator.h"
 #include "../tooldatabase.h"
 
@@ -391,4 +392,21 @@ QVector<GCodeLine> BlockGenerator::emitPathElems(const PathElems &elems,
         }
     }
     return out;
+}
+
+
+GCodeLine BlockGenerator::planPosition(QVector<GCodeLine> &out, int idx,
+                                       double sautBride, double zEntre, int blkId)
+{
+    if (idx <= 0 || std::isnan(zEntre) || zEntre >= sautBride - 1e-6)
+        return line(GCodeLine::Rapid, "G0 Z" + fc(sautBride), "Plan saut bride", blkId);
+    const QString cible = "G0 Z" + fc(sautBride);
+    for (int i = out.size() - 1; i >= 0; --i) {
+        if (out[i].type == GCodeLine::Rapid && out[i].code == cible) {
+            out[i].code = "G0 Z" + fc(zEntre);
+            out[i].comment = "Z liaison (position suivante)";
+            break;
+        }
+    }
+    return line(GCodeLine::Rapid, "G0 Z" + fc(zEntre), "Z liaison", blkId);
 }

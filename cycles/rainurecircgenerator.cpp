@@ -202,7 +202,7 @@ QVector<GCodeLine> RainureCircGenerator::generate(int blkId)
                 g1(E0, f, "Retour axe");
             };
 
-            g0z(d.sautBride, "Plan saut bride");
+            out << planPosition(out, posIdx * nbUsin + k, d.sautBride, d.zEntre, blkId);
 
             // ── Ébauche ──
             const bool eb = d.modeUsin != 2, fin = d.modeUsin != 1;

@@ -75,7 +75,7 @@ QVector<GCodeLine> SurfacageGenerator::generate(int blkId)
         const double zSurf = zDep, zFond = zDep - qMax(0.0, d.profondeur);
         const double zHaut = zSurf + d.approche;            // au-dessus du brut : rapides sans risque
 
-        out << line(GCodeLine::Rapid, "G0 Z" + fc(d.sautBride), "Plan saut bride", blkId);
+        out << planPosition(out, posIdx, d.sautBride, d.zEntre, blkId);
         bool enHaut = true;                                  // outil au saut de bride / zHaut
 
         // aller en un point DEHORS (côté libre) puis descendre au niveau z

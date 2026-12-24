@@ -1,6 +1,7 @@
 #pragma once
 #pragma execution_character_set("utf-8")
 
+#include <QtNumeric>
 #include <QStringList>
 #include <QJsonObject>
 #include <QVector>
@@ -37,6 +38,8 @@ struct GCodeLine {
 //  PercageData
 // ═══════════════════════════════════════════════════════════════
 struct PercageData {
+    double zEntre = qQNaN();   // Z entre deux trous (Z liaison) ; NaN = saut de bride
+
     enum Mode { Foret = 0, FraisageHelicoidale = 1 };
     Mode    mode         = Foret;
 

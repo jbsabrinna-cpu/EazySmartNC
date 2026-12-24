@@ -132,7 +132,7 @@ static void zMaxMachine(QVector<GCodeLine> &lines)
 //  de bride qui reste absolu (sécurité). Pour les cycles de perçage
 //  (G73/G81/G82/G83) le plan R suit aussi. Les arcs « R » ne bougent pas.
 // ─────────────────────────────────────────────────────────────
-static void decalerZ(QVector<GCodeLine> &lines, int depuis, double dz, double zSautBride)
+static void decalerZ(QVector<GCodeLine> &lines, int depuis, double dz, double zSautBride, double zAbs2 = qQNaN())
 {
     if (std::fabs(dz) < 1e-9) return;
     static const QRegularExpression reZ(R"(\bZ\s*(-?\d+(?:\.\d*)?))");
@@ -171,7 +171,8 @@ static void decalerZ(QVector<GCodeLine> &lines, int depuis, double dz, double zS
                 const auto m = it.next();
                 const double v = m.captured(1).toDouble();
                 r += s.mid(last, m.capturedStart() - last);
-                if (lettre == 'Z' && std::fabs(v - zSautBride) < 1e-6) r += m.captured(0);   // saut de bride : absolu
+                if (lettre == 'Z' && (std::fabs(v - zSautBride) < 1e-6 || (!std::isnan(zAbs2) && std::fabs(v - zAbs2) < 1e-6)))
+                    r += m.captured(0);   // saut de bride / Z liaison : absolus
                 else r += QString(lettre) + fmt(v + dz);
                 last = m.capturedEnd();
             }
@@ -232,6 +233,7 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["sautBrideInc"]       = d.sautBrideInc;
     o["sautBrideMachine"]   = d.sautBrideMachine;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
+    o["entreSautBride"]     = d.entreSautBride;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
     o["recouvrement"]   = d.recouvrement;
@@ -332,6 +334,7 @@ static PocheData pocheFromJson(const QJsonObject &o)
     d.sautBrideInc       = o["sautBrideInc"].toBool(false);
     d.sautBrideMachine   = o["sautBrideMachine"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
+    d.entreSautBride     = o["entreSautBride"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
     d.recouvrement     = o["recouvrement"].toInt(75);
@@ -432,6 +435,7 @@ static QJsonObject trouToJson(const TrouData &d)
     o["sautBrideInc"]       = d.sautBrideInc;
     o["sautBrideMachine"]   = d.sautBrideMachine;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
+    o["entreSautBride"]     = d.entreSautBride;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
     o["posG0"]          = d.positionnementG0;
@@ -503,6 +507,7 @@ static TrouData trouFromJson(const QJsonObject &o)
     d.sautBrideInc       = o["sautBrideInc"].toBool(false);
     d.sautBrideMachine   = o["sautBrideMachine"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
+    d.entreSautBride     = o["entreSautBride"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
     d.positionnementG0 = o["posG0"].toBool(true);
@@ -577,6 +582,7 @@ static QJsonObject contourToJson(const ContourData &d)
     o["sautBrideInc"]       = d.sautBrideInc;
     o["sautBrideMachine"]   = d.sautBrideMachine;
     o["zLiaisonLocal"]      = d.zLiaisonLocal;
+    o["entreSautBride"]     = d.entreSautBride;
     o["avanceLiaisonLocal"] = d.avanceLiaisonLocal;
     o["origineLocal"]       = d.origineLocal;
     o["correctionFraise"] = d.correctionFraise;
@@ -664,6 +670,7 @@ static ContourData contourFromJson(const QJsonObject &o)
     d.sautBrideInc       = o["sautBrideInc"].toBool(false);
     d.sautBrideMachine   = o["sautBrideMachine"].toBool(false);
     d.zLiaisonLocal      = o["zLiaisonLocal"].toBool(false);
+    d.entreSautBride     = o["entreSautBride"].toBool(false);
     d.avanceLiaisonLocal = o["avanceLiaisonLocal"].toBool(false);
     d.origineLocal       = o["origineLocal"].toBool(false);
     d.correctionFraise = o["correctionFraise"].toInt(40);
@@ -994,6 +1001,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
         return p2;
     };
     double  gBlkYmin        = 0, gBlkYmax = 0;
+    double  gBlkZmax        = 0;      // dessus du brut (Z+ du BLK FORM)
     for (const BlockData &b : std::as_const(blocks)) {
         if (b.type == BlockType::BlkForm && !b.data.isEmpty()) {
             gOrigineDefinie = b.data["origineDefinie"].toBool(false);
@@ -1026,6 +1034,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             gBlkXmax        = b.data["xPlus"].toDouble(0);
             gBlkYmin        = b.data["yMinus"].toDouble(0);
             gBlkYmax        = b.data["yPlus"].toDouble(0);
+            gBlkZmax        = b.data["zPlus"].toDouble(0);
             gBlkValid       = (gBlkXmax > gBlkXmin) && (gBlkYmax > gBlkYmin);
             break;
         }
@@ -1061,6 +1070,22 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     // génération, remplacée à la fin par « G53 G0 Z0 » (voir zMaxMachine()).
     auto sautBrideAbs = [](double val, bool inc, bool machine, double zDep){
         return machine ? Z_MACHINE : (inc ? zDep + val : val); };
+    // Z entre deux positions d'un même bloc : le Z de liaison, jamais sous
+    // le dessus du brut ni sous le Z départ + approche ; NaN = rester au
+    // saut de bride (option « brides » du bloc, ou liaison pas plus basse).
+    auto zDepMaxDe = [](int mode, double posZ, double ligneZ, double grilleZ, double cercleZ, const auto &tab) {
+        switch (mode) {
+        case 0: return posZ; case 1: return ligneZ; case 2: return grilleZ; case 3: return cercleZ;
+        case 4: { double z = 0; bool p = true; for (const auto &tp : tab) { z = p ? tp.z : qMax(z, tp.z); p = false; } return z; }
+        default: return 0.0;
+        }
+    };
+    auto calcZEntre = [&](bool entreSB, double zLiaison, double approche, double zDepMax, double sautBrideAbsolu) {
+        if (entreSB) return qQNaN();
+        const double z = qMax(zLiaison, qMax(gBlkZmax, zDepMax) + approche);
+        if (sautBrideAbsolu < Z_MACHINE - 1.0 && z >= sautBrideAbsolu - 1e-6) return qQNaN();
+        return z;
+    };
     Progression::nbBlocs = int(blocks.size());
     int iBloc = 0;
     // Poches contour deja ebauchees plus haut : liste de contours -> outil
@@ -1186,6 +1211,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 }
                 if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
                 if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
+                d.zEntre = calcZEntre(d.entreSautBride, d.zLiaison, d.approche,
+                                      zDepMaxDe(d.positionMode, d.posZ, d.ligneP2X, d.grilleOZ, d.cercleZ, d.tableauPts), d.sautBride);
                 if (b.type == BlockType::RainureCirc) { RainureCircGenerator gen(d); lines << gen.generate(b.id); }
                 else                                  { RainureGenerator gen(d);     lines << gen.generate(b.id); }
                 continue;
@@ -1209,6 +1236,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 }
                 if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
                 if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
+                d.zEntre = calcZEntre(d.entreSautBride, d.zLiaison, d.approche,
+                                      zDepMaxDe(d.positionMode, d.posZ, d.ligneP2X, d.grilleOZ, d.cercleZ, d.tableauPts), d.sautBride);
                 SurfacageGenerator gen(d);
                 lines << gen.generate(b.id);
                 continue;
@@ -1245,6 +1274,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             }
             if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
             if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
+            d.zEntre = calcZEntre(d.entreSautBride, d.zLiaison, d.approche,
+                                  zDepMaxDe(d.positionMode, d.posZ, d.ligneP2X, d.grilleOZ, d.cercleZ, d.tableauPts), d.sautBride);
             // ── Architecture Strategy : un generateur par cycle ──
             //  Poche rectangulaire -> PocheRectGenerator
             //  Poche circulaire    -> PocheCircGenerator
@@ -1324,6 +1355,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 d.sautBride    = sautBrideAbs(td.sautBride, td.sautBrideInc, td.sautBrideMachine, zDep);
                 d.profondeur   = avecMartyr(zDep, d.profondeur, lines, b.id);
             }
+            d.zEntre = calcZEntre(td.entreSautBride, td.zLiaison, td.approche,
+                                  zDepMaxDe(td.positionMode, td.posZ, td.ligneP2X, td.grilleOZ, td.cercleZ, td.tableauPts), d.sautBride);
             d.positionnementG0 = td.positionnementG0;
             d.positionnementF  = td.positionnementF;
             // ── Positions ──────────────────────────────────────────────
@@ -1371,7 +1404,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 default: break;
                 }
                 if (!td.fichierPoints.isEmpty()) zDep = (td.positionMode == 0 ? td.posZ : zDep);
-                decalerZ(lines, debut, zDep, d.sautBride);
+                decalerZ(lines, debut, zDep, d.sautBride, d.zEntre);
             }
         } else if (b.type == BlockType::FraisageTrou) {
             if (b.data.isEmpty()) { skipNote(b, "aucune donnee"); continue; }
@@ -3611,6 +3644,8 @@ void ProgrammePage::showHelp(const QString &svgKey)
         {"rc_angles",         "Angle de départ et angle d'ouverture, mesurés aux centres des arrondis (+ = sens trigo)"},
         {"rc_repet",          "Rainures répétées : chacune tournée de l'incrément autour du centre du cercle"},
         {"rc_usinage",        "Descente en rampe le long de l'arc, puis tours le long des flancs"},
+        {"h_liaison",         "Z liaison : entre deux positions du même bloc, l'outil reste juste au-dessus de la pièce"},
+        {"liaison_entre",     "Coché : entre deux positions, l'outil remonte au saut de bride (s'il y a une bride entre les deux)"},
     };
     if (m_helpAnim && HelpAnimWidget::hasScene(animKey)
         && !(m_brutPreview && m_brutPreview->isVisible())) {

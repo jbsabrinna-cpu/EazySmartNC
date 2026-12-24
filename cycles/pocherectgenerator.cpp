@@ -342,7 +342,7 @@ QVector<GCodeLine> PocheRectGenerator::pocheRectBody(int blkId) const
         }
 
         // Positionnement initial — montée Z garantie avant déplacement XY
-        out << line(GCodeLine::Rapid,"G0 Z"+fc(d.sautBride),"Plan saut bride",blkId);
+        out << planPosition(out, posIdx, d.sautBride, d.zEntre, blkId);
         out << line(GCodeLine::Rapid,"G0 X"+fc(cx)+" Y"+fc(cy),"Centre poche",blkId);
         const bool hasAngle = qAbs(d.posAngulaire) > 0.001;
 

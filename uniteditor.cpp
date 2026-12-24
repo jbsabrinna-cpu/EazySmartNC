@@ -135,6 +135,20 @@ private:
     QColor m_col = QColor("#00AA00");
 };
 
+// Survol / focus d'un champ -> dessin d'aide (clé) dans le panneau de droite
+namespace {
+class SurvolAide : public QObject {
+public:
+    UnitEditor *ed; QString cle;
+    SurvolAide(UnitEditor *e, const QString &k, QObject *p) : QObject(p), ed(e), cle(k) {}
+    bool eventFilter(QObject *, QEvent *ev) override {
+        if (ev->type() == QEvent::Enter || ev->type() == QEvent::FocusIn) emit ed->helpRequested(cle);
+        return false;
+    }
+};
+void survolAide(UnitEditor *ed, QWidget *w, const QString &cle) { if (w) w->installEventFilter(new SurvolAide(ed, cle, w)); }
+} // namespace
+
 UnitEditor::UnitEditor(QWidget *parent)
     : QWidget(parent)
     , ui(new Ui::UnitEditor)
@@ -1215,6 +1229,12 @@ void UnitEditor::setupTrouTab()
     m_trouAvanceLiaison = new QLineEdit("0");   m_trouAvanceLiaison->setPlaceholderText("mm/min (0=G0)");
     form->addRow("Z liaison",      m_trouZLiaison);
     form->addRow("Avance liaison", m_trouAvanceLiaison);
+    m_trouEntreSB = new QCheckBox(QString::fromUtf8("Entre deux positions : remonter au saut de bride (brides)"));
+    m_trouEntreSB->setToolTip(QString::fromUtf8("Coché : entre deux positions du bloc, l'outil remonte au saut de bride (au-dessus des brides).\nDécoché : il reste au Z liaison, juste au-dessus de la pièce, pour gagner du temps."));
+    form->addRow(QString(), m_trouEntreSB);
+    survolAide(this, m_trouEntreSB, "liaison_entre");
+    survolAide(this, m_trouZLiaison, "h_liaison");
+    connect(m_trouEntreSB, &QCheckBox::toggled, this, [this](bool){ emit helpRequested("liaison_entre"); if (!m_syncing) emit dataChanged(); });
 
     m_trouChkOrigine = new QCheckBox("Définir");
     m_trouCbOrigine  = new QComboBox;
@@ -1922,6 +1942,12 @@ void UnitEditor::setupBlkFormHeritedFields()
     if (form) {
         form->addRow(new QLabel("Z liaison"),        m_editGlobZLiaison);
         form->addRow(new QLabel("Avance liaison"),   m_editGlobAvanceLiaison);
+        m_globEntreSB = new QCheckBox(QString::fromUtf8("Entre deux positions : remonter au saut de bride (brides)"));
+        m_globEntreSB->setToolTip(QString::fromUtf8("Coché : entre deux positions du bloc, l'outil remonte au saut de bride (au-dessus des brides).\nDécoché : il reste au Z liaison, juste au-dessus de la pièce, pour gagner du temps."));
+        form->addRow(new QLabel(QString()), m_globEntreSB);
+        survolAide(this, m_globEntreSB, "liaison_entre");
+        survolAide(this, m_editGlobZLiaison, "h_liaison");
+        connect(m_globEntreSB, &QCheckBox::toggled, this, [this](bool){ emit helpRequested("liaison_entre"); if (!m_syncing) emit dataChanged(); });
         form->addRow(new QLabel("Numéro d'origine"), origineWrap);
     }
 
@@ -2996,6 +3022,7 @@ void UnitEditor::load(const PocheData &d)
     ui->editGlobSautBride->setText(QString::number(d.sautBrideLocal ? d.sautBride : m_heritedSautBride));
     if (m_editGlobZLiaison)
         m_editGlobZLiaison->setText(QString::number(d.zLiaisonLocal ? d.zLiaison : m_heritedZLiaison));
+    if (m_globEntreSB) m_globEntreSB->setChecked(d.entreSautBride);
     if (m_editGlobAvanceLiaison)
         m_editGlobAvanceLiaison->setText(QString::number(d.avanceLiaisonLocal ? d.avanceLiaison : m_heritedAvanceLiaison));
     if (m_chkGlobOrigine && m_cbGlobOrigine) {
@@ -3161,6 +3188,7 @@ PocheData UnitEditor::save() const
     d.approche      = ui->editGlobApproche->text().toDouble();
     d.sautBride     = ui->editGlobSautBride->text().toDouble();
     if (m_editGlobZLiaison)      d.zLiaison      = m_editGlobZLiaison->text().toDouble();
+    if (m_globEntreSB)           d.entreSautBride = m_globEntreSB->isChecked();
     if (m_editGlobAvanceLiaison) d.avanceLiaison = m_editGlobAvanceLiaison->text().toDouble();
     if (m_chkGlobOrigine) d.origineDefinie = m_chkGlobOrigine->isChecked();
     if (m_cbGlobOrigine)  d.origine        = m_cbGlobOrigine->currentIndex();
@@ -3223,6 +3251,7 @@ void UnitEditor::load(const TrouData &d)
     if (m_trouSautBride)  m_trouSautBride->setText(QString::number(d.sautBrideLocal ? d.sautBride : m_heritedSautBride));
     if (m_trouZLiaison)
         m_trouZLiaison->setText(QString::number(d.zLiaisonLocal ? d.zLiaison : m_heritedZLiaison));
+    if (m_trouEntreSB) m_trouEntreSB->setChecked(d.entreSautBride);
     if (m_trouAvanceLiaison)
         m_trouAvanceLiaison->setText(QString::number(d.avanceLiaisonLocal ? d.avanceLiaison : m_heritedAvanceLiaison));
     if (m_trouChkOrigine && m_trouCbOrigine) {
@@ -3338,6 +3367,7 @@ TrouData UnitEditor::saveTrou() const
     if (m_trouApproche)  d.approche  = m_trouApproche->text().toDouble();
     if (m_trouSautBride) d.sautBride = m_trouSautBride->text().toDouble();
     if (m_trouZLiaison)      d.zLiaison      = m_trouZLiaison->text().toDouble();
+    if (m_trouEntreSB)       d.entreSautBride = m_trouEntreSB->isChecked();
     if (m_trouAvanceLiaison) d.avanceLiaison = m_trouAvanceLiaison->text().toDouble();
     if (m_trouChkOrigine) d.origineDefinie = m_trouChkOrigine->isChecked();
     if (m_trouCbOrigine)  d.origine        = m_trouCbOrigine->currentIndex();

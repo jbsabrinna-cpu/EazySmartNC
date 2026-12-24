@@ -1,5 +1,6 @@
 #pragma once
 #include <QVector>
+#include <QtNumeric>
 #include <QPointF>
 #pragma execution_character_set("utf-8")
 
@@ -77,6 +78,8 @@ struct PocheData {
     bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
     bool    sautBrideMachine = false;   // M : saut de bride en Z max machine (G53 Z0)
     bool    zLiaisonLocal    = false;
+    bool    entreSautBride   = false;   // entre deux positions : remonter au saut de bride (brides)
+    double  zEntre           = qQNaN(); // calculé à la génération : Z entre deux positions
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
     double  positionnementF  = 0;
@@ -169,6 +172,8 @@ struct TrouData {
     bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
     bool    sautBrideMachine = false;   // M : saut de bride en Z max machine (G53 Z0)
     bool    zLiaisonLocal    = false;
+    bool    entreSautBride   = false;   // entre deux positions : remonter au saut de bride (brides)
+    double  zEntre           = qQNaN(); // calculé à la génération : Z entre deux positions
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
     double  ligneP1X = 0, ligneP1Y = 0;
@@ -235,6 +240,8 @@ struct ContourData {
     bool    sautBrideInc     = false;   // I : saut de bride au-dessus du Z départ
     bool    sautBrideMachine = false;   // M : saut de bride en Z max machine (G53 Z0)
     bool    zLiaisonLocal    = false;
+    bool    entreSautBride   = false;   // entre deux positions : remonter au saut de bride (brides)
+    double  zEntre           = qQNaN(); // calculé à la génération : Z entre deux positions
     bool    avanceLiaisonLocal = false;
     bool    origineLocal     = false;
     double  origineX     = 0.0;
@@ -654,6 +661,8 @@ private:
     BadgeG *m_bgTrouAvanceLiaison = nullptr;
     BadgeG *m_bgTrouOrigine       = nullptr;
     QLineEdit *m_trouZLiaison      = nullptr;
+    QCheckBox *m_trouEntreSB       = nullptr;   // entre deux positions : saut de bride (brides)
+    QCheckBox *m_globEntreSB       = nullptr;
     QLineEdit *m_trouAvanceLiaison = nullptr;
     QCheckBox *m_trouChkOrigine    = nullptr;
     QComboBox *m_trouCbOrigine     = nullptr;

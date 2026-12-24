@@ -242,7 +242,7 @@ QVector<GCodeLine> RainureGenerator::generate(int blkId)
             monter();
         };
 
-        g0z(d.sautBride, "Plan saut bride");
+        out << planPosition(out, posIdx, d.sautBride, d.zEntre, blkId);
 
         // ── Ébauche ──
         const bool eb = d.modeUsin != 2, fin = d.modeUsin != 1;

@@ -175,6 +175,9 @@ QVector<GCodeLine> PercageGenerator::percageForet(int blkId) const
     out << line(GCodeLine::Rapid,
                 QString("G0 X%1 Y%2").arg(fc(pts[0].x()), fc(pts[0].y())),
                 "Premier trou", blkId);
+    // Entre les trous : le G98 ramène au Z de départ du cycle -> Z de liaison
+    if (!std::isnan(d.zEntre) && d.zEntre < d.sautBride - 1e-6 && pts.size() > 1)
+        out << line(GCodeLine::Rapid, "G0 Z" + fc(d.zEntre), "Z liaison (entre les trous)", blkId);
 
     if (pointage || alesage) {
         // ── G82 pointage (P = tempo au fond, s) / G85 alésage ──
@@ -413,6 +416,8 @@ QVector<GCodeLine> PercageGenerator::taraudage(int blkId) const
         const QPointF &pt = pts[i];
         out << line(GCodeLine::Rapid, QString("G0 X%1 Y%2").arg(fc(pt.x()), fc(pt.y())),
                     QString("Trou %1/%2").arg(i + 1).arg(pts.size()), blkId);
+        if (i == 0 && !std::isnan(d.zEntre) && d.zEntre < d.sautBride - 1e-6 && pts.size() > 1)
+            out << line(GCodeLine::Rapid, "G0 Z" + fc(d.zEntre), "Z liaison (entre les trous)", blkId);
         for (int k = 0; k < niveaux.size(); ++k) {
             out << line(GCodeLine::Cycle,
                         QString("G98 G90 %1 X%2 Y%3 Z%4 R%5%6 F%7")

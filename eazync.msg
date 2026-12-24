@@ -11332,3 +11332,107 @@
 [*]
  fr: "La softkey « Position repos » du Mode manuel remonte d'abord Z, puis X et Y ensemble, en rapide (G0), en coordonnées machine. 0 = origine machine (les POM)."
  en: "The Manual mode « Park position » softkey moves Z up first, then X and Y together, at rapid (G0), in machine coordinates. 0 = machine home."
+
+[*]
+ fr: "Rapide jusqu'au Z approche, puis descente en avance"
+ en: "Rapid down to the approach Z, then feed"
+
+[*]
+ fr: "approche"
+ en: "approach"
+
+[*]
+ fr: "Saut de bride : absolu"
+ en: "Clearance height: absolute"
+
+[*]
+ fr: "Cote Z depuis l'origine pièce (Z0), au-dessus des brides"
+ en: "Z from the part origin (Z0), above the clamps"
+
+[*]
+ fr: "saut de bride"
+ en: "clearance"
+
+[*]
+ fr: "Z0 pièce"
+ en: "Part Z0"
+
+[*]
+ fr: "Saut de bride : incrémental"
+ en: "Clearance height: incremental"
+
+[*]
+ fr: "Au-dessus du Z départ de chaque bloc : la même hauteur au-dessus de chaque surface"
+ en: "Above each block's start Z: the same height above each surface"
+
+[*]
+ fr: "bloc 1"
+ en: "block 1"
+
+[*]
+ fr: "bloc 2"
+ en: "block 2"
+
+[*]
+ fr: "M25 : l'outil remonte à l'origine machine (tout en haut)"
+ en: "M25: the tool goes up to machine home (top)"
+
+[*]
+ fr: "G53 Z0 : en haut de la course, quelle que soit l'origine pièce"
+ en: "G53 Z0: top of travel, whatever the part origin"
+
+[*]
+ fr: "Z max machine"
+ en: "Machine Z max"
+
+[*]
+ fr: "Entre deux positions du même bloc : on reste bas, juste au-dessus de la pièce"
+ en: "Between two positions of the same block: stay low, just above the part"
+
+[*]
+ fr: "liaison"
+ en: "link"
+
+[*]
+ fr: "Coché : remonte au saut de bride"
+ en: "Checked: goes up to clearance"
+
+[*]
+ fr: "Décoché : reste au Z liaison"
+ en: "Unchecked: stays at link Z"
+
+[*]
+ fr: "Une bride entre deux positions : l'outil passe au-dessus"
+ en: "A clamp between two positions: the tool goes over it"
+
+[*]
+ fr: "Rien entre les positions : plus rapide"
+ en: "Nothing between the positions: faster"
+
+[*]
+ fr: "⚠ bride !"
+ en: "⚠ clamp!"
+
+[*]
+ fr: "1) Z remonte tout en haut  2) puis X et Y ensemble"
+ en: "1) Z goes all the way up  2) then X and Y together"
+
+[*]
+ fr: "Entre deux positions : remonter au saut de bride (brides)"
+ en: "Between two positions: go up to clearance (clamps)"
+
+[*]
+ fr: "Z liaison : entre deux positions du même bloc, l'outil reste juste au-dessus de la pièce"
+ en: "Link Z: between two positions of the same block, the tool stays just above the part"
+
+[*]
+ fr: "Coché : entre deux positions, l'outil remonte au saut de bride (s'il y a une bride entre les deux)"
+ en: "Checked: between two positions, the tool goes up to clearance (if a clamp is in between)"
+
+[*]
+ fr: "Z liaison (position suivante)"
+ en: "Link Z (next position)"
+
+[*]
+ fr: "Z liaison (entre les trous)"
+ en: "Link Z (between holes)"
