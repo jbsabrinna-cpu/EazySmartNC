@@ -1514,8 +1514,17 @@ void ToolTableDialog::majLigneFiletage()
     };
     if (m_fFilTypeRow) m_fFilTypeRow->setVisible(fil);
     ligne(m_fNbFilets, plus);
+    // Seulement les champs utiles pour chaque type d'outil (24/12/2026)
+    using TD = ToolData;
+    const bool autre = (t == TD::Autre);
+    auto parmi = [t](std::initializer_list<TD::ToolType> l) { for (auto x : l) if (x == t) return true; return false; };
+    ligne(m_fAnglePointe, autre || parmi({TD::Foret, TD::Conique, TD::FraiseFileter}));
+    ligne(m_fR2,          autre || parmi({TD::Fraise2T, TD::Fraise4T, TD::Torique}));
+    ligne(m_fRayonPointe, autre || parmi({TD::Foret, TD::Conique}));
+    ligne(m_fAngleRampe,  autre || parmi({TD::Fraise2T, TD::Fraise4T, TD::Torique, TD::Boule, TD::Conique}));
+    ligne(m_fNbDents,     t != TD::Taraud);
     // pas : taraud, fraise à plusieurs filets (une fraise à un filet fait tous les pas)
-    ligne(m_fPitch, t == ToolData::Taraud || plus || (t != ToolData::FraiseFileter && !m_fPitch->text().trimmed().isEmpty()));
+    ligne(m_fPitch, autre || t == TD::Taraud || plus);
     m_fFilRow->setVisible(t == ToolData::Taraud || plus);
     // angle de la dent pour la fraise à fileter (60 métrique, 55 Whitworth…)
     if (auto *l = qobject_cast<QLabel*>(m_fAnglePointe->property("libelle").value<QObject*>()))
