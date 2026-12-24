@@ -3635,6 +3635,39 @@ ToolInfo Sim3DWidget::resolveToolInfo(int T) const
             ti.sortie = qMax(ti.sortie, ti.len);
             return ti;
         }
+        // ── Fraise à fileter (24/12/2026) : un filet ou plusieurs, dents en V
+        //    (angle de la dent, pas) sur un col fin. Profil de révolution :
+        //    (hauteur au-dessus de la pointe, rayon).
+        if (td->toolType == ToolData::FraiseFileter && ti.r > 0.05f) {
+            const int   n   = qMax(1, td->nbFilets);
+            const float ang = (td->AnglePointe > 10.0 && td->AnglePointe < 170.0) ? float(td->AnglePointe) : 60.f;
+            const float t2  = std::tan(ang * 0.5f * float(M_PI) / 180.f);
+            float pas = (n > 1 && td->pitch > 0.01) ? float(td->pitch) : 0.f;
+            // hauteur de la dent : d'après le pas (multi-filets), sinon d'après la
+            // longueur de coupe (largeur de la dent d'une fraise à un filet)
+            float hd  = pas > 0 ? 0.6134f * pas
+                      : (td->Lcoupe > 0.1 ? float(td->Lcoupe) * 0.5f / qMax(0.05f, t2) : qMax(0.3f, ti.r * 0.35f));
+            hd = qMin(hd, ti.r * 0.6f);
+            const float w = 2.f * hd * t2;                                     // largeur de la dent à sa base
+            if (pas < w) pas = w;
+            const float rr = ti.r - hd;                                        // fond des dents
+            const float rCou = ti.rCol > 0.01f ? qMin(ti.rCol, rr) : rr * 0.85f;
+            QVector<QPointF> pf;
+            pf << QPointF(0, rr);
+            for (int k = 0; k < n; ++k) {
+                const float b = k * pas;
+                pf << QPointF(b + w * 0.5f, ti.r) << QPointF(b + w, rr);
+                if (pas > w + 1e-3f && k < n - 1) pf << QPointF(b + pas, rr);
+            }
+            const float haut = (n - 1) * pas + w;
+            pf << QPointF(haut, rCou);
+            ti.len = qMax(ti.len, haut + 2.f);
+            pf << QPointF(ti.len, rCou);
+            ti.prof = pf;
+            ti.r2 = -2.f; ti.tipR = rr; ti.lCoupe = 0.f; ti.rCol = 0.f;
+            ti.sortie = qMax(ti.sortie, ti.len);
+            return ti;
+        }
         // ── Géométrie de la pointe depuis toolType + Routil2 ──────────
         // Convention Routil2 dans le tableau outil EazyNC :
         //   Routil2 = 0            → fraise plane (fond plat)
