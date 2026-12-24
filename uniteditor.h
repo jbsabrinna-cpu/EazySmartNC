@@ -528,8 +528,12 @@ public slots:
     int  filetMode() const { return m_filetMode; }
     void majLignePendul();
     void applyToolData(const ToolData &tool);
-    void rafraichirOutil();
-    int  outilCourant() const;   // numéro T du bloc affiché (0 = aucun)   // nom de l'outil relu dans la base (après édition du tableau)
+    void rafraichirOutil();   // nom de l'outil relu dans la base (après édition du tableau)
+    int  outilCourant() const;   // numéro T du bloc affiché (0 = aucun)
+    // Cercle complet / cercle partiel (page Cercle de l'onglet Position)
+    int  skIndexPosition(int stackIdx) const;
+    void deduireCerclePartiel();
+    void majCerclePartiel(bool choixUtilisateur);
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
@@ -883,16 +887,17 @@ private:
     BadgeG       *m_bgFtAvanceLiaison= nullptr;
     BadgeG       *m_bgFtOrigine      = nullptr;
     // ── Fraisage de filet (même éditeur, autres champs) ──────
+    bool          m_cerclePartiel    = false;      // page Cercle en « cercle partiel » (incrément saisi)
     int           m_filetMode        = 0;          // 0 trou · 1 filet int. · 2 filet ext.
     QFormLayout  *m_ftForm           = nullptr;
     QList<QWidget*> m_ftLignesTrou;                // lignes du fraisage de trou seul
     QList<QWidget*> m_ftLignesFilet;               // lignes du fraisage de filet seul
     QList<QWidget*> m_ftLignesChanfrein;           // chanfrein en tête (extérieur)
+    QList<QWidget*> m_ftLignesFiletAussi;          // lignes du fraisage de trou utilisées seulement en filet
     QComboBox    *m_filNorme         = nullptr;
     QComboBox    *m_filChoix         = nullptr;
     QLineEdit    *m_filPas           = nullptr;
     QCheckBox    *m_filGauche        = nullptr;
-    QButtonGroup *m_filModeGrp       = nullptr;
     QLineEdit    *m_filNb            = nullptr;
     QWidget      *m_filNbRow         = nullptr;
     QLabel       *m_filInfo          = nullptr;
@@ -907,6 +912,7 @@ private:
     QComboBox    *m_somFilChoix      = nullptr;
     QLineEdit    *m_somFilPas        = nullptr;
     QCheckBox    *m_somFilGauche     = nullptr;
+    QLineEdit    *m_somFilNb         = nullptr;
     QLabel       *m_somFilInfo       = nullptr;
     QComboBox    *m_somTarNorme      = nullptr;
     QComboBox    *m_somTarChoix      = nullptr;

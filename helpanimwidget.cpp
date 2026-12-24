@@ -1981,6 +1981,27 @@ void HelpAnimWidget::sceneFiletage(QPainter &p, double t, const QString &key)
                     : QString::fromUtf8("Ø nominal = Ø de la vis (M10 → 10), pas le Ø de perçage"));
         return;
     }
+    if (k == "fil_nb") {
+        // Nombre de filets de la fraise : on compte les dents sur sa hauteur
+        static const int valeurs[3] = {1, 3, 8};
+        const int iv = qBound(0, int(std::fmod(t, 1.0) * 3), 2);
+        const int n = valeurs[iv];
+        drawTitre(p, QString::fromUtf8("Filets de la fraise"));
+        coupe();
+        const double rT = 22;
+        const double xT = ext ? cx + rN + rT - hf : cx;
+        fraise(xT, yBas, n, rT);
+        // numéros des filets
+        for (int i = 0; i < n; ++i) {
+            const double y = yBas - pas * (i + 0.5);
+            texteFond(p, QPointF(xT + rT + (ext ? 8 : 70), y), QString::number(i + 1), kActif, true);
+        }
+        texteFond(p, QPointF(ext ? 60 : 330, yTop - 30), QString::fromUtf8("= %1").arg(n), kRapide, true, Qt::AlignHCenter);
+        legende(n == 1 ? QString::fromUtf8("1 : la fraise fait l'hélice sur toute la profondeur")
+              : n == 8 ? QString::fromUtf8("Fraise aussi longue que le filetage : un seul tour")
+                       : QString::fromUtf8("Un tour, la fraise remonte de (filets × pas), un tour…"));
+        return;
+    }
     if (k.startsWith("fil_mode_")) {
         const int m = qBound(0, k.mid(9, 1).toInt(), 2);
         drawTitre(p, m == 0 ? QString::fromUtf8("Fraise multi-filets longue : un seul tour")

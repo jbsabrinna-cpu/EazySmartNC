@@ -8,6 +8,7 @@
 //  mode Point/Ligne/Grille/Cercle/Tableau. Les points de toutes les
 //  entrées sont concaténés pour former la liste finale.
 // ═══════════════════════════════════════════════════════════════
+#include <cmath>
 #include "unites.h"
 #include <QString>
 #include <QVector>
@@ -76,6 +77,7 @@ struct PatternEntry
     double  cercleRayon = 20;
     double  cercleAngDep = 0, cercleAngInc = 90;
     int     cercleNb = 4;
+    bool    cerclePartiel = false;   // false = points répartis sur le tour (360 / nombre)
 
     // ── Tableau manuel (points saisis un par un) ─────────────
     QVector<PointEntry> tableauPts;
@@ -85,7 +87,8 @@ struct PatternEntry
         case ModePoint:   return QString("Point (%1, %2)").arg(Unites::nb(ptX)).arg(Unites::nb(ptY));
         case ModeLigne:   return QString("Ligne — %1 pts").arg(ligneNb);
         case ModeGrille:  return QString("Grille %1×%2").arg(grilleNbX).arg(grilleNbY);
-        case ModeCercle:  return QString("Cercle Ø%1 — %2 pts").arg(Unites::nb(cercleRayon*2)).arg(cercleNb);
+        case ModeCercle:  return QString(cerclePartiel ? "Cercle partiel Ø%1 — %2 pts" : "Cercle Ø%1 — %2 pts")
+                                     .arg(Unites::nb(cercleRayon*2)).arg(cercleNb);
         case ModeTableau: return QString("Tableau — %1 pts").arg(tableauPts.size());
         case ModeCadre:   return QString("Cadre %1×%2").arg(cadreNbX).arg(cadreNbY);
         }
@@ -118,12 +121,15 @@ struct PatternEntry
             break;
         case ModeCercle: {
             double ang = cercleAngDep;
+            // 0 ou 360° : points répartis sur le tour (360 / nombre)
+            const double inc = (!cerclePartiel || std::fmod(std::fabs(cercleAngInc), 360.0) < 1e-6)
+                               ? 360.0 / qMax(1, cercleNb) : cercleAngInc;
             for (int i = 0; i < cercleNb; ++i) {
                 double rad = qDegreesToRadians(ang);
                 pts.append({cercleCX + cercleRayon*qCos(rad),
                            cercleCY + cercleRayon*qSin(rad),
                            cercleZ, true});
-                ang += cercleAngInc;
+                ang += inc;
             }
             break;
         }
@@ -187,6 +193,7 @@ struct PatternEntry
         o["cercleCX"]=cercleCX; o["cercleCY"]=cercleCY; o["cercleZ"]=cercleZ;
         o["cercleRayon"]=cercleRayon;
         o["cercleAngDep"]=cercleAngDep; o["cercleAngInc"]=cercleAngInc; o["cercleNb"]=cercleNb;
+        o["cerclePartiel"]=cerclePartiel;
         QJsonArray arr;
         for (const auto &p : tableauPts) arr << p.toJson();
         o["tableauPts"] = arr;
@@ -213,6 +220,12 @@ struct PatternEntry
         e.cercleZ=o["cercleZ"].toDouble(); e.cercleRayon=o["cercleRayon"].toDouble(20);
         e.cercleAngDep=o["cercleAngDep"].toDouble(); e.cercleAngInc=o["cercleAngInc"].toDouble(90);
         e.cercleNb=o["cercleNb"].toInt(4);
+        if (o.contains("cerclePartiel")) e.cerclePartiel = o["cerclePartiel"].toBool();
+        else {                                // anciens fichiers : partiel si l'incrément ne fait pas le tour
+            const double inc = std::fabs(e.cercleAngInc);
+            e.cerclePartiel = e.cercleNb > 1 && inc > 1e-9 && std::fmod(inc, 360.0) > 1e-6
+                              && std::fabs(inc * e.cercleNb - 360.0) > 0.01;
+        }
         for (const auto &v : o["tableauPts"].toArray())
             e.tableauPts << PointEntry::fromJson(v.toObject());
         return e;

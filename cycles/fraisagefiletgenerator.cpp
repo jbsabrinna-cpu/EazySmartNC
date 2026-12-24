@@ -69,7 +69,7 @@ QVector<GCodeLine> FraisageFiletGenerator::generate(int blkId)
     //  Z de la pointe de la fraise = Z de son filet le plus bas.
     struct Tour { double z0; int n; };
     QVector<Tour> tours;
-    const int mode = qBound(0, d.filMode, 2);
+    const int mode = d.filNbFilets <= 1 ? 1 : 2;           // 1 filet : hélice continue ; sinon tours décalés
     if (mode == 1) {                                        // hélice continue (fraise à 1 filet)
         const int n = qMax(1, int(std::ceil(prof / pas - 1e-9)));
         tours << Tour{ monte ? 0.0 : n * pas, n };

@@ -98,6 +98,7 @@
         <file alias="logo .enc.bmp">icons/unit/logo explorateur fichier/logo .enc.bmp</file>
         <file alias="logo fichier de point.bmp">icons/eazy/png/fichier_points.png</file>
         <file alias="cercle.png">icons/eazy/png/cercle.png</file>
+        <file alias="cercle partiel.png">icons/eazy/png/cercle_partiel.png</file>
         <file alias="grille.png">icons/eazy/png/grille.png</file>
         <file alias="ligne.png">icons/eazy/png/ligne.png</file>
         <file alias="point.png">icons/eazy/png/point.png</file>

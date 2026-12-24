@@ -310,6 +310,12 @@ void UnitEditor::construireSommaireExtras()
         m_somFilGauche = new QCheckBox(QString::fromUtf8("Pas à gauche"));
         h->addWidget(m_somFilGauche);
         g->addLayout(h);
+        auto *h2 = new QHBoxLayout; h2->setSpacing(4);
+        h2->addWidget(libelle(QString::fromUtf8("Filets fraise")));
+        m_somFilNb = new QLineEdit;
+        m_somFilNb->setPlaceholderText(QString::fromUtf8("1 = fraise à un seul filet"));
+        h2->addWidget(m_somFilNb, 1);
+        g->addLayout(h2);
         m_somFilInfo = new QLabel; m_somFilInfo->setWordWrap(true);
         m_somFilInfo->setStyleSheet("color:#2a5a9a;font-size:11px;");
         g->addWidget(m_somFilInfo);
@@ -331,6 +337,11 @@ void UnitEditor::construireSommaireExtras()
             emit m_filPas->textEdited(t);                // « Pas libre » si ce n'est plus le pas normalisé
             prevoirMajSommaire();
         });
+        if (m_filNb) {
+            connect(m_somFilNb, &QLineEdit::textEdited, this, [this](const QString &t) { m_filNb->setText(t); });
+            connect(m_filNb, &QLineEdit::textChanged, this, [this](const QString &) { prevoirMajSommaire(); });
+            m_somFilNb->installEventFilter(new SurvolAide(m_somFilNb, [this]{ emit helpRequested("fil_nb"); }));
+        }
         connect(m_somFilGauche, &QCheckBox::toggled, this, [this](bool on) {
             if (m_somSync) return;
             m_filGauche->setChecked(on);
@@ -670,6 +681,7 @@ void UnitEditor::majSommaireExtras()
             m_somFilChoix->setCurrentIndex(m_filChoix->currentIndex());
             if (!m_somFilPas->hasFocus() && m_somFilPas->text() != m_filPas->text()) m_somFilPas->setText(m_filPas->text());
             m_somFilGauche->setChecked(m_filGauche->isChecked());
+            if (m_filNb && !m_somFilNb->hasFocus() && m_somFilNb->text() != m_filNb->text()) m_somFilNb->setText(m_filNb->text());
             if (m_filInfo) m_somFilInfo->setText(m_filInfo->text());
         }
     }

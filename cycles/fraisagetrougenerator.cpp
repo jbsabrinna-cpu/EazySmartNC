@@ -267,7 +267,8 @@ QVector<GCodeLine> FraisageTrouGenerator::fraisageTrouBody(
     //  désormais réellement indépendante de fContour (Fix validation
     //  07/2026 : avant, descenteVal était forcé = avanceVal côté UI).
     const QString fContour  = avanceStr(d.avanceVal,   d.avanceMode,   S, nbDents);
-    const QString fDescente = avanceStr(d.descenteVal, d.descenteMode, S, nbDents);
+    // 24/12/2026 : une seule avance de travail (entrée, hélice, tour au fond)
+    const QString fDescente = fContour;
 
     // ── Géométrie commune ──────────────────────────────────────
     const double zSurf     = zSurfPt;   // surface Z propre à CETTE position

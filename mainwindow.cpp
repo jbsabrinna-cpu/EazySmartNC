@@ -3306,6 +3306,7 @@ void MainWindow::onUnitEditorSoftkeyContext(
         ":/unit/ligne.png",
         ":/unit/grille.png",
         ":/unit/cercle.png",
+        ":/unit/cercle partiel.png",
         ":/unit/smartnc_unit_pattern.png"           // Tableau
     };
 

@@ -2343,10 +2343,10 @@ void UnitEditor::onModelePtsFocused()
     }
     int stackIdx = ui->stackPosition ? posWidgetToMode(ui->stackPosition->currentWidget()) : -1;
     QStringList ptLabels = {"Nouveau", "Fichier", "Éditer", "DXF",
-                            "Point", "Ligne", "Grille", "Cercle", "Tableau"};
+                            "Point", "Ligne", "Grille", "Cercle", "Cercle partiel", "Tableau"};
     if (m_blockMode == FraisageTrou) ptLabels.removeLast();  // fusionné avec "Point"
     setSkContext(SK_POINTS, ptLabels,
-                 stackIdx + 4,
+                 skIndexPosition(stackIdx) + 4,
                  stackIdx >= 0 ? PointFile::modeName((PointFile::Mode)stackIdx) : "");
 }
 
@@ -2411,10 +2411,10 @@ void UnitEditor::softkeysPosition()
                              !ui->editPositionFichier->text().trimmed().isEmpty();
         if (hasFile) { onModelePtsFocused(); return; }
         int stackIdx = posWidgetToMode(ui->stackPosition->currentWidget());
-        QStringList posLabels = {"Point", "Ligne", "Grille", "Cercle", "Tableau"};
+        QStringList posLabels = {"Point", "Ligne", "Grille", "Cercle", "Cercle partiel", "Tableau"};
         if (m_blockMode == FraisageTrou) posLabels.removeLast();
         setSkContext(SK_POSITION_MODE, posLabels,
-                     (stackIdx >= 0 && stackIdx <= 4) ? stackIdx : -1,
+                     (stackIdx >= 0 && stackIdx <= 4) ? skIndexPosition(stackIdx) : -1,
                      "");
         return;
     }
@@ -2481,13 +2481,13 @@ void UnitEditor::goToPositionMode(int stackIndex)
         }
     }
     ui->stackPosition->setCurrentWidget(posModeToWidget(stackIndex));
+    if (stackIndex == 3) majCerclePartiel(true);
     updateSommairePosition();
 
-    int activeIdx = stackIndex;
-    QStringList posLabels2 = {"Point", "Ligne", "Grille", "Cercle", "Tableau"};
+    QStringList posLabels2 = {"Point", "Ligne", "Grille", "Cercle", "Cercle partiel", "Tableau"};
     if (m_blockMode == FraisageTrou) posLabels2.removeLast();
     setSkContext(SK_POSITION_MODE, posLabels2,
-                 (activeIdx >= 0 && activeIdx <= 3) ? activeIdx : -1,
+                 (stackIndex >= 0 && stackIndex <= 4) ? skIndexPosition(stackIndex) : -1,
                  "");
 }
 
@@ -2684,7 +2684,7 @@ void UnitEditor::updateSommairePosition()
     case 2: modeStr = QString("Grille  %1x%2")
                       .arg(ui->spinGrilleNbX ? ui->spinGrilleNbX->value() : 1)
                       .arg(ui->spinGrilleNbY ? ui->spinGrilleNbY->value() : 1); break;
-    case 3: modeStr = QString("Cercle  %1 pts")
+    case 3: modeStr = QString(m_cerclePartiel ? "Cercle partiel  %1 pts" : "Cercle  %1 pts")
                       .arg(ui->spinCercleNbPts ? ui->spinCercleNbPts->value() : 4); break;
     case 4: { int n = ui->tablePoints ? ui->tablePoints->rowCount() : 10;
         modeStr = QString("Tableau  %1 pts").arg(n); break; }
@@ -2729,15 +2729,18 @@ void UnitEditor::onSoftkeyPressed(int index)
         case 4: goToPositionMode(0); break;
         case 5: goToPositionMode(1); break;
         case 6: goToPositionMode(2); break;
-        case 7: goToPositionMode(3); break;
-        case 8: goToPositionMode(4); break;
+        case 7: m_cerclePartiel = false; goToPositionMode(3); break;
+        case 8: m_cerclePartiel = true;  goToPositionMode(3); break;
+        case 9: goToPositionMode(4); break;
         } break;
     case SK_POSITION_MODE:
         // BUG CORRIGÉ : "index + 1" décalait tout d'un cran vers la
         // droite (Grille cliqué → Cercle activé). Les labels de ce
         // contexte sont {Point,Ligne,Grille,Cercle,Tableau} = index
         // 0..4 directement, sans offset.
-        goToPositionMode(index);
+        // {Point, Ligne, Grille, Cercle, Cercle partiel, Tableau}
+        if (index == 3 || index == 4) m_cerclePartiel = (index == 4);
+        goToPositionMode(index <= 3 ? index : index - 1);
         break;
     case SK_CONTOUR_FILE:
         if (!m_cntStep.isEmpty()) { if (index == 0) emit openStepContour(); break; }
@@ -3026,6 +3029,7 @@ void UnitEditor::load(const PocheData &d)
     if (ui->spinCercleNbPts) ui->spinCercleNbPts->setValue(d.cercleNbPts);
     if (ui->editCercleAngDep) ui->editCercleAngDep->setText(QString::number(d.cercleAngDep));
     if (ui->editCercleAngInc) ui->editCercleAngInc->setText(QString::number(d.cercleAngInc));
+    deduireCerclePartiel();
 
     if (ui->tablePoints) {
         ui->tablePoints->blockSignals(true);
@@ -3330,6 +3334,7 @@ void UnitEditor::load(const TrouData &d)
         ui->editCercleAngInc->setText(QString::number(inc, 'g', 8));
     }
     if (ui->spinCercleNbPts) ui->spinCercleNbPts->setProperty("nbPrec", d.cercleNbPts);
+    deduireCerclePartiel();
 
     if (ui->tablePoints) {                     // mode Tableau (avant : jamais rechargé)
         ui->tablePoints->blockSignals(true);
@@ -4223,25 +4228,10 @@ void UnitEditor::setupFraisageTrouTab()
         form->addRow(QString::fromUtf8("Filetage"), m_filChoix);
         form->addRow(QString::fromUtf8("Pas du filetage"), pasRow);
 
-        // Quelle fraise : décide du nombre de tours (Q355 de la TNC)
-        auto *modeW = new QWidget;
-        auto *mv = new QVBoxLayout(modeW); mv->setContentsMargins(0, 0, 0, 0); mv->setSpacing(4);
-        m_filModeGrp = new QButtonGroup(this);
-        const struct { int id; const char *txt; } modes[] = {
-            {1, "Fraise à 1 filet : une hélice sur toute la profondeur"},
-            {0, "Fraise à plusieurs filets, aussi longue que le filetage : un seul tour"},
-            {2, "Fraise à plusieurs filets, plus courte : un tour, on remonte, un tour…"} };
-        for (const auto &m : modes) {
-            auto *rb = makeRb(QString::fromUtf8(m.txt));
-            rb->setStyleSheet(rbStyle + "QRadioButton{font-size:13px;padding:5px 10px;}");
-            m_filModeGrp->addButton(rb, m.id);
-            mv->addWidget(rb);
-            installFieldHelp(rb, QString("fil_mode_%1").arg(m.id));
-        }
-        m_filModeGrp->button(1)->setChecked(true);
-        form->addRow(QString::fromUtf8("Fraise à fileter"), modeW);
-        m_filNb = new QLineEdit("3");
-        m_filNb->setPlaceholderText(QString::fromUtf8("nombre de filets sur la fraise"));
+        // Nombre de filets de la fraise (Q355 de la TNC) : 1 = hélice continue,
+        // plus = un tour par position, décalé de (filets × pas)
+        m_filNb = new QLineEdit("1");
+        m_filNb->setPlaceholderText(QString::fromUtf8("1 = fraise à un seul filet"));
         form->addRow(QString::fromUtf8("Filets de la fraise"), m_filNb);
         m_filInfo = new QLabel;
         m_filInfo->setWordWrap(true);
@@ -4250,7 +4240,7 @@ void UnitEditor::setupFraisageTrouTab()
         m_filAvApp = new QLineEdit;
         m_filAvApp->setPlaceholderText(QString::fromUtf8("mm/min — vide = avance de fraisage"));
         form->addRow(QString::fromUtf8("Avance d'entrée en arc"), m_filAvApp);
-        m_ftLignesFilet << sep << tit << m_filNorme << m_filChoix << pasRow << modeW << m_filNb << m_filInfo << m_filAvApp;
+        m_ftLignesFilet << sep << tit << m_filNorme << m_filChoix << pasRow << m_filNb << m_filInfo << m_filAvApp;
 
         // Chanfrein en tête (filetage extérieur, Q358 / Q359 / Q254)
         auto *sepC = sepLine(); auto *titC = secLabel(QString::fromUtf8("CHANFREIN EN TÊTE"));
@@ -4270,7 +4260,7 @@ void UnitEditor::setupFraisageTrouTab()
                            static_cast<QWidget*>(m_filPas)})
             installFieldHelp(w, "fil_cotes");
         installFieldHelp(m_filGauche, "fil_gauche");
-        installFieldHelp(m_filNb, "fil_mode_2");
+        installFieldHelp(m_filNb, "fil_nb");
         installFieldHelp(m_filAvApp, "fil_entree");
         for (QWidget *w : {m_filChProf, m_filChDecal, m_filChAv}) installFieldHelp(w, "fil_chanfrein");
 
@@ -4298,12 +4288,6 @@ void UnitEditor::setupFraisageTrouTab()
                 QSignalBlocker b(m_filChoix);
                 m_filChoix->setCurrentIndex(m_filChoix->count() - 1);
             }
-        });
-        connect(m_filModeGrp, &QButtonGroup::idToggled, this, [this](int, bool on) {
-            if (!on) return;
-            if (m_ftForm && m_filetMode) m_ftForm->setRowVisible(m_filNb, m_filModeGrp->checkedId() == 2);
-            majFiletInfo();
-            if (!m_syncing) emit dataChanged();
         });
         connect(m_filGauche, &QCheckBox::toggled, this, [this](bool) { majFiletInfo(); if (!m_syncing) emit dataChanged(); });
         for (QLineEdit *le : {m_filPas, m_filNb, m_filAvApp, m_filChProf, m_filChDecal, m_filChAv})
@@ -4474,7 +4458,7 @@ void UnitEditor::setupFraisageTrouTab()
     auto *bgF = new QButtonGroup(this);
     bgF->addButton(m_ftRbFmin, 0);
     bgF->addButton(m_ftRbFz,   2);
-    form->addRow("Avance contour", fieldRow(m_ftAvance, rbRow({m_ftRbFmin, m_ftRbFz})));
+    form->addRow("Avance de travail", fieldRow(m_ftAvance, rbRow({m_ftRbFmin, m_ftRbFz})));
     installFieldHelp(m_ftAvance, "avance");
 
     // Avance plongée — distincte de l'avance de contournage (avant :
@@ -4489,6 +4473,9 @@ void UnitEditor::setupFraisageTrouTab()
     bgFDesc->addButton(m_ftRbFzDesc,   2);
     form->addRow("Avance plongée", fieldRow(m_ftDescente, rbRow({m_ftRbFminDesc, m_ftRbFzDesc})));
     installFieldHelp(m_ftDescente, "avance_plongee");
+    // Fraisage de trou : une seule avance de travail (24/12/2026) — la ligne
+    // ne sert qu'au fraisage de filet (avance de descente)
+    m_ftLignesFiletAussi << m_ftDescente->parentWidget();
 
     form->addRow(sepLine());
     // ── SENS ──────────────────────────────────────────────────
@@ -4499,6 +4486,10 @@ void UnitEditor::setupFraisageTrouTab()
     auto *bgSens = new QButtonGroup(this);
     bgSens->addButton(m_ftRbAvalant,    0);
     bgSens->addButton(m_ftRbOpposition, 1);
+    for (QRadioButton *rb : {m_ftRbAvalant, m_ftRbOpposition}) {     // gros et lisibles
+        rb->setStyleSheet(rbStyle + "QRadioButton{font-size:15px;padding:8px 22px;}");
+        rb->setMinimumHeight(38);
+    }
     form->addRow("Sens fraisage", rbRow({m_ftRbAvalant, m_ftRbOpposition}));
 
     form->addRow(sepLine());
@@ -4833,6 +4824,7 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
     if (ui->spinCercleNbPts) ui->spinCercleNbPts->setValue(d.cercleNbPts);
     if (ui->editCercleAngDep)ui->editCercleAngDep->setText(QString::number(d.cercleAngDep,'f',3));
     if (ui->editCercleAngInc)ui->editCercleAngInc->setText(QString::number(d.cercleAngInc,'f',3));
+    deduireCerclePartiel();
 
     // Sommaire : Ø fini → champ Diamètre, Profondeur → champ Profondeur
     if (ui->editSomDiametre)  ui->editSomDiametre->setText(QString::number(d.diametreFini, 'f', 3));
@@ -4896,14 +4888,12 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
         m_filChoix->setCurrentIndex(iT >= 0 ? iT : m_filChoix->count() - 1);
         m_filPas->setText(QString::number(d.filPas, 'g', 10));
         m_filGauche->setChecked(d.filGauche);
-        if (auto *b = m_filModeGrp->button(qBound(0, d.filMode, 2))) b->setChecked(true);
-        m_filNb->setText(QString::number(qMax(1, d.filNbFilets)));
+        m_filNb->setText(QString::number(d.filMode == 1 ? 1 : qMax(1, d.filNbFilets)));
         auto vide0 = [](double v) { return v > 1e-9 ? QString::number(v, 'g', 8) : QString(); };
         m_filAvApp->setText(vide0(d.filAvApproche));
         m_filChProf->setText(QString::number(d.filChProf, 'g', 8));
         m_filChDecal->setText(QString::number(d.filChDecal, 'g', 8));
         m_filChAv->setText(vide0(d.filChAvance));
-        if (m_ftForm && m_filetMode) m_ftForm->setRowVisible(m_filNb, d.filMode == 2);
     }
     m_syncing = false;
     majFiletInfo();
@@ -5018,8 +5008,8 @@ FraisageTrouData UnitEditor::saveFraisageTrou() const
                           ? m_filChoix->itemData(i, Qt::UserRole + 1).toString() : QString();
         d.filPas        = std::fabs(nb(m_filPas));
         d.filGauche     = m_filGauche->isChecked();
-        d.filMode       = qMax(0, m_filModeGrp->checkedId());
         d.filNbFilets   = qMax(1, int(nb(m_filNb)));
+        d.filMode       = d.filNbFilets <= 1 ? 1 : 2;
         d.filAvApproche = qMax(0.0, nb(m_filAvApp));
         d.filChProf     = qMax(0.0, nb(m_filChProf));
         d.filChDecal    = nb(m_filChDecal);
@@ -5759,15 +5749,15 @@ void UnitEditor::setFiletMode(int mode)
     for (QWidget *w : std::as_const(m_ftLignesTrou))      m_ftForm->setRowVisible(w, !fil);
     for (QWidget *w : std::as_const(m_ftLignesFilet))     m_ftForm->setRowVisible(w, fil);
     for (QWidget *w : std::as_const(m_ftLignesChanfrein)) m_ftForm->setRowVisible(w, m_filetMode == 2);
-    if (fil && m_filModeGrp) m_ftForm->setRowVisible(m_filNb, m_filModeGrp->checkedId() == 2);
     auto lab = [this](QWidget *w, const char *t) {
         if (!w) return;
         if (auto *l = qobject_cast<QLabel*>(m_ftForm->labelForField(w))) l->setText(trf(QString::fromUtf8(t)));
     };
     lab(m_ftDiamFini, fil ? "Ø nominal du filetage" : "Ø fini");
     lab(m_ftProfondeur, fil ? "Profondeur filetée" : "Profondeur");
-    if (m_ftAvance)   lab(m_ftAvance->parentWidget(),   fil ? "Avance de fraisage" : "Avance contour");
-    if (m_ftDescente) lab(m_ftDescente->parentWidget(), fil ? "Avance de descente" : "Avance plongée");
+    if (m_ftAvance)   lab(m_ftAvance->parentWidget(),   fil ? "Avance de fraisage" : "Avance de travail");
+    if (m_ftDescente) lab(m_ftDescente->parentWidget(), "Avance de descente");
+    for (QWidget *w : std::as_const(m_ftLignesFiletAussi)) m_ftForm->setRowVisible(w, fil);
     if (m_fraisageTrouTabW && ui->tabWidget) {
         const int i = ui->tabWidget->indexOf(m_fraisageTrouTabW);
         if (i >= 0) ui->tabWidget->setTabText(i, trf(QString::fromUtf8(
@@ -5796,7 +5786,7 @@ void UnitEditor::majFiletInfo()
     bool ok = false;
     const int ti = tRef.toInt(&ok);
     const ToolData *td = (ok && ti > 0) ? ToolDatabase::instance().toolByT(ti) : nullptr;
-    const int mode = m_filModeGrp ? m_filModeGrp->checkedId() : 1;
+    const int nbF = qMax(1, int(val(m_filNb)));
     QStringList l;
     if (td && td->Routil > 0 && D > 0) {
         const double R = td->Routil + td->DR;
@@ -5808,19 +5798,20 @@ void UnitEditor::majFiletInfo()
         if (td->pitch > 0 && pas > 0 && std::fabs(td->pitch - pas) > 1e-6)
             l << trf(QString::fromUtf8("Attention : la fraise T%1 est au pas %2, le filetage au pas %3"))
                      .arg(ti).arg(td->pitch).arg(pas);
-        if (mode == 2 && td->Lcoupe > 0 && pas > 0)
+        if (td->Lcoupe > 0 && pas > 0)
             l << trf(QString::fromUtf8("Ta fraise a environ %1 filets (longueur de coupe / pas)"))
                      .arg(int(td->Lcoupe / pas + 1e-6));
     } else if (ok && ti > 0) {
         l << trf(QString::fromUtf8("Outil T%1 sans diamètre dans le tableau : trajectoire impossible à calculer")).arg(ti);
     }
     if (pas > 0 && prof > 0) {
-        int tours = 1;
-        if (mode == 1) tours = qMax(1, int(std::ceil(prof / pas - 1e-9)));
-        else if (mode == 2) tours = qMax(1, int(std::ceil(prof / (qMax(1, int(val(m_filNb))) * pas) - 1e-9)));
-        l << (mode == 1 ? trf(QString::fromUtf8("%1 tour(s) d'hélice, sans s'arrêter")).arg(tours)
-            : mode == 0 ? trf(QString::fromUtf8("Un seul tour d'hélice : la fraise doit couvrir toute la profondeur"))
-                        : trf(QString::fromUtf8("%1 tour(s) séparés, décalés de (filets de la fraise × pas)")).arg(tours));
+        if (nbF <= 1)
+            l << trf(QString::fromUtf8("%1 tour(s) d'hélice, sans s'arrêter")).arg(qMax(1, int(std::ceil(prof / pas - 1e-9))));
+        else {
+            const int tours = qMax(1, int(std::ceil(prof / (nbF * pas) - 1e-9)));
+            l << (tours == 1 ? trf(QString::fromUtf8("Un seul tour : la fraise couvre toute la profondeur"))
+                             : trf(QString::fromUtf8("%1 tours, la fraise remonte de %2 mm entre deux tours")).arg(tours).arg(nbF * pas));
+        }
     }
     m_filInfo->setText(l.join("\n"));
     if (m_somFilInfo) m_somFilInfo->setText(l.join("\n"));
@@ -5831,4 +5822,45 @@ int UnitEditor::outilCourant() const
     QString t = ui->editSomT ? ui->editSomT->text().trimmed() : QString();
     if (t.startsWith('T', Qt::CaseInsensitive)) t = t.mid(1);
     return t.toInt();
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Cercle complet / cercle partiel (24/12/2026)
+//  Même page de positions. Cercle complet : pas d'incrément affiché,
+//  les points sont répartis sur le tour (incrément = 360 / nombre).
+//  Cercle partiel : l'incrément se saisit (arc de trous).
+// ─────────────────────────────────────────────────────────────
+int UnitEditor::skIndexPosition(int stackIdx) const
+{
+    if (stackIdx == 3) return m_cerclePartiel ? 4 : 3;
+    if (stackIdx == 4) return 5;
+    return stackIdx;
+}
+
+void UnitEditor::deduireCerclePartiel()
+{
+    if (!ui->spinCercleNbPts || !ui->editCercleAngInc) return;
+    const int n = ui->spinCercleNbPts->value();
+    const double inc = ui->editCercleAngInc->text().replace(',', '.').toDouble();
+    m_cerclePartiel = n > 1 && std::fabs(inc) > 1e-9 && std::fmod(std::fabs(inc), 360.0) > 1e-6
+                      && std::fabs(std::fabs(inc) * n - 360.0) > 0.01;
+    majCerclePartiel(false);
+}
+
+void UnitEditor::majCerclePartiel(bool choixUtilisateur)
+{
+    if (!ui->editCercleAngInc) return;
+    if (ui->lblCAngInc) ui->lblCAngInc->setVisible(m_cerclePartiel);
+    ui->editCercleAngInc->setVisible(m_cerclePartiel);
+    if (!choixUtilisateur || !ui->spinCercleNbPts) return;
+    const int n = qMax(1, ui->spinCercleNbPts->value());
+    if (!m_cerclePartiel) {                              // complet : réparti sur le tour
+        ui->editCercleAngInc->setText(QString::number(360.0 / n, 'g', 8));
+    } else {                                             // partiel : on part d'un arc de 90°
+        const double inc = ui->editCercleAngInc->text().replace(',', '.').toDouble();
+        if (std::fabs(std::fabs(inc) * n - 360.0) < 0.01 || std::fabs(inc) < 1e-9)
+            ui->editCercleAngInc->setText(QString::number(n > 1 ? 90.0 / (n - 1) : 90.0, 'g', 8));
+        ui->editCercleAngInc->setFocus();
+        ui->editCercleAngInc->selectAll();
+    }
 }

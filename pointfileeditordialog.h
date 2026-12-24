@@ -100,6 +100,7 @@ private:
     QSpinBox  *m_gNbX=nullptr,*m_gNbY=nullptr;
     QLineEdit *m_cCX=nullptr,*m_cCY=nullptr,*m_cZ=nullptr,*m_cDiam=nullptr,*m_cAngDep=nullptr,*m_cAngInc=nullptr;
     QSpinBox  *m_cNb=nullptr;
+    QWidget   *m_cIncRow=nullptr;     // incrément : seulement en cercle partiel
     QLineEdit *m_frOX=nullptr,*m_frOY=nullptr,*m_frOZ=nullptr,*m_frPasX=nullptr,*m_frPasY=nullptr,*m_frAngle=nullptr;
     QSpinBox  *m_frNbX=nullptr,*m_frNbY=nullptr;
 
@@ -195,6 +196,13 @@ private:
         modeRow->addWidget(makeModeButton(":/unit/ligne.png",  "Ligne",  PatternEntry::ModeLigne));
         modeRow->addWidget(makeModeButton(":/unit/grille.png", "Grille", PatternEntry::ModeGrille));
         modeRow->addWidget(makeModeButton(":/unit/cercle.png", "Cercle", PatternEntry::ModeCercle));
+        {   // cercle partiel : même motif, incrément saisi (arc de trous)
+            auto *b = makeModeButton(":/unit/cercle partiel.png", "Partiel", PatternEntry::ModeCercle);
+            b->setToolTip(QString::fromUtf8("Cercle partiel : arc de points, avec un incrément d'angle"));
+            disconnect(b, &QToolButton::clicked, this, nullptr);
+            connect(b, &QToolButton::clicked, this, [this]{ addEntry(PatternEntry::ModeCercle, true); });
+            modeRow->addWidget(b);
+        }
         modeRow->addWidget(makeModeButton(":/unit/cadre.png",  "Cadre",  PatternEntry::ModeCadre));
         modeRow->addStretch();
         mainLay->addLayout(modeRow);
@@ -321,7 +329,8 @@ private:
         lay->addWidget(makeRow("Diamètre",  m_cDiam));
         lay->addWidget(makeRow("Nb points", m_cNb));
         lay->addWidget(makeRow("Angle départ", m_cAngDep));
-        lay->addWidget(makeRow("Incrément (°)",m_cAngInc));
+        m_cIncRow = makeRow("Incrément (°)",m_cAngInc);
+        lay->addWidget(m_cIncRow);
         for (QLineEdit *le : {m_cCX, m_cCY, m_cZ, m_cDiam, m_cAngDep, m_cAngInc})
             connect(le, &QLineEdit::textChanged, this, &PointFileEditorDialog::onFieldEdited);
         connect(m_cNb, qOverload<int>(&QSpinBox::valueChanged), this, &PointFileEditorDialog::onFieldEdited);
@@ -406,6 +415,7 @@ private:
             setT(m_cDiam, e.cercleRayon * 2.0);
             setA(m_cAngDep, e.cercleAngDep); setA(m_cAngInc, e.cercleAngInc);
             m_cNb->setValue(e.cercleNb);
+            if (m_cIncRow) m_cIncRow->setVisible(e.cerclePartiel);
             break;
         case PatternEntry::ModeTableau:
             break;
@@ -420,9 +430,10 @@ private:
         m_loading = false;
     }
 
-    void addEntry(PatternEntry::Mode mode) {
+    void addEntry(PatternEntry::Mode mode, bool cerclePartiel = false) {
         PatternEntry e;
         e.mode = mode;
+        if (cerclePartiel) { e.cerclePartiel = true; e.cercleNb = 3; e.cercleAngInc = 45; }
         m_file.entries << e;
         refreshList();
         // Fixer explicitement l'entrée courante ET charger son

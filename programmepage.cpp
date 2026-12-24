@@ -3646,6 +3646,8 @@ void ProgrammePage::showHelp(const QString &svgKey)
     static const QHash<QString,QString> tipsSurf = {
         {"fil_cotes",         "Ø nominal du filetage (M10 → 10), profondeur filetée et pas"},
         {"fil_cotes_ext",     "Ø nominal du filetage (M10 → 10), longueur filetée et pas"},
+        {"fil_nb",            "Nombre de filets (dents) sur la hauteur de la fraise. 1 = hélice sur toute la profondeur"},
+        {"fil_nb_ext",        "Nombre de filets (dents) sur la hauteur de la fraise. 1 = hélice sur toute la longueur"},
         {"fil_mode_0",        "Fraise à plusieurs filets aussi longue que le filetage : un seul tour d'hélice"},
         {"fil_mode_0_ext",    "Fraise à plusieurs filets aussi longue que le filetage : un seul tour d'hélice"},
         {"fil_mode_1",        "Fraise à un filet : une hélice continue sur toute la profondeur"},

@@ -11844,3 +11844,59 @@
 [*]
  fr: "Cliquez sur l'outil puis « Sélectionner », ou double-cliquez dessus"
  en: "Click the tool then « Select », or double-click it"
+
+[*]
+ fr: "1 = fraise à un seul filet"
+ en: "1 = single-row cutter"
+
+[*]
+ fr: "Filets fraise"
+ en: "Cutter rows"
+
+[*]
+ fr: "Un seul tour : la fraise couvre toute la profondeur"
+ en: "A single turn: the cutter covers the whole depth"
+
+[*]
+ fr: "%1 tours, la fraise remonte de %2 mm entre deux tours"
+ en: "%1 turns, the cutter moves up %2 mm between turns"
+
+[*]
+ fr: "1 : la fraise fait l'hélice sur toute la profondeur"
+ en: "1: the cutter makes the helix over the whole depth"
+
+[*]
+ fr: "Fraise aussi longue que le filetage : un seul tour"
+ en: "Cutter as long as the thread: a single turn"
+
+[*]
+ fr: "Un tour, la fraise remonte de (filets × pas), un tour…"
+ en: "One turn, the cutter moves up (rows × pitch), one turn…"
+
+[*]
+ fr: "Nombre de filets (dents) sur la hauteur de la fraise. 1 = hélice sur toute la profondeur"
+ en: "Number of thread rows on the cutter. 1 = helix over the whole depth"
+
+[*]
+ fr: "Nombre de filets (dents) sur la hauteur de la fraise. 1 = hélice sur toute la longueur"
+ en: "Number of thread rows on the cutter. 1 = helix over the whole length"
+
+[*]
+ fr: "Avance de travail"
+ en: "Working feed"
+
+[*]
+ fr: "Cercle partiel"
+ en: "Partial circle"
+
+[*]
+ fr: "Partiel"
+ en: "Partial"
+
+[*]
+ fr: "Cercle partiel : arc de points, avec un incrément d'angle"
+ en: "Partial circle: arc of points with an angle increment"
+
+[*]
+ fr: "Cercle partiel  %1 pts"
+ en: "Partial circle  %1 pts"
