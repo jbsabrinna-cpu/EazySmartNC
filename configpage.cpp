@@ -1,4 +1,5 @@
 // configpage.cpp — page Configuration (voir configpage.h)
+#include "diagnostic.h"
 #include "configpage.h"
 #include "machinegeo.h"
 #include "sim3dwidget.h"
@@ -688,6 +689,17 @@ QWidget *ConfigPage::construireCnc12()
         QSettings("EazyNC", "EazyNC").setValue("liaison/horsLigne", on);
     });
     v->addWidget(cbHors);
+
+    // 24/12/2026 : journal de diagnostic détaillé (testeurs)
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("Journal de diagnostic"),
+                       TRF("Pour nous aider à comprendre un problème chez vous (fenêtres, jog, vitesses).")));
+    auto *cbDiag = new QCheckBox(TRF("Noter en détail dans le journal : fenêtres au premier plan, boutons du pupitre, vitesses mesurées"), w);
+    cbDiag->setChecked(Diagnostic::actif());
+    connect(cbDiag, &QCheckBox::toggled, this, [](bool on) { Diagnostic::setActif(on); });
+    v->addWidget(cbDiag);
+    v->addWidget(note(w, TRF("Lecture seule : rien n'est envoyé à CNC12. Le journal est dans le dossier « journaux » "
+                             "à côté d'EazyNC.exe : envoyez-le avec votre rapport.")));
     v->addWidget(note(w, TRF("Programmation, simulation et G-code restent disponibles. Exécution, mode manuel et "
                              "table d'outils CNC12 ne sont pas reliés à la machine. "
                              "Prend effet au prochain démarrage d'EazyNC.")));

@@ -12100,3 +12100,19 @@
 [*]
  fr: "Angles"
  en: "Corners"
+
+[*]
+ fr: "Journal de diagnostic"
+ en: "Diagnostic log"
+
+[*]
+ fr: "Pour nous aider à comprendre un problème chez vous (fenêtres, jog, vitesses)."
+ en: "To help us understand a problem on your machine (windows, jog, speeds)."
+
+[*]
+ fr: "Noter en détail dans le journal : fenêtres au premier plan, boutons du pupitre, vitesses mesurées"
+ en: "Log in detail: foreground windows, control panel buttons, measured speeds"
+
+[*]
+ fr: "Lecture seule : rien n'est envoyé à CNC12. Le journal est dans le dossier « journaux » à côté d'EazyNC.exe : envoyez-le avec votre rapport."
+ en: "Read only: nothing is sent to CNC12. The log is in the « journaux » folder next to EazyNC.exe: send it with your report."

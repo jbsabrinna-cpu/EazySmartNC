@@ -13,6 +13,7 @@ DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
 # SOURCES
 #────────────────────────────────────────────
 SOURCES += \
+    diagnostic.cpp \
     mdieditor.cpp \
     editeurgcode.cpp \
     zoneimd.cpp \
@@ -77,6 +78,7 @@ SOURCES += \
 # HEADERS
 #────────────────────────────────────────────
 HEADERS += \
+    diagnostic.h \
     dossiers.h \
     iconesection.h \
     softkeyfleches.h \

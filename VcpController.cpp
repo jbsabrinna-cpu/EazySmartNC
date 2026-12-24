@@ -1,5 +1,6 @@
 #include "crashhandler.h"
 #include "VcpController.h"
+#include "diagnostic.h"
 #include "VcpEvents.h"
 #include <QThread>
 
@@ -16,6 +17,7 @@ void VcpController::setApi(CentroidBridgeWrapper *a)
 void VcpController::momentary(int code)
 {
     if (!api) return;
+    Diagnostic::instance().evenementVcp(code, true);
 
     // Le PLC ne tourne qu'à ~51 cycles/s (un cycle = 20 ms, mesuré le 20/12/2026) :
     // un appui de 20 ms passait souvent entre deux cycles (RAPIDE / LENT à cliquer
@@ -31,6 +33,7 @@ void VcpController::momentary(int code)
 void VcpController::handleJog(bool pressed, int eventCode)
 {
     if (!api) return;
+    Diagnostic::instance().evenementVcp(eventCode, pressed);
 
     // INCR : CNC12 fait un pas par appui -> appui / relâche simples,
     // sans attente ni « nudge » (qui faisait un 2e pas)

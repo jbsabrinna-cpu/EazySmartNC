@@ -1,3 +1,4 @@
+#include "diagnostic.h"
 #include "dossiers.h"
 #include <QStackedWidget>
 #include <QScreen>
@@ -469,6 +470,8 @@ MainWindow::MainWindow(QWidget *parent)
                            || qApp->property("horsLigneSession").toBool();
     if (horsLigne) qDebug() << "[CNC12] mode hors ligne : pas de lancement ni de connexion";
     else bridge->init();
+    // journal de diagnostic (fenêtres, jog, vitesses mesurées) : lecture seule
+    Diagnostic::instance().demarrer(bridge, this);
     // Événements CNC12 -> page Exécution
     connect(bridge, &CentroidBridgeWrapper::messageCnc, this, [this](const QString &t) {
         m_msgParEvenements = true;
