@@ -118,6 +118,7 @@ QString ToolData::toolTypeName(ToolType t)
     case Conique:   return "Conique";
     case Taraud:    return "Taraud";
     case Alesoir:   return "Alésoir";
+    case FraiseFileter: return "Fraise à fileter";
     default:        return "Autre";
     }
 }
@@ -138,6 +139,7 @@ QString ToolData::toolTypeIcon(ToolType t)
     case Conique:   return ":/tools/conique.png";
     case Taraud:    return ":/tools/taraud.png";
     case Alesoir:   return ":/tools/alesoir.png";
+    case FraiseFileter: return ":/tools/fraise_fileter.png";
     default:        return ":/tools/autre.png";
     }
 }
@@ -145,16 +147,16 @@ QString ToolData::toolTypeIcon(ToolType t)
 QStringList ToolData::toolTypeNames()
 {
     return {"Fraise 2T","Fraise 4T","Foret","Torique",
-            "Boule","Conique","Taraud","Alésoir","Autre"};
+            "Boule","Conique","Taraud","Alésoir","Fraise à fileter","Autre"};
 }
 
 ToolData::ToolType ToolData::toolTypeFromIndex(int i)
 {
     static const ToolType map[] = {
         Fraise2T, Fraise4T, Foret, Torique,
-        Boule, Conique, Taraud, Alesoir, Autre
+        Boule, Conique, Taraud, Alesoir, FraiseFileter, Autre
     };
-    if (i >= 0 && i < 9) return map[i];
+    if (i >= 0 && i < 10) return map[i];
     return Autre;
 }
 
@@ -162,11 +164,11 @@ int ToolData::toolTypeToIndex(ToolType t)
 {
     static const ToolType map[] = {
         Fraise2T, Fraise4T, Foret, Torique,
-        Boule, Conique, Taraud, Alesoir, Autre
+        Boule, Conique, Taraud, Alesoir, FraiseFileter, Autre
     };
-    for (int i = 0; i < 9; ++i)
+    for (int i = 0; i < 10; ++i)
         if (map[i] == t) return i;
-    return 8; // Autre
+    return 9; // Autre
 }
 
 // ═══════════════════════════════════════════════════════════════

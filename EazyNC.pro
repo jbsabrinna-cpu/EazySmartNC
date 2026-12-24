@@ -44,6 +44,7 @@ SOURCES += \
     cycles/rainurecircgenerator.cpp \
     cycles/percagegenerator.cpp \
     cycles/fraisagetrougenerator.cpp \
+    cycles/fraisagefiletgenerator.cpp \
     cycles/usinage3dgenerator.cpp \
     blkmodele3d.cpp \
     insertnceditor.cpp \
@@ -102,6 +103,7 @@ HEADERS += \
     cycles/rainurecircgenerator.h \
     cycles/percagegenerator.h \
     cycles/fraisagetrougenerator.h \
+    cycles/fraisagefiletgenerator.h \
     cycles/usinage3dgenerator.h \
     blkmodele3d.h \
     insertnceditor.h \

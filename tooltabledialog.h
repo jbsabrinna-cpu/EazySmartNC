@@ -10,6 +10,15 @@
 #include <QSortFilterProxyModel>
 #include "tooldatabase.h"
 
+class QToolButton;
+class QAbstractButton;
+// Icônes dessinées des outils (vue de profil) et logo « tous les outils »
+QPixmap iconeTypeOutil(int type, int h);
+QPixmap iconeTousOutils(int h);
+// Logo « tous les outils » sur un bouton qui ouvre le tableau d'outils
+void poserLogoTableauOutil(QToolButton *b);
+void poserLogoTableauOutil(QAbstractButton *b);
+
 // ═══════════════════════════════════════════════════════════════
 //  ToolTableModel
 //
@@ -100,6 +109,8 @@ public:
     void setProfil(double L, double rQueue, double rEpaulement, double Lpince);
     // Forme réelle (STL) : (h au-dessus de la pointe, rayon). Vide = dessin depuis les cotes.
     void setForme(const QVector<QPointF> &f) { m_forme = f; update(); }
+    // Pas des filets (fraise à fileter), mm
+    void setPitch(double p) { m_pitch = p; update(); }
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -113,6 +124,7 @@ private:
     double m_anglePointe = 0.0;
     double m_rayonPointe = 0.0;
     int    m_nbDents     = 0;
+    double m_pitch       = 0.0;
     double m_L           = 0.0;
     double m_rQueue      = 0.0;
     double m_rEpaul      = 0.0;
@@ -155,6 +167,7 @@ private:
     void setupUi();
     void buildFormPanel();      // construit le panneau formulaire à droite
     void loadToolToForm(const ToolData &t);
+    void majLigneFiletage();
     void applyStyle();
     int  currentSourceRow() const;
 
@@ -178,6 +191,9 @@ private:
     QLineEdit *m_fT           = nullptr;
     QLineEdit *m_fNom         = nullptr;
     QComboBox *m_fType        = nullptr;
+    QWidget   *m_fFilRow      = nullptr;   // filetage normalisé (taraud, fraise à fileter)
+    QComboBox *m_fFilNorme    = nullptr;
+    QComboBox *m_fFilChoix    = nullptr;
 
     // Dessin dynamique (en haut à droite)
     ToolPreviewWidget *m_fPreview = nullptr;

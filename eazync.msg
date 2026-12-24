@@ -11468,3 +11468,367 @@
 [*]
  fr: "mm — 0 = d'un coup (G81), sinon débourrage G83"
  en: "mm — 0 = in one go (G81), otherwise peck G83"
+
+[*]
+ fr: "Filetage intérieur à la fraise à fileter"
+ en: "Inside thread milling (thread mill)"
+
+[*]
+ fr: "Filetage extérieur à la fraise à fileter"
+ en: "Outside thread milling (thread mill)"
+
+[*]
+ fr: "FRAISAGE FILET INT."
+ en: "INSIDE THREAD MILLING"
+
+[*]
+ fr: "FRAISAGE FILET EXT."
+ en: "OUTSIDE THREAD MILLING"
+
+[*]
+ fr: "Filet int."
+ en: "Inside thread"
+
+[*]
+ fr: "Filet ext."
+ en: "Outside thread"
+
+[*]
+ fr: "PM Filet int."
+ en: "PM inside thread"
+
+[*]
+ fr: "PM Filet ext."
+ en: "PM outside thread"
+
+[*]
+ fr: "FILETAGE"
+ en: "THREAD"
+
+[*]
+ fr: "Pas du filetage"
+ en: "Thread pitch"
+
+[*]
+ fr: "Fraise à fileter"
+ en: "Thread mill"
+
+[*]
+ fr: "Fraise à 1 filet : une hélice sur toute la profondeur"
+ en: "Single-row thread mill: one helix over the whole depth"
+
+[*]
+ fr: "Fraise à plusieurs filets, aussi longue que le filetage : un seul tour"
+ en: "Multi-row thread mill as long as the thread: a single turn"
+
+[*]
+ fr: "Fraise à plusieurs filets, plus courte : un tour, on remonte, un tour…"
+ en: "Shorter multi-row thread mill: one turn, move up, one turn…"
+
+[*]
+ fr: "Filets de la fraise"
+ en: "Rows on the cutter"
+
+[*]
+ fr: "nombre de filets sur la fraise"
+ en: "number of thread rows on the cutter"
+
+[*]
+ fr: "Avance d'entrée en arc"
+ en: "Arc approach feed"
+
+[*]
+ fr: "mm/min — vide = avance de fraisage"
+ en: "mm/min — empty = milling feed"
+
+[*]
+ fr: "CHANFREIN EN TÊTE"
+ en: "FRONT CHAMFER"
+
+[*]
+ fr: "mm — 0 = pas de chanfrein"
+ en: "mm — 0 = no chamfer"
+
+[*]
+ fr: "Profondeur du chanfrein"
+ en: "Chamfer depth"
+
+[*]
+ fr: "Décalage vers la pièce"
+ en: "Offset toward the part"
+
+[*]
+ fr: "Avance du chanfrein"
+ en: "Chamfer feed"
+
+[*]
+ fr: "Ø nominal du filetage"
+ en: "Nominal thread Ø"
+
+[*]
+ fr: "Profondeur filetée"
+ en: "Thread depth"
+
+[*]
+ fr: "Avance de fraisage"
+ en: "Milling feed"
+
+[*]
+ fr: "Avance de descente"
+ en: "Plunge feed"
+
+[*]
+ fr: "Ø nominal"
+ en: "Nominal Ø"
+
+[*]
+ fr: "Fraise à fileter T%1 trop grosse pour ce filetage"
+ en: "Thread mill T%1 too big for this thread"
+
+[*]
+ fr: "Fraise T%1 Ø%2 trop grosse pour ce filetage"
+ en: "Cutter T%1 Ø%2 too big for this thread"
+
+[*]
+ fr: "Centre de la fraise sur un cercle de Ø%1"
+ en: "Cutter centre on a Ø%1 circle"
+
+[*]
+ fr: "Attention : la fraise T%1 est au pas %2, le filetage au pas %3"
+ en: "Warning: cutter T%1 has pitch %2, the thread has pitch %3"
+
+[*]
+ fr: "Ta fraise a environ %1 filets (longueur de coupe / pas)"
+ en: "Your cutter has about %1 rows (cutting length / pitch)"
+
+[*]
+ fr: "Outil T%1 sans diamètre dans le tableau : trajectoire impossible à calculer"
+ en: "Tool T%1 has no diameter in the table: path cannot be computed"
+
+[*]
+ fr: "%1 tour(s) d'hélice, sans s'arrêter"
+ en: "%1 helix turn(s), without stopping"
+
+[*]
+ fr: "Un seul tour d'hélice : la fraise doit couvrir toute la profondeur"
+ en: "A single helix turn: the cutter must cover the whole depth"
+
+[*]
+ fr: "%1 tour(s) séparés, décalés de (filets de la fraise × pas)"
+ en: "%1 separate turn(s), shifted by (cutter rows × pitch)"
+
+[*]
+ fr: "Outil T%1 sans diamètre dans la table : le filetage ne peut pas être calculé"
+ en: "Tool T%1 has no diameter in the table: the thread cannot be computed"
+
+[*]
+ fr: "Fraise trop grosse : Ø%1 pour un filetage de Ø%2."
+ en: "Cutter too big: Ø%1 for a Ø%2 thread."
+
+[*]
+ fr: "T%1 n'est pas une fraise à fileter dans le tableau d'outils"
+ en: "T%1 is not a thread mill in the tool table"
+
+[*]
+ fr: "À fileter"
+ en: "Thread mill"
+
+[*]
+ fr: "Filetage normalisé"
+ en: "Standard thread"
+
+[*]
+ fr: "choisir…"
+ en: "choose…"
+
+[*]
+ fr: "Tableau outil"
+ en: "Tool table"
+
+[*]
+ fr: "Taraud %1"
+ en: "Tap %1"
+
+[*]
+ fr: "Fraise à fileter pas %1"
+ en: "Thread mill pitch %1"
+
+[*]
+ fr: "Filet extérieur : Ø, profondeur, pas"
+ en: "Outside thread: Ø, depth, pitch"
+
+[*]
+ fr: "Filet intérieur : Ø, profondeur, pas"
+ en: "Inside thread: Ø, depth, pitch"
+
+[*]
+ fr: "Ø nominal = Ø extérieur de la vis (M10 → 10)"
+ en: "Nominal Ø = outside Ø of the screw (M10 → 10)"
+
+[*]
+ fr: "Ø nominal = Ø de la vis (M10 → 10), pas le Ø de perçage"
+ en: "Nominal Ø = screw Ø (M10 → 10), not the drill Ø"
+
+[*]
+ fr: "Fraise multi-filets longue : un seul tour"
+ en: "Long multi-row cutter: a single turn"
+
+[*]
+ fr: "Fraise à 1 filet : hélice sur toute la profondeur"
+ en: "Single-row cutter: helix over the whole depth"
+
+[*]
+ fr: "Fraise multi-filets courte : tours décalés"
+ en: "Short multi-row cutter: shifted turns"
+
+[*]
+ fr: "La fraise monte d'un pas à chaque tour, sans s'arrêter"
+ en: "The cutter rises one pitch per turn, without stopping"
+
+[*]
+ fr: "Toutes les dents coupent ensemble : un tour suffit"
+ en: "All rows cut together: one turn is enough"
+
+[*]
+ fr: "Un tour, on monte du nombre de filets de la fraise, un tour…"
+ en: "One turn, move up by the cutter rows, one turn…"
+
+[*]
+ fr: "Entrée et sortie en demi-cercle"
+ en: "Semicircle approach and departure"
+
+[*]
+ fr: "Départ dehors,"
+ en: "Starts outside,"
+
+[*]
+ fr: "Départ au centre,"
+ en: "Starts at the centre,"
+
+[*]
+ fr: "arrivée en douceur"
+ en: "smooth arrival"
+
+[*]
+ fr: "sur le filet"
+ en: "on the thread"
+
+[*]
+ fr: "Avance d'entrée :"
+ en: "Approach feed:"
+
+[*]
+ fr: "vide = avance de fraisage"
+ en: "empty = milling feed"
+
+[*]
+ fr: "La sortie refait un demi-cercle avant de remonter"
+ en: "The exit makes another semicircle before retracting"
+
+[*]
+ fr: "sens trigo"
+ en: "counterclockwise"
+
+[*]
+ fr: "sens horaire"
+ en: "clockwise"
+
+[*]
+ fr: "monte"
+ en: "rises"
+
+[*]
+ fr: "descend"
+ en: "goes down"
+
+[*]
+ fr: "Pas à droite : la fraise part du fond et remonte"
+ en: "Right-hand: the cutter starts at the bottom and rises"
+
+[*]
+ fr: "Pas à droite : la fraise part du haut et descend au fond"
+ en: "Right-hand: the cutter starts at the top and goes down"
+
+[*]
+ fr: "Pas à droite / pas à gauche"
+ en: "Right-hand / left-hand thread"
+
+[*]
+ fr: "à gauche"
+ en: "left-hand"
+
+[*]
+ fr: "à droite"
+ en: "right-hand"
+
+[*]
+ fr: "À gauche : même trajectoire, la fraise monte au lieu de descendre (et inversement)"
+ en: "Left-hand: same path, the cutter rises instead of going down (and vice versa)"
+
+[*]
+ fr: "Chanfrein en tête (filet extérieur)"
+ en: "Front chamfer (outside thread)"
+
+[*]
+ fr: "décalage"
+ en: "offset"
+
+[*]
+ fr: "Un tour à cette profondeur, la fraise rentrée du décalage vers la pièce"
+ en: "One turn at this depth, the cutter moved in by the offset"
+
+[*]
+ fr: "Ø nominal du filetage (M10 → 10), profondeur filetée et pas"
+ en: "Nominal thread Ø (M10 → 10), thread depth and pitch"
+
+[*]
+ fr: "Ø nominal du filetage (M10 → 10), longueur filetée et pas"
+ en: "Nominal thread Ø (M10 → 10), thread length and pitch"
+
+[*]
+ fr: "Fraise à plusieurs filets aussi longue que le filetage : un seul tour d'hélice"
+ en: "Multi-row cutter as long as the thread: a single helix turn"
+
+[*]
+ fr: "Fraise à un filet : une hélice continue sur toute la profondeur"
+ en: "Single-row cutter: one continuous helix over the whole depth"
+
+[*]
+ fr: "Fraise à un filet : une hélice continue sur toute la longueur"
+ en: "Single-row cutter: one continuous helix over the whole length"
+
+[*]
+ fr: "Fraise plus courte que le filetage : un tour, on décale du nombre de filets de la fraise, un tour…"
+ en: "Cutter shorter than the thread: one turn, shift by the cutter rows, one turn…"
+
+[*]
+ fr: "En avalant (conseillé) : G3, la fraise part du fond et remonte (pas à droite)"
+ en: "Climb (recommended): G3, the cutter starts at the bottom and rises (right-hand)"
+
+[*]
+ fr: "En opposition : G2, la fraise part du haut et descend (pas à droite)"
+ en: "Conventional: G2, the cutter starts at the top and goes down (right-hand)"
+
+[*]
+ fr: "En avalant (conseillé) : G2, la fraise part du haut et descend (pas à droite)"
+ en: "Climb (recommended): G2, the cutter starts at the top and goes down (right-hand)"
+
+[*]
+ fr: "En opposition : G3, la fraise part du bas et remonte (pas à droite)"
+ en: "Conventional: G3, the cutter starts at the bottom and rises (right-hand)"
+
+[*]
+ fr: "Entrée en demi-cercle depuis le centre du trou, sortie de la même façon"
+ en: "Semicircle approach from the hole centre, same for the exit"
+
+[*]
+ fr: "Entrée en demi-cercle depuis l'extérieur du tenon, sortie de la même façon"
+ en: "Semicircle approach from outside the stud, same for the exit"
+
+[*]
+ fr: "Pas à gauche : même trajectoire, mais la fraise monte au lieu de descendre (et inversement)"
+ en: "Left-hand: same path, but the cutter rises instead of going down (and vice versa)"
+
+[*]
+ fr: "Chanfrein en tête : un tour à cette profondeur, fraise rentrée du décalage vers la pièce. 0 = pas de chanfrein"
+ en: "Front chamfer: one turn at this depth, cutter moved in by the offset. 0 = no chamfer"

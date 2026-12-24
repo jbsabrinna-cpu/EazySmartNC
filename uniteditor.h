@@ -415,6 +415,18 @@ struct FraisageTrouData {
     // ── Fonctions M optionnelles ──────────────────────────────
     QString fonctionM1;
     QString fonctionM2;
+
+    // ── Fraisage de filet (blocs FraisageFilet / FraisageFiletExt) ──
+    //  diametreFini = Ø nominal, filPas = pas, profondeur = longueur filetée
+    QString filNom;                 // « M10 », « 1/4-20 UNC »… vide = pas saisi à la main
+    double  filPas        = 1.5;    // pas du filetage, toujours en mm (pouce : 25,4 / filets)
+    bool    filGauche     = false;  // pas à gauche
+    int     filMode       = 1;      // 0 un tour · 1 hélice continue · 2 plusieurs tours décalés
+    int     filNbFilets   = 1;      // filets de la fraise (mode 2)
+    double  filAvApproche = 0.0;    // avance d'entrée en arc (mm/min, 0 = avance de fraisage)
+    double  filChProf     = 0.0;    // chanfrein en tête (extérieur) : profondeur
+    double  filChDecal    = 0.0;    //   décalage vers la pièce
+    double  filChAvance   = 0.0;    //   avance (mm/min, 0 = avance de fraisage)
 };
 
 struct SoftkeyInfo { QString label; QString value; bool active; };
@@ -511,6 +523,9 @@ public slots:
     void setRainureMode(bool on);
     // Bascule la page PM poche en mode « Rainure circulaire » (cycle 254)
     void setRainureCircMode(bool on);
+    // Éditeur du fraisage de trou en fraisage de filet : 0 non, 1 intérieur, 2 extérieur
+    void setFiletMode(int mode);
+    int  filetMode() const { return m_filetMode; }
     void majLignePendul();
     void applyToolData(const ToolData &tool);
     void rafraichirOutil();   // nom de l'outil relu dans la base (après édition du tableau)
@@ -866,6 +881,34 @@ private:
     BadgeG       *m_bgFtZLiaison     = nullptr;
     BadgeG       *m_bgFtAvanceLiaison= nullptr;
     BadgeG       *m_bgFtOrigine      = nullptr;
+    // ── Fraisage de filet (même éditeur, autres champs) ──────
+    int           m_filetMode        = 0;          // 0 trou · 1 filet int. · 2 filet ext.
+    QFormLayout  *m_ftForm           = nullptr;
+    QList<QWidget*> m_ftLignesTrou;                // lignes du fraisage de trou seul
+    QList<QWidget*> m_ftLignesFilet;               // lignes du fraisage de filet seul
+    QList<QWidget*> m_ftLignesChanfrein;           // chanfrein en tête (extérieur)
+    QComboBox    *m_filNorme         = nullptr;
+    QComboBox    *m_filChoix         = nullptr;
+    QLineEdit    *m_filPas           = nullptr;
+    QCheckBox    *m_filGauche        = nullptr;
+    QButtonGroup *m_filModeGrp       = nullptr;
+    QLineEdit    *m_filNb            = nullptr;
+    QWidget      *m_filNbRow         = nullptr;
+    QLabel       *m_filInfo          = nullptr;
+    QLineEdit    *m_filAvApp         = nullptr;
+    QLineEdit    *m_filChProf        = nullptr;
+    QLineEdit    *m_filChDecal       = nullptr;
+    QLineEdit    *m_filChAv          = nullptr;
+    void          majFiletInfo();
+    // Sommaire : filetage (fraisage de filet) et choix du taraud
+    QWidget      *m_somFilBox        = nullptr;
+    QComboBox    *m_somFilNorme      = nullptr;
+    QComboBox    *m_somFilChoix      = nullptr;
+    QLineEdit    *m_somFilPas        = nullptr;
+    QCheckBox    *m_somFilGauche     = nullptr;
+    QLabel       *m_somFilInfo       = nullptr;
+    QComboBox    *m_somTarNorme      = nullptr;
+    QComboBox    *m_somTarChoix      = nullptr;
 
     // ── Nouveaux contrôles UI contour : plongée + entrée + sortie ──
     QRadioButton *m_cntRbPlongeeG0    = nullptr;

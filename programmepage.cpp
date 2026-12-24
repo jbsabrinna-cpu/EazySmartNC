@@ -7,6 +7,7 @@
 #include <QCryptographicHash>
 #include <QDateTime>
 #include "cycles/usinage3dgenerator.h"
+#include "cycles/fraisagefiletgenerator.h"
 #include "blkmodele3d.h"
 #include "insertnceditor.h"
 #include <algorithm>
@@ -768,6 +769,9 @@ static QJsonObject fraisageTrouToJson(const FraisageTrouData &d)
     o["origineLocal"]=d.origineLocal;
     o["modeFraisage"]=d.modeFraisage; o["modeFin"]=d.modeFin;
     o["descenteFinDirecte"]=d.descenteFinDirecte;
+    o["filNom"]=d.filNom; o["filPas"]=d.filPas; o["filGauche"]=d.filGauche;
+    o["filMode"]=d.filMode; o["filNbFilets"]=d.filNbFilets; o["filAvApproche"]=d.filAvApproche;
+    o["filChProf"]=d.filChProf; o["filChDecal"]=d.filChDecal; o["filChAvance"]=d.filChAvance;
     return o;
 }
 static FraisageTrouData fraisageTrouFromJson(const QJsonObject &o)
@@ -814,6 +818,9 @@ static FraisageTrouData fraisageTrouFromJson(const QJsonObject &o)
     d.origineLocal=o["origineLocal"].toBool();
     d.modeFraisage=o["modeFraisage"].toInt(); d.modeFin=o["modeFin"].toInt();
     d.descenteFinDirecte=o["descenteFinDirecte"].toBool(false);
+    d.filNom=o["filNom"].toString(); d.filPas=o["filPas"].toDouble(1.5); d.filGauche=o["filGauche"].toBool();
+    d.filMode=o["filMode"].toInt(1); d.filNbFilets=o["filNbFilets"].toInt(1); d.filAvApproche=o["filAvApproche"].toDouble();
+    d.filChProf=o["filChProf"].toDouble(); d.filChDecal=o["filChDecal"].toDouble(); d.filChAvance=o["filChAvance"].toDouble();
     return d;
 }
 
@@ -1135,6 +1142,8 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             case BlockType::Contour:        t = b.data["traceSimple"].toBool(false) ? "CONTOUR" : "DETOURAGE"; break;
             case BlockType::PocheContour:   t = "POCHE CONTOUR"; break;
             case BlockType::FraisageTrou:   t = "FRAISAGE TROU"; break;
+            case BlockType::FraisageFilet:    t = "FRAISAGE FILET INT."; break;
+            case BlockType::FraisageFiletExt: t = "FRAISAGE FILET EXT."; break;
             case BlockType::Surfacage:      t = "SURFACAGE"; break;
             case BlockType::Rainure:        t = "RAINURE"; break;
             case BlockType::RainureCirc:    t = "RAINURE CIRC."; break;
@@ -1406,7 +1415,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 if (!td.fichierPoints.isEmpty()) zDep = (td.positionMode == 0 ? td.posZ : zDep);
                 decalerZ(lines, debut, zDep, d.sautBride, d.zEntre);
             }
-        } else if (b.type == BlockType::FraisageTrou) {
+        } else if (estFraisageTrou(b.type)) {
             if (b.data.isEmpty()) { skipNote(b, "aucune donnee"); continue; }
             FraisageTrouData ftd = fraisageTrouFromJson(b.data);
             if (!ftd.approcheLocal)      ftd.approche      = gZApproche;
@@ -1416,8 +1425,13 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
             if (!ftd.zLiaisonLocal)      ftd.zLiaison      = gZLiaison;
             if (!ftd.avanceLiaisonLocal) ftd.avanceLiaison = gAvanceLiaison;
             if (ftd.profondeur <= 0) { skipNote(b, "profondeur nulle"); continue; }
-            FraisageTrouGenerator gen(ftd);
-            lines << gen.generate(b.id);
+            if (estFraisageFilet(b.type)) {
+                FraisageFiletGenerator gen(ftd, b.type == BlockType::FraisageFiletExt);
+                lines << gen.generate(b.id);
+            } else {
+                FraisageTrouGenerator gen(ftd);
+                lines << gen.generate(b.id);
+            }
         } else if (b.type == BlockType::Usinage3D) {
             if (b.data["fichier"].toString().isEmpty() && gModele3D["fichier"].toString().isEmpty()) { skipNote(b, "aucun fichier 3D choisi"); continue; }
             // Origine figée dans le BLK FORM : elle s'impose au bloc
@@ -1654,7 +1668,7 @@ void ProgrammePage::importCadFile(const QString &cadPath)
     // Positions -> bloc (perçage, poches, fraisage de trou)
     if (!pntPath.isEmpty() && m_currentIndex >= 0 && m_currentIndex < m_blocks.size()) {
         BlockData &b = m_blocks[m_currentIndex];
-        if (b.type == BlockType::FraisageTrou) {
+        if (estFraisageTrou(b.type)) {
             FraisageTrouData ftd = b.data.isEmpty() ? FraisageTrouData{} : fraisageTrouFromJson(b.data);
             clearDirectPositionFields(ftd);
             ftd.fichierPoints = pntPath;
@@ -2876,7 +2890,7 @@ void ProgrammePage::setupUi()
         if (m_currentIndex < 0 || m_currentIndex >= m_blocks.size()) return;
         BlockData &b = m_blocks[m_currentIndex];
 
-        if (b.type == BlockType::FraisageTrou) {
+        if (estFraisageTrou(b.type)) {
             // Ouvrir un fichier .pnt existant (potentiellement plusieurs
             // motifs combinés) — réutilisable entre blocs/cycles, comme
             // les .cnt. Le générateur lit directement ce fichier au
@@ -2936,7 +2950,7 @@ void ProgrammePage::setupUi()
         if (m_currentIndex < 0 || m_currentIndex >= m_blocks.size()) return;
         BlockData &b = m_blocks[m_currentIndex];
 
-        if (b.type == BlockType::FraisageTrou) {
+        if (estFraisageTrou(b.type)) {
             // Ouvre l'éditeur de fichier de points (regroupe les 5
             // modèles, entrées combinables à volonté) — c'est LUI qui
             // demande le nom et enregistre le .pnt (bouton "Enregistrer").
@@ -2991,7 +3005,7 @@ void ProgrammePage::setupUi()
         BlockData &b = m_blocks[m_currentIndex];
         if (b.type == BlockType::Contour || b.type == BlockType::PocheContour || b.type == BlockType::BlkForm) return;
         if (path.trimmed().isEmpty()) return;
-        if (b.type != BlockType::FraisageTrou) {
+        if (!estFraisageTrou(b.type)) {
             // Perçages et poches : modifier le .pnt (partagé avec les
             // autres opérations qui l'utilisent)
             PointFile pf;
@@ -3618,7 +3632,34 @@ void ProgrammePage::showHelp(const QString &svgKey)
         else if (animKey.startsWith("posang_")) animKey = "rc_angles";
         else if (animKey == "mode_plongee" || animKey.startsWith("plongee_")) animKey = "rc_usinage";
     }
+    // Fraisage de filet : dessins propres (suffixe _ext pour l'extérieur)
+    if (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()
+        && estFraisageFilet(m_blocks[m_currentIndex].type)) {
+        const bool ext = m_blocks[m_currentIndex].type == BlockType::FraisageFiletExt;
+        static const QHash<QString,QString> versFil = {
+            {"ft_diam_fini", "fil_cotes"}, {"ft_profondeur", "fil_cotes"}, {"diametre", "fil_cotes"},
+            {"profondeur", "fil_cotes"}, {"fraisage_0", "fil_sens_0"}, {"fraisage_1", "fil_sens_1"} };
+        animKey = versFil.value(animKey, animKey);
+        if (animKey.startsWith("fil_") && animKey != "fil_gauche" && animKey != "fil_chanfrein" && ext)
+            animKey += "_ext";
+    }
     static const QHash<QString,QString> tipsSurf = {
+        {"fil_cotes",         "Ø nominal du filetage (M10 → 10), profondeur filetée et pas"},
+        {"fil_cotes_ext",     "Ø nominal du filetage (M10 → 10), longueur filetée et pas"},
+        {"fil_mode_0",        "Fraise à plusieurs filets aussi longue que le filetage : un seul tour d'hélice"},
+        {"fil_mode_0_ext",    "Fraise à plusieurs filets aussi longue que le filetage : un seul tour d'hélice"},
+        {"fil_mode_1",        "Fraise à un filet : une hélice continue sur toute la profondeur"},
+        {"fil_mode_1_ext",    "Fraise à un filet : une hélice continue sur toute la longueur"},
+        {"fil_mode_2",        "Fraise plus courte que le filetage : un tour, on décale du nombre de filets de la fraise, un tour…"},
+        {"fil_mode_2_ext",    "Fraise plus courte que le filetage : un tour, on décale du nombre de filets de la fraise, un tour…"},
+        {"fil_sens_0",        "En avalant (conseillé) : G3, la fraise part du fond et remonte (pas à droite)"},
+        {"fil_sens_1",        "En opposition : G2, la fraise part du haut et descend (pas à droite)"},
+        {"fil_sens_0_ext",    "En avalant (conseillé) : G2, la fraise part du haut et descend (pas à droite)"},
+        {"fil_sens_1_ext",    "En opposition : G3, la fraise part du bas et remonte (pas à droite)"},
+        {"fil_entree",        "Entrée en demi-cercle depuis le centre du trou, sortie de la même façon"},
+        {"fil_entree_ext",    "Entrée en demi-cercle depuis l'extérieur du tenon, sortie de la même façon"},
+        {"fil_gauche",        "Pas à gauche : même trajectoire, mais la fraise monte au lieu de descendre (et inversement)"},
+        {"fil_chanfrein",     "Chanfrein en tête : un tour à cette profondeur, fraise rentrée du décalage vers la pièce. 0 = pas de chanfrein"},
         {"surf_cotes",        "1re cote (X) et 2e cote (Y) depuis le point de départ : le signe donne le sens (+ ou -)"},
         {"surf_profondeur",   "Profondeur à enlever depuis le dessus du brut (mm)"},
         {"surf_passe",        "Profondeur de chaque passe (mm)"},
@@ -3788,7 +3829,7 @@ void ProgrammePage::saveCurrentBlock()
             const QJsonArray ops = Usinage3DGenerator::operations(b.data);
             if (ops.size() == 1) b.name = Usinage3DGenerator::nomBloc(ops[0].toObject());
         }
-    } else if (b.type == BlockType::FraisageTrou) {
+    } else if (estFraisageTrou(b.type)) {
         if (m_editor && m_rightStack && m_rightStack->currentIndex() == 1) {
             FraisageTrouData ftd = m_editor->saveFraisageTrou();
             b.data = depuisEditeur(fraisageTrouToJson(ftd), m_pouceAff, b.data);
@@ -3872,6 +3913,8 @@ void ProgrammePage::loadEncFile(const QString &filePath)
         else if (t=="Contour")       b.type=BlockType::Contour;
         else if (t=="PocheContour")  b.type=BlockType::PocheContour;
         else if (t=="FraisageTrou")  b.type=BlockType::FraisageTrou;
+        else if (t=="FraisageFilet")    b.type=BlockType::FraisageFilet;
+        else if (t=="FraisageFiletExt") b.type=BlockType::FraisageFiletExt;
         else if (t=="Surfacage")     b.type=BlockType::Surfacage;
         else if (t=="Rainure")       b.type=BlockType::Rainure;
         else if (t=="RainureCirc")   b.type=BlockType::RainureCirc;
@@ -4021,6 +4064,8 @@ bool ProgrammePage::saveEncFile(const QString &filePath)
         case BlockType::Contour:        obj["type"]="Contour";       break;
         case BlockType::PocheContour:   obj["type"]="PocheContour";  break;
         case BlockType::FraisageTrou:   obj["type"]="FraisageTrou";  break;
+        case BlockType::FraisageFilet:    obj["type"]="FraisageFilet";    break;
+        case BlockType::FraisageFiletExt: obj["type"]="FraisageFiletExt"; break;
         case BlockType::Surfacage:      obj["type"]="Surfacage";     break;
         case BlockType::Rainure:        obj["type"]="Rainure";       break;
         case BlockType::RainureCirc:    obj["type"]="RainureCirc";   break;
@@ -4421,10 +4466,11 @@ void ProgrammePage::showBlockInEditor(int index)
                                  || b.type==BlockType::Pointage
                                  || b.type==BlockType::Taraudage
                                  || b.type==BlockType::Alesage);
-        const bool isFraisageTrou = (b.type == BlockType::FraisageTrou);
+        const bool isFraisageTrou = estFraisageTrou(b.type);
         if (isFraisageTrou) {
             FraisageTrouData ftd = b.data.isEmpty() ? FraisageTrouData{} : fraisageTrouFromJson(b.data);
             m_editor->setBlockMode(UnitEditor::FraisageTrou);
+            m_editor->setFiletMode(estFraisageFilet(b.type) ? (b.type == BlockType::FraisageFiletExt ? 2 : 1) : 0);
             m_editor->loadFraisageTrou(pourEditeur(ftd));
         } else if (isTrouType) {
             CrashHandler::log("Percage/Trou: load...");
@@ -4490,7 +4536,7 @@ void ProgrammePage::showBlockInEditor(int index)
                                       || bw.type==BlockType::Pointage
                                       || bw.type==BlockType::Taraudage
                                       || bw.type==BlockType::Alesage);
-            const bool isFraisageTrou2 = (bw.type == BlockType::FraisageTrou);
+            const bool isFraisageTrou2 = estFraisageTrou(bw.type);
             if (isFraisageTrou2)
                 bw.data = depuisEditeur(fraisageTrouToJson(m_editor->saveFraisageTrou()), m_pouceAff, bw.data);
             else if (isTrouType2)
@@ -4597,6 +4643,19 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
                       .arg(b.data["diametreFini"].toDouble(),0,'f',1)
                       .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Fraisage trou%2").arg(num, dim);
+    }
+    case BlockType::FraisageFilet:
+    case BlockType::FraisageFiletExt: {
+        QString dim;
+        if (!b.data.isEmpty()) {
+            const QString nom = b.data["filNom"].toString().trimmed();
+            dim = "  " + (nom.isEmpty() ? QString::fromUtf8("Ø%1×%2").arg(b.data["diametreFini"].toDouble(),0,'f',1)
+                                                                      .arg(b.data["filPas"].toDouble(1.5))
+                                        : nom)
+                + QString("  Z%1").arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
+        }
+        return QString("%1  %2%3").arg(num, b.type == BlockType::FraisageFiletExt
+                                             ? QString::fromUtf8("Filet ext.") : QString::fromUtf8("Filet int."), dim);
     }
     case BlockType::Percage:
     case BlockType::Trou: {
@@ -4975,6 +5034,19 @@ void ProgrammePage::insertPocheCirc()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::PocheCirc;      b.name="Poche circ.";    addBlock(b); }
 void ProgrammePage::insertFraisageTrou()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::FraisageTrou;   b.name="Fraisage trou";  addBlock(b); }
+void ProgrammePage::insertFraisageFilet(bool exterieur)
+{
+    BlockData b; b.id=m_nextId++;
+    b.type = exterieur ? BlockType::FraisageFiletExt : BlockType::FraisageFilet;
+    b.name = exterieur ? QString::fromUtf8("Filet ext.") : QString::fromUtf8("Filet int.");
+    // Valeurs de départ : M10, une hélice continue, en avalant
+    FraisageTrouData d;
+    d.diametreFini = 10.0; d.filNom = "M10"; d.filPas = 1.5; d.profondeur = 12.0;
+    d.filMode = 1; d.filNbFilets = 1; d.modeFraisage = 0; d.modeFin = 0;
+    d.avanceVal = 0.05; d.avanceMode = 2; d.descenteVal = 500; d.descenteMode = 0;
+    b.data = fraisageTrouToJson(d);
+    addBlock(b);
+}
 void ProgrammePage::insertPercage()
 { BlockData b; b.id=m_nextId++; b.type=BlockType::Percage;        b.name="Percage";         reprendrePositionsTrous(b); addBlock(b); }
 void ProgrammePage::insertPercageDebourr()

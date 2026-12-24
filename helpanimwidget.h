@@ -71,6 +71,7 @@ private:
     void sceneRainure(QPainter &p, double t, const QString &key);
     void sceneRainureCirc(QPainter &p, double t, const QString &key);
     void sceneHauteurs(QPainter &p, double t, const QString &key);
+    void sceneFiletage(QPainter &p, double t, const QString &key);
 
     // Outils de dessin
     static void drawMatiere(QPainter &p, const QRectF &r);

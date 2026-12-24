@@ -119,6 +119,7 @@ bool HelpAnimWidget::sceneDessinee(const QString &key)
         "h_approche", "h_saut_abs", "h_saut_inc", "h_saut_max", "h_liaison", "liaison_entre",
         "h_retour", "h_repos"
     };
+    if (key.startsWith("fil_")) return true;
     return keys.contains(key);
 }
 
@@ -224,6 +225,7 @@ void HelpAnimWidget::paintEvent(QPaintEvent *)
     else if (m_key == "surep_lat_circ")   sceneSurepLatCirc(p, t);
     else if (m_key.startsWith("rain_"))    sceneRainure(p, t, m_key);
     else if (m_key.startsWith("rc_"))      sceneRainureCirc(p, t, m_key);
+    else if (m_key.startsWith("fil_"))     sceneFiletage(p, t, m_key);
     else if (m_key.startsWith("h_") || m_key == "liaison_entre") sceneHauteurs(p, t, m_key);
     else if (m_key == "surf_cotes")        sceneSurfCotes(p, t);
     else if (m_key == "surf_profondeur")   sceneSurfPasses(p, t, false);
@@ -1894,4 +1896,244 @@ void HelpAnimWidget::sceneHauteurs(QPainter &p, double t, const QString &k)
     p.drawRect(QRectF(bout.x() - 5, bout.y() - 52, 10, 22));
     p.restore();
     texteFond(p, QPointF(200, 272), legende, kCote, false, Qt::AlignHCenter);
+}
+
+// ═════════════════════════════════════════════════════════════
+//  FRAISAGE DE FILET (cycles 262 / 267) — 24/12/2026
+//  Clés : fil_cotes, fil_mode_0/1/2, fil_sens_0/1, fil_entree,
+//  fil_gauche, fil_chanfrein ; suffixe « _ext » = filetage extérieur
+// ═════════════════════════════════════════════════════════════
+void HelpAnimWidget::sceneFiletage(QPainter &p, double t, const QString &key)
+{
+    const bool ext = key.endsWith("_ext");
+    const QString k = ext ? key.left(key.size() - 4) : key;
+    const double cx = 200, yTop = 95, yBas = 215, yPied = 250;   // yBas = fond du filet
+    const double rN = 52, hf = 7, pas = 15;                     // rayon nominal, hauteur de filet, pas (px)
+
+    // Profil en dents de scie d'un flanc : x(y) entre rN-hf et rN
+    auto flanc = [&](double y) {
+        const double u = std::fmod(y - yTop + 1000 * pas, pas) / pas;   // 0..1
+        return rN - hf * (u < 0.5 ? u * 2 : (1 - u) * 2);
+    };
+    // Coupe : pièce avec trou taraudé (intérieur) ou tenon fileté (extérieur)
+    auto coupe = [&]() {
+        QPainterPath m;
+        if (!ext) {
+            m.addRect(QRectF(40, yTop, 320, yPied - yTop));
+            QPainterPath trou;
+            trou.moveTo(cx - rN, yTop - 1);
+            for (double y = yTop; y <= yBas; y += 1) trou.lineTo(cx - flanc(y), y);
+            trou.lineTo(cx - rN + hf, yBas + 14);
+            trou.lineTo(cx + rN - hf, yBas + 14);
+            for (double y = yBas; y >= yTop; y -= 1) trou.lineTo(cx + flanc(y), y);
+            trou.lineTo(cx + rN, yTop - 1);
+            trou.closeSubpath();
+            m = m.subtracted(trou);
+        } else {
+            m.addRect(QRectF(40, yBas, 320, yPied - yBas));
+            QPainterPath t2;
+            t2.moveTo(cx - rN, yTop);
+            t2.lineTo(cx + rN, yTop);
+            for (double y = yTop; y <= yBas; y += 1) t2.lineTo(cx + flanc(y), y);
+            for (double y = yBas; y >= yTop; y -= 1) t2.lineTo(cx - flanc(y), y);
+            t2.closeSubpath();
+            m = m.united(t2);
+        }
+        drawMatierePath(p, m);
+    };
+    // Fraise à fileter vue de côté : col + n dents, pointe (filet du bas) à y
+    auto fraise = [&](double x, double y, int n, double rT) {
+        p.save();
+        p.setPen(QPen(QColor(0x60, 0x60, 0x60), 1.0)); p.setBrush(kQueue);
+        p.drawRect(QRectF(x - rT * 0.45, y - n * pas - 90, rT * 0.9, 90));
+        QPainterPath d;
+        const double y0 = y - n * pas;
+        d.moveTo(x - rT * 0.55, y0);
+        d.lineTo(x + rT * 0.55, y0);
+        for (int i = 0; i < n; ++i) { d.lineTo(x + rT, y0 + pas * (i + 0.5)); d.lineTo(x + rT * 0.55, y0 + pas * (i + 1)); }
+        d.lineTo(x - rT * 0.55, y);
+        for (int i = n - 1; i >= 0; --i) { d.lineTo(x - rT, y0 + pas * (i + 0.5)); d.lineTo(x - rT * 0.55, y0 + pas * i); }
+        d.closeSubpath();
+        p.setPen(QPen(kOutilB, 1.2)); p.setBrush(kOutil);
+        p.drawPath(d);
+        p.restore();
+    };
+    auto legende = [&](const QString &txt) { texteFond(p, QPointF(200, 268), txt, kCote, false, Qt::AlignHCenter); };
+
+    if (k == "fil_cotes") {
+        drawTitre(p, ext ? QString::fromUtf8("Filet extérieur : Ø, profondeur, pas")
+                         : QString::fromUtf8("Filet intérieur : Ø, profondeur, pas"));
+        coupe();
+        const int act = qBound(0, int(std::fmod(t, 1.0) * 3), 2);
+        const double yD = yTop - 18;
+        drawCote(p, QPointF(cx - rN, yD), QPointF(cx + rN, yD), QString::fromUtf8("Ø nominal"), act == 0, false);
+        p.setPen(QPen(kCote, 0.8, Qt::DashLine));
+        p.drawLine(QPointF(cx - rN, yD + 4), QPointF(cx - rN, yTop)); p.drawLine(QPointF(cx + rN, yD + 4), QPointF(cx + rN, yTop));
+        drawCote(p, QPointF(cx + rN + 70, yTop), QPointF(cx + rN + 70, yBas), QString::fromUtf8("profondeur"), act == 1);
+        p.setPen(QPen(kCote, 0.8, Qt::DashLine));
+        p.drawLine(QPointF(cx + rN, yBas), QPointF(cx + rN + 76, yBas));
+        const double yp = yTop + pas * 3.5;
+        const double xp = ext ? cx - rN - 22 : cx - rN - 22;
+        drawCote(p, QPointF(xp, yp), QPointF(xp, yp + pas), QString::fromUtf8("pas"), act == 2, false);
+        p.setPen(QPen(kCote, 0.8, Qt::DashLine));
+        p.drawLine(QPointF(xp, yp), QPointF(cx - rN, yp)); p.drawLine(QPointF(xp, yp + pas), QPointF(cx - rN, yp + pas));
+        legende(ext ? QString::fromUtf8("Ø nominal = Ø extérieur de la vis (M10 → 10)")
+                    : QString::fromUtf8("Ø nominal = Ø de la vis (M10 → 10), pas le Ø de perçage"));
+        return;
+    }
+    if (k.startsWith("fil_mode_")) {
+        const int m = qBound(0, k.mid(9, 1).toInt(), 2);
+        drawTitre(p, m == 0 ? QString::fromUtf8("Fraise multi-filets longue : un seul tour")
+                   : m == 1 ? QString::fromUtf8("Fraise à 1 filet : hélice sur toute la profondeur")
+                            : QString::fromUtf8("Fraise multi-filets courte : tours décalés"));
+        coupe();
+        const int nDents = m == 1 ? 1 : m == 0 ? 8 : 3;
+        const double rT = 22;
+        const double prof = yBas - yTop;                         // 8 pas
+        // trajectoire vue de côté : sinus (projection du tour) qui monte
+        const double rTraj = ext ? rN + rT - hf : rN - rT + hf * 0.2;
+        int nT; QVector<double> debuts;                          // y pointe au début de chaque tour
+        if (m == 1) { nT = int(prof / pas); debuts << yBas; }
+        else if (m == 0) { nT = 1; debuts << yBas; }
+        else { nT = 1; for (double y = yBas; y > yTop - 1; y -= nDents * pas) debuts << y; }
+        const double u = std::fmod(t, 1.0);
+        const int nb = debuts.size();
+        const int iT = qBound(0, int(u * nb), nb - 1);
+        const double v = u * nb - iT;                            // avance dans ce tour
+        const double ang = v * nT * 2 * M_PI;
+        const double x = cx + rTraj * std::cos(ang);
+        const double y = debuts[iT] - v * nT * pas;
+        // traces
+        p.save(); p.setPen(QPen(kAvance, 1.3));
+        for (int i = 0; i <= iT; ++i) {
+            QPainterPath tr;
+            const double vv = (i < iT) ? 1.0 : v;
+            const int N = std::max(2, int(60 * nT * vv));
+            for (int s = 0; s <= N; ++s) {
+                const double w = vv * s / N;
+                const QPointF q(cx + rTraj * std::cos(w * nT * 2 * M_PI), debuts[i] - w * nT * pas);
+                if (s == 0) tr.moveTo(q); else tr.lineTo(q);
+            }
+            p.drawPath(tr);
+        }
+        p.restore();
+        if (ext && std::sin(ang) > 0) {                          // fraise derrière le tenon : le tenon la cache
+            fraise(x, y, nDents, rT);
+            coupe();
+        } else fraise(x, y, nDents, rT);
+        legende(m == 1 ? QString::fromUtf8("La fraise monte d'un pas à chaque tour, sans s'arrêter")
+              : m == 0 ? QString::fromUtf8("Toutes les dents coupent ensemble : un tour suffit")
+                       : QString::fromUtf8("Un tour, on monte du nombre de filets de la fraise, un tour…"));
+        return;
+    }
+    if (k.startsWith("fil_sens_") || k == "fil_entree") {
+        // Vue de dessus
+        const QPointF c(140, 150);
+        const double R = ext ? 70 : 80, rT = ext ? 16 : 18;
+        if (!ext) {
+            drawMatiere(p, QRectF(30, 40, 230, 220));
+            p.setPen(QPen(kBord, 1.2)); p.setBrush(kFace);
+            p.drawEllipse(c, R, R);
+        } else {
+            p.save(); p.setPen(QPen(kBord, 1.2)); p.setBrush(kFace);
+            p.drawRect(QRectF(30, 40, 240, 220)); p.restore();
+            QPainterPath tn; tn.addEllipse(c, R, R);
+            drawMatierePath(p, tn);
+        }
+        const double rTraj = ext ? R + rT : R - rT;
+        const bool avalant = k == "fil_entree" || k.endsWith("_0");
+        const bool g3 = ext ? !avalant : avalant;                 // G3 = sens trigo (anti-horaire)
+        const double sg = g3 ? 1.0 : -1.0;                        // + = anti-horaire à l'écran
+        // chemin : entrée en demi-cercle, un tour, sortie
+        QPainterPath ch;
+        const QPointF P(c.x() + rTraj, c.y());
+        if (!ext) {
+            ch.moveTo(c);
+            const QRectF ra(c.x(), c.y() - rTraj / 2, rTraj, rTraj);
+            ch.arcTo(ra, 180, sg * 180);
+        } else {
+            const double ra = 22;
+            ch.moveTo(QPointF(P.x() + 2 * ra, c.y()));
+            ch.arcTo(QRectF(P.x(), c.y() - ra, 2 * ra, 2 * ra), 0, -sg * 180);
+        }
+        ch.arcTo(QRectF(c.x() - rTraj, c.y() - rTraj, 2 * rTraj, 2 * rTraj), 0, sg * 360);
+        if (!ext) ch.arcTo(QRectF(c.x(), c.y() - rTraj / 2, rTraj, rTraj), 0, sg * 180);
+        else      { const double ra = 22; ch.arcTo(QRectF(P.x(), c.y() - ra, 2 * ra, 2 * ra), 180, -sg * 180); }
+        const double u = seg(t, 0.03, 0.95);
+        p.setPen(QPen(kAvance, 1.6)); p.setBrush(Qt::NoBrush);
+        p.drawPath(cheminPartiel(ch, u, 240));
+        drawOutilDessus(p, ch.pointAtPercent(qBound(0.0, u, 1.0)), rT, t * 3600);
+        p.setPen(QPen(kCote, 1)); p.drawLine(c + QPointF(-6, 0), c + QPointF(6, 0)); p.drawLine(c + QPointF(0, -6), c + QPointF(0, 6));
+        // texte à droite
+        const bool monte = g3;                                    // pas à droite
+        if (k == "fil_entree") {
+            drawTitre(p, QString::fromUtf8("Entrée et sortie en demi-cercle"));
+            texteFond(p, QPointF(285, 110), ext ? QString::fromUtf8("Départ dehors,") : QString::fromUtf8("Départ au centre,"), kCote, false);
+            texteFond(p, QPointF(285, 128), QString::fromUtf8("arrivée en douceur"), kCote, false);
+            texteFond(p, QPointF(285, 146), QString::fromUtf8("sur le filet"), kCote, false);
+            texteFond(p, QPointF(285, 176), QString::fromUtf8("Avance d'entrée :"), kActif, true);
+            texteFond(p, QPointF(285, 194), QString::fromUtf8("vide = avance"), kActif, false);
+            texteFond(p, QPointF(285, 210), QString::fromUtf8("de fraisage"), kActif, false);
+            legende(QString::fromUtf8("La sortie refait un demi-cercle avant de remonter"));
+        } else {
+            drawTitre(p, avalant ? QString::fromUtf8("En avalant") : QString::fromUtf8("En opposition"));
+            texteFond(p, QPointF(290, 110), g3 ? "G3" : "G2", kActif, true);
+            texteFond(p, QPointF(290, 130), g3 ? QString::fromUtf8("sens trigo") : QString::fromUtf8("sens horaire"), kCote, false);
+            const QPointF a(330, monte ? 200 : 160), b(330, monte ? 160 : 200);
+            drawFleche(p, a, b, kRapide);
+            texteFond(p, QPointF(345, 180), monte ? QString::fromUtf8("monte") : QString::fromUtf8("descend"), kRapide, true);
+            legende(monte ? QString::fromUtf8("Pas à droite : la fraise part du fond et remonte")
+                          : QString::fromUtf8("Pas à droite : la fraise part du haut et descend au fond"));
+        }
+        return;
+    }
+    if (k == "fil_gauche") {
+        drawTitre(p, QString::fromUtf8("Pas à droite / pas à gauche"));
+        auto vis = [&](double x, bool gauche, bool actif) {
+            p.save();
+            p.setPen(QPen(actif ? kActif : kBord, actif ? 2 : 1.2)); p.setBrush(kFace);
+            p.drawRect(QRectF(x - 30, 70, 60, 150));
+            p.setClipRect(QRectF(x - 30, 70, 60, 150));
+            p.setPen(QPen(kBord, 1.4));
+            for (double y = 60; y < 240; y += 14)
+                p.drawLine(QPointF(x - 30, gauche ? y : y + 8), QPointF(x + 30, gauche ? y + 8 : y));   // à droite : « / »
+            p.restore();
+            texteFond(p, QPointF(x, 236), gauche ? QString::fromUtf8("à gauche") : QString::fromUtf8("à droite"),
+                      actif ? kActif : kCote, actif, Qt::AlignHCenter);
+        };
+        const bool g = std::fmod(t, 1.0) >= 0.5;
+        vis(130, false, !g);
+        vis(270, true, g);
+        legende(QString::fromUtf8("À gauche : la fraise monte au lieu de descendre"));
+        return;
+    }
+    if (k == "fil_chanfrein") {
+        drawTitre(p, QString::fromUtf8("Chanfrein en tête (filet extérieur)"));
+        // tenon avec chanfrein en haut
+        QPainterPath tn;
+        const double ch = 22;
+        tn.moveTo(cx - rN + ch, yTop); tn.lineTo(cx + rN - ch, yTop); tn.lineTo(cx + rN, yTop + ch);
+        tn.lineTo(cx + rN, yBas); tn.lineTo(360, yBas); tn.lineTo(360, yPied); tn.lineTo(40, yPied); tn.lineTo(40, yBas);
+        tn.lineTo(cx - rN, yBas); tn.lineTo(cx - rN, yTop + ch); tn.closeSubpath();
+        drawMatierePath(p, tn);
+        // fraise avec arête de chanfrein, pointe à yTop + ch
+        // fraise : arête à 45° posée sur le chanfrein du tenon, arrive de la droite
+        const double dx = 30 - 30 * seg(std::fmod(t, 1.0), 0.05, 0.35);
+        const double xa = cx + rN - ch + dx;                       // haut de l'arête
+        p.save(); p.setPen(QPen(QColor(0x60, 0x60, 0x60), 1.0)); p.setBrush(kQueue);
+        p.drawRect(QRectF(xa + ch, yTop - 90, 34, 70)); p.restore();
+        p.save(); p.setPen(QPen(kOutilB, 1.2)); p.setBrush(kOutil);
+        QPolygonF f; f << QPointF(xa, yTop) << QPointF(xa + ch, yTop + ch) << QPointF(xa + ch + 44, yTop + ch)
+                       << QPointF(xa + ch + 44, yTop - 20) << QPointF(xa, yTop - 20);
+        p.drawPolygon(f); p.restore();
+        const bool a1 = std::fmod(t, 1.0) < 0.6;
+        drawCote(p, QPointF(cx + rN + 110, yTop), QPointF(cx + rN + 110, yTop + ch), QString::fromUtf8("profondeur"), a1);
+        p.setPen(QPen(kCote, 0.8, Qt::DashLine));
+        p.drawLine(QPointF(cx + rN - 4, yTop), QPointF(cx + rN + 116, yTop));
+        drawCote(p, QPointF(cx + rN, yTop - 40), QPointF(cx + rN - ch, yTop - 40), QString::fromUtf8("décalage"), !a1, false);
+        p.setPen(QPen(kCote, 0.8, Qt::DashLine));
+        p.drawLine(QPointF(cx + rN, yTop - 44), QPointF(cx + rN, yBas)); p.drawLine(QPointF(cx + rN - ch, yTop - 44), QPointF(cx + rN - ch, yTop));
+        legende(QString::fromUtf8("Un tour à cette profondeur, la fraise rentrée du décalage vers la pièce"));
+        return;
+    }
 }

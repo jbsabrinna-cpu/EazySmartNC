@@ -496,6 +496,7 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
         nom->setStyleSheet("background:#FFFFFF;color:#204060;font-weight:bold;font-size:12pt;"
                            "border:1px solid #909090;border-radius:3px;padding:2px 6px;");
         auto *bTab = new QPushButton("Tableau outils…");
+        poserLogoTableauOutil(bTab);
         bTab->setMinimumHeight(32);
         h->addWidget(t); h->addWidget(nom, 1); h->addWidget(bTab);
         f->addRow(lib, w);

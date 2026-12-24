@@ -2278,6 +2278,8 @@ void MainWindow::setupSoftkeys()
         lay->removeWidget(ui->sk_tbl_0);
         lay->insertWidget(lay->indexOf(ui->sk_quit_0), ui->sk_tbl_0);
     }
+    poserLogoTableauOutil(ui->sk_tbl_0);
+    poserLogoTableauOutil(ui->sk_exec_tableau);
     connect(ui->sk_tbl_0, &QToolButton::clicked, this, [this](){
         // Tableau outil depuis Mode Manuel — pas de callback UnitEditor
         // On ouvre juste pour consulter/modifier les offsets
@@ -2351,9 +2353,8 @@ void MainWindow::setupSoftkeys()
         skTab->setSizePolicy(ui->sk_enregistrer_1->sizePolicy());
         skTab->setMinimumWidth(ui->sk_enregistrer_1->minimumWidth());
         skTab->setMaximumWidth(ui->sk_enregistrer_1->maximumWidth());
-        skTab->setText(QString::fromUtf8("Tableau\nOutil"));
-        skTab->setToolButtonStyle(Qt::ToolButtonTextOnly);
         skTab->setAutoRaise(true);
+        poserLogoTableauOutil(skTab);
         if (auto *lay = qobject_cast<QBoxLayout*>(ui->sk_enregistrer_1->parentWidget()->layout()))
             lay->insertWidget(lay->indexOf(m_skGenerer) + 1, skTab);
         connect(skTab, &QToolButton::clicked, this, [this](){
@@ -3332,6 +3333,10 @@ void MainWindow::onUnitEditorSoftkeyContext(
                 label += "\n" + activeValue;
             btn->setText(label);
         }
+        if (ctx == UnitEditor::SK_TOOL) {                       // « Sélectionner dans tableau »
+            poserLogoTableauOutil(btn);
+            btn->setText(labels[i].simplified());
+        }
 
         btn->setStyleSheet(isActive ?
                                "QToolButton {"
@@ -3860,12 +3865,22 @@ void MainWindow::setupProgSoftkeys()
     // ── Page FILETAGE (taraudage) ─────────────────────────────
     auto *pgFil = makeSKPage(stack, {
                                      {":/unit/filetage avec foret fileter.png", "Taraudage"},
+                                     {":/unit/filetage avec fraise a fileter.png", QString::fromUtf8("Filetage intérieur à la fraise à fileter")},
+                                     {":/unit/filetage exterieur.png", QString::fromUtf8("Filetage extérieur à la fraise à fileter")},
                                      }, btns, m_programmePage);
     m_skIdx_filetage = stack->indexOf(pgFil);
     addBack(pgFil, true);
     connect(btns[0], &QToolButton::clicked, this, [this]{
         m_navHistory.clear(); showProgPage(0);
         m_programmePage->insertTaraudage();
+    });
+    connect(btns[1], &QToolButton::clicked, this, [this]{
+        m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertFraisageFilet(false);
+    });
+    connect(btns[2], &QToolButton::clicked, this, [this]{
+        m_navHistory.clear(); showProgPage(0);
+        m_programmePage->insertFraisageFilet(true);
     });
 }
 

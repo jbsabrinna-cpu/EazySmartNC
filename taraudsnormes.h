@@ -12,6 +12,8 @@
 #include <QVector>
 #include <QRegularExpression>
 #include "translator.h"
+#include <QComboBox>
+#include <QHash>
 
 namespace Tarauds {
 
@@ -133,6 +135,67 @@ inline QString texte(const Taraud &t)
         return trf(QString::fromUtf8("%1  —  %2 filets/pouce (%3 mm)"))
             .arg(t.nom).arg(t.tpi).arg(QString::number(t.pasMm, 'f', 4).remove(QRegularExpression("0+$")));
     return trf(QString::fromUtf8("%1  —  pas %2 mm")).arg(t.nom).arg(t.pasMm);
+}
+
+// Ø nominal (mm) d'un filetage normalisé — pour le fraisage de filet.
+//  M / MF : le nombre après M · #n : (0,060 + 0,013 n) pouce
+//  UNC / UNF / UNEF / BSW / BSF : la fraction en pouces
+//  G / Rc, NPT / NPS, Pg : Ø extérieur des tables
+inline double fractionPouces(QString t)
+{
+    t = t.trimmed();
+    double v = 0.0;
+    for (const QString &p : t.split(' ', Qt::SkipEmptyParts)) {
+        if (p.contains('/')) {
+            const QStringList f = p.split('/');
+            if (f.size() == 2 && f[1].toDouble() > 0) v += f[0].toDouble() / f[1].toDouble();
+        } else v += p.toDouble();
+    }
+    return v;
+}
+inline double diametreMm(const Taraud &t)
+{
+    const QString n = t.nom.trimmed();
+    if (n.startsWith('M')) {
+        QString c; for (int i = 1; i < n.size() && (n[i].isDigit() || n[i] == '.'); ++i) c += n[i];
+        return c.toDouble();
+    }
+    if (n.startsWith('#')) {
+        QString c; for (int i = 1; i < n.size() && n[i].isDigit(); ++i) c += n[i];
+        return (0.060 + 0.013 * c.toInt()) * 25.4;
+    }
+    static const QHash<QString, double> gaz = {        // G / Rc (ISO 228 / ISO 7), mm
+        {"1/16", 7.723}, {"1/8", 9.728}, {"1/4", 13.157}, {"3/8", 16.662}, {"1/2", 20.955}, {"5/8", 22.911},
+        {"3/4", 26.441}, {"7/8", 30.201}, {"1", 33.249}, {"1 1/4", 41.910}, {"1 1/2", 47.803}, {"2", 59.614} };
+    static const QHash<QString, double> npt = {        // NPT / NPS : Ø extérieur du tube, pouces
+        {"1/16", 0.3125}, {"1/8", 0.405}, {"1/4", 0.540}, {"3/8", 0.675}, {"1/2", 0.840}, {"3/4", 1.050},
+        {"1", 1.315}, {"1 1/4", 1.660}, {"1 1/2", 1.900}, {"2", 2.375} };
+    static const QHash<QString, double> pg = {
+        {"Pg7", 12.5}, {"Pg9", 15.2}, {"Pg11", 18.6}, {"Pg13.5", 20.4}, {"Pg16", 22.5},
+        {"Pg21", 28.3}, {"Pg29", 37.0}, {"Pg36", 47.0}, {"Pg42", 54.0}, {"Pg48", 59.3} };
+    if (n.startsWith("G ")) return gaz.value(n.mid(2).trimmed());
+    if (n.startsWith("Rc ")) return gaz.value(n.mid(3).trimmed());
+    if (n.endsWith("NPT") || n.endsWith("NPS")) return npt.value(n.left(n.size() - 3).trimmed()) * 25.4;
+    if (n.startsWith("Pg")) return pg.value(n);
+    QString taille = n.contains('-') ? n.section('-', 0, 0) : n.section(' ', 0, -2);
+    return fractionPouces(taille) * 25.4;
+}
+
+// Remplit une liste avec les filetages d'une norme (+ « Pas libre » à la fin).
+//  donnée = pas en mm, UserRole+1 = nom, UserRole+2 = Ø nominal en mm
+inline void remplirCombo(QComboBox *cb, int iNorme)
+{
+    if (!cb) return;
+    const QSignalBlocker b(cb);
+    cb->clear();
+    const auto &n = normes();
+    if (iNorme >= 0 && iNorme < n.size())
+        for (const auto &t : n[iNorme].tarauds) {
+            cb->addItem(texte(t), t.pasMm);
+            cb->setItemData(cb->count() - 1, t.nom, Qt::UserRole + 1);
+            cb->setItemData(cb->count() - 1, diametreMm(t), Qt::UserRole + 2);
+        }
+    cb->addItem(trf(QString::fromUtf8("Pas libre (pas fin…)")), 0.0);
 }
 
 } // namespace Tarauds

@@ -581,6 +581,7 @@ void UnitEditor::setBlockMode(BlockMode mode)
     refreshPmTabIndexes();
     if (m_blockMode == mode) return;
     m_blockMode = mode;
+    if (mode != FraisageTrou && m_filetMode) setFiletMode(0);
     majAlerteFraisageTrou();
 
     const bool isPocheVariant = (mode == Poche || mode == PocheRect || mode == PocheCirc);
@@ -2522,6 +2523,29 @@ void UnitEditor::majAlerteFraisageTrou()
     }
 
     auto val = [](QLineEdit *le) { return le ? le->text().replace(',', '.').toDouble() : 0.0; };
+    if (m_filetMode) {                     // fraisage de filet : contrôles propres (fraise, pas)
+        QStringList msgs;
+        const double D = val(m_ftDiamFini);
+        QString tRef = ui->editSomT ? ui->editSomT->text().trimmed() : QString();
+        if (tRef.startsWith('T', Qt::CaseInsensitive)) tRef = tRef.mid(1);
+        bool ok = false;
+        const int ti = tRef.toInt(&ok);
+        const ToolData *td = (ok && ti > 0) ? ToolDatabase::instance().toolByT(ti) : nullptr;
+        if (ok && ti > 0 && (!td || td->Routil <= 0))
+            msgs << trf("Outil T%1 sans diamètre dans la table : le filetage ne peut pas être calculé").arg(ti);
+        else if (td && m_filetMode == 1 && D > 0 && 2.0 * Unites::aff(td->Routil) >= D - 1e-3)
+            msgs << trf("Fraise trop grosse : Ø%1 pour un filetage de Ø%2.")
+                        .arg(2.0 * Unites::aff(td->Routil), 0, 'f', 2).arg(D, 0, 'f', 2);
+        if (td && td->toolType != ToolData::FraiseFileter && td->Routil > 0)
+            msgs << trf("T%1 n'est pas une fraise à fileter dans le tableau d'outils").arg(ti);
+        if (msgs.isEmpty()) m_ftAlerte->setVisible(false);
+        else {
+            const QString ico = QString(QChar(0x26A0)) + " ";
+            m_ftAlerte->setText(ico + msgs.join("\n" + ico));
+            m_ftAlerte->setVisible(true);
+        }
+        return;
+    }
     const double dFini   = val(m_ftDiamFini);
     const double dAvant  = val(m_ftDiamAvant);
     const double surep   = val(m_ftSurepLat);
@@ -4176,10 +4200,128 @@ void UnitEditor::setupFraisageTrouTab()
     form->addRow("Ø avant-trou",   m_ftDiamAvant);
     form->addRow("Profondeur",     m_ftProfondeur);
     form->addRow("Pas hélicoïdal", m_ftPasHelic);
+    m_ftForm = form;
+    m_ftLignesTrou << m_ftDiamAvant << m_ftPasHelic;
 
-    form->addRow(sepLine());
+    // ── FILETAGE (blocs Fraisage de filet, façon TNC 262 / 267) ──
+    {
+        auto *sep = sepLine(); auto *tit = secLabel("FILETAGE");
+        form->addRow(sep); form->addRow(tit);
+        m_filNorme = new QComboBox;
+        for (const auto &n : Tarauds::normes()) m_filNorme->addItem(trf(n.titre), n.code);
+        m_filChoix = new QComboBox;
+        m_filChoix->setMaxVisibleItems(20);
+        m_filChoix->setProperty("uniteFixe", true);
+        Tarauds::remplirCombo(m_filChoix, 0);
+        m_filPas = new QLineEdit("1.5"); m_filPas->setPlaceholderText("mm");
+        m_filPas->setProperty("uniteFixe", true);        // le pas reste en mm (pouce : 25,4 / filets)
+        m_filGauche = new QCheckBox(QString::fromUtf8("Pas à gauche"));
+        auto *pasRow = new QWidget;
+        {   auto *h = new QHBoxLayout(pasRow); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(8);
+            h->addWidget(m_filPas, 1); h->addWidget(m_filGauche); }
+        form->addRow(QString::fromUtf8("Norme"), m_filNorme);
+        form->addRow(QString::fromUtf8("Filetage"), m_filChoix);
+        form->addRow(QString::fromUtf8("Pas du filetage"), pasRow);
+
+        // Quelle fraise : décide du nombre de tours (Q355 de la TNC)
+        auto *modeW = new QWidget;
+        auto *mv = new QVBoxLayout(modeW); mv->setContentsMargins(0, 0, 0, 0); mv->setSpacing(4);
+        m_filModeGrp = new QButtonGroup(this);
+        const struct { int id; const char *txt; } modes[] = {
+            {1, "Fraise à 1 filet : une hélice sur toute la profondeur"},
+            {0, "Fraise à plusieurs filets, aussi longue que le filetage : un seul tour"},
+            {2, "Fraise à plusieurs filets, plus courte : un tour, on remonte, un tour…"} };
+        for (const auto &m : modes) {
+            auto *rb = makeRb(QString::fromUtf8(m.txt));
+            rb->setStyleSheet(rbStyle + "QRadioButton{font-size:13px;padding:5px 10px;}");
+            m_filModeGrp->addButton(rb, m.id);
+            mv->addWidget(rb);
+            installFieldHelp(rb, QString("fil_mode_%1").arg(m.id));
+        }
+        m_filModeGrp->button(1)->setChecked(true);
+        form->addRow(QString::fromUtf8("Fraise à fileter"), modeW);
+        m_filNb = new QLineEdit("3");
+        m_filNb->setPlaceholderText(QString::fromUtf8("nombre de filets sur la fraise"));
+        form->addRow(QString::fromUtf8("Filets de la fraise"), m_filNb);
+        m_filInfo = new QLabel;
+        m_filInfo->setWordWrap(true);
+        m_filInfo->setStyleSheet("color:#2a5a9a;font-size:12px;");
+        form->addRow(m_filInfo);
+        m_filAvApp = new QLineEdit;
+        m_filAvApp->setPlaceholderText(QString::fromUtf8("mm/min — vide = avance de fraisage"));
+        form->addRow(QString::fromUtf8("Avance d'entrée en arc"), m_filAvApp);
+        m_ftLignesFilet << sep << tit << m_filNorme << m_filChoix << pasRow << modeW << m_filNb << m_filInfo << m_filAvApp;
+
+        // Chanfrein en tête (filetage extérieur, Q358 / Q359 / Q254)
+        auto *sepC = sepLine(); auto *titC = secLabel(QString::fromUtf8("CHANFREIN EN TÊTE"));
+        form->addRow(sepC); form->addRow(titC);
+        m_filChProf = new QLineEdit("0");
+        m_filChProf->setPlaceholderText(QString::fromUtf8("mm — 0 = pas de chanfrein"));
+        m_filChDecal = new QLineEdit("0");
+        m_filChDecal->setPlaceholderText(QString::fromUtf8("mm"));
+        m_filChAv = new QLineEdit;
+        m_filChAv->setPlaceholderText(QString::fromUtf8("mm/min — vide = avance de fraisage"));
+        form->addRow(QString::fromUtf8("Profondeur du chanfrein"), m_filChProf);
+        form->addRow(QString::fromUtf8("Décalage vers la pièce"), m_filChDecal);
+        form->addRow(QString::fromUtf8("Avance du chanfrein"), m_filChAv);
+        m_ftLignesChanfrein << sepC << titC << m_filChProf << m_filChDecal << m_filChAv;
+
+        for (QWidget *w : {static_cast<QWidget*>(m_filNorme), static_cast<QWidget*>(m_filChoix),
+                           static_cast<QWidget*>(m_filPas)})
+            installFieldHelp(w, "fil_cotes");
+        installFieldHelp(m_filGauche, "fil_gauche");
+        installFieldHelp(m_filNb, "fil_mode_2");
+        installFieldHelp(m_filAvApp, "fil_entree");
+        for (QWidget *w : {m_filChProf, m_filChDecal, m_filChAv}) installFieldHelp(w, "fil_chanfrein");
+
+        connect(m_filNorme, &QComboBox::currentIndexChanged, this, [this](int i) {
+            Tarauds::remplirCombo(m_filChoix, i);
+            if (m_syncing) return;
+            m_filChoix->setCurrentIndex(0);
+            emit m_filChoix->currentIndexChanged(0);
+        });
+        connect(m_filChoix, &QComboBox::currentIndexChanged, this, [this](int i) {
+            if (m_syncing || i < 0) return;
+            const double pas = m_filChoix->itemData(i).toDouble();
+            const double dMm = m_filChoix->itemData(i, Qt::UserRole + 2).toDouble();
+            if (pas > 0) {
+                m_filPas->setText(QString::number(pas, 'g', 10));
+                if (dMm > 0 && m_ftDiamFini) m_ftDiamFini->setText(QString::number(Unites::aff(dMm), 'g', 6));
+            }
+            majFiletInfo();
+            emit dataChanged();
+        });
+        connect(m_filPas, &QLineEdit::textEdited, this, [this](const QString &t) {
+            // pas tapé à la main : s'il ne correspond plus au filetage choisi -> « Pas libre »
+            const double p = QString(t).replace(',', '.').toDouble();
+            if (std::fabs(m_filChoix->currentData().toDouble() - p) > 1e-6) {
+                QSignalBlocker b(m_filChoix);
+                m_filChoix->setCurrentIndex(m_filChoix->count() - 1);
+            }
+        });
+        connect(m_filModeGrp, &QButtonGroup::idToggled, this, [this](int, bool on) {
+            if (!on) return;
+            if (m_ftForm && m_filetMode) m_ftForm->setRowVisible(m_filNb, m_filModeGrp->checkedId() == 2);
+            majFiletInfo();
+            if (!m_syncing) emit dataChanged();
+        });
+        connect(m_filGauche, &QCheckBox::toggled, this, [this](bool) { majFiletInfo(); if (!m_syncing) emit dataChanged(); });
+        for (QLineEdit *le : {m_filPas, m_filNb, m_filAvApp, m_filChProf, m_filChDecal, m_filChAv})
+            connect(le, &QLineEdit::textChanged, this, [this](const QString &) {
+                majFiletInfo();
+                if (!m_syncing) emit dataChanged();
+            });
+        for (QLineEdit *le : {m_ftDiamFini, m_ftProfondeur, ui->editSomT})
+            if (le) connect(le, &QLineEdit::textChanged, this, [this](const QString &) { majFiletInfo(); });
+        for (QWidget *w : m_ftLignesFilet + m_ftLignesChanfrein) form->setRowVisible(w, false);
+    }
+
+    auto *sepFin = sepLine();
+    form->addRow(sepFin);
     // ── FINITION ──────────────────────────────────────────────
-    form->addRow(secLabel("FINITION"));
+    auto *titFin = secLabel("FINITION");
+    form->addRow(titFin);
+    m_ftLignesTrou << sepFin << titFin;
 
     // Mode : Fin seule / Ébauche seule / Ébauche + Finition
     // Créer les boutons Mode avec icône + texte sous l'image
@@ -4278,6 +4420,7 @@ void UnitEditor::setupFraisageTrouTab()
         modeLay->addWidget(m_ftRbModeEb->parentWidget(), 1);
         modeLay->addWidget(m_ftRbModeEbFin->parentWidget(), 1);
         form->addRow("Mode", modeWrap);
+        m_ftLignesTrou << modeWrap;
     }
 
     m_ftSurepLat = new QLineEdit("0"); m_ftSurepLat->setPlaceholderText("mm");
@@ -4286,6 +4429,7 @@ void UnitEditor::setupFraisageTrouTab()
     installFieldHelp(m_ftPasseFin, "ft_passe_fin");
     form->addRow("Surépaisseur lat.", m_ftSurepLat);
     form->addRow("Passe finition",    m_ftPasseFin);
+    m_ftLignesTrou << m_ftSurepLat << m_ftPasseFin;
 
     // Mode descente de la passe finition (Eb+Fin uniquement)
     m_ftRbDescenteHelico = makeRb("Hélicoïdale");
@@ -4296,7 +4440,11 @@ void UnitEditor::setupFraisageTrouTab()
     auto *bgDescFin = new QButtonGroup(this);
     bgDescFin->addButton(m_ftRbDescenteHelico, 0);
     bgDescFin->addButton(m_ftRbDescenteDirecte, 1);
-    form->addRow("Descente finition", rbRow({m_ftRbDescenteHelico, m_ftRbDescenteDirecte}));
+    {
+        QWidget *rowDescFin = rbRow({m_ftRbDescenteHelico, m_ftRbDescenteDirecte});
+        form->addRow("Descente finition", rowDescFin);
+        m_ftLignesTrou << rowDescFin;
+    }
 
     // Activer surep/passe selon le mode
     auto updateFinMode = [this]{
@@ -4739,7 +4887,26 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
     if (m_bgFtZLiaison)      m_bgFtZLiaison->setHeritance(!d.zLiaisonLocal);
     if (m_bgFtAvanceLiaison) m_bgFtAvanceLiaison->setHeritance(!d.avanceLiaisonLocal);
     if (m_bgFtOrigine)       m_bgFtOrigine->setHeritance(!d.origineLocal);
+    // Fraisage de filet
+    if (m_filNorme && m_filChoix && m_filPas) {
+        int iN = m_filNorme->currentIndex(), iT = -1;
+        if (!Tarauds::trouver(d.filNom, iN, iT)) iT = -1;
+        m_filNorme->setCurrentIndex(qMax(0, iN));
+        Tarauds::remplirCombo(m_filChoix, qMax(0, iN));
+        m_filChoix->setCurrentIndex(iT >= 0 ? iT : m_filChoix->count() - 1);
+        m_filPas->setText(QString::number(d.filPas, 'g', 10));
+        m_filGauche->setChecked(d.filGauche);
+        if (auto *b = m_filModeGrp->button(qBound(0, d.filMode, 2))) b->setChecked(true);
+        m_filNb->setText(QString::number(qMax(1, d.filNbFilets)));
+        auto vide0 = [](double v) { return v > 1e-9 ? QString::number(v, 'g', 8) : QString(); };
+        m_filAvApp->setText(vide0(d.filAvApproche));
+        m_filChProf->setText(QString::number(d.filChProf, 'g', 8));
+        m_filChDecal->setText(QString::number(d.filChDecal, 'g', 8));
+        m_filChAv->setText(vide0(d.filChAvance));
+        if (m_ftForm && m_filetMode) m_ftForm->setRowVisible(m_filNb, d.filMode == 2);
+    }
     m_syncing = false;
+    majFiletInfo();
     majAlerteFraisageTrou();
 }
 
@@ -4844,6 +5011,20 @@ FraisageTrouData UnitEditor::saveFraisageTrou() const
     d.zLiaisonLocal      = m_bgFtZLiaison      ? !m_bgFtZLiaison->heritance()      : false;
     d.avanceLiaisonLocal = m_bgFtAvanceLiaison ? !m_bgFtAvanceLiaison->heritance() : false;
     d.origineLocal       = m_bgFtOrigine       ? !m_bgFtOrigine->heritance()       : false;
+    if (m_filetMode && m_filPas) {
+        auto nb = [](QLineEdit *le) { return le ? le->text().replace(',', '.').toDouble() : 0.0; };
+        const int i = m_filChoix->currentIndex();
+        d.filNom        = (i >= 0 && m_filChoix->itemData(i).toDouble() > 0)
+                          ? m_filChoix->itemData(i, Qt::UserRole + 1).toString() : QString();
+        d.filPas        = std::fabs(nb(m_filPas));
+        d.filGauche     = m_filGauche->isChecked();
+        d.filMode       = qMax(0, m_filModeGrp->checkedId());
+        d.filNbFilets   = qMax(1, int(nb(m_filNb)));
+        d.filAvApproche = qMax(0.0, nb(m_filAvApp));
+        d.filChProf     = qMax(0.0, nb(m_filChProf));
+        d.filChDecal    = nb(m_filChDecal);
+        d.filChAvance   = qMax(0.0, nb(m_filChAv));
+    }
     return d;
 }
 
@@ -5562,14 +5743,85 @@ void UnitEditor::setSurfacageMode(bool on)
 // Liste des tarauds de la norme choisie, puis « Pas libre »
 void UnitEditor::remplirTarauds(int iNorme)
 {
-    if (!m_tarTaraud) return;
-    QSignalBlocker b(m_tarTaraud);
-    m_tarTaraud->clear();
-    const auto &n = Tarauds::normes();
-    if (iNorme >= 0 && iNorme < n.size())
-        for (const auto &t : n[iNorme].tarauds) {
-            m_tarTaraud->addItem(Tarauds::texte(t), t.pasMm);
-            m_tarTaraud->setItemData(m_tarTaraud->count() - 1, t.nom, Qt::UserRole + 1);
-        }
-    m_tarTaraud->addItem(trf(QString::fromUtf8("Pas libre (pas fin…)")), 0.0);
+    Tarauds::remplirCombo(m_tarTaraud, iNorme);
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Fraisage de filet (24/12/2026) — même éditeur que le fraisage de
+//  trou, avec la section FILETAGE à la place de FINITION.
+//  mode : 0 fraisage de trou · 1 filet intérieur · 2 filet extérieur
+// ═══════════════════════════════════════════════════════════════
+void UnitEditor::setFiletMode(int mode)
+{
+    m_filetMode = qBound(0, mode, 2);
+    const bool fil = m_filetMode != 0;
+    if (!m_ftForm) return;
+    for (QWidget *w : std::as_const(m_ftLignesTrou))      m_ftForm->setRowVisible(w, !fil);
+    for (QWidget *w : std::as_const(m_ftLignesFilet))     m_ftForm->setRowVisible(w, fil);
+    for (QWidget *w : std::as_const(m_ftLignesChanfrein)) m_ftForm->setRowVisible(w, m_filetMode == 2);
+    if (fil && m_filModeGrp) m_ftForm->setRowVisible(m_filNb, m_filModeGrp->checkedId() == 2);
+    auto lab = [this](QWidget *w, const char *t) {
+        if (!w) return;
+        if (auto *l = qobject_cast<QLabel*>(m_ftForm->labelForField(w))) l->setText(trf(QString::fromUtf8(t)));
+    };
+    lab(m_ftDiamFini, fil ? "Ø nominal du filetage" : "Ø fini");
+    lab(m_ftProfondeur, fil ? "Profondeur filetée" : "Profondeur");
+    if (m_ftAvance)   lab(m_ftAvance->parentWidget(),   fil ? "Avance de fraisage" : "Avance contour");
+    if (m_ftDescente) lab(m_ftDescente->parentWidget(), fil ? "Avance de descente" : "Avance plongée");
+    if (m_fraisageTrouTabW && ui->tabWidget) {
+        const int i = ui->tabWidget->indexOf(m_fraisageTrouTabW);
+        if (i >= 0) ui->tabWidget->setTabText(i, trf(QString::fromUtf8(
+            m_filetMode == 1 ? "PM Filet int." : m_filetMode == 2 ? "PM Filet ext." : "PM Fraisage trou")));
+    }
+    if (m_blockMode == FraisageTrou) {
+        if (ui->lblSomDiametre) ui->lblSomDiametre->setText(trf(QString::fromUtf8(fil ? "Ø nominal" : "Ø fini")));
+        if (ui->lblSomPasse)    ui->lblSomPasse->setVisible(!fil);
+        if (ui->editSomPasse)   ui->editSomPasse->setVisible(!fil);
+    }
+    majFiletInfo();
+    majAlerteFraisageTrou();
+    prevoirMajSommaire();
+}
+
+// Ligne d'explication sous « Fraise à fileter » : trajectoire et tours
+void UnitEditor::majFiletInfo()
+{
+    if (!m_filInfo || !m_filetMode) return;
+    auto val = [](QLineEdit *le) { return le ? le->text().replace(',', '.').toDouble() : 0.0; };
+    const double D = Unites::mm(val(m_ftDiamFini));
+    const double pas = std::fabs(val(m_filPas));
+    const double prof = std::fabs(Unites::mm(val(m_ftProfondeur)));
+    QString tRef = ui->editSomT ? ui->editSomT->text().trimmed() : QString();
+    if (tRef.startsWith('T', Qt::CaseInsensitive)) tRef = tRef.mid(1);
+    bool ok = false;
+    const int ti = tRef.toInt(&ok);
+    const ToolData *td = (ok && ti > 0) ? ToolDatabase::instance().toolByT(ti) : nullptr;
+    const int mode = m_filModeGrp ? m_filModeGrp->checkedId() : 1;
+    QStringList l;
+    if (td && td->Routil > 0 && D > 0) {
+        const double R = td->Routil + td->DR;
+        const double dTraj = m_filetMode == 2 ? D + 2 * R : D - 2 * R;
+        if (dTraj <= 0.1)
+            l << trf(QString::fromUtf8("Fraise T%1 Ø%2 trop grosse pour ce filetage")).arg(ti).arg(Unites::nb(2 * td->Routil));
+        else
+            l << trf(QString::fromUtf8("Centre de la fraise sur un cercle de Ø%1")).arg(Unites::nb(dTraj));
+        if (td->pitch > 0 && pas > 0 && std::fabs(td->pitch - pas) > 1e-6)
+            l << trf(QString::fromUtf8("Attention : la fraise T%1 est au pas %2, le filetage au pas %3"))
+                     .arg(ti).arg(td->pitch).arg(pas);
+        if (mode == 2 && td->Lcoupe > 0 && pas > 0)
+            l << trf(QString::fromUtf8("Ta fraise a environ %1 filets (longueur de coupe / pas)"))
+                     .arg(int(td->Lcoupe / pas + 1e-6));
+    } else if (ok && ti > 0) {
+        l << trf(QString::fromUtf8("Outil T%1 sans diamètre dans le tableau : trajectoire impossible à calculer")).arg(ti);
+    }
+    if (pas > 0 && prof > 0) {
+        int tours = 1;
+        if (mode == 1) tours = qMax(1, int(std::ceil(prof / pas - 1e-9)));
+        else if (mode == 2) tours = qMax(1, int(std::ceil(prof / (qMax(1, int(val(m_filNb))) * pas) - 1e-9)));
+        l << (mode == 1 ? trf(QString::fromUtf8("%1 tour(s) d'hélice, sans s'arrêter")).arg(tours)
+            : mode == 0 ? trf(QString::fromUtf8("Un seul tour d'hélice : la fraise doit couvrir toute la profondeur"))
+                        : trf(QString::fromUtf8("%1 tour(s) séparés, décalés de (filets de la fraise × pas)")).arg(tours));
+    }
+    m_filInfo->setText(l.join("\n"));
+    if (m_somFilInfo) m_somFilInfo->setText(l.join("\n"));
 }

@@ -142,8 +142,16 @@ enum class BlockType {
     Poche,          // ancien alias → PocheRect
     Trou,           // ancien alias → Percage
     InsertNc,       // programme .nc externe inséré tel quel (Fusion, autre FAO…)
-    Titre           // titre de chapitre entre les blocs (aucun usinage)
+    Titre,          // titre de chapitre entre les blocs (aucun usinage)
+    FraisageFilet,  // fraisage de filet intérieur (fraise à fileter, TNC 262)
+    FraisageFiletExt// fraisage de filet extérieur (TNC 267)
 };
+
+// Blocs qui utilisent FraisageTrouData et l'éditeur du fraisage de trou
+inline bool estFraisageTrou(BlockType t)
+{ return t == BlockType::FraisageTrou || t == BlockType::FraisageFilet || t == BlockType::FraisageFiletExt; }
+inline bool estFraisageFilet(BlockType t)
+{ return t == BlockType::FraisageFilet || t == BlockType::FraisageFiletExt; }
 
 // ─── Icône Qt pour chaque type ───────────────────────────────
 inline QIcon blockIcon(BlockType t) {
@@ -169,6 +177,8 @@ inline QIcon blockIcon(BlockType t) {
     case BlockType::Titre:         return QIcon(":/unit/titre_chapitre.png");
     case BlockType::Poche:         return QIcon(":/unit/fraisage de poche rectangulaire.png");
     case BlockType::Trou:          return QIcon(":/unit/percage.png");
+    case BlockType::FraisageFilet:    return QIcon(":/unit/filetage avec fraise a fileter.png");
+    case BlockType::FraisageFiletExt: return QIcon(":/unit/filetage exterieur.png");
     }
     return QIcon();
 }
@@ -197,6 +207,8 @@ inline QString blockLabel(BlockType t) {
     case BlockType::Titre:          return "Titre";
     case BlockType::Poche:          return "Poche";
     case BlockType::Trou:           return "Trou";
+    case BlockType::FraisageFilet:    return "Filet int.";
+    case BlockType::FraisageFiletExt: return "Filet ext.";
     }
     return "?";
 }
@@ -238,6 +250,7 @@ public:
     void insertPocheRect();
     void insertPocheCirc();
     void insertFraisageTrou();
+    void insertFraisageFilet(bool exterieur);
     void insertPercage();
     void insertPercageDebourr();
     void insertPointage();

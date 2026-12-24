@@ -32,6 +32,7 @@
 #include <QSettings>
 #include <QToolButton>
 #include <QButtonGroup>
+#include "taraudsnormes.h"
 
 // ─────────────────────────────────────────────────────────────
 // ─────────────────────────────────────────────────────────────
@@ -69,6 +70,15 @@ QPixmap iconeTypeOutil(int type, int h)
     case ToolData::Taraud:
         c.moveTo(l, mil); c.lineTo(r, mil); c.lineTo(r, bas - w * 0.3); c.lineTo(r - w * 0.22, bas);
         c.lineTo(l + w * 0.22, bas); c.lineTo(l, bas - w * 0.3); c.closeSubpath(); break;
+    case ToolData::FraiseFileter: {                  // col fin + tête à filets en dents de scie
+        const qreal neck = w * 0.22, root = w * 0.3, y0 = mil + (bas - mil) * 0.32;
+        const int n = 4; const qreal pz = (bas - y0) / n;
+        c.moveTo(cx - neck, mil); c.lineTo(cx + neck, mil); c.lineTo(cx + neck, y0); c.lineTo(cx + root, y0);
+        for (int k = 0; k < n; ++k) { c.lineTo(r, y0 + pz * (k + 0.5)); c.lineTo(cx + root, y0 + pz * (k + 1)); }
+        c.lineTo(cx - root, bas);
+        for (int k = n - 1; k >= 0; --k) { c.lineTo(l, y0 + pz * (k + 0.5)); c.lineTo(cx - root, y0 + pz * k); }
+        c.lineTo(cx - neck, y0);
+        c.closeSubpath(); break; }
     case ToolData::Autre:
         c.addRect(QRectF(l, mil, w, bas - mil)); break;
     default:                                         // fraises 2 et 4 tailles : bout plat
@@ -83,7 +93,7 @@ QPixmap iconeTypeOutil(int type, int h)
     } else if (type == ToolData::Alesoir) {
         p.setPen(QPen(helice, h * 0.03));
         for (int k = 1; k <= 3; ++k) { const qreal x = l + w * k / 4.0; p.drawLine(QPointF(x, mil), QPointF(x, bas)); }
-    } else if (type != ToolData::Autre) {
+    } else if (type != ToolData::Autre && type != ToolData::FraiseFileter) {
         const int n = (type == ToolData::Fraise2T || type == ToolData::Foret) ? 2 : 4;
         p.setPen(QPen(helice, h * (n == 2 ? 0.045 : 0.03)));
         const qreal pas = (bas - mil) / (n == 2 ? 2.2 : 3.2);
@@ -95,6 +105,37 @@ QPixmap iconeTypeOutil(int type, int h)
         p.drawText(QRectF(l, mil, w, bas - mil), Qt::AlignCenter, "?");
     }
     return pm;
+}
+
+// Logo « tous les outils » : une fraise, un foret, une fraise boule
+QPixmap iconeTousOutils(int h)
+{
+    QPixmap pm(QSize(h, h) * 2); pm.setDevicePixelRatio(2); pm.fill(Qt::transparent);
+    QPainter p(&pm);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    const int t = qRound(h * 36.0 / 44.0);
+    const qreal k = h / 44.0;
+    p.drawPixmap(QPointF(-6 * k, 4 * k), iconeTypeOutil(ToolData::Fraise4T, t));
+    p.drawPixmap(QPointF(7 * k, 4 * k),  iconeTypeOutil(ToolData::Foret, t));
+    p.drawPixmap(QPointF(20 * k, 4 * k), iconeTypeOutil(ToolData::Boule, t));
+    return pm;
+}
+
+// Logo au-dessus du texte « Tableau outil » (softkeys et boutons)
+void poserLogoTableauOutil(QToolButton *b)
+{
+    if (!b) return;
+    b->setIcon(QIcon(iconeTousOutils(64)));
+    b->setIconSize(QSize(38, 38));
+    b->setText(QString::fromUtf8("Tableau outil"));
+    b->setToolButtonStyle(Qt::ToolButtonTextUnderIcon);
+}
+void poserLogoTableauOutil(QAbstractButton *b)
+{
+    if (auto *tb = qobject_cast<QToolButton *>(b)) { poserLogoTableauOutil(tb); return; }
+    if (!b) return;
+    b->setIcon(QIcon(iconeTousOutils(64)));
+    b->setIconSize(QSize(26, 26));
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -528,7 +569,7 @@ void ToolTableDialog::setupUi()
             {-1, "Tous"}, {ToolData::Fraise2T, "Fraise 2T"}, {ToolData::Fraise4T, "Fraise 4T"},
             {ToolData::Torique, "Torique"}, {ToolData::Boule, "Boule"}, {ToolData::Conique, "Conique"},
             {ToolData::Foret, "Foret"}, {ToolData::Alesoir, "Alésoir"}, {ToolData::Taraud, "Taraud"},
-            {ToolData::Autre, "Autre"}};
+            {ToolData::FraiseFileter, "À fileter"}, {ToolData::Autre, "Autre"}};
         for (const Def &df : defs) {
             auto *b = new QToolButton;
             b->setCheckable(true);
@@ -537,13 +578,7 @@ void ToolTableDialog::setupUi()
             b->setMinimumSize(78, 74);
             b->setStyleSheet(style);
             if (df.type < 0) {                         // « Tous » : petite rangée d'outils
-                QPixmap pm(QSize(44, 44) * 2); pm.setDevicePixelRatio(2); pm.fill(Qt::transparent);
-                QPainter p(&pm);
-                p.drawPixmap(QPointF(-6, 4),  iconeTypeOutil(ToolData::Fraise4T, 36));
-                p.drawPixmap(QPointF(7, 4),   iconeTypeOutil(ToolData::Foret, 36));
-                p.drawPixmap(QPointF(20, 4),  iconeTypeOutil(ToolData::Boule, 36));
-                p.end();
-                b->setIcon(QIcon(pm));
+                b->setIcon(QIcon(iconeTousOutils(44)));
                 b->setToolTip(trf(QString::fromUtf8("Tous les outils, par numéro")));
             } else {
                 b->setIcon(QIcon(iconeTypeOutil(df.type, 44)));
@@ -951,6 +986,24 @@ void ToolPreviewWidget::paintEvent(QPaintEvent *)
         double yB = yAt(rb);
         p.drawRect(QRectF(cx - rp, yCut, 2 * rp, yB - yCut));
         p.drawChord(QRectF(cx - rp, yB - px(rb), 2 * rp, 2 * px(rb)), 180 * 16, 180 * 16);
+    } else if (m_type == ToolData::FraiseFileter) {
+        // Fraise à fileter : filets en dents de scie (pas à l'échelle si connu)
+        const double pasPx = m_pitch > 0 ? qMax(4.0, px(m_pitch)) : qMax(6.0, rp * 0.5);
+        const double hCoupe = yTip - yCut;
+        const int n = qMax(1, int(hCoupe / pasPx));
+        const double rc = rp * 0.62;                            // fond des filets
+        QPolygonF pg;
+        pg << QPointF(cx - rc, yCut) << QPointF(cx + rc, yCut);
+        for (int k = 0; k < n; ++k) {
+            const double y = yCut + k * pasPx;
+            pg << QPointF(cx + rp, y + pasPx * 0.5) << QPointF(cx + rc, y + pasPx);
+        }
+        pg << QPointF(cx - rc, yCut + n * pasPx);
+        for (int k = n - 1; k >= 0; --k) {
+            const double y = yCut + k * pasPx;
+            pg << QPointF(cx - rp, y + pasPx * 0.5) << QPointF(cx - rc, y);
+        }
+        p.drawPolygon(pg);
     } else {
         // Fraise : cylindre, avec congé R2 en bout s'il est renseigné
         const double r2 = px(qBound(0.0, m_R2, qMin(R, Lc)));
@@ -1123,6 +1176,47 @@ void ToolTableDialog::buildFormPanel()
     addLine(cl, "Angle de pointe (°)",  m_fAnglePointe, "anglePointe");
     addLine(cl, "Rayon de pointe (mm)", m_fRayonPointe, "rayonPointe");
     addLine(cl, "Angle de rampe (°)",   m_fAngleRampe,  "angleRampe");
+    // Taraud / fraise à fileter : choisir le filetage remplit le pas
+    //  (et le Ø pour un taraud) — 24/12/2026
+    {
+        m_fFilRow = new QWidget;
+        auto *row = new QHBoxLayout(m_fFilRow);
+        row->setContentsMargins(0, 0, 0, 0); row->setSpacing(8);
+        auto *lbl = fieldLabel(QString::fromUtf8("Filetage normalisé"));
+        lbl->setMinimumWidth(170);
+        m_fFilNorme = new QComboBox;
+        for (const auto &n : Tarauds::normes()) m_fFilNorme->addItem(trf(n.titre), n.code);
+        m_fFilChoix = new QComboBox;
+        m_fFilChoix->setMaxVisibleItems(20);
+        Tarauds::remplirCombo(m_fFilChoix, 0);
+        m_fFilChoix->setCurrentIndex(-1);
+        m_fFilChoix->setPlaceholderText(QString::fromUtf8("choisir…"));
+        m_fFilChoix->setToolTip(QString::fromUtf8(
+            "Taraud : remplit le pas, le rayon (Ø nominal / 2) et le nom.\n"
+            "Fraise à fileter : remplit le pas et le nom (le Ø de la fraise est à saisir)."));
+        row->addWidget(lbl);
+        row->addWidget(m_fFilNorme, 1);
+        row->addWidget(m_fFilChoix, 1);
+        cl->addWidget(m_fFilRow);
+        connect(m_fFilNorme, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int i) {
+            Tarauds::remplirCombo(m_fFilChoix, i);
+            m_fFilChoix->setCurrentIndex(-1);
+        });
+        connect(m_fFilChoix, qOverload<int>(&QComboBox::activated), this, [this](int i) {
+            const double pas = m_fFilChoix->itemData(i).toDouble();
+            const QString nom = m_fFilChoix->itemData(i, Qt::UserRole + 1).toString();
+            const double dMm = m_fFilChoix->itemData(i, Qt::UserRole + 2).toDouble();
+            if (pas <= 0 || nom.isEmpty()) return;                 // « pas libre »
+            m_fPitch->setText(QString::number(pas, 'g', 10));
+            const auto type = ToolData::toolTypeFromIndex(m_fType->currentIndex());
+            if (type == ToolData::Taraud) {
+                if (dMm > 0) m_fR->setText(Unites::nb(dMm / 2.0));
+                m_fNom->setText(QString::fromUtf8("Taraud %1").arg(nom));
+            } else {
+                m_fNom->setText(QString::fromUtf8("Fraise à fileter pas %1").arg(QString::number(pas, 'g', 10)));
+            }
+        });
+    }
     addLine(cl, "Pas filetage (Pitch)", m_fPitch,       "pitch");
     addLine(cl, "Nombre de dents (Z)",  m_fNbDents,     "dents");
 
@@ -1276,7 +1370,7 @@ void ToolTableDialog::buildFormPanel()
         if (!pd) return;
         ToolData &d = *pd;
         d.description   = m_fNom->text();
-        d.toolType      = (ToolData::ToolType)m_fType->currentIndex();
+        d.toolType      = ToolData::toolTypeFromIndex(m_fType->currentIndex());
         // Longueur physique de l'outil : propre à EazyNC, jamais envoyée
         // à CNC12 (la hauteur H reste celle mesurée par CNC12).
         // cotes affichées (mm ou pouces) -> mm ; une valeur inchangée garde sa valeur exacte
@@ -1320,7 +1414,7 @@ void ToolTableDialog::buildFormPanel()
         m_fPreview->setProfil(Unites::mm(m_fLong->text().toDouble()), Unites::mm(m_fRayonQueue->text().toDouble()),
                               Unites::mm(m_fREpaulement->text().toDouble()), Unites::mm(m_fLsousPince->text().toDouble()));
         m_fPreview->setTool(
-            (ToolData::ToolType)m_fType->currentIndex(),
+            ToolData::toolTypeFromIndex(m_fType->currentIndex()),
             Unites::mm(m_fR->text().toDouble()),
             Unites::mm(m_fR2->text().toDouble()),
             Unites::mm(m_fLu->text().toDouble()),
@@ -1336,7 +1430,19 @@ void ToolTableDialog::buildFormPanel()
             refreshPreview();
         });
     connect(m_fType, qOverload<int>(&QComboBox::currentIndexChanged),
-            this, [refreshPreview](int){ refreshPreview(); });
+            this, [this, refreshPreview](int){ refreshPreview(); majLigneFiletage(); });
+    connect(m_fPitch, &QLineEdit::textChanged, this, [this](const QString &t){
+        if (m_fPreview) m_fPreview->setPitch(QString(t).replace(',', '.').toDouble());
+    });
+    majLigneFiletage();
+}
+
+// Ligne « Filetage normalisé » : seulement pour un taraud ou une fraise à fileter
+void ToolTableDialog::majLigneFiletage()
+{
+    if (!m_fFilRow || !m_fType) return;
+    const auto t = ToolData::toolTypeFromIndex(m_fType->currentIndex());
+    m_fFilRow->setVisible(t == ToolData::Taraud || t == ToolData::FraiseFileter);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1374,7 +1480,7 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     };
     m_fT->setText(QString::number(t.T));
     m_fNom->setText(t.description);
-    m_fType->setCurrentIndex(int(t.toolType));
+    m_fType->setCurrentIndex(ToolData::toolTypeToIndex(t.toolType));
 
     m_fLong->setText(numOrEmpty(t.Ltotale));
     m_fLong->setReadOnly(m_lectureSeule);
@@ -1397,6 +1503,7 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fRayonPointe->setText(numOrEmpty(t.rayonPointe));
     m_fAngleRampe->setText(QString::number(t.angleRampe, 'f', 1));
     m_fPitch->setText(numOrEmpty(t.pitch));
+    if (m_fPreview) m_fPreview->setPitch(t.pitch);
     m_fNbDents->setText(t.nbDents > 0 ? QString::number(t.nbDents) : QString());
 
     m_fDL->setText(t.DL != 0.0 ? Unites::nb(t.DL) : QString());
@@ -1433,6 +1540,7 @@ static QString helpTypeDir(ToolData::ToolType t)
     case ToolData::Conique:  return "conique";
     case ToolData::Taraud:   return "taraud";
     case ToolData::Alesoir:  return "alesoir";
+    case ToolData::FraiseFileter: return "fraise_fileter";
     default:                 return "autre";
     }
 }
@@ -1452,7 +1560,7 @@ bool ToolTableDialog::eventFilter(QObject *obj, QEvent *e)
                 QString key = v.toString();
                 // 1. on tente l'icône spécifique au type d'outil courant
                 ToolData::ToolType type =
-                    (ToolData::ToolType)m_fType->currentIndex();
+                    ToolData::toolTypeFromIndex(m_fType->currentIndex());
                 QString dir  = helpTypeDir(type);
                 QPixmap px(QString(":/help/%1/help_%2.png").arg(dir, key));
                 // 2. fallback : icône générique commune

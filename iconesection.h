@@ -22,6 +22,8 @@ inline QIcon iconeSection(const QString &t)
     if (a("POCHE CONTOUR", "CONTOUR POCKET"))    return blockIcon(BlockType::PocheContour);
     if (a("POCHE CIRC", "CIRCULAR POCKET"))      return blockIcon(BlockType::PocheCirc);
     if (a("POCHE", "POCKET"))                    return blockIcon(BlockType::PocheRect);
+    if (a("FRAISAGE FILET EXT", "OUTSIDE THREAD MILLING")) return blockIcon(BlockType::FraisageFiletExt);
+    if (a("FRAISAGE FILET", "THREAD MILLING"))   return blockIcon(BlockType::FraisageFilet);
     if (a("FRAISAGE TROU", "HOLE MILLING"))      return blockIcon(BlockType::FraisageTrou);
     if (a("PERCAGE", "DRILLING") && !u.contains("SPOT")) return blockIcon(BlockType::Percage);
     if (a("POINTAGE", "SPOT DRILLING"))          return blockIcon(BlockType::Pointage);

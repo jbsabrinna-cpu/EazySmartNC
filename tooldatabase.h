@@ -42,6 +42,7 @@ struct ToolData
         Conique     = 5,
         Taraud      = 6,
         Alesoir     = 7,
+        FraiseFileter = 8,      // fraise à fileter (pas = pitch, filets = LCUTS / pas)
         Autre       = 99
     };
     ToolType toolType = Fraise4T;

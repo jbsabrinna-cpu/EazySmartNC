@@ -143,12 +143,12 @@ inline const QSet<QString> &clesLongueur()
         "correction", "diametre", "diametreAvant", "diametreFini", "pasHelicoidal", "zSurface",
         "largeur", "longueur", "rayonAngle", "rayonEntreeSortie", "rainApprocheLat", "surfApprocheLat",
         "posX", "posY", "posZ", "x", "y", "z", "origineX", "origineY", "origineZ", "entreeX", "entreeY",
-        "paramEntree", "paramSortie", "distAux",
+        "paramEntree", "paramSortie", "distAux", "filChProf", "filChDecal",
         "cercleCX", "cercleCY", "cercleRayon", "cercleZ", "grilleOX", "grilleOY", "grilleOZ",
         "grillePasX", "grillePasY", "ligneP1X", "ligneP1Y", "ligneP2X", "ligneP2Y",
         // avances (mm/min, mm/tr, mm/dent : toutes ÷ 25,4)
         "avanceVal", "avanceFin", "avanceFinition", "descenteVal", "pendulVal", "avanceLiaison",
-        "positionnementF", "avancePlongee", "avancePrepos", "avanceRetrait",
+        "positionnementF", "avancePlongee", "avancePrepos", "avanceRetrait", "filAvApproche", "filChAvance",
         // BLK FORM
         "xMinus", "xPlus", "yMinus", "yPlus", "zMinus", "zPlus", "zSautBride", "zApproche", "martyr" };
     return k;

@@ -28,6 +28,8 @@
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
+#include <QComboBox>
+#include "taraudsnormes.h"
 #include <QEvent>
 #include <functional>
 
@@ -233,6 +235,15 @@ void UnitEditor::construireSommaireExtras()
         m_somTarRow = new QWidget;
         {
             auto *g = new QVBoxLayout(m_somTarRow); g->setContentsMargins(0, 0, 0, 0); g->setSpacing(2);
+            // choix du taraud (même liste que l'onglet PM) — 24/12/2026
+            auto *h0 = new QHBoxLayout; h0->setSpacing(4);
+            h0->addWidget(libelle(QString::fromUtf8("Taraud")));
+            m_somTarNorme = new QComboBox;
+            for (const auto &n : Tarauds::normes()) m_somTarNorme->addItem(trf(n.titre), n.code);
+            m_somTarChoix = new QComboBox; m_somTarChoix->setMaxVisibleItems(20);
+            m_somTarChoix->setProperty("uniteFixe", true);
+            h0->addWidget(m_somTarNorme, 1); h0->addWidget(m_somTarChoix, 1);
+            g->addLayout(h0);
             auto *h = new QHBoxLayout; h->setSpacing(4);
             h->addWidget(libelle(QString::fromUtf8("Pas")));
             m_somTarPas = new QLineEdit; h->addWidget(m_somTarPas, 1);
@@ -263,8 +274,72 @@ void UnitEditor::construireSommaireExtras()
             connect(m_tarGauche, &QCheckBox::toggled, this, [this](bool) { prevoirMajSommaire(); });
         }
         if (ui->editSomS) connect(ui->editSomS, &QLineEdit::textChanged, this, [this](const QString &) { prevoirMajSommaire(); });
+        if (m_tarNorme && m_tarTaraud) {
+            connect(m_somTarNorme, &QComboBox::currentIndexChanged, this, [this](int i) {
+                if (m_somSync || i < 0) return;
+                m_tarNorme->setCurrentIndex(i);          // remplit la liste de l'onglet PM et prend le 1er
+                prevoirMajSommaire();
+            });
+            connect(m_somTarChoix, &QComboBox::activated, this, [this](int i) {
+                if (m_somSync || i < 0) return;
+                m_tarTaraud->setCurrentIndex(i);         // met le pas
+                prevoirMajSommaire();
+            });
+            connect(m_tarTaraud, &QComboBox::currentIndexChanged, this, [this](int) { prevoirMajSommaire(); });
+            connect(m_tarNorme, &QComboBox::currentIndexChanged, this, [this](int) { prevoirMajSommaire(); });
+        }
     }
     lay->addWidget(m_somTrouBox);
+
+    // ── Fraisage de filet : filetage, pas, pas à gauche ──────
+    m_somFilBox = new QWidget;
+    {
+        auto *g = new QVBoxLayout(m_somFilBox); g->setContentsMargins(0, 0, 0, 0); g->setSpacing(3);
+        auto *h0 = new QHBoxLayout; h0->setSpacing(4);
+        h0->addWidget(libelle(QString::fromUtf8("Filetage")));
+        m_somFilNorme = new QComboBox;
+        for (const auto &n : Tarauds::normes()) m_somFilNorme->addItem(trf(n.titre), n.code);
+        m_somFilChoix = new QComboBox; m_somFilChoix->setMaxVisibleItems(20);
+        m_somFilChoix->setProperty("uniteFixe", true);
+        h0->addWidget(m_somFilNorme, 1); h0->addWidget(m_somFilChoix, 1);
+        g->addLayout(h0);
+        auto *h = new QHBoxLayout; h->setSpacing(4);
+        h->addWidget(libelle(QString::fromUtf8("Pas")));
+        m_somFilPas = new QLineEdit; m_somFilPas->setProperty("uniteFixe", true);
+        h->addWidget(m_somFilPas, 1);
+        m_somFilGauche = new QCheckBox(QString::fromUtf8("Pas à gauche"));
+        h->addWidget(m_somFilGauche);
+        g->addLayout(h);
+        m_somFilInfo = new QLabel; m_somFilInfo->setWordWrap(true);
+        m_somFilInfo->setStyleSheet("color:#2a5a9a;font-size:11px;");
+        g->addWidget(m_somFilInfo);
+    }
+    lay->addWidget(m_somFilBox);
+    if (m_filNorme && m_filChoix && m_filPas && m_filGauche) {
+        connect(m_somFilNorme, &QComboBox::currentIndexChanged, this, [this](int i) {
+            if (m_somSync || i < 0) return;
+            m_filNorme->setCurrentIndex(i);              // prend le 1er filetage de la norme (Ø et pas)
+            prevoirMajSommaire();
+        });
+        connect(m_somFilChoix, &QComboBox::activated, this, [this](int i) {
+            if (m_somSync || i < 0) return;
+            m_filChoix->setCurrentIndex(i);
+            prevoirMajSommaire();
+        });
+        connect(m_somFilPas, &QLineEdit::textEdited, this, [this](const QString &t) {
+            m_filPas->setText(t);
+            emit m_filPas->textEdited(t);                // « Pas libre » si ce n'est plus le pas normalisé
+            prevoirMajSommaire();
+        });
+        connect(m_somFilGauche, &QCheckBox::toggled, this, [this](bool on) {
+            if (m_somSync) return;
+            m_filGauche->setChecked(on);
+        });
+        connect(m_filChoix, &QComboBox::currentIndexChanged, this, [this](int) { prevoirMajSommaire(); });
+        connect(m_filNorme, &QComboBox::currentIndexChanged, this, [this](int) { prevoirMajSommaire(); });
+        connect(m_filPas, &QLineEdit::textChanged, this, [this](const QString &) { prevoirMajSommaire(); });
+        connect(m_filGauche, &QCheckBox::toggled, this, [this](bool) { prevoirMajSommaire(); });
+    }
     // la passe de finition est aussi dans l'onglet PM : on garde les deux en phase
     if (m_cntPasseFin) {
         connect(m_somPasseFin, &QLineEdit::textChanged, this, [this](const QString &t) {
@@ -565,6 +640,37 @@ void UnitEditor::majSommaireExtras()
                     ? trf(QString::fromUtf8("Avance calculée : F = %1 × %2 = %3 mm/min")).arg(QString::number(pas), QString::number(S), QString::number(pas * S, 'f', 1))
                     : trf(QString::fromUtf8("Avance calculée : F = pas × S (vitesse S à renseigner)")));
             }
+        }
+    }
+
+    // Taraudage : choix du taraud
+    if (m_somTarNorme && m_tarNorme && m_tarTaraud && m_blockMode == Trou && m_trouCycle == 3) {
+        const int iN = m_tarNorme->currentIndex();
+        m_somTarNorme->setCurrentIndex(iN);
+        if (m_somTarChoix->property("norme").toInt() != iN || m_somTarChoix->count() != m_tarTaraud->count()
+            || !m_somTarChoix->property("norme").isValid()) {
+            Tarauds::remplirCombo(m_somTarChoix, iN);
+            m_somTarChoix->setProperty("norme", iN);
+        }
+        m_somTarChoix->setCurrentIndex(m_tarTaraud->currentIndex());
+    }
+
+    // Fraisage de filet
+    {
+        const bool fil = (m_blockMode == FraisageTrou) && m_filetMode && m_filNorme;
+        if (m_somFilBox) m_somFilBox->setVisible(fil);
+        if (fil) {
+            const int iN = m_filNorme->currentIndex();
+            m_somFilNorme->setCurrentIndex(iN);
+            if (m_somFilChoix->property("norme").toInt() != iN || m_somFilChoix->count() != m_filChoix->count()
+                || !m_somFilChoix->property("norme").isValid()) {
+                Tarauds::remplirCombo(m_somFilChoix, iN);
+                m_somFilChoix->setProperty("norme", iN);
+            }
+            m_somFilChoix->setCurrentIndex(m_filChoix->currentIndex());
+            if (!m_somFilPas->hasFocus() && m_somFilPas->text() != m_filPas->text()) m_somFilPas->setText(m_filPas->text());
+            m_somFilGauche->setChecked(m_filGauche->isChecked());
+            if (m_filInfo) m_somFilInfo->setText(m_filInfo->text());
         }
     }
 
