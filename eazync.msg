@@ -11436,3 +11436,35 @@
 [*]
  fr: "Z liaison (entre les trous)"
  en: "Link Z (between holes)"
+
+[*]
+ fr: "0 = d'un coup (G81) ; sinon débourrage par passes (G83)"
+ en: "0 = in one go (G81); otherwise peck drilling (G83)"
+
+[*]
+ fr: "0 = d'un coup"
+ en: "0 = in one go"
+
+[*]
+ fr: "Tempo fond (s)"
+ en: "Dwell (s)"
+
+[*]
+ fr: "Pause au fond du trou, en secondes"
+ en: "Dwell at the bottom of the hole, in seconds"
+
+[*]
+ fr: "Pas à gauche"
+ en: "Left-hand thread"
+
+[*]
+ fr: "Avance calculée : F = %1 × %2 = %3 mm/min"
+ en: "Computed feed: F = %1 × %2 = %3 mm/min"
+
+[*]
+ fr: "Avance calculée : F = pas × S (vitesse S à renseigner)"
+ en: "Computed feed: F = pitch × S (enter speed S)"
+
+[*]
+ fr: "mm — 0 = d'un coup (G81), sinon débourrage G83"
+ en: "mm — 0 = in one go (G81), otherwise peck G83"

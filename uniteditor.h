@@ -636,6 +636,9 @@ private:
     QCheckBox    *m_tarGauche         = nullptr;
     QLineEdit    *m_tarPasse          = nullptr;
     QList<QWidget *> m_lignesPercage, m_lignesTaraud;
+    QList<QWidget*> m_lignesInutiles, m_lignesPasse, m_lignesTempo;   // PM Trou : cachées / selon le cycle
+    QWidget *m_somTrouBox = nullptr; QLineEdit *m_somTrouPasse = nullptr, *m_somTrouTempo = nullptr, *m_somTarPas = nullptr;
+    QCheckBox *m_somTarGauche = nullptr; QLabel *m_somTarF = nullptr; QWidget *m_somTrouPasseRow = nullptr, *m_somTrouTempoRow = nullptr, *m_somTarRow = nullptr;
     int           m_trouCycle         = 0;
     void          majModeTaraudage();
     QLineEdit    *m_trouApproche  = nullptr;

@@ -1174,12 +1174,12 @@ void UnitEditor::setupTrouTab()
     });
 
     { auto *s1 = sepLine(); auto *l1 = secLabel("PASSES");
-      form->addRow(s1); form->addRow(l1); m_lignesPercage << s1 << l1; }
+      form->addRow(s1); form->addRow(l1); m_lignesPasse << s1 << l1; }
 
     // Profondeur de passe — OBLIGATOIRE. Increment de plongee.
     // 0 ou vide => cycle incomplet (verifie a la generation).
     m_trouProfPasse = new QLineEdit("");
-    m_trouProfPasse->setPlaceholderText("mm — obligatoire");
+    m_trouProfPasse->setPlaceholderText(QString::fromUtf8("mm — 0 = d'un coup (G81), sinon débourrage G83"));
     form->addRow("Profondeur de passe", m_trouProfPasse);
 
     // Reduction de passe — la passe diminue de cette valeur a
@@ -1192,10 +1192,13 @@ void UnitEditor::setupTrouTab()
     m_trouPasseMin = new QLineEdit("0");
     m_trouPasseMin->setPlaceholderText("mm");
     form->addRow("Passe minimale", m_trouPasseMin);
-    m_lignesPercage << m_trouProfPasse << m_trouReduction << m_trouPasseMin;
+    // 24/12/2026 : réduction, passe mini et brise-copeaux ne sont pas
+    // utilisés par le G-code (G81 / G83 de CNC12) -> cachés
+    m_lignesPasse << m_trouProfPasse;
+    m_lignesInutiles << m_trouReduction << m_trouPasseMin;
 
     { auto *s2 = sepLine(); auto *l2 = secLabel("BRISE-COPEAUX");
-      form->addRow(s2); form->addRow(l2); m_lignesPercage << s2 << l2; }
+      form->addRow(s2); form->addRow(l2); m_lignesInutiles << s2 << l2; }
 
     // Profondeur brise-copeaux — petit retrait casse-copeau tous
     // les X mm. 0 = pas de brise-copeaux.
@@ -1207,16 +1210,16 @@ void UnitEditor::setupTrouTab()
     m_trouRetraitBrise = new QLineEdit("0.2");
     m_trouRetraitBrise->setPlaceholderText("mm");
     form->addRow("Retrait brise-copeaux", m_trouRetraitBrise);
-    m_lignesPercage << m_trouProfBrise << m_trouRetraitBrise;
-    majModeTaraudage();
+    m_lignesInutiles << m_trouProfBrise << m_trouRetraitBrise;
 
-    form->addRow(sepLine());
-    form->addRow(secLabel("DIVERS"));
+    {   auto *s3 = sepLine(); auto *l3 = secLabel("DIVERS");
+        form->addRow(s3); form->addRow(l3); m_lignesTempo << s3 << l3; }
 
     // Temporisation en fond de percage (secondes). 0 = pas de pause.
     m_trouTempoFond = new QLineEdit("0");
     m_trouTempoFond->setPlaceholderText("s — 0 = pas de pause");
     form->addRow("Tempo fond", m_trouTempoFond);
+    m_lignesTempo << m_trouTempoFond;
 
     form->addRow(sepLine());
     form->addRow(secLabel("SÉCURITÉS"));
@@ -1229,6 +1232,7 @@ void UnitEditor::setupTrouTab()
     m_trouAvanceLiaison = new QLineEdit("0");   m_trouAvanceLiaison->setPlaceholderText("mm/min (0=G0)");
     form->addRow("Z liaison",      m_trouZLiaison);
     form->addRow("Avance liaison", m_trouAvanceLiaison);
+    m_lignesInutiles << m_trouAvanceLiaison;        // perçages : liaison toujours en G0
     m_trouEntreSB = new QCheckBox(QString::fromUtf8("Entre deux positions : remonter au saut de bride (brides)"));
     m_trouEntreSB->setToolTip(QString::fromUtf8("Coché : entre deux positions du bloc, l'outil remonte au saut de bride (au-dessus des brides).\nDécoché : il reste au Z liaison, juste au-dessus de la pièce, pour gagner du temps."));
     form->addRow(QString(), m_trouEntreSB);
@@ -3332,9 +3336,17 @@ void UnitEditor::load(const TrouData &d)
 void UnitEditor::majModeTaraudage()
 {
     if (!m_trouForm) return;
+    // m_trouCycle : 0 perçage, 1 débourrage, 3 taraudage, 4 alésage, 5 pointage
     const bool tar = (m_trouCycle == 3);
     for (QWidget *w : m_lignesPercage) if (w) m_trouForm->setRowVisible(w, !tar);
     for (QWidget *w : m_lignesTaraud)  if (w) m_trouForm->setRowVisible(w, tar);
+    for (QWidget *w : m_lignesInutiles) if (w) m_trouForm->setRowVisible(w, false);
+    const bool passe = (m_trouCycle == 0 || m_trouCycle == 1);
+    for (QWidget *w : m_lignesPasse) if (w) m_trouForm->setRowVisible(w, passe);
+    const bool tempo = (m_trouCycle == 3 || m_trouCycle == 5);
+    for (QWidget *w : m_lignesTempo) if (w) m_trouForm->setRowVisible(w, tempo);
+    if (m_trouTraversant) m_trouForm->setRowVisible(m_trouTraversant, m_trouCycle != 5 && !tar);
+    prevoirMajSommaire();
 }
 
 TrouData UnitEditor::saveTrou() const

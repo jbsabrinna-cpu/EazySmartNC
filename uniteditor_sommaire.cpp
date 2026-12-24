@@ -23,6 +23,8 @@
 #include <QGridLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QCheckBox>
+#include <cmath>
 #include <QPushButton>
 #include <QTableWidget>
 #include <QTimer>
@@ -195,6 +197,74 @@ void UnitEditor::construireSommaireExtras()
         m_somCorr->setPlaceholderText(QString::fromUtf8("0   (par côté, - = enlève plus)"));
     }
     lay->addWidget(m_somTraceBox);
+
+    // ── Blocs de trous : ce qui sert selon le cycle (24/12/2026) ──
+    //  perçage : profondeur de passe (G83) ; pointage : tempo au fond ;
+    //  taraudage : pas, pas à gauche, et l'avance calculée (F = pas × S)
+    m_somTrouBox = new QWidget;
+    {
+        auto *v = new QVBoxLayout(m_somTrouBox);
+        v->setContentsMargins(0, 0, 0, 0); v->setSpacing(4);
+        auto ligne = [&](QWidget *&row, const QString &lib, QLineEdit *&ed, QLineEdit *pm, const QString &tip) {
+            row = new QWidget; auto *h = new QHBoxLayout(row);
+            h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+            h->addWidget(libelle(lib));
+            ed = new QLineEdit; ed->setToolTip(tip);
+            h->addWidget(ed, 1);
+            v->addWidget(row);
+            if (!pm) return;
+            QLineEdit *e = ed;
+            connect(e, &QLineEdit::textChanged, this, [this, pm](const QString &t) {
+                if (m_somSync) return;
+                m_somSync = true; pm->setText(t); m_somSync = false;   // l'onglet PM émet dataChanged
+            });
+            connect(pm, &QLineEdit::textChanged, this, [this, e](const QString &t) {
+                if (m_somSync || e->hasFocus()) return;
+                m_somSync = true; e->setText(t); m_somSync = false;
+            });
+        };
+        ligne(m_somTrouPasseRow, QString::fromUtf8("Prof. de passe"), m_somTrouPasse, m_trouProfPasse,
+              QString::fromUtf8("0 = d'un coup (G81) ; sinon débourrage par passes (G83)"));
+        m_somTrouPasse->setPlaceholderText(QString::fromUtf8("0 = d'un coup"));
+        ligne(m_somTrouTempoRow, QString::fromUtf8("Tempo fond (s)"), m_somTrouTempo, m_trouTempoFond,
+              QString::fromUtf8("Pause au fond du trou, en secondes"));
+        m_somTrouTempo->setPlaceholderText("0.5");
+        // taraudage
+        m_somTarRow = new QWidget;
+        {
+            auto *g = new QVBoxLayout(m_somTarRow); g->setContentsMargins(0, 0, 0, 0); g->setSpacing(2);
+            auto *h = new QHBoxLayout; h->setSpacing(4);
+            h->addWidget(libelle(QString::fromUtf8("Pas")));
+            m_somTarPas = new QLineEdit; h->addWidget(m_somTarPas, 1);
+            m_somTarGauche = new QCheckBox(QString::fromUtf8("Pas à gauche"));
+            h->addWidget(m_somTarGauche);
+            g->addLayout(h);
+            m_somTarF = new QLabel; m_somTarF->setStyleSheet("color:#2a5a9a;font-size:11px;");
+            g->addWidget(m_somTarF);
+        }
+        v->addWidget(m_somTarRow);
+        if (m_tarPas) {
+            connect(m_somTarPas, &QLineEdit::textChanged, this, [this](const QString &t) {
+                if (m_somSync) return;
+                m_somSync = true; m_tarPas->setText(t); m_somSync = false;
+                prevoirMajSommaire();
+            });
+            connect(m_tarPas, &QLineEdit::textChanged, this, [this](const QString &t) {
+                if (m_somSync || m_somTarPas->hasFocus()) return;
+                m_somSync = true; m_somTarPas->setText(t); m_somSync = false;
+                prevoirMajSommaire();
+            });
+        }
+        if (m_tarGauche) {
+            connect(m_somTarGauche, &QCheckBox::toggled, this, [this](bool on) {
+                if (m_somSync) return;
+                m_tarGauche->setChecked(on);
+            });
+            connect(m_tarGauche, &QCheckBox::toggled, this, [this](bool) { prevoirMajSommaire(); });
+        }
+        if (ui->editSomS) connect(ui->editSomS, &QLineEdit::textChanged, this, [this](const QString &) { prevoirMajSommaire(); });
+    }
+    lay->addWidget(m_somTrouBox);
     // la passe de finition est aussi dans l'onglet PM : on garde les deux en phase
     if (m_cntPasseFin) {
         connect(m_somPasseFin, &QLineEdit::textChanged, this, [this](const QString &t) {
@@ -465,6 +535,37 @@ void UnitEditor::majSommaireExtras()
         if (auto *b = m_somRcRef->button(qMax(0, m_rcRef->checkedId()))) b->setChecked(true);
         if (!m_somRcOuv->hasFocus() && m_somRcOuv->text() != m_rcOuv->text()) m_somRcOuv->setText(m_rcOuv->text());
         if (!m_somRcNb->hasFocus()  && m_somRcNb->text()  != m_rcNb->text())  m_somRcNb->setText(m_rcNb->text());
+    }
+
+    // Blocs de trous
+    {
+        const bool trou = (m_blockMode == Trou);
+        const bool tar = trou && m_trouCycle == 3;
+        m_somTrouBox->setVisible(trou);
+        if (m_somTrouPasseRow) m_somTrouPasseRow->setVisible(trou && (m_trouCycle == 0 || m_trouCycle == 1));
+        if (m_somTrouTempoRow) m_somTrouTempoRow->setVisible(trou && m_trouCycle == 5);
+        if (m_somTarRow)       m_somTarRow->setVisible(tar);
+        if (ui->frameDescente) {                                         // taraudage : F = pas × S, pas de champ
+            if (tar) { ui->frameDescente->setVisible(false); ui->frameDescente->setProperty("cacheTar", true); }
+            else if (ui->frameDescente->property("cacheTar").toBool()) {
+                ui->frameDescente->setVisible(true); ui->frameDescente->setProperty("cacheTar", false);
+            }
+        }
+        if (trou) {
+            if (m_trouProfPasse && !m_somTrouPasse->hasFocus() && m_somTrouPasse->text() != m_trouProfPasse->text())
+                m_somTrouPasse->setText(m_trouProfPasse->text());
+            if (m_trouTempoFond && !m_somTrouTempo->hasFocus() && m_somTrouTempo->text() != m_trouTempoFond->text())
+                m_somTrouTempo->setText(m_trouTempoFond->text());
+            if (tar && m_tarPas) {
+                if (!m_somTarPas->hasFocus() && m_somTarPas->text() != m_tarPas->text()) m_somTarPas->setText(m_tarPas->text());
+                if (m_tarGauche) m_somTarGauche->setChecked(m_tarGauche->isChecked());
+                const double pas = std::fabs(m_tarPas->text().replace(',', '.').toDouble());
+                const double S = ui->editSomS ? ui->editSomS->text().replace(',', '.').toDouble() : 0.0;
+                m_somTarF->setText(S > 0 && pas > 0
+                    ? trf(QString::fromUtf8("Avance calculée : F = %1 × %2 = %3 mm/min")).arg(QString::number(pas), QString::number(S), QString::number(pas * S, 'f', 1))
+                    : trf(QString::fromUtf8("Avance calculée : F = pas × S (vitesse S à renseigner)")));
+            }
+        }
     }
 
     // Positions : seulement en mode Point / Tableau sans fichier de points
