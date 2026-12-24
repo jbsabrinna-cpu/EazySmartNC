@@ -152,10 +152,10 @@ inline QIcon blockIcon(BlockType t) {
     case BlockType::PocheRect:     return QIcon(":/unit/fraisage de poche rectangulaire.png");
     case BlockType::PocheCirc:     return QIcon(":/unit/fraisage de poche circulaire.png");
     case BlockType::FraisageTrou:  return QIcon(":/unit/fraisage de trou.png");
-    case BlockType::Percage:       return QIcon(":/unit/tous les cycle percage.png");
-    case BlockType::PercageDebourr:return QIcon(":/unit/tous les cycle percage.png");
+    case BlockType::Percage:       return QIcon(":/unit/percage.png");          // icône du cycle (pas de la famille)
+    case BlockType::PercageDebourr:return QIcon(":/unit/percage.png");
     case BlockType::Pointage:      return QIcon(":/unit/pointage.png");
-    case BlockType::Taraudage:     return QIcon(":/unit/tous les cycle filet.png");
+    case BlockType::Taraudage:     return QIcon(":/unit/filetage avec foret fileter.png");   // même icône que la softkey
     case BlockType::Alesage:       return QIcon(":/unit/alesage a l'alesoir.png");
     case BlockType::Contour:       return QIcon(":/unit/cycle de contournage.png");
     case BlockType::PocheContour:  return QIcon(":/unit/fraisage de poche contour.png");
@@ -168,7 +168,7 @@ inline QIcon blockIcon(BlockType t) {
     case BlockType::InsertNc:      return QIcon(":/unit/insertion_nc.png");
     case BlockType::Titre:         return QIcon(":/unit/titre_chapitre.png");
     case BlockType::Poche:         return QIcon(":/unit/fraisage de poche rectangulaire.png");
-    case BlockType::Trou:          return QIcon(":/unit/tous les cycle percage.png");
+    case BlockType::Trou:          return QIcon(":/unit/percage.png");
     }
     return QIcon();
 }
