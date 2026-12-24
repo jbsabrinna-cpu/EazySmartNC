@@ -104,6 +104,23 @@ int main(int argc, char *argv[])
     // Police: TNC640Global (placer TNC640Global.ttf a cote de EazyNC.exe)
     applyTnc620Theme(a);
 
+#ifdef WITH_CENTROID_API
+    // CNC12 pas encore lancé : on demande avant de le lancer (programmer sans machine)
+    if (!QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool()
+        && !CentroidBridgeWrapper::cnc12Lance()) {
+        QMessageBox q(QMessageBox::Question, QStringLiteral("EazySmartNC"),
+                      TRF("CNC12 n'est pas lancé.\n\nLancer CNC12 pour piloter la machine, ou travailler hors ligne "
+                          "(programmation, simulation et G-code seulement) ?"), QMessageBox::NoButton);
+        QPushButton *bLancer = q.addButton(TRF("Lancer CNC12"), QMessageBox::AcceptRole);
+        QPushButton *bHors   = q.addButton(TRF("Hors ligne"), QMessageBox::RejectRole);
+        q.setDefaultButton(bLancer);
+        q.setEscapeButton(bLancer);
+        q.setStyleSheet("QPushButton{min-width:160px;min-height:44px;font-size:12pt;}");
+        q.exec();
+        if (q.clickedButton() == bHors) a.setProperty("horsLigneSession", true);
+    }
+#endif
+
     CrashHandler::log("MainWindow creation...");
     MainWindow w;
     CrashHandler::log("MainWindow OK");

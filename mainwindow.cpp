@@ -464,7 +464,9 @@ MainWindow::MainWindow(QWidget *parent)
     bridge = new CentroidBridgeWrapper(this);
     // 24/12/2026 : mode hors ligne (Configuration > Liaison CNC12) : EazyNC ne lance
     // pas CNC12 et ne s'y connecte pas (programmation, simulation, G-code seulement)
-    const bool horsLigne = QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool();
+    // (main.cpp a pu demander « Hors ligne » au démarrage si CNC12 n'était pas lancé)
+    const bool horsLigne = QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool()
+                           || qApp->property("horsLigneSession").toBool();
     if (horsLigne) qDebug() << "[CNC12] mode hors ligne : pas de lancement ni de connexion";
     else bridge->init();
     // Événements CNC12 -> page Exécution

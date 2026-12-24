@@ -11952,3 +11952,15 @@
 [*]
  fr: "Programmation, simulation et G-code restent disponibles. Exécution, mode manuel et table d'outils CNC12 ne sont pas reliés à la machine. Prend effet au prochain démarrage d'EazyNC."
  en: "Programming, simulation and G-code stay available. Run, manual mode and the CNC12 tool table are not linked to the machine. Takes effect the next time EazyNC starts."
+
+[*]
+ fr: "CNC12 n'est pas lancé.\n\nLancer CNC12 pour piloter la machine, ou travailler hors ligne (programmation, simulation et G-code seulement) ?"
+ en: "CNC12 is not running.\n\nStart CNC12 to drive the machine, or work offline (programming, simulation and G-code only)?"
+
+[*]
+ fr: "Lancer CNC12"
+ en: "Start CNC12"
+
+[*]
+ fr: "Hors ligne"
+ en: "Offline"
