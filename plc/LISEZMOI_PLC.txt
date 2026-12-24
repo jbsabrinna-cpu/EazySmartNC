@@ -25,6 +25,10 @@ AVANT D'INSTALLER — A LIRE
   d'origine (acorn_mill_plc.src non modifie). L'installeur le verifie et
   previent sinon. Ne pas l'utiliser sur AcornSix, Oak, Allin1DC, tour, ni sur
   un PLC deja modifie.
+- Votre cablage est garde : l'installeur reprend les entrees, sorties et
+  reglages du Wizard de VOTRE acorn_mill_plc.src (arret d'urgence, fins de
+  course, broche...). Seul le bloc EazyNC est ajoute. Si vous refaites le
+  Wizard, relancez l'installeur.
 - Version de test. Faites les premiers essais LOIN de la piece et des
   butees, en x1, la main pres de l'arret d'urgence.
 - Reglez X et Y avec la meme vitesse maxi et le meme temps d'acceleration
@@ -82,6 +86,10 @@ BEFORE INSTALLING — PLEASE READ
   (unmodified acorn_mill_plc.src). The installer checks this and warns you
   otherwise. Do not use it on AcornSix, Oak, Allin1DC, lathe, or on a PLC
   that is already modified.
+- Your wiring is kept: the installer takes the Wizard inputs, outputs and
+  settings from YOUR acorn_mill_plc.src (E-stop, limits, spindle...). Only
+  the EazyNC block is added. If you run the Wizard again, run the installer
+  again.
 - Test version. Do the first tests AWAY from the part and the limits, at x1,
   with a hand near the E-stop.
 - Give X and Y the same max rate and the same accel time (CNC12 wizard,

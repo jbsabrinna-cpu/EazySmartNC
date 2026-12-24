@@ -26,21 +26,6 @@ if not errorlevel 1 (
   echo Ferme CNC12 d'abord. / Close CNC12 first.
   pause & exit /b 1
 )
-rem Le PLC EazyNC part du PLC d'origine de CNC12 v5.42.10 (Acorn mill)
-certutil -hashfile "%C%\acorn_mill_plc.src" SHA256 | find /i "e4c1f54c2110ff824b0ba716dfc28db4a72fe41ad7acacfc50e21b9a205cd3c6" >nul
-if errorlevel 1 (
-  color 6F
-  echo.
-  echo  ATTENTION : ton acorn_mill_plc.src n'est pas celui de CNC12 v5.42.10 d'origine
-  echo  (autre version de CNC12, ou PLC deja modifie). Le PLC EazyNC remplacerait
-  echo  tes modifications. Il vaut mieux NE PAS continuer.
-  echo  WARNING: your acorn_mill_plc.src is not the stock CNC12 v5.42.10 one.
-  echo  The EazyNC PLC would replace your changes. Better NOT to continue.
-  echo.
-  choice /c ON /m "Continuer quand meme ? / Continue anyway? (O = oui/yes, N = non/no)"
-  if errorlevel 2 exit /b 1
-  color 07
-)
 if not exist "%S%\mpu.plc" (
   echo Sauvegarde du PLC en place dans %S% / Backing up the current PLC
   mkdir "%S%" 2>nul
@@ -48,7 +33,29 @@ if not exist "%S%\mpu.plc" (
 ) else (
   echo Sauvegarde deja faite : %S% / Backup already there
 )
-copy /y "%ICI%acorn_mill_plc_eazync.src" "%C%\" >nul || goto echec
+rem Le PLC EazyNC garde le cablage de CETTE machine : entrees, sorties et config
+rem du Wizard sont reprises de son acorn_mill_plc.src (seul le bloc EazyNC change).
+rem The EazyNC PLC keeps THIS machine's wiring (Wizard inputs, outputs, config).
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ICI%fusion_plc_eazync.ps1" "%C%\acorn_mill_plc.src" "%ICI%acorn_mill_plc_eazync.src" "%C%\acorn_mill_plc_eazync.src"
+if errorlevel 2 goto pasorigine
+if errorlevel 1 goto echec
+goto compiler
+:pasorigine
+color 6F
+echo.
+echo  ATTENTION : ton acorn_mill_plc.src n'est pas celui de CNC12 v5.42.10 d'origine
+echo  (autre version de CNC12, ou PLC deja modifie a la main). Ton cablage est garde,
+echo  mais tes modifications hors Wizard seraient perdues. Mieux vaut NE PAS continuer.
+echo  WARNING: your acorn_mill_plc.src is not the stock CNC12 v5.42.10 one.
+echo  Your wiring is kept, but manual changes would be lost. Better NOT to continue.
+echo.
+choice /c ON /m "Continuer quand meme ? / Continue anyway? (O = oui/yes, N = non/no)"
+if errorlevel 2 (
+  del /q "%C%\acorn_mill_plc_eazync.src" 2>nul
+  exit /b 1
+)
+color 07
+:compiler
 cd /d "%C%"
 if exist mpu_eazync.plc del /q mpu_eazync.plc
 mpucomp.exe acorn_mill_plc_eazync.src mpu_eazync.plc > "%S%\compile_log.txt" 2>&1
