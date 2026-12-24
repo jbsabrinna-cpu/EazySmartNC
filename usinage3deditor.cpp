@@ -505,6 +505,8 @@ Usinage3DEditor::Usinage3DEditor(QWidget *parent) : QWidget(parent)
             auto *dlg = new ToolTableDialog(this);
             dlg->setByName(false);
             dlg->setLectureSeule(true);           // Programmation : choix seulement
+            dlg->setModeChoix(true);
+            dlg->allerAOutil(tt->text().trimmed().toInt());
             dlg->setAttribute(Qt::WA_DeleteOnClose);
             connect(dlg, &ToolTableDialog::toolSelected, this, [tt](const ToolData &td){
                 tt->setText(QString::number(td.T));

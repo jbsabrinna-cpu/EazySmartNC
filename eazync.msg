@@ -11832,3 +11832,7 @@
 [*]
  fr: "Chanfrein en tête : un tour à cette profondeur, fraise rentrée du décalage vers la pièce. 0 = pas de chanfrein"
  en: "Front chamfer: one turn at this depth, cutter moved in by the offset. 0 = no chamfer"
+
+[*]
+ fr: "Sélectionner"
+ en: "Select"

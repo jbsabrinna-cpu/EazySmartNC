@@ -147,6 +147,8 @@ public:
     // Mode choix (ouvert depuis un bloc) : « Utiliser cet outil » et
     // double-clic = choisir. Sinon (softkey Tableau Outil) : gestion seule.
     void     setModeChoix(bool choix);
+    // Va à l'outil T (sélectionné, au milieu de la liste)
+    void     allerAOutil(int T);
 
 signals:
     void toolSelected(const ToolData &tool);

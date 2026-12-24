@@ -5825,3 +5825,10 @@ void UnitEditor::majFiletInfo()
     m_filInfo->setText(l.join("\n"));
     if (m_somFilInfo) m_somFilInfo->setText(l.join("\n"));
 }
+
+int UnitEditor::outilCourant() const
+{
+    QString t = ui->editSomT ? ui->editSomT->text().trimmed() : QString();
+    if (t.startsWith('T', Qt::CaseInsensitive)) t = t.mid(1);
+    return t.toInt();
+}

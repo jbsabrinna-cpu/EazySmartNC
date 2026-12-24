@@ -517,7 +517,12 @@ void ToolTableDialog::setLectureSeule(bool ro)
 void ToolTableDialog::setModeChoix(bool choix)
 {
     m_modeChoix = choix;
-    if (m_btnSelect) m_btnSelect->setVisible(choix);
+    // Choix depuis un bloc (24/12/2026) : seulement la liste. Un clic sur
+    // l'outil = il part dans le bloc, la fenêtre se ferme.
+    if (m_btnSelect) m_btnSelect->setVisible(false);
+    if (m_formPanel) m_formPanel->setVisible(!choix);
+    if (choix && m_lblInfo)
+        m_lblInfo->setText(QString::fromUtf8("Cliquez sur l'outil : il part directement dans le bloc"));
     if (!choix && m_lblInfo)
         m_lblInfo->setText(QString::fromUtf8("Sélectionnez un outil  ·  modifiez-le à droite puis « Valider »  ·  "
                                              "« Éditer » pour ajouter ou supprimer"));
@@ -653,6 +658,15 @@ void ToolTableDialog::setupUi()
             this, &ToolTableDialog::onSelectionChanged);
     connect(m_table, &QTableView::doubleClicked,
             this, &ToolTableDialog::onDoubleClick);
+    connect(m_table, &QTableView::clicked, this, [this](const QModelIndex &idx) {
+        if (!m_modeChoix || !idx.isValid()) return;
+        const int row = m_proxy->mapToSource(idx).row();
+        if (row < 0) return;
+        m_selectedTool = m_model->toolAt(row);
+        m_hasSelection = true;
+        emit toolSelected(m_selectedTool);
+        accept();
+    });
     connect(m_model, &ToolTableModel::toolModified,
             this, [](const ToolData &tool) {
                 ToolDatabase::instance().writeToolToCentroid(tool);
@@ -789,6 +803,20 @@ int ToolTableDialog::currentSourceRow() const
     const auto sel = m_table->selectionModel()->selectedRows();
     if (sel.isEmpty()) return -1;
     return m_proxy->mapToSource(sel.first()).row();
+}
+
+// Met la ligne de l'outil T en sélection, au milieu de la liste (sans le choisir)
+void ToolTableDialog::allerAOutil(int T)
+{
+    if (T <= 0) return;
+    for (int r = 0; r < m_model->rowCount(); ++r)
+        if (m_model->toolAt(r).T == T) {
+            const QModelIndex pi = m_proxy->mapFromSource(m_model->index(r, 0));
+            if (!pi.isValid()) return;
+            m_table->selectRow(pi.row());
+            m_table->scrollTo(pi, QAbstractItemView::PositionAtCenter);
+            return;
+        }
 }
 
 void ToolTableDialog::onSearch(const QString &text)

@@ -2710,6 +2710,7 @@ void MainWindow::openToolTableDialog(bool byName,
     // Avec un callback, on vient de la Programmation : choix seulement
     dlg->setLectureSeule(bool(callback));
     dlg->setModeChoix(bool(callback));
+    if (callback) dlg->allerAOutil(m_programmePage->unitEditor()->outilCourant());
 
     if (callback) {
         connect(dlg, &ToolTableDialog::toolSelected,
@@ -3335,7 +3336,7 @@ void MainWindow::onUnitEditorSoftkeyContext(
         }
         if (ctx == UnitEditor::SK_TOOL) {                       // « Sélectionner dans tableau »
             poserLogoTableauOutil(btn);
-            btn->setText(labels[i].simplified());
+            btn->setText(trf(QString::fromUtf8("Sélectionner")));
         }
 
         btn->setStyleSheet(isActive ?
