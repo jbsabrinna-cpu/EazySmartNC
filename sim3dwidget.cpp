@@ -739,7 +739,7 @@ void Sim3DWidget::setStock(const StockData &s)
     }
     m_hmap.res=m_hmapRes;
     m_hmap.init(s.xMin,s.xMax,s.yMin,s.yMax,s.zMax,s.zMin);
-    m_pivot={(s.xMin+s.xMax)/2.f,(s.yMin+s.yMax)/2.f,(s.zMin+s.zMax)/2.f};
+    m_pivot={(s.xMin+s.xMax)/2.f,(s.yMin+s.yMax)/2.f,(s.zMin+s.zMax)/2.f}; m_dRefOk=false;
     float d=sqrtf(powf(s.xMax-s.xMin,2)+powf(s.yMax-s.yMin,2)+powf(s.zMax-s.zMin,2));
     m_dist=d*1.1f;
     // ── Plus de bascule OCC en mode plein ─────────────────────
@@ -1145,7 +1145,7 @@ void Sim3DWidget::fitAll()
             }
             const QVector3D T(tc.x() + o.x(), tc.y() + o.y(), o.z() - mm.nez.z());
             m_dist = (hi - lo).length() * (m_ortho ? 1.1f : 2.1f); m_azimuth = 235.f; m_elevation = 24.f;
-            m_pivot = T + (lo + hi) * 0.5f;
+            m_pivot = T + (lo + hi) * 0.5f; m_dRefOk = false;
             rebuildCamera(); update();
             return;
         }
@@ -1154,13 +1154,13 @@ void Sim3DWidget::fitAll()
         // Machine dessinée : plus large que les courses (bâti, portique), on recule
         const bool machine = MachineModel::i().pret();
         m_dist = (b - a).length() * (m_ortho ? 1.0f : (machine ? 2.4f : 1.6f)); m_azimuth = 225.f; m_elevation = 35.f;
-        m_pivot = (a + b) * 0.5f + QVector3D(0, 0, machine ? 120.f : 0.f);
+        m_pivot = (a + b) * 0.5f + QVector3D(0, 0, machine ? 120.f : 0.f); m_dRefOk = false;
         rebuildCamera(); update();
         return;
     }
     float d=sqrtf(powf(m_stock.xMax-m_stock.xMin,2)+powf(m_stock.yMax-m_stock.yMin,2)+powf(m_stock.zMax-m_stock.zMin,2));
     m_dist=d*(m_ortho ? 1.1f : 2.0f); m_azimuth=225.f; m_elevation=35.f;
-    m_pivot={(m_stock.xMin+m_stock.xMax)/2.f,(m_stock.yMin+m_stock.yMax)/2.f,(m_stock.zMin+m_stock.zMax)/2.f};
+    m_pivot={(m_stock.xMin+m_stock.xMax)/2.f,(m_stock.yMin+m_stock.yMax)/2.f,(m_stock.zMin+m_stock.zMax)/2.f}; m_dRefOk=false;
     rebuildCamera(); update();
 }
 void Sim3DWidget::viewPreset(ViewPreset v)
@@ -1312,7 +1312,19 @@ void Sim3DWidget::rebuildCamera()
 {
     float az=qDegreesToRadians(m_azimuth),el=qDegreesToRadians(m_elevation);
     QVector3D eye(m_pivot.x()+m_dist*cosf(el)*cosf(az),m_pivot.y()+m_dist*cosf(el)*sinf(az),m_pivot.z()+m_dist*sinf(el));
-    m_view.setToIdentity(); m_view.lookAt(eye,m_pivot,QVector3D(0,0,1)); rebuildProjection();
+    // Fraiseuse à console (24/12/2026) : le bâti reste fixe à l'écran et c'est
+    // la table (avec la pièce, le brut, les parcours) qui bouge en X / Y.
+    // Au cadrage, la vue est la même qu'avant ; ensuite la table se déplace de
+    // (position − position au cadrage).
+    const QVector2D dv = decalageFraiseuse();
+    QVector3D ref(0, 0, 0);
+    if (!dv.isNull()) {
+        if (!m_dRefOk) { m_dRef = dv; m_dRefOk = true; }
+        ref = QVector3D(m_dRef.x(), m_dRef.y(), 0.f);
+    }
+    m_view.setToIdentity(); m_view.lookAt(eye - ref, m_pivot - ref, QVector3D(0,0,1));
+    if (!dv.isNull()) m_view.translate(-dv.x(), -dv.y(), 0.f);
+    rebuildProjection();
 }
 
 // ── paintGL — bascule OCC/heightmap ───────────────────────────
@@ -5172,6 +5184,23 @@ float Sim3DWidget::longueurOutilCourant() const
 // Machine de Jb : pièces exportées de Fusion (machine/*.ezm). Le portique suit
 // Y machine, le chariot X, l'ensemble broche Z ; le nez de broche tombe pile
 // au-dessus de la fraise. La table est placée d'après le palpeur (G30 P3).
+QVector2D Sim3DWidget::decalageFraiseuse() const
+{
+    MachineModel &mm = MachineModel::i();
+    const MachineGeo &g = MachineGeo::i();
+    if (!g.afficher || !mm.pret() || !mm.colonne) return {};
+    const bool horsLigne = !g.valide();
+    if (horsLigne && !m_apercuHorsLigne) return {};
+    const float ox = horsLigne ? 0.f : g.off.x(), oy = horsLigne ? 0.f : g.off.y(), oz = horsLigne ? 0.f : g.off.z();
+    QVector2D tc;
+    if (!g.valide())                      tc = QVector2D(0.f, 0.f);
+    else if (g.palpOk && mm.palpeurConnu) tc = QVector2D(float(g.palpX) - mm.palpeurStep.x(), float(g.palpY) - mm.palpeurStep.y());
+    else if (mm.centreConnu)              tc = mm.centreMachine;
+    else tc = QVector2D(float(g.coinX() + g.tableL * 0.5), float(g.coinY() - g.tableW * 0.5));
+    const QVector3D mach = m_toolPos - QVector3D(ox, oy, oz);
+    return QVector2D(mach.x() - (mm.nez.x() + tc.x()), mach.y() - (mm.nez.y() + tc.y()));
+}
+
 void Sim3DWidget::drawModeleMachine(float ox, float oy, float oz, float zt)
 {
     MachineModel &mm = MachineModel::i();

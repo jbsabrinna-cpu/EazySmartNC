@@ -56,6 +56,7 @@ struct OccData;
 class QOpenGLShaderProgram;
 
 #include <QOpenGLWidget>
+#include <QVector2D>
 #include <QOpenGLFunctions>
 #include <QMatrix4x4>
 #include <QVector3D>
@@ -492,6 +493,10 @@ private:
     void drawModeleMachine(float ox, float oy, float oz, float zt);   // machine de Jb (Fusion)
     int   outilAffiche() const;
     float longueurOutilCourant() const;
+    // Fraiseuse à console : déplacement de la table par rapport au bâti (X, Y)
+    QVector2D decalageFraiseuse() const;
+    QVector2D m_dRef;            // décalage de la table au dernier cadrage
+    bool      m_dRefOk = false;
     GLuint m_mmVbo[8] = {0}, m_mmIbo[8] = {0};
     int    m_mmN[8] = {0}, m_mmPas[8] = {6, 6, 6, 6, 6, 6, 6, 6};
     int    m_mmVersion = -1;
