@@ -11932,3 +11932,23 @@
 [*]
  fr: "Fraise T%1 : un seul filet"
  en: "Cutter T%1: single row"
+
+[*]
+ fr: "Hors ligne (sans CNC12)"
+ en: "Offline (no CNC12)"
+
+[*]
+ fr: "Mode hors ligne"
+ en: "Offline mode"
+
+[*]
+ fr: "Pour programmer sans machine : au bureau, ou pour essayer EazyNC."
+ en: "To program without a machine: at the office, or to try EazyNC."
+
+[*]
+ fr: "Hors ligne : ne pas lancer CNC12 et ne pas s'y connecter"
+ en: "Offline: do not start CNC12 and do not connect to it"
+
+[*]
+ fr: "Programmation, simulation et G-code restent disponibles. Exécution, mode manuel et table d'outils CNC12 ne sont pas reliés à la machine. Prend effet au prochain démarrage d'EazyNC."
+ en: "Programming, simulation and G-code stay available. Run, manual mode and the CNC12 tool table are not linked to the machine. Takes effect the next time EazyNC starts."

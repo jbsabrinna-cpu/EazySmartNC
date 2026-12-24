@@ -462,7 +462,11 @@ MainWindow::MainWindow(QWidget *parent)
     // ── API D'ABORD (avant les connects qui l'utilisent) ─────
     vcp    = new VcpController(this);
     bridge = new CentroidBridgeWrapper(this);
-    bridge->init();
+    // 24/12/2026 : mode hors ligne (Configuration > Liaison CNC12) : EazyNC ne lance
+    // pas CNC12 et ne s'y connecte pas (programmation, simulation, G-code seulement)
+    const bool horsLigne = QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool();
+    if (horsLigne) qDebug() << "[CNC12] mode hors ligne : pas de lancement ni de connexion";
+    else bridge->init();
     // Événements CNC12 -> page Exécution
     connect(bridge, &CentroidBridgeWrapper::messageCnc, this, [this](const QString &t) {
         m_msgParEvenements = true;
@@ -512,7 +516,7 @@ MainWindow::MainWindow(QWidget *parent)
         verifierDllCnc12();
     }
 #ifdef WITH_CENTROID_API
-    else {
+    else if (!horsLigne) {
         // ── Démarrage auto de CNC12 ──────────────────────────────
         // CNC12 pas lancé -> on le lance (comme start.bat), puis on réessaie
         // la connexion toutes les 3 s en arrière-plan (max ~2 min) pour ne
@@ -577,16 +581,17 @@ MainWindow::MainWindow(QWidget *parent)
     //  haut, « CNC12 connecté » en vert dans les fichiers, même sans machine)
     {
         auto chrono = std::make_shared<QElapsedTimer>(); chrono->start();
-        auto majEtatCnc = [this, chrono]{
+        auto majEtatCnc = [this, chrono, horsLigne]{
             const bool ok = bridge && bridge->isLoaded() && !m_cncPerdu;
 #ifdef WITH_CENTROID_API
-            const bool attente = !ok && !m_cncPerdu && chrono->elapsed() < 125000;
+            const bool attente = !ok && !m_cncPerdu && !horsLigne && chrono->elapsed() < 125000;
 #else
             const bool attente = false;
 #endif
             QString txt, fond, bord;
             if (ok)           { txt = TRF("CNC12 connecté");     fond = "#00AA00"; bord = "#008800"; }
             else if (attente) { txt = TRF("CNC12 : connexion…"); fond = "#E08A00"; bord = "#B06A00"; }
+            else if (horsLigne) { txt = TRF("Hors ligne (sans CNC12)"); fond = "#3060A0"; bord = "#204880"; }
             else              { txt = TRF("CNC12 non connecté"); fond = "#808080"; bord = "#606060"; }
             const QString st = QString("color:#FFFFFF;font-size:9pt;font-weight:bold;background-color:%1;"
                                        "border:1px solid %2;padding:2px 8px;margin:2px 4px;").arg(fond, bord);

@@ -678,6 +678,20 @@ QWidget *ConfigPage::construireCnc12()
     m_lblCnc12->setTextFormat(Qt::RichText);
     v->addWidget(m_lblCnc12);
 
+    // 24/12/2026 : mode hors ligne (programmer sans CNC12 : bureau, essai du logiciel)
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("Mode hors ligne"),
+                       TRF("Pour programmer sans machine : au bureau, ou pour essayer EazyNC.")));
+    auto *cbHors = new QCheckBox(TRF("Hors ligne : ne pas lancer CNC12 et ne pas s'y connecter"), w);
+    cbHors->setChecked(QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool());
+    connect(cbHors, &QCheckBox::toggled, this, [](bool on) {
+        QSettings("EazyNC", "EazyNC").setValue("liaison/horsLigne", on);
+    });
+    v->addWidget(cbHors);
+    v->addWidget(note(w, TRF("Programmation, simulation et G-code restent disponibles. Exécution, mode manuel et "
+                             "table d'outils CNC12 ne sont pas reliés à la machine. "
+                             "Prend effet au prochain démarrage d'EazyNC.")));
+
     // Manivelle en 3D ROT (essais du 05/12/2026)
     v->addSpacing(12);
     v->addWidget(titre(TRF("Manivelle en 3D ROT"),
