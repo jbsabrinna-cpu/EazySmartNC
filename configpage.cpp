@@ -28,6 +28,7 @@
 #include <QDir>
 #include <QFile>
 #include <QSettings>
+#include <QPainter>
 #include "defautsprogramme.h"
 #include "unites.h"
 #include <QButtonGroup>
@@ -794,25 +795,99 @@ QWidget *ConfigPage::construireProgrammes()
     connect(cbM25, &QComboBox::currentIndexChanged, this, [](int i){ DefautsProgramme::enregistrer("m25RetourOrigine", i == 0); });
     v->addWidget(note(w, U("Enregistré tout de suite, sur ce PC. Chacun garde ses propres réglages.")));
 
-    // ── Position repos (softkey du Mode manuel) ──
+    // ── Position repos (softkey du Mode manuel + touche PARK de CNC12) ──
+    //  Z remonte toujours en haut (Z0 machine), puis X et Y ensemble, en G0.
+    //  X et Y : saisis, ou pris à la position actuelle avec la croix (TNC).
+    //  À chaque changement, EazyNC réécrit C:\cncm\system\park.mac.
     {
         auto *st = new QLabel(U("Position repos"), w); st->setObjectName("sousTitre");
         v->addSpacing(10);
         v->addWidget(st);
         auto *fr = new QFormLayout;
         QSettings cfg("EazyNC", "EazyNC");
-        const char *axes[3] = {"Z", "X", "Y"};
-        for (int i = 0; i < 3; ++i) {
-            auto *sp = spin(cfg.value(QString("repos/") + axes[i], 0.0).toDouble());
-            sp->setRange(-5000.0, 5000.0);
-            sp->setMaximumWidth(320);
-            fr->addRow(U("%1 machine (G53)").arg(axes[i]), sp);
-            const QString cle = QString("repos/") + axes[i];
-            connect(sp, &QDoubleSpinBox::valueChanged, this, [cle](double x){ QSettings("EazyNC", "EazyNC").setValue(cle, x); });
+        auto *spX = spin(cfg.value("repos/X", 0.0).toDouble());
+        auto *spY = spin(cfg.value("repos/Y", 0.0).toDouble());
+        for (QDoubleSpinBox *sp : {spX, spY}) {
+            sp->setRange(-5000.0, 5000.0); sp->setMaximumWidth(320);
+            sp->setSuffix(Unites::pouces() ? " in" : " mm");
+            sp->setDecimals(Unites::pouces() ? 4 : 3);
         }
+        fr->addRow(U("X machine (G53)"), spX);
+        fr->addRow(U("Y machine (G53)"), spY);
+        // la croix : 4 flèches vers un rond = prendre la position actuelle
+        auto *croix = new QToolButton(w);
+        {
+            QPixmap pm(QSize(40, 40) * 2); pm.setDevicePixelRatio(2); pm.fill(Qt::transparent);
+            QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing);
+            const QColor c(0x2B, 0x6C, 0xD4);
+            p.setPen(QPen(c, 2.2)); p.setBrush(Qt::NoBrush);
+            p.drawEllipse(QPointF(20, 20), 5.5, 5.5);
+            p.setBrush(c);
+            for (int k = 0; k < 4; ++k) {
+                p.save(); p.translate(20, 20); p.rotate(90 * k);
+                p.drawLine(QPointF(0, -18), QPointF(0, -9));
+                QPolygonF fl; fl << QPointF(-4, -11.5) << QPointF(4, -11.5) << QPointF(0, -7.5);
+                p.drawPolygon(fl);
+                p.restore();
+            }
+            p.end();
+            croix->setIcon(QIcon(pm)); croix->setIconSize(QSize(40, 40));
+        }
+        croix->setText(U("Prendre X Y\nposition actuelle"));
+        croix->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        croix->setMinimumHeight(52);
+        croix->setToolTip(U("Amenez la machine à l'endroit voulu, puis appuyez : X et Y machine sont mémorisés"));
+        fr->addRow(QString(), croix);
         v->addLayout(fr);
-        v->addWidget(note(w, U("La softkey « Position repos » du Mode manuel remonte d'abord Z, puis X et Y "
-                               "ensemble, en rapide (G0), en coordonnées machine. 0 = origine machine (les POM).")));
+        auto *etat = new QLabel(w); etat->setObjectName("note"); etat->setWordWrap(true);
+
+        auto ecrireMacro = [spX, spY, etat]() {
+            const double x = spX->value(), y = spY->value();
+            QSettings c("EazyNC", "EazyNC");
+            c.setValue("repos/X", x); c.setValue("repos/Y", y);
+            const QString dir = "C:/cncm/system";
+            if (!QDir(dir).exists()) { etat->setText(U("CNC12 introuvable (C:\\cncm) : park.mac non écrit.")); return; }
+            const QString chemin = dir + "/park.mac";
+            // 1re fois : on garde le park.mac qui était là (Centroid ou celui de l'utilisateur)
+            QFile ancien(chemin);
+            if (ancien.exists() && !QFile::exists(dir + "/park_avant_eazync.mac")) {
+                bool deja = false;
+                if (ancien.open(QIODevice::ReadOnly)) { deja = ancien.read(400).contains("EazyNC"); ancien.close(); }
+                if (!deja) QFile::copy(chemin, dir + "/park_avant_eazync.mac");
+            }
+            QFile f(chemin);
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) { etat->setText(U("Impossible d'écrire park.mac.")); return; }
+            const QString n1 = QString::number(x, 'f', 4), n2 = QString::number(y, 'f', 4);
+            const QByteArray txt =
+                "; park.mac - Position repos ecrite par EazyNC (Configuration > Programmes)\r\n"
+                "; Z remonte en haut (Z0 machine), puis X et Y ensemble, en rapide (G0)\r\n"
+                "; Ancien fichier garde dans park_avant_eazync.mac\r\n"
+                "IF #50001\r\n"
+                "IF #4201 || #4202 THEN GOTO 1000\r\n"
+                "G90\r\n"
+                "G0 G53 Z0\r\n"
+                "G0 G53 X" + n1.toLatin1() + " Y" + n2.toLatin1() + "\r\n"
+                "N1000\r\n";
+            f.write(txt); f.close();
+            etat->setText(U("park.mac écrit : Z0 machine, puis X %1  Y %2 machine.").arg(n1, n2));
+        };
+        connect(spX, &QDoubleSpinBox::editingFinished, this, ecrireMacro);
+        connect(spY, &QDoubleSpinBox::editingFinished, this, ecrireMacro);
+        connect(croix, &QToolButton::clicked, this, [this, spX, spY, ecrireMacro] {
+            double x = 0, y = 0, z = 0;
+            if (!positionMachine || !positionMachine(x, y, z)) {
+                QMessageBox::information(this, U("Position repos"),
+                    U("Position machine inconnue : CNC12 doit être connecté et les prises d'origine machine (POM) faites."));
+                return;
+            }
+            spX->setValue(x); spY->setValue(y);
+            ecrireMacro();
+        });
+        v->addWidget(etat);
+        v->addWidget(note(w, U("Z remonte toujours en premier, tout en haut (Z0 machine), puis X et Y ensemble, en rapide. "
+                               "La softkey « Position repos » du Mode manuel fait ce mouvement.\n"
+                               "Pour que la touche PARK de CNC12 fasse la même chose : dans CNC12, paramètres machine, "
+                               "mettez le paramètre 413 sur 1 (macro park.mac).")));
     }
     v->addStretch(1);
     return w;

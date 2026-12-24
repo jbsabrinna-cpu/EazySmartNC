@@ -2229,7 +2229,7 @@ void MainWindow::setupSoftkeys()
         "QToolButton:pressed{ background:#E0A800; }");
     connect(ui->sk_S_0, &QToolButton::clicked, this, [this] {
         QSettings cfg("EazyNC", "EazyNC");
-        const double z = cfg.value("repos/Z", 0.0).toDouble();
+        const double z = 0.0;                       // Z toujours tout en haut (Z0 machine)
         const double x = cfg.value("repos/X", 0.0).toDouble();
         const double y = cfg.value("repos/Y", 0.0).toDouble();
         auto n = [](double v) { return QString::number(v, 'f', 4); };
