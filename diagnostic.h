@@ -47,6 +47,7 @@ private:
     void tic();                                // 100 ms
     void verifierFenetres();                   // 1 s
     void instantaneCnc(const QString &pourquoi, bool toutesEntrees);
+    void finirMouvement(const QString &pourquoi);
     QString etatVoyants();
 
     CentroidBridgeWrapper *m_bridge = nullptr;
@@ -63,6 +64,7 @@ private:
     double m_pos[3] = {0, 0, 0}, m_pos0[3] = {0, 0, 0};
     qint64 m_tPos = 0, m_t0 = 0;
     int m_immobile = 0;
-    double m_vMax = 0.0;
     bool m_posOk = false;
+    struct Echantillon { qint64 t; double p[3]; };
+    QVector<Echantillon> m_ech;               // positions pendant le mouvement
 };

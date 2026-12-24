@@ -57,6 +57,9 @@ static QString nomEvenementVcp(int c)
 void Diagnostic::evenementVcp(int code, bool appui)
 {
     if (!actif()) return;
+    // nouvel appui de jog : la mesure du mouvement précédent s'arrête là
+    static const QVector<int> jogs = {33, 35, 37, 39, 43, 45};
+    if (appui && m_bouge && jogs.contains(code)) finirMouvement("nouvel appui");
     note(QString("bouton EazySmartNC -> VCP : %1 %2   | voyants : %3")
          .arg(nomEvenementVcp(code), appui ? "appui" : "relache", etatVoyants()));
 }
@@ -201,6 +204,36 @@ void Diagnostic::verifierFenetres()
 #endif
 }
 
+// ── Fin d'un mouvement : distance par axe, vitesse moyenne et maxi (sur 0,3 s) ──
+void Diagnostic::finirMouvement(const QString &pourquoi)
+{
+    m_bouge = false;
+    if (m_ech.size() < 2) { m_ech.clear(); return; }
+    const Echantillon &a = m_ech.first(), &b = m_ech.last();
+    double dl[3]; for (int i = 0; i < 3; ++i) dl[i] = b.p[i] - a.p[i];
+    const double dist = std::sqrt(dl[0] * dl[0] + dl[1] * dl[1] + dl[2] * dl[2]);
+    const double duree = (b.t - a.t) / 1000.0;
+    int axe = 0; for (int i = 1; i < 3; ++i) if (std::fabs(dl[i]) > std::fabs(dl[axe])) axe = i;
+    // vitesse maxi : sur des fenêtres d'au moins 0,3 s (évite les à-coups de réception)
+    double vMax = 0, vAxeMax = 0;
+    int j = 0;
+    for (int i = 1; i < m_ech.size(); ++i) {
+        while (j + 1 < i && m_ech[i].t - m_ech[j + 1].t >= 300) ++j;
+        const double dt = (m_ech[i].t - m_ech[j].t) / 60000.0;
+        if (m_ech[i].t - m_ech[j].t < 300 || dt <= 0) continue;
+        double d2 = 0; for (int k = 0; k < 3; ++k) d2 += std::pow(m_ech[i].p[k] - m_ech[j].p[k], 2);
+        vMax = qMax(vMax, std::sqrt(d2) / dt);
+        vAxeMax = qMax(vAxeMax, std::fabs(m_ech[i].p[axe] - m_ech[j].p[axe]) / dt);
+    }
+    static const char *nomAxe[3] = {"X", "Y", "Z"};
+    note(QString("mouvement : fin (%1)  dX=%2 dY=%3 dZ=%4  distance %5 mm en %6 s  -> moyenne %7 mm/min, maxi %8 mm/min  |  axe %9 : maxi %10 mm/min")
+         .arg(pourquoi)
+         .arg(dl[0], 0, 'f', 3).arg(dl[1], 0, 'f', 3).arg(dl[2], 0, 'f', 3).arg(dist, 0, 'f', 3)
+         .arg(duree, 0, 'f', 2).arg(duree > 0 ? dist / duree * 60.0 : 0.0, 0, 'f', 0)
+         .arg(vMax, 0, 'f', 0).arg(nomAxe[axe]).arg(vAxeMax, 0, 'f', 0));
+    m_ech.clear();
+}
+
 // ── 100 ms : mesure des mouvements d'axe à partir des positions poussées ──
 void Diagnostic::tic()
 {
@@ -210,28 +243,24 @@ void Diagnostic::tic()
     if (!m_bridge->droPousse(p)) return;
     const qint64 t = m_horloge.elapsed();
     if (!m_posOk) { for (int i = 0; i < 3; ++i) m_pos[i] = p[i]; m_tPos = t; m_posOk = true; return; }
-    const double dt = (t - m_tPos) / 60000.0;                        // minutes
     double d = 0; for (int i = 0; i < 3; ++i) d += (p[i] - m_pos[i]) * (p[i] - m_pos[i]);
     d = std::sqrt(d);
     if (d > 0.0005) {
         if (!m_bouge) {
-            m_bouge = true; m_t0 = m_tPos; m_vMax = 0; m_immobile = 0;
-            for (int i = 0; i < 3; ++i) m_pos0[i] = m_pos[i];
+            m_bouge = true; m_immobile = 0;
+            m_ech.clear();
+            Echantillon e0{m_tPos, {m_pos[0], m_pos[1], m_pos[2]}};
+            m_ech.append(e0);
             note("mouvement : debut  | voyants : " + etatVoyants());
             instantaneCnc("debut mouvement", false);
         }
-        if (dt > 0) m_vMax = qMax(m_vMax, d / dt);
         m_immobile = 0;
         for (int i = 0; i < 3; ++i) m_pos[i] = p[i];
         m_tPos = t;
+        Echantillon e{t, {p[0], p[1], p[2]}};
+        m_ech.append(e);
     } else if (m_bouge && ++m_immobile >= 4) {
-        m_bouge = false;
-        const double dx = m_pos[0] - m_pos0[0], dy = m_pos[1] - m_pos0[1], dz = m_pos[2] - m_pos0[2];
-        const double dist = std::sqrt(dx * dx + dy * dy + dz * dz);
-        const double duree = (m_tPos - m_t0) / 1000.0;
-        note(QString("mouvement : fin  dX=%1 dY=%2 dZ=%3  distance %4 mm en %5 s  -> vitesse moyenne %6 mm/min, maxi %7 mm/min")
-             .arg(dx, 0, 'f', 3).arg(dy, 0, 'f', 3).arg(dz, 0, 'f', 3).arg(dist, 0, 'f', 3)
-             .arg(duree, 0, 'f', 2).arg(duree > 0 ? dist / duree * 60.0 : 0.0, 0, 'f', 0).arg(m_vMax, 0, 'f', 0));
+        finirMouvement("arret");
     } else if (!m_bouge) {
         m_tPos = t;
         // entrées PLC : un coup d'œil toutes les 10 s à l'arrêt (changements seulement)
