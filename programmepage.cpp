@@ -27,6 +27,7 @@
 #include "pocherectgenerator.h"   // architecture Strategy : cycle poche rect
 #include "surfacagegenerator.h"   // cycle surfaçage (233)
 #include "rainuregenerator.h"     // cycle rainure droite
+#include "tenonrectgenerator.h"   // cycle tenon rectangulaire (256)
 #include "rainurecircgenerator.h" // cycle rainure circulaire (254)
 #include "pochecircgenerator.h"   // architecture Strategy : cycle poche circ
 #include "contourgenerator.h"
@@ -245,6 +246,9 @@ static QJsonObject pocheToJson(const PocheData &d)
     o["rainCoteOuvert"] = d.rainCoteOuvert;
     o["rainRef"]        = d.rainRef;
     o["rainApprocheLat"]= d.rainApprocheLat;
+    o["tenBrutL"]       = d.tenBrutL;
+    o["tenBrutW"]       = d.tenBrutW;
+    o["tenApprocheLat"] = d.tenApprocheLat;
     o["rcOuverture"]    = d.rcOuverture;
     o["rcIncrement"]    = d.rcIncrement;
     o["rcNombre"]       = d.rcNombre;
@@ -346,6 +350,9 @@ static PocheData pocheFromJson(const QJsonObject &o)
     d.rainCoteOuvert   = o["rainCoteOuvert"].toInt(1);
     d.rainRef          = o["rainRef"].toInt(3);
     d.rainApprocheLat  = o["rainApprocheLat"].toDouble(2.0);
+    d.tenBrutL         = o["tenBrutL"].toDouble(0.0);
+    d.tenBrutW         = o["tenBrutW"].toDouble(0.0);
+    d.tenApprocheLat   = o["tenApprocheLat"].toDouble(2.0);
     d.rcOuverture      = o["rcOuverture"].toDouble(90.0);
     d.rcIncrement      = o["rcIncrement"].toDouble(0.0);
     d.rcNombre         = o["rcNombre"].toInt(1);
@@ -1248,6 +1255,22 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 d.zEntre = calcZEntre(d.entreSautBride, d.zLiaison, d.approche,
                                       zDepMaxDe(d.positionMode, d.posZ, d.ligneP2X, d.grilleOZ, d.cercleZ, d.tableauPts), d.sautBride);
                 SurfacageGenerator gen(d);
+                lines << gen.generate(b.id);
+                continue;
+            }
+            if (b.type == BlockType::TenonRect) {           // cycle 256 : brut autour du tenon
+                PocheData d = pocheFromJson(b.data);
+                d.isCirculaire = false;
+                if (d.profondeur <= 0 || d.profPasse <= 0) { skipNote(b, "profondeur ou passe nulle"); continue; }
+                if (!d.approcheLocal)      d.approche      = gZApproche;
+                if (!d.sautBrideLocal)   { d.sautBride     = gZSautBride; d.sautBrideInc = gZSautBrideInc; d.sautBrideMachine = gZSautBrideMachine; }
+                d.sautBride = sautBrideAbs(d.sautBride, d.sautBrideInc, d.sautBrideMachine,
+                                           zDepMaxDe(d.positionMode, d.posZ, d.ligneP2X, d.grilleOZ, d.cercleZ, d.tableauPts));
+                if (!d.zLiaisonLocal)      d.zLiaison      = gZLiaison;
+                if (!d.avanceLiaisonLocal) d.avanceLiaison = gAvanceLiaison;
+                d.zEntre = calcZEntre(d.entreSautBride, d.zLiaison, d.approche,
+                                      zDepMaxDe(d.positionMode, d.posZ, d.ligneP2X, d.grilleOZ, d.cercleZ, d.tableauPts), d.sautBride);
+                TenonRectGenerator gen(d);
                 lines << gen.generate(b.id);
                 continue;
             }
@@ -3625,6 +3648,18 @@ void ProgrammePage::showHelp(const QString &svgKey)
             animKey = versOuv.value(animKey, animKey);
         }
     }
+    // Tenon rectangulaire : dessins propres (vue de dessus du brut et du tenon)
+    if (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()
+        && m_blocks[m_currentIndex].type == BlockType::TenonRect) {
+        static const QHash<QString,QString> versTenon = {
+            {"longueur_largeur", "ten_cotes"}, {"rayon_angle", "ten_cotes"},
+            {"surep_lat", "ten_usinage"},      {"passe_fin", "ten_usinage"},
+            {"recouvrement", "ten_usinage"},   {"mode_plongee", "ten_app_lat"},
+            {"profondeur", "surf_profondeur"}, {"prof_passe", "surf_passe"},
+            {"surep_fond", "surf_surep_fond"} };
+        animKey = versTenon.value(animKey, animKey);
+        if (animKey.startsWith("plongee_")) animKey = "ten_app_lat";
+    }
     // Rainure circulaire : dessins propres
     if (m_currentIndex >= 0 && m_currentIndex < m_blocks.size()
         && m_blocks[m_currentIndex].type == BlockType::RainureCirc) {
@@ -3670,6 +3705,10 @@ void ProgrammePage::showHelp(const QString &svgKey)
         {"surf_rayon",        "Rayon dans l'angle entre deux parois (mm)"},
         {"surf_recouvrement", "Pas latéral entre lignes en % du diamètre outil"},
         {"surf_app_lat",      "Distance entre l'outil et la pièce au départ, côté libre (mm)"},
+        {"ten_cotes",         "Longueur, largeur et rayon d'angle du tenon fini. Point de référence et angle comme la poche"},
+        {"ten_brut",          "Longueur et largeur du brut, centré sur le tenon : la matière autour est enlevée"},
+        {"ten_app_lat",       "Distance entre l'outil et le brut quand il descend : la descente se fait hors matière (mm)"},
+        {"ten_usinage",       "Tours de l'extérieur vers le tenon, puis un tour de finition au profil fini"},
         {"surf_limites",      "Côtés avec paroi : l'outil s'arrête contre, et finit la paroi"},
         {"surf_strat_0",      "Aller-retour, décalage de ligne hors de la pièce"},
         {"surf_strat_1",      "Aller-retour, décalage de ligne au bord de la pièce"},
@@ -4501,6 +4540,11 @@ void ProgrammePage::showBlockInEditor(int index)
             m_editor->setSurfacageMode(b.type == BlockType::Surfacage);
             m_editor->setRainureMode(b.type == BlockType::Rainure);
             m_editor->setRainureCircMode(b.type == BlockType::RainureCirc);
+            m_editor->setTenonMode(b.type == BlockType::TenonRect);
+            if (b.type == BlockType::TenonRect && b.data.isEmpty()) {   // nouveau : valeurs de départ
+                d.longueur = 40; d.largeur = 30; d.rayonAngle = 0; d.tenBrutL = 50; d.tenBrutW = 40;
+                d.tenApprocheLat = 2.0; d.recouvrement = 70; d.positionPoche = 5; d.descenteMode = 4;
+            }
             if (b.type == BlockType::RainureCirc && b.data.isEmpty()) { // nouveau : valeurs de départ
                 d.longueur = 60; d.largeur = 10; d.posAngulaire = 0; d.rcOuverture = 90;
                 d.rcIncrement = 0; d.rcNombre = 1; d.rcRef = 0; d.recouvrement = 70;
@@ -4767,9 +4811,11 @@ QString ProgrammePage::labelForBlockFr(const BlockData &b, int pos) const
     case BlockType::TenonRect: {
         QString dim;
         if (!b.data.isEmpty())
-            dim = QString("  %1×%2  Z%3")
+            dim = QString::fromUtf8("  %1×%2  brut %3×%4  Z%5")
                       .arg(b.data["longueur"].toDouble(),0,'f',1)
                       .arg(b.data["largeur"].toDouble(),0,'f',1)
+                      .arg(b.data["tenBrutL"].toDouble(),0,'f',1)
+                      .arg(b.data["tenBrutW"].toDouble(),0,'f',1)
                       .arg(-std::fabs(b.data["profondeur"].toDouble()),0,'f',1);
         return QString("%1  Tenon rect.%2").arg(num, dim);
     }

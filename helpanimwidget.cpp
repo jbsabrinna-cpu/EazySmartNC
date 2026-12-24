@@ -119,7 +119,7 @@ bool HelpAnimWidget::sceneDessinee(const QString &key)
         "h_approche", "h_saut_abs", "h_saut_inc", "h_saut_max", "h_liaison", "liaison_entre",
         "h_retour", "h_repos"
     };
-    if (key.startsWith("fil_")) return true;
+    if (key.startsWith("fil_") || key.startsWith("ten_")) return true;
     return keys.contains(key);
 }
 
@@ -226,6 +226,7 @@ void HelpAnimWidget::paintEvent(QPaintEvent *)
     else if (m_key.startsWith("rain_"))    sceneRainure(p, t, m_key);
     else if (m_key.startsWith("rc_"))      sceneRainureCirc(p, t, m_key);
     else if (m_key.startsWith("fil_"))     sceneFiletage(p, t, m_key);
+    else if (m_key.startsWith("ten_"))     sceneTenon(p, t, m_key);
     else if (m_key.startsWith("h_") || m_key == "liaison_entre") sceneHauteurs(p, t, m_key);
     else if (m_key == "surf_cotes")        sceneSurfCotes(p, t);
     else if (m_key == "surf_profondeur")   sceneSurfPasses(p, t, false);
@@ -1460,6 +1461,90 @@ void HelpAnimWidget::sceneSurfApproche(QPainter &p, double t)
               kCote, false, Qt::AlignHCenter);
 }
 
+
+// ═════════════════════════════════════════════════════════════
+//  TENON RECTANGULAIRE (vue de dessus) — 24/12/2026
+//  ten_cotes : tenon fini + brut ; ten_brut : cotes du brut ;
+//  ten_app_lat : descente hors du brut ; ten_usinage : tours de
+//  l'extérieur vers le tenon.
+// ═════════════════════════════════════════════════════════════
+void HelpAnimWidget::sceneTenon(QPainter &p, double t, const QString &key)
+{
+    const bool brutK = key == "ten_brut", appK = key == "ten_app_lat", usiK = key == "ten_usinage";
+    drawTitre(p, brutK ? QString::fromUtf8("Cotes du brut")
+               : appK  ? QString::fromUtf8("Approche latérale (hors du brut)")
+               : usiK  ? QString::fromUtf8("Usinage du tenon")
+                       : QString::fromUtf8("Tenon : longueur, largeur, rayon"));
+    const QRectF brut(96, 66, 220, 160);
+    const QRectF ten(146, 106, 120, 80);
+    const double rc = 12, R = 16, app = 18;
+    const double pas = 22;
+    const int n = 3;                                            // tours
+    auto boucle = [&](double e) {                               // centre outil à e du tenon
+        QPainterPath b;
+        const double o = R + e;
+        b.addRoundedRect(ten.adjusted(-o, -o, o, o), rc + o, rc + o);
+        return b;
+    };
+    // avancement : n tours, du plus loin au plus près
+    const double u = (brutK || appK) ? 0.0 : seg(t, 0.12, 0.92);
+    const double s = u * n;
+    const int k = std::min(n - 1, int(s));
+    const double fr = (u >= 1.0) ? 1.0 : s - k;
+    // matière restante : brut ∩ (tenon agrandi jusqu'au bord intérieur du dernier tour fini)
+    QPainterPath brutP; brutP.addRect(brut);
+    QPainterPath rest = brutP;
+    if (u > 0) {
+        const int fini = (u >= 1.0) ? n : k;                    // tours terminés
+        if (fini > 0) {
+            const double e = (n - fini) * pas;                  // tour le plus proche terminé
+            QPainterPath garde; garde.addRoundedRect(ten.adjusted(-e, -e, e, e), rc + e, rc + e);
+            rest = brutP.intersected(garde);
+        }
+    }
+    drawMatierePath(p, rest);
+    p.setPen(QPen(kCote, 0.9, Qt::DashLine)); p.setBrush(Qt::NoBrush);
+    p.drawRect(brut);                                           // brut d'origine
+    p.setPen(QPen(kBord, 1.4)); p.setBrush(Qt::NoBrush);
+    p.drawRoundedRect(ten, rc, rc);                             // tenon fini
+
+    QPointF outil(ten.center().x(), brut.bottom() + R + app);   // départ hors du brut
+    if (u > 0) {
+        const double e = (n - 1 - k) * pas;
+        const QPainterPath b = boucle(e);
+        p.setPen(QPen(kAvance, 1.2, Qt::DashLine)); p.drawPath(b);
+        outil = b.pointAtPercent(std::fmod(0.75 + fr, 1.0));
+    }
+    drawOutilDessus(p, outil, R, t * 360 * 10);
+
+    const QColor brun(0xA0, 0x60, 0x20);
+    if (brutK || (!appK && !usiK)) {
+        drawFleche(p, QPointF(brut.left(), brut.top() - 12), QPointF(brut.right(), brut.top() - 12), brutK ? kActif : brun);
+        texteFond(p, QPointF(brut.center().x(), brut.top() - 24), QString::fromUtf8("longueur du brut"), brutK ? kActif : brun, true, Qt::AlignHCenter);
+        drawFleche(p, QPointF(brut.right() + 14, brut.bottom()), QPointF(brut.right() + 14, brut.top()), brutK ? kActif : brun);
+        texteFond(p, QPointF(brut.right() + 20, brut.center().y()), QString::fromUtf8("larg. brut"), brutK ? kActif : brun, true, Qt::AlignLeft);
+    }
+    if (!brutK && !appK && !usiK) {
+        drawFleche(p, QPointF(ten.left(), ten.center().y()), QPointF(ten.right(), ten.center().y()), kActif);
+        texteFond(p, QPointF(ten.center().x(), ten.center().y() - 12), QString::fromUtf8("longueur"), kActif, true, Qt::AlignHCenter);
+        drawFleche(p, QPointF(ten.left() + 22, ten.bottom()), QPointF(ten.left() + 22, ten.top()), kActif);
+        texteFond(p, QPointF(ten.left() + 28, ten.top() + 22), QString::fromUtf8("largeur"), kActif, true, Qt::AlignLeft);
+        texteFond(p, QPointF(ten.right() - 4, ten.top() - 8), QString::fromUtf8("R"), kActif, true, Qt::AlignHCenter);
+    }
+    if (appK) {
+        p.setPen(QPen(kCote, 0.8));
+        drawCote(p, QPointF(outil.x() + R + 30, brut.bottom()), QPointF(outil.x() + R + 30, outil.y() - R), "", true);
+        p.drawLine(QPointF(brut.right() - 20, brut.bottom()), QPointF(outil.x() + R + 36, brut.bottom()));
+        p.drawLine(QPointF(outil.x(), outil.y() - R), QPointF(outil.x() + R + 36, outil.y() - R));
+        texteFond(p, QPointF(outil.x() + R + 38, (brut.bottom() + outil.y() - R) / 2), "approche", kActif, true, Qt::AlignLeft);
+        texteFond(p, QPointF(outil.x() - R - 6, outil.y()), QString::fromUtf8("descente en Z ici"), kRapide, true, Qt::AlignRight);
+    }
+    const QString leg = brutK ? QString::fromUtf8("Brut centré sur le tenon : la matière hachurée est enlevée")
+                      : appK  ? QString::fromUtf8("L'outil descend hors du brut, puis tourne autour du tenon")
+                      : usiK  ? QString::fromUtf8("Tours de l'extérieur vers le tenon, puis finition du flanc")
+                              : QString::fromUtf8("Cotes du tenon fini, point de référence et angle comme la poche");
+    texteFond(p, QPointF(200, 272), leg, kCote, false, Qt::AlignHCenter);
+}
 
 // ═════════════════════════════════════════════════════════════
 //  RAINURE

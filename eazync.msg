@@ -11964,3 +11964,115 @@
 [*]
  fr: "Hors ligne"
  en: "Offline"
+
+[*]
+ fr: "BRUT DU TENON"
+ en: "STUD BLANK"
+
+[*]
+ fr: "plus grand que le tenon"
+ en: "larger than the stud"
+
+[*]
+ fr: "Longueur du brut"
+ en: "Blank length"
+
+[*]
+ fr: "Largeur du brut"
+ en: "Blank width"
+
+[*]
+ fr: "Approche latérale (hors du brut)"
+ en: "Side approach (outside the blank)"
+
+[*]
+ fr: "Longueur du tenon"
+ en: "Stud length"
+
+[*]
+ fr: "Largeur du tenon"
+ en: "Stud width"
+
+[*]
+ fr: "Rayon d'angle du tenon"
+ en: "Stud corner radius"
+
+[*]
+ fr: "Long. tenon"
+ en: "Stud length"
+
+[*]
+ fr: "Larg. tenon"
+ en: "Stud width"
+
+[*]
+ fr: "PM tenon"
+ en: "PM stud"
+
+[*]
+ fr: "tenon"
+ en: "stud"
+
+[*]
+ fr: "hachuré = matière enlevée  —  gris = tenon"
+ en: "hatched = material removed  —  grey = stud"
+
+[*]
+ fr: "Cotes du brut"
+ en: "Blank dimensions"
+
+[*]
+ fr: "Usinage du tenon"
+ en: "Stud machining"
+
+[*]
+ fr: "Tenon : longueur, largeur, rayon"
+ en: "Stud: length, width, radius"
+
+[*]
+ fr: "longueur du brut"
+ en: "blank length"
+
+[*]
+ fr: "larg. brut"
+ en: "blank width"
+
+[*]
+ fr: "Brut centré sur le tenon : la matière hachurée est enlevée"
+ en: "Blank centred on the stud: the hatched material is removed"
+
+[*]
+ fr: "L'outil descend hors du brut, puis tourne autour du tenon"
+ en: "The tool plunges outside the blank, then goes round the stud"
+
+[*]
+ fr: "Tours de l'extérieur vers le tenon, puis finition du flanc"
+ en: "Laps from the outside in to the stud, then side finishing"
+
+[*]
+ fr: "Cotes du tenon fini, point de référence et angle comme la poche"
+ en: "Finished stud size, reference point and angle like the pocket"
+
+[*]
+ fr: "Longueur, largeur et rayon d'angle du tenon fini. Point de référence et angle comme la poche"
+ en: "Length, width and corner radius of the finished stud. Reference point and angle like the pocket"
+
+[*]
+ fr: "Longueur et largeur du brut, centré sur le tenon : la matière autour est enlevée"
+ en: "Length and width of the blank, centred on the stud: the material around it is removed"
+
+[*]
+ fr: "Distance entre l'outil et le brut quand il descend : la descente se fait hors matière (mm)"
+ en: "Distance between the tool and the blank when it plunges: the plunge is outside the material (mm)"
+
+[*]
+ fr: "Tours de l'extérieur vers le tenon, puis un tour de finition au profil fini"
+ en: "Laps from the outside in to the stud, then one finishing lap on the final profile"
+
+[*]
+ fr: "5 = centre du tenon sur X/Y\n7 9 1 3 = un coin"
+ en: "5 = stud centre on X/Y\n7 9 1 3 = a corner"
+
+[*]
+ fr: "5 = centre de la poche sur X/Y\n7 9 1 3 = un coin"
+ en: "5 = pocket centre on X/Y\n7 9 1 3 = a corner"

@@ -2293,7 +2293,7 @@ void UnitEditor::onSomSFocused()
 // (Contour, Détourage, Surfaçage, Rainure ouverte)
 bool UnitEditor::fmaxPossible() const
 {
-    return (m_blockMode == Contour && !m_pocMode) || m_surfMode || m_rainModeOn;
+    return (m_blockMode == Contour && !m_pocMode) || m_surfMode || m_rainModeOn || m_tenModeOn;
 }
 void UnitEditor::onSomDescFocused()
 {
@@ -3088,6 +3088,12 @@ void UnitEditor::load(const PocheData &d)
         m_rcNb->setText(QString::number(qMax(1, d.rcNombre)));
         if (m_rcSchema) m_rcSchema->update();
     }
+    if (m_tenBox) {                                     // tenon rectangulaire
+        m_tenBrutL->setText(d.tenBrutL > 0 ? QString::number(d.tenBrutL) : QString());
+        m_tenBrutW->setText(d.tenBrutW > 0 ? QString::number(d.tenBrutW) : QString());
+        m_tenAppLat->setText(QString::number(d.tenApprocheLat));
+        if (m_tenSchema) m_tenSchema->update();
+    }
     if (m_rainBox) {                                    // rainure
         if (auto *b = m_rainMode->button(qBound(0, d.rainMode, 2))) b->setChecked(true);
         if (auto *b = m_rainCote->button(d.rainCoteOuvert == 0 ? 0 : 1)) b->setChecked(true);
@@ -3160,6 +3166,11 @@ PocheData UnitEditor::save() const
         d.rcOuverture = m_rcOuv->text().replace(',', '.').toDouble();
         d.rcIncrement = m_rcInc->text().replace(',', '.').toDouble();
         d.rcNombre = qMax(1, m_rcNb->text().trimmed().toInt());
+    }
+    if (m_tenBox) {                                     // tenon rectangulaire
+        d.tenBrutL = m_tenBrutL->text().replace(',', '.').toDouble();
+        d.tenBrutW = m_tenBrutW->text().replace(',', '.').toDouble();
+        d.tenApprocheLat = m_tenAppLat->text().replace(',', '.').toDouble();
     }
     if (m_rainBox) {                                    // rainure
         d.rainMode = qMax(0, m_rainMode->checkedId());
@@ -5737,6 +5748,141 @@ void UnitEditor::setSurfacageMode(bool on)
     for (int i = 0; i < ui->tabWidget->count(); ++i)
         if (ui->tabWidget->widget(i) == ui->tabPMpoche)
             ui->tabWidget->setTabText(i, on ? QString::fromUtf8("PM surfaçage") : QString::fromUtf8("PM poche"));
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  TENON RECTANGULAIRE (cycle 256, 24/12/2026)
+//  Même page que la poche rectangulaire : longueur / largeur / rayon
+//  d'angle / point de référence / angle = le tenon fini. En plus : les
+//  cotes du brut (centré sur le tenon) et l'approche latérale.
+// ═══════════════════════════════════════════════════════════════
+namespace {
+class SchemaTenon : public QWidget {
+public:
+    std::function<void(double &, double &, double &, double &, double &)> lire;
+    explicit SchemaTenon(QWidget *p = nullptr) : QWidget(p) { setMinimumSize(260, 200); }
+protected:
+    void paintEvent(QPaintEvent *) override {
+        double L = 40, W = 30, BL = 50, BW = 40, rc = 0;
+        if (lire) lire(L, W, BL, BW, rc);
+        if (L <= 0) L = 40;
+        if (W <= 0) W = 30;
+        BL = qMax(BL, L); BW = qMax(BW, W);
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.fillRect(rect(), Qt::white);
+        const double zoneW = width() - 70.0, zoneH = height() - 46.0;
+        const double k = qMin(zoneW / BL, zoneH / BW);
+        const QPointF c(width() / 2.0 + 6, 14 + zoneH / 2.0);
+        const QRectF brut(c.x() - BL * k / 2, c.y() - BW * k / 2, BL * k, BW * k);
+        const QRectF ten(c.x() - L * k / 2, c.y() - W * k / 2, L * k, W * k);
+        // matière à enlever (brut) puis le tenon fini
+        p.setPen(QPen(QColor(0x90, 0x90, 0x90), 1, Qt::DashLine));
+        p.setBrush(QBrush(QColor(0xE6, 0xC2, 0x8C), Qt::BDiagPattern));
+        p.drawRect(brut);
+        p.setPen(QPen(QColor(0x40, 0x40, 0x40), 1.4));
+        p.setBrush(QColor(0xB8, 0xBE, 0xC6));
+        const double r = qMin(rc * k, qMin(ten.width(), ten.height()) / 2);
+        p.drawRoundedRect(ten, r, r);
+        // cotes
+        QFont f = p.font(); f.setPointSizeF(7.5); f.setBold(true); p.setFont(f);
+        auto coteH = [&](double y, double x0, double x1, const QString &t, const QColor &col) {
+            p.setPen(QPen(col, 1));
+            p.drawLine(QPointF(x0, y), QPointF(x1, y));
+            p.drawLine(QPointF(x0, y - 3), QPointF(x0, y + 3)); p.drawLine(QPointF(x1, y - 3), QPointF(x1, y + 3));
+            p.drawText(QRectF(x0, y - 14, x1 - x0, 12), Qt::AlignCenter, t);
+        };
+        auto coteV = [&](double x, double y0, double y1, const QString &t, const QColor &col) {
+            p.setPen(QPen(col, 1));
+            p.drawLine(QPointF(x, y0), QPointF(x, y1));
+            p.drawLine(QPointF(x - 3, y0), QPointF(x + 3, y0)); p.drawLine(QPointF(x - 3, y1), QPointF(x + 3, y1));
+            p.save(); p.translate(x - 4, (y0 + y1) / 2); p.rotate(-90);
+            p.drawText(QRectF(-40, -12, 80, 12), Qt::AlignCenter, t); p.restore();
+        };
+        const QColor bleu(0x2A, 0x7A, 0xD5), brun(0xA0, 0x60, 0x20);
+        coteH(brut.bottom() + 14, brut.left(), brut.right(), trf(QString::fromUtf8("brut")), brun);
+        coteV(brut.left() - 10, brut.top(), brut.bottom(), trf(QString::fromUtf8("brut")), brun);
+        coteH(ten.top() + 13, ten.left(), ten.right(), trf(QString::fromUtf8("tenon")), bleu);
+        coteV(ten.right() - 8, ten.top(), ten.bottom(), trf(QString::fromUtf8("tenon")), bleu);
+        f.setBold(false); p.setFont(f);
+        p.setPen(QColor(0x50, 0x50, 0x50));
+        p.drawText(QRectF(0, height() - 12, width(), 12), Qt::AlignCenter,
+                   trf(QString::fromUtf8("hachuré = matière enlevée  —  gris = tenon")));
+    }
+};
+} // namespace
+
+void UnitEditor::construireTenon()
+{
+    if (m_tenBox) return;
+    m_tenBox = new QWidget;
+    auto *v = new QVBoxLayout(m_tenBox);
+    v->setContentsMargins(0, 6, 0, 0);
+    auto *titre = new QLabel(trf(QString::fromUtf8("BRUT DU TENON")));
+    titre->setStyleSheet("font-weight:bold;color:#404040;letter-spacing:2px;");
+    v->addWidget(titre);
+    auto *sch = new SchemaTenon;
+    auto val = [](QLineEdit *le) { return le ? le->text().replace(',', '.').toDouble() : 0.0; };
+    sch->lire = [this, val](double &L, double &W, double &BL, double &BW, double &rc) {
+        L = val(ui->editPMLongueur); W = val(ui->editPMLargeur);
+        BL = val(m_tenBrutL); BW = val(m_tenBrutW); rc = val(ui->editPMRayon);
+    };
+    m_tenSchema = sch;
+    v->addWidget(sch);
+    auto *f = new QFormLayout; f->setContentsMargins(0, 0, 0, 0);
+    m_tenBrutL = new QLineEdit;
+    m_tenBrutW = new QLineEdit;
+    m_tenAppLat = new QLineEdit("2");
+    m_tenBrutL->setPlaceholderText(trf(QString::fromUtf8("plus grand que le tenon")));
+    m_tenBrutW->setPlaceholderText(trf(QString::fromUtf8("plus grand que le tenon")));
+    f->addRow(trf(QString::fromUtf8("Longueur du brut")), m_tenBrutL);
+    f->addRow(trf(QString::fromUtf8("Largeur du brut")), m_tenBrutW);
+    f->addRow(trf(QString::fromUtf8("Approche latérale (hors du brut)")), m_tenAppLat);
+    v->addLayout(f);
+    auto chg = [this]{ if (m_tenSchema) m_tenSchema->update(); prevoirMajSommaire(); if (!m_syncing) emit dataChanged(); };
+    for (QLineEdit *le : {m_tenBrutL, m_tenBrutW, m_tenAppLat})
+        connect(le, &QLineEdit::textChanged, this, [chg](const QString &){ chg(); });
+    for (QLineEdit *le : {ui->editPMLongueur, ui->editPMLargeur, ui->editPMRayon})
+        if (le) connect(le, &QLineEdit::textChanged, this, [this](const QString &){ if (m_tenSchema) m_tenSchema->update(); });
+    {
+        struct Survol : QObject {
+            UnitEditor *ed; QString k;
+            Survol(UnitEditor *e, const QString &key, QObject *p) : QObject(p), ed(e), k(key) {}
+            bool eventFilter(QObject*, QEvent *ev) override {
+                if (ev->type() == QEvent::Enter || ev->type() == QEvent::FocusIn) emit ed->helpRequested(k);
+                return false;
+            }
+        };
+        m_tenBrutL->installEventFilter(new Survol(this, "ten_brut", m_tenBrutL));
+        m_tenBrutW->installEventFilter(new Survol(this, "ten_brut", m_tenBrutW));
+        m_tenAppLat->installEventFilter(new Survol(this, "ten_app_lat", m_tenAppLat));
+    }
+    ui->layoutPMpoche->insertWidget(1, m_tenBox);
+    m_tenBox->setVisible(false);
+    Unites::adapterTextes(m_tenBox);
+}
+
+void UnitEditor::setTenonMode(bool on)
+{
+    if (on) construireTenon();
+    const bool etait = m_tenModeOn;
+    m_tenModeOn = on;
+    prevoirMajSommaire();
+    if (m_tenBox) m_tenBox->setVisible(on);
+    // la descente se fait hors matière : pas de mode de plongée ni d'avance pendulaire
+    for (QWidget *w : {static_cast<QWidget*>(ui->lblGlobModePlongee), static_cast<QWidget*>(ui->widgetModePlongee)})
+        if (w && (on || etait)) w->setVisible(!on);
+    if (!on) return;
+    setPendulVisible(false);
+    if (ui->lblPMLongueur)  ui->lblPMLongueur->setText(trf(QString::fromUtf8("Longueur du tenon")));
+    if (ui->lblPMLargeur)   ui->lblPMLargeur->setText(trf(QString::fromUtf8("Largeur du tenon")));
+    if (ui->lblPMRayon)     ui->lblPMRayon->setText(trf(QString::fromUtf8("Rayon d'angle du tenon")));
+    if (ui->lblSomLongueur) ui->lblSomLongueur->setText(trf(QString::fromUtf8("Long. tenon")));
+    if (ui->lblSomLargeur)  ui->lblSomLargeur->setText(trf(QString::fromUtf8("Larg. tenon")));
+    for (int i = 0; i < ui->tabWidget->count(); ++i)
+        if (ui->tabWidget->widget(i) == ui->tabPMpoche)
+            ui->tabWidget->setTabText(i, trf(QString::fromUtf8("PM tenon")));
+    if (m_tenSchema) m_tenSchema->update();
 }
 
 // Liste des tarauds de la norme choisie, puis « Pas libre »

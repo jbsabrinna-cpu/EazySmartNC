@@ -141,7 +141,7 @@ inline const QSet<QString> &clesLongueur()
         "passeFinition", "passeMin", "reductionPasse", "profBriseCopeaux", "retraitBriseCopeaux",
         "degagement", "tarPasse", "surepLat", "surepProf", "surepFinLat", "surepFinProf", "surepFin",
         "correction", "diametre", "diametreAvant", "diametreFini", "pasHelicoidal", "zSurface",
-        "largeur", "longueur", "rayonAngle", "rayonEntreeSortie", "rainApprocheLat", "surfApprocheLat",
+        "largeur", "longueur", "rayonAngle", "rayonEntreeSortie", "rainApprocheLat", "surfApprocheLat", "tenBrutL", "tenBrutW", "tenApprocheLat",
         "posX", "posY", "posZ", "x", "y", "z", "origineX", "origineY", "origineZ", "entreeX", "entreeY",
         "paramEntree", "paramSortie", "distAux", "filChProf", "filChDecal",
         "cercleCX", "cercleCY", "cercleRayon", "cercleZ", "grilleOX", "grilleOY", "grilleOZ",

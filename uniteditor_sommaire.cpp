@@ -403,6 +403,7 @@ void UnitEditor::construireSommaireExtras()
         }
         h->addWidget(g);
         auto *aide = new QLabel(QString::fromUtf8("5 = centre de la poche sur X/Y\n7 9 1 3 = un coin"));
+        aide->setObjectName("somRefAide");
         aide->setStyleSheet("color:#666;font-size:10px;");
         h->addWidget(aide, 1);
     }
@@ -470,6 +471,20 @@ void UnitEditor::construireSommaireExtras()
         v->addLayout(h2);
     }
     lay->addWidget(m_somRcRow);
+
+    // ── Tenon rectangulaire : cotes du brut ──
+    m_somTenRow = new QWidget;
+    {
+        auto *h = new QHBoxLayout(m_somTenRow);
+        h->setContentsMargins(0, 0, 0, 0); h->setSpacing(4);
+        h->addWidget(libelle(QString::fromUtf8("Brut")));
+        m_somTenL = new QLineEdit; m_somTenL->setPlaceholderText(trf(QString::fromUtf8("longueur")));
+        m_somTenW = new QLineEdit; m_somTenW->setPlaceholderText(trf(QString::fromUtf8("largeur")));
+        h->addWidget(m_somTenL, 1);
+        h->addWidget(new QLabel(QString::fromUtf8("×")));
+        h->addWidget(m_somTenW, 1);
+    }
+    lay->addWidget(m_somTenRow);
     connect(m_somRcRef, &QButtonGroup::idClicked, this, [this](int id) {
         if (m_somSync || !m_rcRef) return;
         if (auto *b = m_rcRef->button(id)) b->click();
@@ -483,6 +498,8 @@ void UnitEditor::construireSommaireExtras()
     };
     relierTexte(m_somRcOuv, [this]{ return m_rcOuv; });
     relierTexte(m_somRcNb,  [this]{ return m_rcNb; });
+    relierTexte(m_somTenL,  [this]{ return m_tenBrutL; });
+    relierTexte(m_somTenW,  [this]{ return m_tenBrutW; });
     auto relier = [this](QButtonGroup *som, std::function<QButtonGroup*()> cible) {
         connect(som, &QButtonGroup::idClicked, this, [this, cible](int id) {
             if (m_somSync) return;
@@ -545,6 +562,8 @@ void UnitEditor::construireSommaireExtras()
     for (int i = 0; i <= 3; ++i) aide(m_somRcRef->button(i), []{ return QString("rc_ref"); });
     aide(m_somRcOuv, []{ return QString("rc_angles"); });
     aide(m_somRcNb,  []{ return QString("rc_repet"); });
+    aide(m_somTenL,  []{ return QString("ten_brut"); });
+    aide(m_somTenW,  []{ return QString("ten_brut"); });
 
     vbox->insertWidget(idx, m_somXBox);
 }
@@ -602,6 +621,9 @@ void UnitEditor::majSommaireExtras()
         m_somAngleLbl->setText(trf(QString::fromUtf8(m_rcModeOn ? "Angle départ (°)" : "Pos. angulaire (°)")));
     const bool ref = rect && !m_surfMode && !m_rainModeOn && !m_rcModeOn;
     m_somRefRow->setVisible(ref);
+    if (auto *a = m_somRefRow->findChild<QLabel*>("somRefAide"))
+        a->setText(trf(QString::fromUtf8(m_tenModeOn ? "5 = centre du tenon sur X/Y\n7 9 1 3 = un coin"
+                                                     : "5 = centre de la poche sur X/Y\n7 9 1 3 = un coin")));
     if (ref && m_posGroup) if (auto *b = m_somRef->button(m_posGroup->checkedId())) b->setChecked(true);
 
     // Rainure
@@ -621,6 +643,14 @@ void UnitEditor::majSommaireExtras()
         if (auto *b = m_somRcRef->button(qMax(0, m_rcRef->checkedId()))) b->setChecked(true);
         if (!m_somRcOuv->hasFocus() && m_somRcOuv->text() != m_rcOuv->text()) m_somRcOuv->setText(m_rcOuv->text());
         if (!m_somRcNb->hasFocus()  && m_somRcNb->text()  != m_rcNb->text())  m_somRcNb->setText(m_rcNb->text());
+    }
+
+    // Tenon rectangulaire : brut
+    const bool ten = rect && m_tenModeOn && m_tenBrutL && m_tenBrutW;
+    m_somTenRow->setVisible(ten);
+    if (ten) {
+        if (!m_somTenL->hasFocus() && m_somTenL->text() != m_tenBrutL->text()) m_somTenL->setText(m_tenBrutL->text());
+        if (!m_somTenW->hasFocus() && m_somTenW->text() != m_tenBrutW->text()) m_somTenW->setText(m_tenBrutW->text());
     }
 
     // Blocs de trous

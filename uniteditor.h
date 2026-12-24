@@ -134,6 +134,11 @@ struct PocheData {
     double  rcIncrement  = 0.0;    // incrément angulaire entre deux rainures
     int     rcNombre     = 1;      // nombre d'usinages
     int     rcRef        = 0;
+    // ── Tenon rectangulaire (cycle 256) ──
+    //  longueur / largeur / rayonAngle = tenon fini ; brut centré sur le tenon
+    double  tenBrutL       = 0.0;  // longueur du brut
+    double  tenBrutW       = 0.0;  // largeur du brut
+    double  tenApprocheLat = 2.0;  // descente à cette distance du brut
 };
 
 // ═══════════════════════════════════════════════════════════════
@@ -523,6 +528,8 @@ public slots:
     void setRainureMode(bool on);
     // Bascule la page PM poche en mode « Rainure circulaire » (cycle 254)
     void setRainureCircMode(bool on);
+    // Bascule la page PM poche en mode « Tenon rectangulaire » (cycle 256)
+    void setTenonMode(bool on);
     // Éditeur du fraisage de trou en fraisage de filet : 0 non, 1 intérieur, 2 extérieur
     void setFiletMode(int mode);
     int  filetMode() const { return m_filetMode; }
@@ -758,6 +765,17 @@ private:
     QLineEdit    *m_rcNb      = nullptr;
     QWidget      *m_rcSchema  = nullptr;
     void construireRainureCirc();
+    // ── Tenon rectangulaire ──
+    bool          m_tenModeOn  = false;
+    QWidget      *m_tenBox     = nullptr;
+    QLineEdit    *m_tenBrutL   = nullptr;
+    QLineEdit    *m_tenBrutW   = nullptr;
+    QLineEdit    *m_tenAppLat  = nullptr;
+    QWidget      *m_tenSchema  = nullptr;
+    void construireTenon();
+    QWidget      *m_somTenRow  = nullptr;
+    QLineEdit    *m_somTenL    = nullptr;
+    QLineEdit    *m_somTenW    = nullptr;
     QWidget      *m_somRcRow  = nullptr;
     QButtonGroup *m_somRcRef  = nullptr;
     QLineEdit    *m_somRcOuv  = nullptr;
