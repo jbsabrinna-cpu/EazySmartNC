@@ -65,6 +65,8 @@ static void fenetreNormale(QWidget *w)
 #include "mpgtourne.h"
 #include "translator.h"
 #include <QMessageBox>
+#include <QSettings>
+#include <QTextStream>
 #include <QCloseEvent>
 #include <QCryptographicHash>
 #include <QtConcurrent>
@@ -2213,9 +2215,11 @@ void MainWindow::setupSoftkeys()
     // guidée comme le MDI. Plus de M / S / F séparés, plus d'avance F.
     ui->sk_M_0->setText(QString::fromUtf8("Broche\nS · M3/M4/M5"));
     connect(ui->sk_M_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisirBroche(); });
-    // Position repos : même chose que la touche PARK du pupitre de CNC12
-    // (elle lance la macro système perform_park.cnc : G53 X0 Y0 Z0, ou
-    // park.mac si l'assistant CNC12 l'a choisi — paramètre 413).
+    // Position repos (24/12/2026) : EazyNC fait sa propre position repos,
+    // la même chez tout le monde sans toucher au park.mac de CNC12 :
+    // Z d'abord, puis X et Y ensemble, en rapide, en coordonnées machine
+    // (valeurs réglées dans Configuration, 0 = origine machine).
+    // EazyNC écrit la petite macro C:\cncm\system\eazync_repos.cnc puis la lance.
     ui->sk_S_0->setText(QString::fromUtf8("Position\nrepos"));
     ui->sk_S_0->setEnabled(true);
     ui->sk_S_0->setStyleSheet(          // jaune comme la touche PARK de CNC12
@@ -2224,13 +2228,33 @@ void MainWindow::setupSoftkeys()
         "QToolButton:hover{ background:#FFD24D; }"
         "QToolButton:pressed{ background:#E0A800; }");
     connect(ui->sk_S_0, &QToolButton::clicked, this, [this] {
+        QSettings cfg("EazyNC", "EazyNC");
+        const double z = cfg.value("repos/Z", 0.0).toDouble();
+        const double x = cfg.value("repos/X", 0.0).toDouble();
+        const double y = cfg.value("repos/Y", 0.0).toDouble();
+        auto n = [](double v) { return QString::number(v, 'f', 4); };
         const auto r = QMessageBox::question(this, trf(QString::fromUtf8("Position repos")),
             trf(QString::fromUtf8("Envoyer la machine en position repos ?\n\n"
-                                  "Même chose que la touche PARK de CNC12 : la machine part "
-                                  "tout de suite à sa position de repos.")),
+                                  "1) Z remonte en rapide à Z %1 machine\n"
+                                  "2) puis X et Y ensemble à X %2  Y %3 machine")).arg(n(z), n(x), n(y)),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (r != QMessageBox::Yes) return;
-        sendCommand(QString::fromUtf8("G65 \"#400\\system\\perform_park.cnc\""));
+        const QString chemin = "C:/cncm/system/eazync_repos.cnc";
+        QFile f(chemin);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
+            ajouterMessageCnc(QString::fromUtf8("⚠ Position repos : impossible d'écrire %1").arg(QDir::toNativeSeparators(chemin)));
+            return;
+        }
+        QTextStream t(&f);
+        t << "; EazyNC - position repos (ecrite par EazyNC, reglee dans Configuration)\n"
+          << "IF #50001\n"
+          << "IF #4201 || #4202 THEN GOTO 1000\n"
+          << "G90\n"
+          << "G0 G53 Z" << n(z) << "\n"
+          << "G0 G53 X" << n(x) << " Y" << n(y) << "\n"
+          << "N1000\n";
+        f.close();
+        sendCommand(QString::fromUtf8("G65 \"#400\\system\\eazync_repos.cnc\""));
     });
     ui->sk_F_0->setText(QString());
     ui->sk_F_0->setEnabled(false);

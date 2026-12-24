@@ -793,6 +793,27 @@ QWidget *ConfigPage::construireProgrammes()
     });
     connect(cbM25, &QComboBox::currentIndexChanged, this, [](int i){ DefautsProgramme::enregistrer("m25RetourOrigine", i == 0); });
     v->addWidget(note(w, U("Enregistré tout de suite, sur ce PC. Chacun garde ses propres réglages.")));
+
+    // ── Position repos (softkey du Mode manuel) ──
+    {
+        auto *st = new QLabel(U("Position repos"), w); st->setObjectName("sousTitre");
+        v->addSpacing(10);
+        v->addWidget(st);
+        auto *fr = new QFormLayout;
+        QSettings cfg("EazyNC", "EazyNC");
+        const char *axes[3] = {"Z", "X", "Y"};
+        for (int i = 0; i < 3; ++i) {
+            auto *sp = spin(cfg.value(QString("repos/") + axes[i], 0.0).toDouble());
+            sp->setRange(-5000.0, 5000.0);
+            sp->setMaximumWidth(320);
+            fr->addRow(U("%1 machine (G53)").arg(axes[i]), sp);
+            const QString cle = QString("repos/") + axes[i];
+            connect(sp, &QDoubleSpinBox::valueChanged, this, [cle](double x){ QSettings("EazyNC", "EazyNC").setValue(cle, x); });
+        }
+        v->addLayout(fr);
+        v->addWidget(note(w, U("La softkey « Position repos » du Mode manuel remonte d'abord Z, puis X et Y "
+                               "ensemble, en rapide (G0), en coordonnées machine. 0 = origine machine (les POM).")));
+    }
     v->addStretch(1);
     return w;
 }

@@ -11320,3 +11320,15 @@
 [*]
  fr: "Envoyer la machine en position repos ?\n\nMême chose que la touche PARK de CNC12 : la machine part tout de suite à sa position de repos."
  en: "Send the machine to its park position?\n\nSame as the CNC12 PARK key: the machine moves to its park position right away."
+
+[*]
+ fr: "Envoyer la machine en position repos ?\n\n1) Z remonte en rapide à Z %1 machine\n2) puis X et Y ensemble à X %2  Y %3 machine"
+ en: "Send the machine to its park position?\n\n1) Z goes up at rapid to machine Z %1\n2) then X and Y together to machine X %2  Y %3"
+
+[*]
+ fr: "%1 machine (G53)"
+ en: "Machine %1 (G53)"
+
+[*]
+ fr: "La softkey « Position repos » du Mode manuel remonte d'abord Z, puis X et Y ensemble, en rapide (G0), en coordonnées machine. 0 = origine machine (les POM)."
+ en: "The Manual mode « Park position » softkey moves Z up first, then X and Y together, at rapid (G0), in machine coordinates. 0 = machine home."
