@@ -149,7 +149,14 @@ void MdiEditor::construireBarres()
     sk(h0, QString::fromUtf8("▲\nligne"),          [this]{ deplacerLigne(-1); });
     sk(h0, QString::fromUtf8("▼\nligne"),          [this]{ deplacerLigne(+1); });
     sk(h0, QString::fromUtf8("Supprimer\nligne"),  [this]{ supprimerLigne(); });
-    sk(h0, QString::fromUtf8("Exécuter\nligne ▶"), [this]{ executerLigne(); });
+    {   // vert comme Départ cycle : c'est elle qui fait bouger la machine
+        QToolButton *b = sk(h0, QString::fromUtf8("Exécuter\nligne ▶"), [this]{ executerLigne(); });
+        b->setStyleSheet(
+            "QToolButton{ background:#A6CE39; color:#1E2A0A; font-size:9pt; font-weight:bold;"
+            "  border:1px solid #6E8F1E; border-bottom:2px solid #55701A; border-radius:4px; padding:2px 4px; margin:3px 2px; }"
+            "QToolButton:hover{ background:#BBDD5A; }"
+            "QToolButton:pressed{ background:#8FB52C; }");
+    }
 
     // Barre 1 : saisie d'une ligne
     QHBoxLayout *h1 = barre();

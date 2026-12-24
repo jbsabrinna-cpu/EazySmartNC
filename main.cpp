@@ -15,6 +15,30 @@
 #include <QDesktopServices>
 #include <QUrl>
 #include <QDir>
+#include <QAbstractSpinBox>
+#include <QLineEdit>
+
+// Champs numériques façon TNC : quand on entre dans un champ à flèches
+// (QSpinBox / QDoubleSpinBox), toute la valeur est sélectionnée, donc la
+// première touche tapée la remplace (plus besoin d'effacer).
+namespace {
+class SelectionChampsNum : public QObject
+{
+public:
+    using QObject::QObject;
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::FocusIn) {
+            QAbstractSpinBox *sb = qobject_cast<QAbstractSpinBox *>(o);
+            if (!sb) if (auto *le = qobject_cast<QLineEdit *>(o)) sb = qobject_cast<QAbstractSpinBox *>(le->parent());
+            if (sb && !sb->isReadOnly())
+                QTimer::singleShot(0, sb, [sb] { sb->selectAll(); });
+        }
+        return false;
+    }
+};
+} // namespace
 
 int main(int argc, char *argv[])
 {
@@ -31,6 +55,7 @@ int main(int argc, char *argv[])
     CrashHandler::log("QApplication creation...");
     QApplication a(argc, argv);
     installerIconesFleches(a);   // icônes des softkeys « < » / « > »
+    a.installEventFilter(new SelectionChampsNum(&a));   // champs à flèches : valeur sélectionnée à l'entrée
     CrashHandler::log("QApplication OK");
 
     // ── Identite de l'application (pour QSettings) ──────────

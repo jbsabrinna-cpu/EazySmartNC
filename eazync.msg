@@ -11308,3 +11308,15 @@
 [*]
  fr: "Seulement ce type d'outil, du plus petit au plus grand Ø"
  en: "Only this tool type, smallest to largest Ø"
+
+[*]
+ fr: "Position\nrepos"
+ en: "Park\nposition"
+
+[*]
+ fr: "Position repos"
+ en: "Park position"
+
+[*]
+ fr: "Envoyer la machine en position repos ?\n\nMême chose que la touche PARK de CNC12 : la machine part tout de suite à sa position de repos."
+ en: "Send the machine to its park position?\n\nSame as the CNC12 PARK key: the machine moves to its park position right away."

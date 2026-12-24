@@ -2213,8 +2213,25 @@ void MainWindow::setupSoftkeys()
     // guidée comme le MDI. Plus de M / S / F séparés, plus d'avance F.
     ui->sk_M_0->setText(QString::fromUtf8("Broche\nS · M3/M4/M5"));
     connect(ui->sk_M_0, &QToolButton::clicked, this, [this](){ if (m_zoneImd) m_zoneImd->saisirBroche(); });
-    ui->sk_S_0->setText(QString());
-    ui->sk_S_0->setEnabled(false);
+    // Position repos : même chose que la touche PARK du pupitre de CNC12
+    // (elle lance la macro système perform_park.cnc : G53 X0 Y0 Z0, ou
+    // park.mac si l'assistant CNC12 l'a choisi — paramètre 413).
+    ui->sk_S_0->setText(QString::fromUtf8("Position\nrepos"));
+    ui->sk_S_0->setEnabled(true);
+    ui->sk_S_0->setStyleSheet(          // jaune comme la touche PARK de CNC12
+        "QToolButton{ background:#FFC20E; color:#2A1E00; font-size:9pt; font-weight:bold;"
+        "  border:1px solid #B88A00; border-bottom:2px solid #8A6700; border-radius:4px; padding:2px 4px; margin:3px 2px; }"
+        "QToolButton:hover{ background:#FFD24D; }"
+        "QToolButton:pressed{ background:#E0A800; }");
+    connect(ui->sk_S_0, &QToolButton::clicked, this, [this] {
+        const auto r = QMessageBox::question(this, trf(QString::fromUtf8("Position repos")),
+            trf(QString::fromUtf8("Envoyer la machine en position repos ?\n\n"
+                                  "Même chose que la touche PARK de CNC12 : la machine part "
+                                  "tout de suite à sa position de repos.")),
+            QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+        if (r != QMessageBox::Yes) return;
+        sendCommand(QString::fromUtf8("G65 \"#400\\system\\perform_park.cnc\""));
+    });
     ui->sk_F_0->setText(QString());
     ui->sk_F_0->setEnabled(false);
     // Palpage manuel (tangence avec rayon outil, centrage cavité / îlot)
