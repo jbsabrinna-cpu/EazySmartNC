@@ -495,7 +495,14 @@ MainWindow::MainWindow(QWidget *parent)
         ajouterMessageCnc(QString("M%1 : %2").arg(codeM).arg(QString(t).replace("\\n", " ")));
     });
     connect(bridge, &CentroidBridgeWrapper::questionM2xxEffacee, this, [this] { fermerQuestionM2xx(); });
+    // Ce que CNC12 exécute au niveau 0 : un programme, ou une commande (MDI,
+    // origines, POM… : C:\cncm\system\command_file_*.txt)
+    connect(bridge, &CentroidBridgeWrapper::ligneJob, this, [this](int, int niveau, const QString &f) {
+        if (niveau == 0) m_jobNiveau0 = f;
+    });
     connect(bridge, &CentroidBridgeWrapper::programmeTermine, this, [this](const QString &p) {
+        m_jobNiveau0.clear();
+        if (QFileInfo(p).fileName().startsWith("command_file", Qt::CaseInsensitive)) return;   // fin d'une commande MDI
         ajouterMessageCnc(QString::fromUtf8("Programme terminé : ") + QFileInfo(p).fileName());
     });
     connect(bridge, &CentroidBridgeWrapper::connexionPerdue, this, [this] {
@@ -731,6 +738,11 @@ MainWindow::MainWindow(QWidget *parent)
                 // jamais le programme chargé. Programme en arrêt avance : il ne
                 // le reprend pas d'ici, il bascule sur Exécution (cas ci-dessous)
                 if (!appui) return;
+                if (commandeEnCours()) {                       // ligne MDI en pause : on la reprend
+                    CrashHandler::journal("Depart cycle (bouton Centroid) sur la page MDI : reprise de la commande");
+                    vcp->cycleStart();
+                    return;
+                }
                 if (!(bridge && bridge->isLoaded() && bridge->programmeEnCours())) {
                     CrashHandler::journal("Depart cycle (bouton Centroid) sur la page MDI : ligne MDI");
                     if (m_mdi) m_mdi->executerLigne();
@@ -739,6 +751,11 @@ MainWindow::MainWindow(QWidget *parent)
             }
             if (code == VcpEvent::CYCLE_START) {
                 if (!appui) return;
+                if (commandeEnCours()) {                       // commande (POM, MDI…) en pause : reprise
+                    CrashHandler::journal("Depart cycle (bouton Centroid) : reprise de la commande en cours");
+                    vcp->cycleStart();
+                    return;
+                }
                 CrashHandler::journal(QString("Depart cycle (bouton Centroid) sur la page %1 : refuse, bascule sur Execution")
                                           .arg(m_currentPage == 3 ? "MDI" : "Manuel"));
                 switchPage(2);
@@ -2017,6 +2034,7 @@ void MainWindow::setupVcp()
     // Il ne lance JAMAIS le programme chargé dans CNC12 ; il reprend
     // seulement un mouvement en cours arrêté par HOLD.
     connect(ui->btnMdiCycleStart, &QToolButton::clicked, this, [this](){
+        if (commandeEnCours()) { vcp->cycleStart(); return; }    // ligne MDI en pause : reprise
         // programme en arrêt avance : on le reprend depuis la page Exécution
         if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
             switchPage(2);
@@ -2941,12 +2959,27 @@ void MainWindow::exitSelectionMode()
 // ─────────────────────────────────────────────────────────────
 //  SWITCH PAGE
 // ─────────────────────────────────────────────────────────────
+bool MainWindow::commandeEnCours()
+{
+    return bridge && bridge->isLoaded() && bridge->programmeEnCours()
+        && QFileInfo(m_jobNiveau0).fileName().startsWith("command_file", Qt::CaseInsensitive);
+}
+
 void MainWindow::switchPage(int index)
 {
     // 25/12/2026 : comme sur la TNC, pas de Mode manuel ni de MDI tant qu'un
     // programme est en cours ou en pause (Feed Hold) : on l'arrête d'abord
+    // Commande en cours (MDI, origines, POM…) : on reste sur sa page (Manuel ou
+    // MDI) jusqu'à la fin, comme pour un programme
+    if ((index == 0 || index == 2 || index == 3) && index != m_currentPage
+        && (m_currentPage == 0 || m_currentPage == 3) && commandeEnCours()) {
+        const QString ici = m_currentPage == 0 ? QString::fromUtf8("Mode manuel") : QStringLiteral("MDI");
+        CrashHandler::journal("Changement de page refuse : commande en cours");
+        ajouterMessageCnc(QString::fromUtf8("EazyNC : commande en cours en %1 — attends la fin ou arrête-la avant de changer de page").arg(ici));
+        return;
+    }
     if ((index == 0 || index == 3) && index != m_currentPage
-        && bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
+        && bridge && bridge->isLoaded() && bridge->programmeEnCours() && !commandeEnCours()) {
         const QString nom = index == 0 ? QString::fromUtf8("Mode manuel") : QStringLiteral("MDI");
         CrashHandler::journal(QString("Page %1 refusee : programme en cours").arg(index == 0 ? "Manuel" : "MDI"));
         ajouterMessageCnc(QString::fromUtf8("EazyNC : programme en cours (ou en pause) — arrête le programme avant d'aller en %1").arg(nom));

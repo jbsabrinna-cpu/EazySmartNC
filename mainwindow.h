@@ -131,6 +131,8 @@ private:
     void construirePageManuel();
     void construirePageMdi();                  // MDI : même thème que le Mode manuel
     void rechargerDispositions();              // Exécution, Manuel, MDI
+    bool commandeEnCours();                    // CNC12 exécute une commande (MDI, origines, POM), pas un programme
+    QString m_jobNiveau0;                      // fichier exécuté par CNC12 au niveau 0
     void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI
     void ajouterMessageCnc(const QString &msg);
     void majCouleursPupitre(bool forcer = false);
