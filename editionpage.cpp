@@ -633,10 +633,12 @@ void EditionPage::placerPanneau()
     const int h = m_reduit ? 44 : m_page->height() - 16;
     if (m_libre) {
         // libre : là où on l'a posé, sans sortir de la page
-        const int hMax = m_reduit ? h : qMin(h, m_page->height() - 16);
+        // ouvert : au moins 560 px de haut, pour que la liste reste lisible
+        const int hLibre = m_reduit ? h
+                         : qMin(h, qMax(560, m_page->height() - m_posLibre.y() - 8));
         const int x = qBound(0, m_posLibre.x(), qMax(0, m_page->width() - w));
-        const int y = qBound(0, m_posLibre.y(), qMax(0, m_page->height() - (m_reduit ? h : 200)));
-        setGeometry(x, y, w, m_reduit ? h : qMin(hMax, m_page->height() - y - 8));
+        const int y = qBound(0, m_posLibre.y(), qMax(0, m_page->height() - hLibre - 4));
+        setGeometry(x, y, w, hLibre);
     } else {
         setGeometry(m_aDroite ? m_page->width() - w - 8 : 8, 8, w, h);
     }
