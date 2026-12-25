@@ -440,18 +440,63 @@ static int prochainNumero(const QVector<PlacementElt> &p, const QString &base)
     return n + 1;
 }
 
+// Boutons Centroid posés à la main (pas par l'import) et la zone qu'ils occupent,
+// avec les cadres qui les entourent
+static QRect zoneVcpMain(const QVector<PlacementElt> &p, int *nb = nullptr)
+{
+    QRect z; int n = 0;
+    for (const PlacementElt &e : p)
+        if (e.id.startsWith("vcp:") && !importVcp(e)) { z = z.isNull() ? rectDe(e) : z.united(rectDe(e)); ++n; }
+    if (nb) *nb = n;
+    if (z.isNull()) return z;
+    for (const PlacementElt &e : p)
+        if (e.id.startsWith("cadre:") && !importVcp(e) && z.intersects(rectDe(e))) {
+            const QRect i = z.intersected(rectDe(e));
+            if (i.width() * i.height() * 2 > rectDe(e).width() * rectDe(e).height()) z = z.united(rectDe(e));
+        }
+    return z;
+}
+
+QString Disposition::questionVcpCnc12(const QString &page, const QVector<PlacementElt> &p)
+{
+    int nVcp = 0;
+    zoneVcpMain(p, &nVcp);
+    bool eazy = false, imp = false;
+    for (const PlacementElt &e : p) { if (estPupitreEazy(e.id) || e.id == "btn_arret") eazy = true; if (importVcp(e)) imp = true; }
+    QStringList retire;
+    if (eazy) retire << QString::fromUtf8("notre pupitre EazySmartNC");
+    if (nVcp) retire << QString::fromUtf8("les %1 boutons Centroid déjà posés sur la page").arg(nVcp);
+    if (imp) retire << QString::fromUtf8("le VCP déjà importé");
+    QString q = QString::fromUtf8("Remplacer le pupitre de la page %1 par le VCP de CNC12 ?").arg(nomPage(page));
+    if (!retire.isEmpty())
+        q += QString::fromUtf8("\n\nÇa retire %1, puis pose le VCP complet de CNC12 à la place (une seule fois).")
+                 .arg(retire.join(QString::fromUtf8(" et ")));
+    return q;
+}
+
 bool Disposition::pupitreVcpCnc12(const QString &page, QVector<PlacementElt> &p, QString *raison)
 {
     QVector<std::tuple<int, int, QString>> boutons;
     if (!lireVcpCnc12(boutons, raison)) return false;
+    // 25/12/2026 : un seul VCP sur la page. Les boutons Centroid déjà posés à la
+    // main sont retirés aussi (sinon on se retrouvait avec deux VCP)
     QRect z = zonePupitre(page, p);
+    const QRect zv = zoneVcpMain(p);
+    QRect zImp;
+    for (const PlacementElt &e : p) if (importVcp(e)) zImp = zImp.isNull() ? rectDe(e) : zImp.united(rectDe(e));
+    if (z.isNull() || z.width() < 6 || z.height() < 8) z = zImp;
+    if (z.isNull() || z.width() < 6 || z.height() < 8) z = zv;
+    // boutons Centroid collés au pupitre : le VCP prend les deux places (pas de trou)
+    else if (!zv.isNull() && zv.adjusted(-2, -2, 2, 2).intersects(z)) z = z.united(zv);
     if (z.isNull() || z.width() < 6 || z.height() < 8) {
-        if (raison) *raison = QString::fromUtf8("Pas de pupitre EazySmartNC sur cette page à remplacer.");
+        if (raison) *raison = QString::fromUtf8("Pas de pupitre sur cette page à remplacer.");
         return false;
     }
-    // on retire tout ce qui est dans la zone (pupitre, ses cadres, ses titres, anciens boutons VCP)
+    // on retire tout ce qui est dans la zone (pupitre, ses cadres, ses titres),
+    // l'ancien import et tous les boutons Centroid de la page
     p.erase(std::remove_if(p.begin(), p.end(), [&](const PlacementElt &e) {
-                return z.contains(rectDe(e)) || importVcp(e); }), p.end());
+                return z.contains(rectDe(e)) || importVcp(e) || e.id.startsWith("vcp:")
+                    || (!zv.isNull() && zv.contains(rectDe(e))); }), p.end());
     QSet<QString> deja;
     for (const PlacementElt &e : p) deja.insert(e.id);
     int lignes = 0, colonnes = 0;
@@ -487,9 +532,12 @@ bool Disposition::pupitreEazy(const QString &page, QVector<PlacementElt> &p, QSt
     // zone occupée par le VCP importé
     QRect z;
     for (const PlacementElt &e : p) if (importVcp(e)) z = z.isNull() ? rectDe(e) : z.united(rectDe(e));
-    if (z.isNull()) { if (raison) *raison = QString::fromUtf8("Pas de VCP de CNC12 importé sur cette page."); return false; }
+    const QRect zv = zoneVcpMain(p);                 // boutons Centroid posés à la main
+    if (z.isNull()) z = zv;
+    if (z.isNull()) { if (raison) *raison = QString::fromUtf8("Pas de VCP de CNC12 sur cette page."); return false; }
     p.erase(std::remove_if(p.begin(), p.end(), [&](const PlacementElt &e) {
-                return importVcp(e) || z.contains(rectDe(e)); }), p.end());
+                return importVcp(e) || e.id.startsWith("vcp:") || z.contains(rectDe(e))
+                    || (!zv.isNull() && zv.contains(rectDe(e))); }), p.end());
     // notre pupitre d'origine, ramené dans cette zone
     const QVector<PlacementElt> def = defaut(page);
     const QRect zd = zonePupitre(page, def);

@@ -59,6 +59,8 @@ QString equivalentVcp(const QString &id);
 bool obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d);
 // Pupitre : celui du VCP de CNC12 (peau active lue dans C:\cncm) ou le nôtre,
 // posé à la place de l'autre sur la page. Rend false + raison si impossible.
+// question à poser avant l'import (ce qui sera retiré)
+QString questionVcpCnc12(const QString &page, const QVector<PlacementElt> &p);
 bool pupitreVcpCnc12(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr);
 bool pupitreEazy(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr);
 inline const QVector<DefElement> &elementsExecution() { return elements("execution"); }

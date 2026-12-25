@@ -221,6 +221,12 @@ void ConfigPage::majSoftkeys()
             const QString p = pageDisp();
             bool vv = true;
             QVector<PlacementElt> pl = Disposition::charger(p, &vv);
+            if (vcp && QMessageBox::question(this, U("Disposition"), Disposition::questionVcpCnc12(p, pl))
+                           != QMessageBox::Yes) return;
+            if (!vcp && QMessageBox::question(this, U("Disposition"),
+                    U("Remplacer le VCP de CNC12 de la page %1 par notre pupitre EazySmartNC ?\n\n"
+                      "Tous les boutons Centroid de la page sont retirés, notre pupitre est posé à leur place.")
+                        .arg(Disposition::nomPage(p))) != QMessageBox::Yes) return;
             QString raison;
             const bool ok = vcp ? Disposition::pupitreVcpCnc12(p, pl, &raison) : Disposition::pupitreEazy(p, pl, &raison);
             if (!ok) { QMessageBox::information(this, U("Disposition"), raison); return; }
