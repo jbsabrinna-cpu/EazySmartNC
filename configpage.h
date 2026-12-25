@@ -2,7 +2,8 @@
 // ─────────────────────────────────────────────────────────────────
 //  Page Configuration (bouton « Configuration » en haut des pages).
 //  Menu à gauche, une rubrique par réglage :
-//    Machine, Langue, Affichage, Liaison CNC12, Unités, Dossiers.
+//    Machine, Langue, Affichage, Liaison CNC12, Unités, Dossiers,
+//    Programmes, Disposition (éditeur de la page Exécution).
 //  Les softkeys du bas changent selon la rubrique (barre fournie par
 //  softkeyBar(), rangée dans le softkeyStack de la fenêtre).
 // ─────────────────────────────────────────────────────────────────
@@ -23,12 +24,13 @@ class QRadioButton;
 class QCheckBox;
 class QTabWidget;
 class Sim3DWidget;
+class EditeurDisposition;
 
 class ConfigPage : public QWidget
 {
     Q_OBJECT
 public:
-    enum Rubrique { RMachine = 0, RLangue, RAffichage, RCnc12, RUnites, RDossiers, RProgrammes, NbRubriques };
+    enum Rubrique { RMachine = 0, RLangue, RAffichage, RCnc12, RUnites, RDossiers, RProgrammes, RDisposition, NbRubriques };
 
     explicit ConfigPage(QWidget *parent = nullptr);
 
@@ -50,6 +52,7 @@ protected:
 signals:
     void machineChangee();           // machine active rechargée : redessiner les vues 3D
     void themeDemande(bool sombre);
+    void dispositionChangee();       // disposition enregistrée : la page Exécution se relit
 
 private:
     // Aperçu 3D qui suit le formulaire avant « Enregistrer » (machine active, modèle simple)
@@ -64,6 +67,8 @@ private:
     QWidget *construireUnites();
     QWidget *construireDossiers();
     QWidget *construireProgrammes();
+    QWidget *construireDisposition();
+    EditeurDisposition *m_editeurDisp = nullptr;
     QWidget *titre(const QString &t, const QString &sousTitre = QString());
     void majSoftkeys();
     void setSk(int k, const QString &texte, std::function<void()> f);

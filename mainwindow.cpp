@@ -314,10 +314,14 @@ MainWindow::MainWindow(QWidget *parent)
     m_configPage->fichierOutils = []{ return QApplication::applicationDirPath() + "/tools.json"; };
     connect(m_configPage, &ConfigPage::themeDemande, this, [this](bool sombre) {
         Theme::setSombre(sombre); appliquerTheme();
+        m_executionPage->rechargerDisposition();          // couleurs choisies pour ce mode
     });
+    // Disposition de la page Exécution (Configuration → Disposition)
+    connect(m_configPage, &ConfigPage::dispositionChangee, this, [this]{ m_executionPage->rechargerDisposition(); });
     connect(m_configPage, &ConfigPage::machineChangee, this, [this] {
         for (Sim3DWidget *w : findChildren<Sim3DWidget*>()) w->update();
         if (Sim3DWidget *a = m_configPage->apercu()) a->fitAll();
+        m_executionPage->rechargerDisposition();          // une disposition par machine
     });
     connect(m_fileBrowserPage, &FileBrowserPage::openEncFile,
             this, [this](const QString &path){

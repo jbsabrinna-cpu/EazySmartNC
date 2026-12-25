@@ -22,6 +22,7 @@
 #include <QHideEvent>
 #include <QCheckBox>
 #include <QTabWidget>
+#include "editeurdisposition.h"
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QDesktopServices>
@@ -96,7 +97,7 @@ ConfigPage::ConfigPage(QWidget *parent) : QWidget(parent)
     auto *lt = new QLabel(U("Configuration"), menu);
     lt->setObjectName("titreMenu");
     mv->addWidget(lt);
-    const QStringList noms = { U("Machine"), U("Langue"), U("Affichage"), U("Liaison CNC12"), U("Unités"), U("Dossiers"), U("Programmes") };
+    const QStringList noms = { U("Machine"), U("Langue"), U("Affichage"), U("Liaison CNC12"), U("Unités"), U("Dossiers"), U("Programmes"), U("Disposition") };
     for (int k = 0; k < noms.size(); ++k) {
         auto *b = new QToolButton(menu);
         b->setText(noms[k]);
@@ -121,6 +122,7 @@ ConfigPage::ConfigPage(QWidget *parent) : QWidget(parent)
     m_pages->addWidget(construireUnites());
     m_pages->addWidget(construireDossiers());
     m_pages->addWidget(construireProgrammes());
+    m_pages->addWidget(construireDisposition());
     h->addWidget(m_pages, 1);
 
     // ── Softkeys (une rangée, textes selon la rubrique) ──
@@ -208,6 +210,18 @@ void ConfigPage::majSoftkeys()
     case RCnc12:
         setSk(7, U("Actualiser"), [this]{ majInfos(); });
         break;
+    case RDisposition: {
+        const bool v = m_editeurDisp->verrou();
+        if (!v) {
+            setSk(0, U("Ajouter"), [this]{ m_editeurDisp->ajouterChoisi(); });
+            setSk(1, U("Retirer"), [this]{ m_editeurDisp->retirerChoisi(); });
+            setSk(3, U("Disposition\nd'origine"), [this]{ m_editeurDisp->origine(); });
+        }
+        setSk(5, v ? U("Déverrouiller") : U("Verrouiller"), [this]{ m_editeurDisp->basculerVerrou(); });
+        if (m_editeurDisp->modifie()) setSk(6, U("Annuler"), [this]{ m_editeurDisp->recharger(); });
+        setSk(7, U("Enregistrer"), [this]{ m_editeurDisp->enregistrer(); });
+        break;
+    }
     default: break;
     }
 }
@@ -1042,4 +1056,15 @@ void ConfigPage::appliquerTheme()
         QFont f = b->font(); f.setBold(true); f.setPointSize(9); b->setFont(f);
     }
     majInfos();
+}
+
+// ═════════════════════════════════════════════════════════════
+//  DISPOSITION (éditeur de la page Exécution)
+// ═════════════════════════════════════════════════════════════
+QWidget *ConfigPage::construireDisposition()
+{
+    m_editeurDisp = new EditeurDisposition;
+    connect(m_editeurDisp, &EditeurDisposition::etatChange, this, [this]{ if (m_rub == RDisposition) majSoftkeys(); });
+    connect(m_editeurDisp, &EditeurDisposition::enregistre, this, &ConfigPage::dispositionChangee);
+    return m_editeurDisp;
 }
