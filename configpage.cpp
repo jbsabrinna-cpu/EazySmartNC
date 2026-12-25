@@ -216,6 +216,24 @@ void ConfigPage::majSoftkeys()
         const QString pg = pageDisp();
         Disposition::charger(pg, &v);
         if (!v) setSk(0, U("Modifier la page\n") + Disposition::nomPage(pg), [this]{ emit modifierPage(pageDisp()); });
+        // pupitre : celui du VCP de CNC12 ou le nôtre (page déverrouillée)
+        auto changerPupitre = [this](bool vcp) {
+            const QString p = pageDisp();
+            bool vv = true;
+            QVector<PlacementElt> pl = Disposition::charger(p, &vv);
+            QString raison;
+            const bool ok = vcp ? Disposition::pupitreVcpCnc12(p, pl, &raison) : Disposition::pupitreEazy(p, pl, &raison);
+            if (!ok) { QMessageBox::information(this, U("Disposition"), raison); return; }
+            Disposition::enregistrer(p, pl, false);
+            majDisposition();
+            emit dispositionChangee();
+            QMessageBox::information(this, U("Disposition"),
+                raison + U("\n\nTout reste modifiable avec « Modifier la page » : déplacer, agrandir, retirer des boutons."));
+        };
+        if (!v) {
+            setSk(1, U("Pupitre du\nVCP CNC12"), [changerPupitre]{ changerPupitre(true); });
+            setSk(2, U("Notre\npupitre"), [changerPupitre]{ changerPupitre(false); });
+        }
         setSk(3, U("Disposition\nd'origine"), [this]{
             const QString p = pageDisp();
             if (QMessageBox::question(this, U("Disposition"),
@@ -1103,6 +1121,8 @@ QWidget *ConfigPage::construireDisposition()
                            "« Enregistrer » enregistre et verrouille ; « Annuler » revient à l'état d'avant.")));
     v->addWidget(note(w, U("Un cadre emmène ce qu'il contient ; tirer la limite entre deux cadres voisins agrandit l'un et réduit l'autre. "
                            "Le pupitre (broche, jogs, avance, cycle) est le même sur Mode manuel et MDI : chaque page a sa propre place pour lui.")));
+    v->addWidget(note(w, U("« Pupitre du VCP CNC12 » remplace notre pupitre de la page par le VCP de CNC12 (la peau active, avec ses boutons à leur place) ; "
+                           "« Notre pupitre » fait l'inverse. Ensuite tout reste modifiable : taille du bloc, boutons à agrandir, retirer ou ajouter.")));
     v->addWidget(note(w, U("Obligatoires (sécurité) : Stop et Arrêt avance sur chaque page, Message CNC12 sur chaque page. "
                            "La disposition est enregistrée avec la machine active (machines/<machine>/disposition.json).")));
     v->addStretch(1);

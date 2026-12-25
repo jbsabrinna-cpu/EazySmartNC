@@ -53,6 +53,14 @@ const QVector<DefElement> &elements(const QString &page);   // palette de la pag
 const DefElement *definition(const QString &id);   // tous les éléments et boutons VCP
 QVector<PlacementElt> defaut(const QString &page);  // disposition d'origine
 QString nomPage(const QString &page);               // « Exécution », « Mode manuel »…
+// Équivalent Centroid d'un élément obligatoire (Feed Hold pour l'arrêt avance…) :
+// s'il est posé, l'élément obligatoire n'est plus exigé
+QString equivalentVcp(const QString &id);
+bool obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d);
+// Pupitre : celui du VCP de CNC12 (peau active lue dans C:\cncm) ou le nôtre,
+// posé à la place de l'autre sur la page. Rend false + raison si impossible.
+bool pupitreVcpCnc12(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr);
+bool pupitreEazy(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr);
 inline const QVector<DefElement> &elementsExecution() { return elements("execution"); }
 inline QVector<PlacementElt> defautExecution() { return defaut("execution"); }
 

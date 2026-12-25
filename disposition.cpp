@@ -1,5 +1,7 @@
 #pragma execution_character_set("utf-8")
 #include "disposition.h"
+#include <tuple>
+#include <QRegularExpression>
 #include "cataloguevcp.h"
 #include "machinemodel.h"
 #include "theme.h"
@@ -336,13 +338,187 @@ QVector<PlacementElt> Disposition::charger(const QString &page, bool *verrou)
     {
         const QVector<PlacementElt> def = defaut(page);
         for (const DefElement &d : elements(page)) {
-            if (!d.obligatoire) continue;
-            bool la = false;
-            for (const PlacementElt &e : r) la |= e.id == d.id;
-            if (!la) for (const PlacementElt &e : def) if (e.id == d.id) r << e;
+            if (!d.obligatoire || obligatoireRempli(r, d)) continue;
+            for (const PlacementElt &e : def) if (e.id == d.id) r << e;
         }
     }
     return r;
+}
+
+
+// ═══════════════════════════════════════════════════════════════
+//  Pupitre VCP de CNC12 <-> pupitre EazySmartNC (25/12/2026)
+// ═══════════════════════════════════════════════════════════════
+QString Disposition::equivalentVcp(const QString &id)
+{
+    if (id == "btn_arret") return "vcp:feed_hold";      // arrêt avance = Feed Hold
+    if (id == "btn_stop") return "vcp:cycle_cancel";    // arrêt interne = Cycle Cancel
+    return QString();
+}
+
+bool Disposition::obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d)
+{
+    const QString eq = equivalentVcp(d.id);
+    for (const PlacementElt &e : p)
+        if (e.id == d.id || (!eq.isEmpty() && e.id == eq)) return true;
+    return false;
+}
+
+static bool estPupitreEazy(const QString &id)
+{
+    static const QSet<QString> s = { "jauge_s", "br_m3", "br_m4", "br_auto", "br_moins", "br_pct", "br_plus",
+        "br_marche", "br_arret", "jog_xp", "jog_xm", "jog_yp", "jog_ym", "jog_zp", "jog_zm", "jog_lent",
+        "jog_x1", "jog_x10", "jog_x100", "jog_inc", "jog_mpg", "jauge_f", "av_moins", "av_pct", "av_plus",
+        "btn_arret", "btn_stop", "btn_reset", "btn_pom", "btn_depart" };
+    return s.contains(id);
+}
+
+static bool importVcp(const PlacementElt &e) { return lireOptions(e.options).value("vcp_import") == "1"; }
+static QRect rectDe(const PlacementElt &e) { return QRect(e.x, e.y, e.w, e.h); }
+
+// Zone du pupitre sur une page : Exécution = le cadre qui contient l'arrêt avance
+// (sinon les boutons) ; Manuel / MDI = tous les éléments du pupitre
+static QRect zonePupitre(const QString &page, const QVector<PlacementElt> &p)
+{
+    QRect z;
+    if (page == "execution") {
+        const PlacementElt *arret = nullptr;
+        for (const PlacementElt &e : p) if (e.id == "btn_arret") arret = &e;
+        if (arret)
+            for (const PlacementElt &e : p)
+                if (e.id.startsWith("cadre:") && rectDe(e).contains(rectDe(*arret)))
+                    if (z.isNull() || rectDe(e).width() * rectDe(e).height() < z.width() * z.height()) z = rectDe(e);
+        if (!z.isNull()) return z;
+        for (const PlacementElt &e : p)
+            if (e.id.startsWith("btn_")) z = z.isNull() ? rectDe(e) : z.united(rectDe(e));
+        return z;
+    }
+    for (const PlacementElt &e : p)
+        if (estPupitreEazy(e.id)) z = z.isNull() ? rectDe(e) : z.united(rectDe(e));
+    // les cadres du pupitre qui débordent un peu (titres) sont pris aussi
+    for (const PlacementElt &e : p)
+        if (e.id.startsWith("cadre:") && !z.isNull() && z.intersects(rectDe(e))) {
+            const QRect i = z.intersected(rectDe(e));
+            if (i.width() * i.height() * 2 > rectDe(e).width() * rectDe(e).height()) z = z.united(rectDe(e));
+        }
+    return z;
+}
+
+// Peau VCP active de CNC12 : liste (ligne, colonne, bouton)
+static bool lireVcpCnc12(QVector<std::tuple<int, int, QString>> &boutons, QString *raison)
+{
+    const QString base = "C:/cncm/resources/vcp/";
+    QFile fo(base + "options.xml");
+    if (!fo.open(QIODevice::ReadOnly)) { if (raison) *raison = QString::fromUtf8("CNC12 introuvable (C:\\cncm\\resources\\vcp\\options.xml)."); return false; }
+    const QString opt = QString::fromUtf8(fo.readAll());
+    const QRegularExpressionMatch m = QRegularExpression("<Name>\\s*Skin\\s*</Name>\\s*<Value>\\s*([^<]+?)\\s*</Value>").match(opt);
+    const QString peau = m.hasMatch() ? m.captured(1) : QString();
+    QFile fs(base + "skins/" + peau + ".vcp");
+    if (peau.isEmpty() || !fs.open(QIODevice::ReadOnly)) {
+        if (raison) *raison = QString::fromUtf8("Peau VCP de CNC12 introuvable (%1).").arg(peau.isEmpty() ? "options.xml" : peau + ".vcp");
+        return false;
+    }
+    const QString vcp = QString::fromUtf8(fs.readAll());
+    // les boutons propres à la fenêtre du VCP n'ont pas de sens ici
+    static const QSet<QString> fenetre = { "utils", "vcp_options", "push_free" };
+    QRegularExpressionMatchIterator it =
+        QRegularExpression("<button\\s+row=\"(\\d+)\"\\s+column=\"(\\d+)\"\\s*>\\s*([A-Za-z0-9_]+)\\s*</button>").globalMatch(vcp);
+    while (it.hasNext()) {
+        const QRegularExpressionMatch b = it.next();
+        if (fenetre.contains(b.captured(3))) continue;
+        boutons.append({ b.captured(1).toInt(), b.captured(2).toInt(), b.captured(3) });
+    }
+    if (boutons.isEmpty()) { if (raison) *raison = QString::fromUtf8("Aucun bouton dans la peau %1.").arg(peau); return false; }
+    return true;
+}
+
+static int prochainNumero(const QVector<PlacementElt> &p, const QString &base)
+{
+    int n = 0;
+    for (const PlacementElt &e : p)
+        if (e.id.startsWith(base + ":")) n = qMax(n, e.id.mid(base.size() + 1).toInt());
+    return n + 1;
+}
+
+bool Disposition::pupitreVcpCnc12(const QString &page, QVector<PlacementElt> &p, QString *raison)
+{
+    QVector<std::tuple<int, int, QString>> boutons;
+    if (!lireVcpCnc12(boutons, raison)) return false;
+    QRect z = zonePupitre(page, p);
+    if (z.isNull() || z.width() < 6 || z.height() < 8) {
+        if (raison) *raison = QString::fromUtf8("Pas de pupitre EazySmartNC sur cette page à remplacer.");
+        return false;
+    }
+    // on retire tout ce qui est dans la zone (pupitre, ses cadres, ses titres, anciens boutons VCP)
+    p.erase(std::remove_if(p.begin(), p.end(), [&](const PlacementElt &e) {
+                return z.contains(rectDe(e)) || importVcp(e); }), p.end());
+    QSet<QString> deja;
+    for (const PlacementElt &e : p) deja.insert(e.id);
+    int lignes = 0, colonnes = 0;
+    for (const auto &b : boutons) { lignes = qMax(lignes, std::get<0>(b)); colonnes = qMax(colonnes, std::get<1>(b)); }
+    // cadre + titre, puis la grille du VCP dans la place qui reste
+    PlacementElt c; c.id = QString("cadre:%1").arg(prochainNumero(p, "cadre"));
+    c.x = z.x(); c.y = z.y(); c.w = z.width(); c.h = z.height(); c.options = "vcp_import=1";
+    c.cadre[0] = "#B7C2CC"; c.fond[0] = "#F4F6F8"; c.cadre[1] = "#3A4651"; c.fond[1] = "#232B32";
+    PlacementElt t; t.id = QString("etiquette:%1").arg(prochainNumero(p, "etiquette"));
+    t.x = z.x() + 1; t.y = z.y(); t.w = qMin(14, z.width() - 2); t.h = 2;
+    t.options = QString::fromUtf8("texte=VCP CNC12;vcp_import=1"); t.texte[0] = "#5B6B7A"; t.texte[1] = "#8C9AA7";
+    p.prepend(c);
+    p << t;
+    const int haut = z.height() - 2;
+    const int cw = qMax(2, z.width() / colonnes), ch = qMax(2, haut / lignes);
+    const int x0 = z.x() + (z.width() - cw * colonnes) / 2, y0 = z.y() + 2 + (haut - ch * lignes) / 2;
+    int poses = 0, sautes = 0;
+    for (const auto &b : boutons) {
+        const QString id = "vcp:" + std::get<2>(b);
+        if (deja.contains(id)) { ++sautes; continue; }     // déjà posé ailleurs sur la page
+        deja.insert(id);
+        PlacementElt e; e.id = id; e.options = "vcp_import=1";
+        e.x = x0 + (std::get<1>(b) - 1) * cw; e.y = y0 + (std::get<0>(b) - 1) * ch; e.w = cw; e.h = ch;
+        p << e; ++poses;
+    }
+    if (raison) *raison = QString::fromUtf8("%1 boutons du VCP de CNC12 posés%2.").arg(poses)
+                              .arg(sautes ? QString::fromUtf8(" (%1 déjà présents ailleurs sur la page)").arg(sautes) : QString());
+    return true;
+}
+
+bool Disposition::pupitreEazy(const QString &page, QVector<PlacementElt> &p, QString *raison)
+{
+    // zone occupée par le VCP importé
+    QRect z;
+    for (const PlacementElt &e : p) if (importVcp(e)) z = z.isNull() ? rectDe(e) : z.united(rectDe(e));
+    if (z.isNull()) { if (raison) *raison = QString::fromUtf8("Pas de VCP de CNC12 importé sur cette page."); return false; }
+    p.erase(std::remove_if(p.begin(), p.end(), [&](const PlacementElt &e) {
+                return importVcp(e) || z.contains(rectDe(e)); }), p.end());
+    // notre pupitre d'origine, ramené dans cette zone
+    const QVector<PlacementElt> def = defaut(page);
+    const QRect zd = zonePupitre(page, def);
+    if (zd.isNull()) { if (raison) *raison = QString::fromUtf8("Pas de pupitre d'origine pour cette page."); return false; }
+    QSet<QString> deja;
+    for (const PlacementElt &e : p) deja.insert(e.id);
+    const double sx = double(z.width()) / zd.width(), sy = double(z.height()) / zd.height();
+    QHash<QString, QString> renomme;
+    QVector<PlacementElt> ajout;
+    for (const PlacementElt &e0 : def) {
+        if (!zd.contains(rectDe(e0))) continue;
+        PlacementElt e = e0;
+        // cadres / étiquettes : numéros libres sur cette page
+        const QString b = base(e.id);
+        if ((b == "cadre" || b == "etiquette") && deja.contains(e.id)) {
+            e.id = QString("%1:%2").arg(b).arg(prochainNumero(p + ajout, b));
+        }
+        if (deja.contains(e.id)) continue;
+        const int x0 = z.x() + qRound((e0.x - zd.x()) * sx), x1 = z.x() + qRound((e0.x + e0.w - zd.x()) * sx);
+        const int y0 = z.y() + qRound((e0.y - zd.y()) * sy), y1 = z.y() + qRound((e0.y + e0.h - zd.y()) * sy);
+        e.x = x0; e.y = y0; e.w = qMax(1, x1 - x0); e.h = qMax(1, y1 - y0);
+        deja.insert(e.id);
+        ajout << e;
+    }
+    // cadres derrière
+    for (const PlacementElt &e : ajout) if (e.id.startsWith("cadre:")) p.prepend(e);
+    for (const PlacementElt &e : ajout) if (!e.id.startsWith("cadre:")) p << e;
+    if (raison) *raison = QString::fromUtf8("Pupitre EazySmartNC remis.");
+    return true;
 }
 
 bool Disposition::enregistrer(const QString &page, const QVector<PlacementElt> &p, bool verrou)

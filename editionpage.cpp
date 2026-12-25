@@ -690,9 +690,19 @@ void EditionPage::retirerChoisi()
 {
     if (m_sel < 0 || m_sel >= m_p.size()) return;
     const DefElement *d = Disposition::definition(m_p[m_sel].id);
-    if (d && d->obligatoire) {
+    QVector<PlacementElt> sans = m_p;
+    sans.remove(m_sel);
+    // obligatoire, sauf si son équivalent Centroid est posé (Feed Hold, Cycle Cancel)
+    // ou si on retire l'équivalent alors que l'original est là
+    bool interdit = d && d->obligatoire && !Disposition::obligatoireRempli(sans, *d);
+    for (const DefElement &o : Disposition::elements(m_hote->nomPageDisposition()))
+        if (o.obligatoire && Disposition::equivalentVcp(o.id) == m_p[m_sel].id && !Disposition::obligatoireRempli(sans, o)) {
+            interdit = true; d = &o;
+        }
+    if (interdit) {
         QMessageBox::information(this, QString::fromUtf8("Disposition"),
-            QString::fromUtf8("« %1 » est obligatoire sur la page Exécution (sécurité) : on peut le déplacer ou l'étirer, pas le retirer.").arg(d->nom));
+            QString::fromUtf8("« %1 » est obligatoire (sécurité) : on peut le déplacer ou l'étirer, pas le retirer. "
+                              "On peut le remplacer par son bouton Centroid (Feed Hold, Cycle Cancel).").arg(d->nom));
         return;
     }
     m_p.remove(m_sel);
