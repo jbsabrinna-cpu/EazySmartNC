@@ -3025,6 +3025,20 @@ void MainWindow::majReprise()
         connect(m_btnReprise, &QPushButton::clicked, this, [this]{
             if (m_repriseEtat == 2) aborderPosition(); else degagementManuel();
         });
+        // Pendant la pause, trois choix : Départ cycle (on repart), STOP INTERNE
+        // (programme arrêté pour de bon) ou DÉGAGEMENT MANUEL (arrêté, puis reprise au point)
+        m_btnStopInterne = new QPushButton(QString::fromUtf8("■  STOP INTERNE"), this);
+        m_btnStopInterne->setFocusPolicy(Qt::NoFocus);
+        m_btnStopInterne->setCursor(Qt::PointingHandCursor);
+        m_btnStopInterne->setStyleSheet("QPushButton{background:#C62828;color:#FFFFFF;font-size:15pt;font-weight:bold;"
+                                        "border:3px solid #FFFFFF;border-radius:10px;padding:12px 18px;}"
+                                        "QPushButton:pressed{background:#8E1C1C;}");
+        connect(m_btnStopInterne, &QPushButton::clicked, this, [this]{
+            if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) return;
+            qDebug() << "[REPRISE] stop interne -> Cycle Cancel";
+            vcp->cycleStop();
+            ajouterMessageCnc(QString::fromUtf8("EazyNC : stop interne — programme arrêté"));
+        });
         m_btnRepriseAnnuler = new QPushButton(QString::fromUtf8("Abandonner la reprise"), this);
         m_btnRepriseAnnuler->setFocusPolicy(Qt::NoFocus);
         m_btnRepriseAnnuler->setStyleSheet("QPushButton{background:#5B6B7A;color:#FFFFFF;font-size:10pt;"
@@ -3042,7 +3056,7 @@ void MainWindow::majReprise()
     if (voir) {
         const QString txt = m_repriseEtat == 2
             ? QString::fromUtf8("⚑  ABORDER LA POSITION\nligne %1").arg(m_repriseLigne)
-            : QString::fromUtf8("⚠  DÉPLACEMENT MANUEL");
+            : QString::fromUtf8("⚠  DÉGAGEMENT MANUEL");
         if (m_btnReprise->text() != txt) m_btnReprise->setText(txt);
         m_btnReprise->adjustSize();
         const int w = qMax(380, m_btnReprise->sizeHint().width());
@@ -3052,6 +3066,15 @@ void MainWindow::majReprise()
         m_btnReprise->raise();
     } else if (m_btnReprise->isVisible()) {
         m_btnReprise->hide();
+    }
+    if (pause) {
+        m_btnStopInterne->setFixedHeight(m_btnReprise->height());
+        m_btnStopInterne->adjustSize();
+        m_btnStopInterne->move(m_btnReprise->x() - m_btnStopInterne->width() - 12, m_btnReprise->y());
+        if (!m_btnStopInterne->isVisible()) m_btnStopInterne->show();
+        m_btnStopInterne->raise();
+    } else if (m_btnStopInterne->isVisible()) {
+        m_btnStopInterne->hide();
     }
     const bool voirAnnuler = m_repriseEtat == 2;
     if (voirAnnuler) {
@@ -3068,7 +3091,7 @@ void MainWindow::majReprise()
 bool MainWindow::repriseBloqueDepart()
 {
     if (m_repriseEtat != 2) return false;
-    alerte(QString::fromUtf8("Déplacement manuel en cours — appuie d'abord sur « Aborder la position » "
+    alerte(QString::fromUtf8("Dégagement manuel en cours — appuie d'abord sur « Aborder la position » "
                              "(ou « Abandonner la reprise » pour repartir du début)"));
     return true;
 }
@@ -3115,7 +3138,7 @@ void MainWindow::degagementManuel()
     qDebug().noquote() << QString("[REPRISE] ligne %1 : %2 (%3) -> Cycle Cancel")
                           .arg(r.ligne).arg(QString::fromStdString(r.texteLigne).trimmed(), m_repriseResume);
     vcp->cycleStop();
-    ajouterMessageCnc(QString::fromUtf8("EazyNC : déplacement manuel — programme arrêté ligne %1. Dégage l'outil, "
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : dégagement manuel — programme arrêté ligne %1. Dégage l'outil, "
                                         "puis « Aborder la position »").arg(r.ligne));
     majReprise();
 }

@@ -142,7 +142,7 @@ private:
     int m_repriseEtat = 0;
     QString m_repriseTexte, m_repriseSource, m_repriseResume;
     int m_repriseLigne = 0;
-    QPushButton *m_btnReprise = nullptr, *m_btnRepriseAnnuler = nullptr;
+    QPushButton *m_btnReprise = nullptr, *m_btnRepriseAnnuler = nullptr, *m_btnStopInterne = nullptr;
     // Cadre « Aborder la position » : les axes à aborder disparaissent un par un
     struct AxeAborder { QString nom; double cible; int type; QLabel *lbl; };   // type 0 = machine X, 1 = machine Y, 2 = pièce Z
     QFrame *m_cadreAborder = nullptr;
