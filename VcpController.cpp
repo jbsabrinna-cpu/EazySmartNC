@@ -3,6 +3,7 @@
 #include "diagnostic.h"
 #include "VcpEvents.h"
 #include <QThread>
+#include <QTimer>
 
 VcpController::VcpController(QObject *parent)
     : QObject(parent)
@@ -22,9 +23,9 @@ void VcpController::momentary(int code)
     // Le PLC ne tourne qu'à ~51 cycles/s (un cycle = 20 ms, mesuré le 20/12/2026) :
     // un appui de 20 ms passait souvent entre deux cycles (RAPIDE / LENT à cliquer
     // plusieurs fois). 80 ms = au moins 3 cycles PLC.
+    // relâché 80 ms plus tard sans figer le programme (avant : pause de 80 ms)
     api->handleVcpButtonRaw(code);
-    QThread::msleep(80);
-    api->handleVcpButtonRaw(-code);
+    QTimer::singleShot(80, this, [this, code] { if (api) api->handleVcpButtonRaw(-code); });
 }
 
 //────────────────────────────────────────────
@@ -35,76 +36,25 @@ void VcpController::handleJog(bool pressed, int eventCode)
     if (!api) return;
     Diagnostic::instance().evenementVcp(eventCode, pressed);
 
-    // INCR : CNC12 fait un pas par appui -> appui / relâche simples,
-    // sans attente ni « nudge » (qui faisait un 2e pas)
-    if (m_incremental)
-    {
-        api->handleVcpButtonRaw(pressed ? eventCode : -eventCode);
+    // Comme un bouton VCP de Centroid : appui envoyé tout de suite, relâché
+    // envoyé tout de suite. Plus de pause du programme ni de petit coup en plus
+    // (ils retardaient l'appui et le relâché, 25/12/2026).
+    // Seule précaution : un appui doit durer au moins 3 cycles PLC (60 ms,
+    // le PLC tourne à ~51 cycles/s) pour ne pas passer entre deux cycles ;
+    // le relâché d'un appui plus court est simplement décalé, sans bloquer.
+    if (pressed) {
+        jogTimer.restart();
+        api->handleVcpButtonRaw(eventCode);
         return;
     }
-
-    if (pressed)
-    {
-        jogTimer.restart();
-
-        // Jog continu immédiat
-        api->handleVcpButtonRaw(eventCode);
-
-        //────────────────────────────────────────────
-        // 🔵 RAMPING CONTINU (douceur du départ)
-        //────────────────────────────────────────────
-        // Valeur recommandée : 20–100 ms
-        // 20 ms = très réactif
-        // 50 ms = doux
-        // 100 ms = très doux
-        QThread::msleep(100);   // ← AJUSTE ICI pour la douceur du continu
-    }
-    else
-    {
-        qint64 duration = jogTimer.elapsed();
-
-        // STOP immédiat
+    const qint64 duree = jogTimer.isValid() ? jogTimer.elapsed() : 1000;
+    if (duree >= 60) {
         api->handleVcpButtonRaw(-eventCode);
-
-        //────────────────────────────────────────────
-        // 🔵 CLIC COURT = NUDGE DYNAMIQUE
-        //────────────────────────────────────────────
-        // duration < seuil → clic court
-        // seuil recommandé : 100–150 ms
-        if (duration < 120)   // ← AJUSTE ICI : seuil entre clic court et continu
-        {
-            //────────────────────────────────────────
-            // 🔵 CALCUL DU NUDGE DYNAMIQUE
-            //────────────────────────────────────────
-            // nudge = durée du clic * facteur
-            // facteur recommandé : 0.3 à 0.6
-            int nudge = duration * 0.5;   // ← AJUSTE ICI : proportion du nudge
-
-            //────────────────────────────────────────
-            // 🔵 LIMITE HAUTE (distance max du clic court)
-            //────────────────────────────────────────
-            // 40 ms = ~0.7 mm
-            // 60 ms = ~1 mm (CNC12)
-            // 80 ms = ~1.3 mm
-            if (nudge > 60)
-                nudge = 60;   // ← AJUSTE ICI : nudge maximum
-
-            //────────────────────────────────────────
-            // 🔵 LIMITE BASSE (évite les micro-mouvements)
-            //────────────────────────────────────────
-            // 5 ms = très petit
-            // 10 ms = recommandé
-            if (nudge < 40)
-                nudge = 40;   // ← AJUSTE ICI : nudge minimum (2 cycles PLC de 20 ms)
-
-            //────────────────────────────────────────
-            // 🔵 APPLICATION DU NUDGE
-            //────────────────────────────────────────
-            api->handleVcpButtonRaw(eventCode);
-            QThread::msleep(nudge);
-            api->handleVcpButtonRaw(-eventCode);
-        }
+        return;
     }
+    QTimer::singleShot(int(60 - duree), this, [this, eventCode] {
+        if (api) api->handleVcpButtonRaw(-eventCode);
+    });
 }
 
 //────────────────────────────────────────────

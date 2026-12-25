@@ -4,6 +4,7 @@
 #include <QScreen>
 #include <QTimer>
 #include "mainwindow.h"
+#include "VcpEvents.h"
 #include <QShortcut>
 #include "unites.h"
 
@@ -2635,6 +2636,13 @@ void MainWindow::setupSoftkeys()
     connect(m_executionPage, &ExecutionPage::resetRequested,     this, [this](){ vcp->reset(); });
     // Boutons VCP de Centroid posés sur la page (Configuration → Disposition)
     connect(m_executionPage, &ExecutionPage::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
+        // X / Y / Z de Centroid posés dans la page : même chemin que nos boutons
+        // (direct si la pièce est droite, jog tourné si l'origine est tournée)
+        static const int axes[6][3] = {{VcpEvent::JOG_X_PLUS, 0, +1}, {VcpEvent::JOG_X_MINUS, 0, -1},
+                                       {VcpEvent::JOG_Y_PLUS, 1, +1}, {VcpEvent::JOG_Y_MINUS, 1, -1},
+                                       {VcpEvent::JOG_Z_PLUS, 2, +1}, {VcpEvent::JOG_Z_MINUS, 2, -1}};
+        for (const auto &a : axes)
+            if (a[0] == code) { this->jogAxe(a[1], a[2], appui); return; }
         vcp->boutonVcp(code, appui, jogAxe);
     });
     connect(m_executionPage, &ExecutionPage::macroVcp, this, [this](const QString &m){
