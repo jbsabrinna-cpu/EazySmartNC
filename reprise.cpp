@@ -298,7 +298,11 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
     p << "( ===== REPRISE de " << nomProgramme << " a la ligne " << (N + 1) << " ===== )" << nl;
     p << "( Programme fabrique par EazySmartNC - le programme d'origine n'est pas modifie )" << nl;
     p << "( Ligne interrompue : " << std::regex_replace(res.texteLigne, std::regex("[()]"), " ") << " )" << nl;
-    p << "G" << ep.unites << " G90 G17 G40 G80 " << ep.wcs << nl;
+    // Les commentaires d'avant (chapitres, blocs, brut) sont gardés : la page
+    // Exécution retrouve ses blocs et son sommaire. Ils ne font rien bouger.
+    for (int i = 0; i < N; ++i)
+        if (mots(lignes[i]).empty()) p << nettoyer(lignes[i]) << nl;
+    p << "G" << ep.unites << " G90 G17 G40 G80 " << ep.wcs << "  ( reprise : etat du programme )" << nl;
     if (ep.outil >= 0) {
         if (ep.outil != o.outilEnBroche) p << "T" << ep.outil << " M6" << nl;
         else p << "( T" << ep.outil << " deja en broche )" << nl;
