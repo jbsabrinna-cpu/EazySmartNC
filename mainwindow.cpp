@@ -406,6 +406,7 @@ MainWindow::MainWindow(QWidget *parent)
         // Départ cycle : le programme doit être chargé ET confirmé par CNC12
         // (avant : chargement puis départ cycle 200 ms après, à l'aveugle).
         if (repriseBloqueDepart()) return;
+        if (departApresStop()) return;
         const QString path = m_executionPage->currentNcPath();
         if (!path.isEmpty() && bridge && bridge->isLoaded()) {
             chargerDansCnc12(path, [this](bool ok){ if (ok) vcp->cycleStart(); });
@@ -735,6 +736,10 @@ MainWindow::MainWindow(QWidget *parent)
     for (PageModulable *pg : { m_pageManuel, m_pageMdi }) {
         if (!pg) continue;
         connect(pg, &PageModulable::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
+            if (code == VcpEvent::CYCLE_STOP) {             // Stop de Centroid = notre stop
+                if (appui) arretProgramme();
+                return;
+            }
             // 25/12/2026 : Départ cycle posé sur Manuel / MDI ne lance rien : on va
             // sur la page Exécution, qui montre le programme chargé ; on le lance là
             if (code == VcpEvent::CYCLE_START && m_currentPage == 3) {
@@ -2031,7 +2036,7 @@ void MainWindow::setupVcp()
         ajouterMessageCnc(QString::fromUtf8("▶ départ : rien à reprendre. En Mode manuel, il ne lance pas le programme "
                                             "(la commande Broche s'exécute tout de suite ; le programme se lance depuis la page Exécution)."));
     });
-    connect(ui->btnCycleStop,  &QToolButton::clicked, this, [this](){ vcp->cycleStop(); });
+    connect(ui->btnCycleStop,  &QToolButton::clicked, this, [this](){ arretProgramme(); });
     connect(ui->btnCycleReset, &QPushButton::clicked, this, [this](){ vcp->reset(); });
 
     // ── CYCLE MDI ────────────────────────────────────────────
@@ -2048,7 +2053,7 @@ void MainWindow::setupVcp()
         }
         if (m_mdi) m_mdi->executerLigne();
     });
-    connect(ui->btnMdiCycleStop,  &QToolButton::clicked, this, [this](){ vcp->cycleStop(); });
+    connect(ui->btnMdiCycleStop,  &QToolButton::clicked, this, [this](){ arretProgramme(); });
     connect(ui->btnMdiCycleReset, &QPushButton::clicked, this, [this](){ vcp->reset(); });
 }
 
@@ -2724,7 +2729,7 @@ void MainWindow::setupSoftkeys()
 
     // ── Pupitre de la page Exécution (le jog / broche / corrections sont sur Mode manuel) ──
     connect(m_executionPage, &ExecutionPage::feedHoldRequested,  this, [this](){ vcp->feedHold(); });
-    connect(m_executionPage, &ExecutionPage::cycleStopRequested, this, [this](){ vcp->cycleStop(); });
+    connect(m_executionPage, &ExecutionPage::cycleStopRequested, this, [this](){ arretProgramme(); });
     connect(m_executionPage, &ExecutionPage::resetRequested,     this, [this](){ vcp->reset(); });
     // Boutons VCP de Centroid posés sur la page (Configuration → Disposition)
     connect(m_executionPage, &ExecutionPage::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
@@ -2732,6 +2737,10 @@ void MainWindow::setupSoftkeys()
         // bouton Départ (programme chargé et confirmé par CNC12)
         if (code == VcpEvent::CYCLE_START) {
             if (appui) emit m_executionPage->cycleStartRequested();
+            return;
+        }
+        if (code == VcpEvent::CYCLE_STOP) {                 // Stop de Centroid = notre stop
+            if (appui) arretProgramme();
             return;
         }
         vcp->boutonVcp(code, appui, jogAxe);
@@ -2745,6 +2754,7 @@ void MainWindow::setupSoftkeys()
         // Départ cycle : le programme doit être chargé ET confirmé par CNC12
         // (avant : chargement puis départ cycle 200 ms après, à l'aveugle).
         if (repriseBloqueDepart()) return;
+        if (departApresStop()) return;
         const QString path = m_executionPage->currentNcPath();
         if (!path.isEmpty() && bridge && bridge->isLoaded()) {
             chargerDansCnc12(path, [this](bool ok){ if (ok) vcp->cycleStart(); });
@@ -3036,6 +3046,7 @@ void MainWindow::majReprise()
         connect(m_btnStopInterne, &QPushButton::clicked, this, [this]{
             if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) return;
             qDebug() << "[REPRISE] stop interne -> Cycle Cancel";
+            m_stopPause = false;
             vcp->cycleStop();
             ajouterMessageCnc(QString::fromUtf8("EazyNC : stop interne — programme arrêté"));
         });
@@ -3050,8 +3061,13 @@ void MainWindow::majReprise()
         });
     }
     const bool cnc = bridge && bridge->isLoaded();
-    const bool pause = cnc && m_repriseEtat == 0 && bridge->programmeEnCours() && !commandeEnCours()
-                       && bridge->voyant(1104);
+    // Notre stop fini (programme arrêté, ou reparti par un autre Départ cycle)
+    if (m_stopPause && (!cnc || !bridge->programmeEnCours())) m_stopPause = false;
+    if (m_stopPause && QDateTime::currentMSecsSinceEpoch() - m_stopT > 2000 && !bridge->voyant(1104)) {
+        m_stopPause = false;
+        alerte(QString::fromUtf8("Programme reparti sans passer par EazySmartNC — vérifie que la broche tourne"));
+    }
+    const bool pause = cnc && m_repriseEtat == 0 && m_stopPause && !commandeEnCours();
     const bool voir = pause || m_repriseEtat == 2;
     if (voir) {
         const QString txt = m_repriseEtat == 2
@@ -3086,6 +3102,59 @@ void MainWindow::majReprise()
         m_btnRepriseAnnuler->hide();
     }
     majCadreAborder();
+}
+
+// Stop pendant un programme (comme le stop CN de la TNC) : pause + broche
+// arrêtée, puis STOP INTERNE ou DÉGAGEMENT MANUEL. Sans programme (commande
+// MDI, POM…) ou deuxième appui : Cycle Cancel comme avant.
+void MainWindow::arretProgramme()
+{
+    const bool prog = bridge && bridge->isLoaded() && bridge->programmeEnCours() && !commandeEnCours();
+    if (!prog) { vcp->cycleStop(); return; }
+    if (m_stopPause) {                                       // deuxième appui : stop interne
+        qDebug() << "[REPRISE] stop une 2e fois -> stop interne (Cycle Cancel)";
+        m_stopPause = false;
+        vcp->cycleStop();
+        ajouterMessageCnc(QString::fromUtf8("EazyNC : stop interne — programme arrêté"));
+        majReprise();
+        return;
+    }
+    m_brocheAvantStop = bridge->voyant(1073);
+    if (!bridge->voyant(1104)) vcp->feedHold();
+    QTimer::singleShot(300, this, [this]{ if (m_stopPause) vcp->spindleStop(); });
+    m_stopPause = true;
+    m_stopT = QDateTime::currentMSecsSinceEpoch();
+    qDebug() << "[REPRISE] stop -> arret avance + broche arretee (broche avant :" << m_brocheAvantStop << ")";
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : stop — programme en pause, broche arrêtée. Départ cycle, "
+                                        "Stop interne ou Dégagement manuel"));
+    majReprise();
+}
+
+bool MainWindow::departApresStop()
+{
+    if (!m_stopPause) return false;
+    if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours()) { m_stopPause = false; return false; }
+    if (!m_brocheAvantStop) {
+        m_stopPause = false;
+        vcp->cycleStart();
+        majReprise();
+        return true;
+    }
+    // la broche d'abord, puis le départ quand elle a eu le temps de prendre sa vitesse
+    vcp->spindleStart();
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : broche remise en route — départ dans 3 s"));
+    qDebug() << "[REPRISE] depart apres stop : broche en route, depart dans 3 s";
+    QTimer::singleShot(3000, this, [this]{
+        if (!m_stopPause || !bridge || !bridge->isLoaded() || !bridge->programmeEnCours()) return;
+        if (!bridge->voyant(1073)) {
+            alerte(QString::fromUtf8("La broche ne tourne pas — départ annulé. Remets la broche en route puis Départ cycle"));
+            return;
+        }
+        m_stopPause = false;
+        vcp->cycleStart();
+        majReprise();
+    });
+    return true;
 }
 
 bool MainWindow::repriseBloqueDepart()
@@ -3135,6 +3204,7 @@ void MainWindow::degagementManuel()
     for (int k = 0; k < 3; ++k) { m_aborderCible[k] = r.cible[k]; m_aborderCibleMachine[k] = r.cibleMachine[k]; }
     m_aborderSansZ = r.sansZ;
     m_repriseEtat = 2;
+    m_stopPause = false;
     qDebug().noquote() << QString("[REPRISE] ligne %1 : %2 (%3) -> Cycle Cancel")
                           .arg(r.ligne).arg(QString::fromStdString(r.texteLigne).trimmed(), m_repriseResume);
     vcp->cycleStop();

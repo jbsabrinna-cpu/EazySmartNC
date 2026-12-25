@@ -157,6 +157,12 @@ private:
     void degagementManuel();
     void aborderPosition();
     bool repriseBloqueDepart();                // Départ cycle refusé pendant le dégagement
+    // Stop (Cycle Cancel, le nôtre ou celui de Centroid posé sur nos pages) pendant
+    // un programme : pause + broche arrêtée, puis STOP INTERNE ou DÉGAGEMENT MANUEL
+    bool m_stopPause = false, m_brocheAvantStop = false;
+    qint64 m_stopT = 0;                        // heure du stop (le voyant Feed Hold met un peu de temps)
+    void arretProgramme();
+    bool departApresStop();                    // Départ cycle après notre stop : broche d'abord
     void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI
     void ajouterMessageCnc(const QString &msg);
     void majCouleursPupitre(bool forcer = false);
