@@ -41,6 +41,59 @@ protected:
 };
 } // namespace
 
+
+// ── Chronomètre des événements (25/12/2026) ─────────────────────────────
+// Trouve ce qui tient le programme : chaque événement traité (minuterie,
+// dessin, souris…) est chronométré ; toutes les 5 s le journal donne les
+// plus gros consommateurs. Seul le niveau le plus haut est compté.
+#include <QElapsedTimer>
+#include <QHash>
+#include <QTimer>
+#include <QWidget>
+#include <algorithm>
+class AppChrono : public QApplication
+{
+public:
+    using QApplication::QApplication;
+    bool notify(QObject *o, QEvent *e) override
+    {
+        if (m_prof++ > 0) { const bool r = QApplication::notify(o, e); --m_prof; return r; }
+        QElapsedTimer c; c.start();
+        const bool r = QApplication::notify(o, e);
+        --m_prof;
+        const qint64 us = c.nsecsElapsed() / 1000;
+        if (us > 2000) {                                  // on ne garde que ce qui dépasse 2 ms
+            QString cle = QString::fromLatin1(o->metaObject()->className());
+            if (!o->objectName().isEmpty()) cle += "#" + o->objectName();
+            if (auto *tm = qobject_cast<QTimer *>(o)) cle += QString(" %1ms").arg(tm->interval());
+            if (o->parent()) cle += QString(" dans ") + o->parent()->metaObject()->className();
+            for (QObject *p = o->parent(); p; p = p->parent())
+                if (!p->objectName().isEmpty()) { cle += "#" + p->objectName(); break; }
+            cle += QString(" (evt %1)").arg(int(e->type()));
+            Cumul &x = m_cumul[cle]; x.us += us; ++x.n; x.maxi = qMax(x.maxi, us);
+        }
+        if (!m_bilan.isValid()) m_bilan.start();
+        if (m_bilan.elapsed() > 5000 && !m_cumul.isEmpty()) {
+            m_bilan.restart();
+            QList<QPair<qint64, QString>> l;
+            for (auto it = m_cumul.cbegin(); it != m_cumul.cend(); ++it)
+                l.append({it->us, QString("%1 ms en %2 fois (maxi %3 ms) : %4")
+                                     .arg(it->us / 1000).arg(it->n).arg(it->maxi / 1000).arg(it.key())});
+            std::sort(l.begin(), l.end(), [](auto &a, auto &b) { return a.first > b.first; });
+            QString s = "Chrono 5 s, plus gros :";
+            for (int i = 0; i < qMin(6, int(l.size())); ++i) s += "\n      " + l[i].second;
+            CrashHandler::log(s);
+            m_cumul.clear();
+        }
+        return r;
+    }
+private:
+    struct Cumul { qint64 us = 0, n = 0, maxi = 0; };
+    QHash<QString, Cumul> m_cumul;
+    QElapsedTimer m_bilan;
+    int m_prof = 0;
+};
+
 int main(int argc, char *argv[])
 {
     CrashHandler::install();
@@ -54,7 +107,7 @@ int main(int argc, char *argv[])
     QSurfaceFormat::setDefaultFormat(fmt);
 
     CrashHandler::log("QApplication creation...");
-    QApplication a(argc, argv);
+    AppChrono a(argc, argv);
     installerIconesFleches(a);   // icônes des softkeys « < » / « > »
     a.installEventFilter(new SelectionChampsNum(&a));   // champs à flèches : valeur sélectionnée à l'entrée
     CrashHandler::log("QApplication OK");
