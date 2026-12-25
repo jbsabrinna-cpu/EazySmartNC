@@ -24,7 +24,6 @@ class QRadioButton;
 class QCheckBox;
 class QTabWidget;
 class Sim3DWidget;
-class EditeurDisposition;
 
 class ConfigPage : public QWidget
 {
@@ -52,7 +51,8 @@ protected:
 signals:
     void machineChangee();           // machine active rechargée : redessiner les vues 3D
     void themeDemande(bool sombre);
-    void dispositionChangee();       // disposition enregistrée : la page Exécution se relit
+    void dispositionChangee();       // disposition changée : la page Exécution se relit
+    void modifierPageExecution();    // ouvrir la page Exécution en mode édition
 
 private:
     // Aperçu 3D qui suit le formulaire avant « Enregistrer » (machine active, modèle simple)
@@ -68,7 +68,8 @@ private:
     QWidget *construireDossiers();
     QWidget *construireProgrammes();
     QWidget *construireDisposition();
-    EditeurDisposition *m_editeurDisp = nullptr;
+    QLabel *m_lblDisp = nullptr;
+    void majDisposition();
     QWidget *titre(const QString &t, const QString &sousTitre = QString());
     void majSoftkeys();
     void setSk(int k, const QString &texte, std::function<void()> f);

@@ -14,7 +14,8 @@ DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
 #────────────────────────────────────────────
 SOURCES += \
     disposition.cpp \
-    editeurdisposition.cpp \
+    editionpage.cpp \
+    elementspage.cpp \
     boutonvcp.cpp \
     diagnostic.cpp \
     mdieditor.cpp \
@@ -82,7 +83,8 @@ SOURCES += \
 #────────────────────────────────────────────
 HEADERS += \
     disposition.h \
-    editeurdisposition.h \
+    editionpage.h \
+    elementspage.h \
     boutonvcp.h \
     cataloguevcp.h \
     diagnostic.h \

@@ -24,6 +24,7 @@ struct PlacementElt
 {
     QString id;                     // « position », « vcp:cycle_start »…
     int x = 0, y = 0, w = 1, h = 1; // en cases
+    QString options;                // « cle=valeur;… » : mode d'un DRO, texte d'une étiquette, police…
     // Couleurs choisies (vides = celles d'origine) ; [0] mode clair, [1] mode sombre
     QString cadre[2], fond[2], texte[2];
 };
@@ -34,12 +35,17 @@ struct DefElement
     QString nom;                    // nom affiché dans la palette
     int minW = 2, minH = 2;         // taille mini en cases
     bool obligatoire = false;       // ne peut pas être retiré de la page
+    bool multiple = false;          // plusieurs exemplaires (id « base:n ») : étiquette, cadre
+    bool fond = false;              // se pose derrière les autres (cadre)
+    bool superpose = false;         // peut chevaucher d'autres éléments sans alerte
+    QString optionsDefaut;
 };
 
 namespace Disposition
 {
-constexpr int COLS = 48;
-constexpr int ROWS = 32;
+constexpr int COLS = 96;            // grille fine : ~20 × 14 px par case sur un écran 1920 × 1080
+constexpr int ROWS = 64;
+constexpr int VERSION = 2;          // disposition.json d'une autre version : ignoré (disposition d'origine)
 
 const QVector<DefElement> &elementsExecution();
 const DefElement *definition(const QString &id);   // cadres et boutons VCP
@@ -51,6 +57,8 @@ bool enregistrer(const QString &page, const QVector<PlacementElt> &p, bool verro
 void effacer(const QString &page);                  // retour à la disposition d'origine
 
 bool estVcp(const QString &id);
+QString base(const QString &id);                    // « etiquette:3 » -> « etiquette »
+QString nouvelId(const QString &base, const QVector<PlacementElt> &p);   // prochain « base:n » libre
 QString nomVcp(const QString &id);                  // « vcp:park » -> « park »
 }
 
@@ -68,6 +76,11 @@ public:
     void setSeul(const QString &id);                // vide = normal ; sinon ce seul élément en plein
     QString seul() const { return m_seul; }
     QStringList ids() const { return m_w.keys(); }
+    QRect rectCase(const PlacementElt &e) const;    // rectangle à l'écran d'un élément
+    QPoint caseSous(const QPoint &p) const;         // case de la grille sous un point
+    QSizeF tailleCase() const;
+signals:
+    void placementsAppliques();
 protected:
     void resizeEvent(QResizeEvent *e) override;
 private:
@@ -76,5 +89,5 @@ private:
     QHash<QString, QString> m_styleOrigine;
     QVector<PlacementElt> m_p;
     QString m_seul;
-    int m_marge = 8, m_esp = 8;
+    int m_marge = 6, m_esp = 3;
 };

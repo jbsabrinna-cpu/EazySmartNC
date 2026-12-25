@@ -1,0 +1,627 @@
+#pragma execution_character_set("utf-8")
+#include "editionpage.h"
+#include "executionpage.h"
+#include "elementspage.h"
+#include "cataloguevcp.h"
+#include "theme.h"
+#include <QPainter>
+#include <QMouseEvent>
+#include <QKeyEvent>
+#include <QListWidget>
+#include <QLineEdit>
+#include <QLabel>
+#include <QSpinBox>
+#include <QPushButton>
+#include <QComboBox>
+#include <QColorDialog>
+#include <QMessageBox>
+#include <QBoxLayout>
+#include <QFormLayout>
+#include <QSet>
+#include <cmath>
+
+namespace {
+const QSet<QString> &typesTexte()
+{
+    static const QSet<QString> s = {"titre_pos", "outil_nom", "avance", "vitesse", "pourcent",
+                                    "temps", "nom_prog", "message", "etiquette"};
+    return s;
+}
+double luminance(const QColor &c)
+{
+    auto lin = [](double v) { v /= 255.0; return v <= 0.03928 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * lin(c.red()) + 0.7152 * lin(c.green()) + 0.0722 * lin(c.blue());
+}
+double contraste(const QColor &a, const QColor &b)
+{
+    double la = luminance(a), lb = luminance(b);
+    if (la < lb) std::swap(la, lb);
+    return (la + 0.05) / (lb + 0.05);
+}
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Calque
+// ═══════════════════════════════════════════════════════════════
+CalqueEdition::CalqueEdition(EditionPage *ed, GrilleElements *grille)
+    : QWidget(grille), m_ed(ed), m_grille(grille)
+{
+    setMouseTracking(true);
+    setFocusPolicy(Qt::StrongFocus);
+    setGeometry(grille->rect());
+    show();
+    raise();
+    setFocus();
+}
+
+// Élément sous la souris : le plus petit qui contient le point (comme l'empilement
+// de la page, où les petits sont devant) ; un cadre seulement s'il n'y a rien d'autre.
+int CalqueEdition::elementSous(const QPoint &pos) const
+{
+    const QVector<PlacementElt> &pl = m_ed->placements();
+    int best = -1, bestFond = -1;
+    for (int i = 0; i < pl.size(); ++i) {
+        if (!m_grille->rectCase(pl[i]).contains(pos)) continue;
+        const DefElement *d = Disposition::definition(pl[i].id);
+        int &b = (d && d->fond) ? bestFond : best;
+        if (b < 0 || pl[i].w * pl[i].h < pl[b].w * pl[b].h) b = i;
+    }
+    return best >= 0 ? best : bestFond;
+}
+
+int CalqueEdition::poignee(const QRect &r, const QPoint &p) const
+{
+    const int m = 6;
+    if (!r.adjusted(-m, -m, m, m).contains(p)) return 0;
+    int b = 0;
+    if (std::abs(p.x() - r.left())   < m) b |= 1;
+    if (std::abs(p.x() - r.right())  < m) b |= 2;
+    if (std::abs(p.y() - r.top())    < m) b |= 4;
+    if (std::abs(p.y() - r.bottom()) < m) b |= 8;
+    return b;
+}
+
+void CalqueEdition::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    // grille
+    const QSizeF c = m_grille->tailleCase();
+    p.setPen(QPen(QColor(0, 120, 255, 28), 1));
+    for (int x = 0; x <= Disposition::COLS; x += 2) {
+        const int px = qRound(6 + x * c.width());
+        p.drawLine(px, 0, px, height());
+    }
+    for (int y = 0; y <= Disposition::ROWS; y += 2) {
+        const int py = qRound(6 + y * c.height());
+        p.drawLine(0, py, width(), py);
+    }
+    // contour et nom de chaque élément
+    QFont f = font(); f.setPixelSize(10); f.setBold(true); p.setFont(f);
+    const QVector<PlacementElt> &pl = m_ed->placements();
+    for (int i = 0; i < pl.size(); ++i) {
+        const QRect r = m_grille->rectCase(pl[i]);
+        const DefElement *d = Disposition::definition(pl[i].id);
+        const bool rouge = m_ed->chevauche(i);
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(rouge ? QColor("#E53935") : QColor(0, 120, 255, 140), 1, Qt::DashLine));
+        p.drawRect(r.adjusted(0, 0, -1, -1));
+        if (i != m_ed->choisi() && i != m_survol) continue;     // le nom : élément choisi ou survolé
+        QString nom = d ? d->nom : pl[i].id;
+        if (d && d->obligatoire) nom += QString::fromUtf8(" 🔒");
+        const QRect rn(r.left() + 2, r.top() + 2, qMin(r.width() - 4, p.fontMetrics().horizontalAdvance(nom) + 8), 14);
+        p.fillRect(rn, QColor(0, 90, 200, 170));
+        p.setPen(Qt::white);
+        p.drawText(rn.adjusted(4, 0, 0, 0), Qt::AlignLeft | Qt::AlignVCenter,
+                   p.fontMetrics().elidedText(nom, Qt::ElideRight, rn.width() - 6));
+    }
+    const int s = m_ed->choisi();
+    if (s >= 0 && s < pl.size()) {
+        const QRect r = m_grille->rectCase(pl[s]);
+        p.setPen(QPen(QColor("#FF9A2E"), 3));
+        p.setBrush(QColor(255, 154, 46, 30));
+        p.drawRect(r.adjusted(0, 0, -1, -1));
+        p.setBrush(QColor("#FF9A2E")); p.setPen(Qt::NoPen);
+        for (QPoint q : {r.topLeft(), r.topRight(), r.bottomLeft(), r.bottomRight(),
+                         QPoint(r.center().x(), r.top()), QPoint(r.center().x(), r.bottom()),
+                         QPoint(r.left(), r.center().y()), QPoint(r.right(), r.center().y())})
+            p.drawRect(QRect(q - QPoint(5, 5), QSize(10, 10)));
+    }
+}
+
+void CalqueEdition::mousePressEvent(QMouseEvent *e)
+{
+    setFocus();
+    const QPoint pos = e->position().toPoint();
+    QVector<PlacementElt> &pl = m_ed->placements();
+    const int s = m_ed->choisi();
+    if (s >= 0 && s < pl.size()) {
+        const int b = poignee(m_grille->rectCase(pl[s]), pos);
+        if (b) { m_mode = b; m_case0 = m_grille->caseSous(pos); m_avant = pl[s]; return; }
+    }
+    const int trouve = elementSous(pos);
+    m_ed->choisir(trouve);
+    if (trouve >= 0) { m_mode = -1; m_case0 = m_grille->caseSous(pos); m_avant = pl[trouve]; m_survol = -1; }
+}
+
+void CalqueEdition::mouseMoveEvent(QMouseEvent *e)
+{
+    const QPoint pos = e->position().toPoint();
+    QVector<PlacementElt> &pl = m_ed->placements();
+    const int s = m_ed->choisi();
+    if (!m_mode || s < 0 || s >= pl.size()) {
+        const int sv = elementSous(pos);
+        if (sv != m_survol) { m_survol = sv; update(); }
+        int b = (s >= 0 && s < pl.size()) ? poignee(m_grille->rectCase(pl[s]), pos) : 0;
+        const bool fdiag = ((b & 1) && (b & 4)) || ((b & 2) && (b & 8));
+        if ((b & 3) && (b & 12)) setCursor(fdiag ? Qt::SizeFDiagCursor : Qt::SizeBDiagCursor);
+        else if (b & 3) setCursor(Qt::SizeHorCursor);
+        else if (b & 12) setCursor(Qt::SizeVerCursor);
+        else unsetCursor();
+        return;
+    }
+    const QPoint c = m_grille->caseSous(pos);
+    const int dx = c.x() - m_case0.x(), dy = c.y() - m_case0.y();
+    PlacementElt n = m_avant;
+    const DefElement *d = Disposition::definition(n.id);
+    const int mw = d ? d->minW : 1, mh = d ? d->minH : 1;
+    using namespace Disposition;
+    if (m_mode == -1) {
+        n.x = qBound(0, m_avant.x + dx, COLS - n.w);
+        n.y = qBound(0, m_avant.y + dy, ROWS - n.h);
+    } else {
+        int x0 = m_avant.x, y0 = m_avant.y, x1 = m_avant.x + m_avant.w, y1 = m_avant.y + m_avant.h;
+        if (m_mode & 1) x0 = qBound(0, x0 + dx, x1 - mw);
+        if (m_mode & 2) x1 = qBound(x0 + mw, x1 + dx, COLS);
+        if (m_mode & 4) y0 = qBound(0, y0 + dy, y1 - mh);
+        if (m_mode & 8) y1 = qBound(y0 + mh, y1 + dy, ROWS);
+        n.x = x0; n.y = y0; n.w = x1 - x0; n.h = y1 - y0;
+    }
+    PlacementElt &cur = pl[s];
+    if (n.x != cur.x || n.y != cur.y || n.w != cur.w || n.h != cur.h) {
+        cur.x = n.x; cur.y = n.y; cur.w = n.w; cur.h = n.h;
+        m_ed->modifie();
+    }
+}
+
+void CalqueEdition::mouseReleaseEvent(QMouseEvent *) { m_mode = 0; }
+
+void CalqueEdition::keyPressEvent(QKeyEvent *e)
+{
+    QVector<PlacementElt> &pl = m_ed->placements();
+    const int s = m_ed->choisi();
+    if (s < 0 || s >= pl.size()) { QWidget::keyPressEvent(e); return; }
+    PlacementElt &c = pl[s];
+    using namespace Disposition;
+    switch (e->key()) {
+    case Qt::Key_Delete: m_ed->retirerChoisi(); return;
+    case Qt::Key_Left:  c.x = qMax(0, c.x - 1); break;
+    case Qt::Key_Right: c.x = qMin(COLS - c.w, c.x + 1); break;
+    case Qt::Key_Up:    c.y = qMax(0, c.y - 1); break;
+    case Qt::Key_Down:  c.y = qMin(ROWS - c.h, c.y + 1); break;
+    default: QWidget::keyPressEvent(e); return;
+    }
+    m_ed->modifie();
+}
+
+// ═══════════════════════════════════════════════════════════════
+//  Panneau
+// ═══════════════════════════════════════════════════════════════
+EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
+{
+    m_p = page->grille()->placements();
+    setObjectName("panneauEdition");
+    setStyleSheet(
+        "#panneauEdition{background:#232B32;border:2px solid #FF9A2E;border-radius:8px;}"
+        "#panneauEdition QLabel{color:#E6EBE6;background:transparent;}"
+        "#panneauEdition QLabel#titreEd{font-size:11pt;font-weight:bold;color:#FF9A2E;}"
+        "#panneauEdition QLabel#sousEd{font-weight:bold;color:#A6CE39;}"
+        "#panneauEdition QListWidget{background:#1B2127;color:#E6EBE6;border:1px solid #3A4651;}"
+        "#panneauEdition QLineEdit,#panneauEdition QSpinBox,#panneauEdition QComboBox{background:#141A20;color:#E6EBE6;border:1px solid #3A4651;padding:2px;}"
+        "#panneauEdition QRadioButton{color:#E6EBE6;background:transparent;spacing:4px;}"
+        "#panneauEdition QPushButton{background:#2E3943;color:#E6EBE6;border:1px solid #4A5763;border-radius:4px;padding:5px;}"
+        "#panneauEdition QPushButton:disabled{color:#5B6B7A;}"
+        "#panneauEdition QPushButton#vert{background:#A6CE39;color:#1E2A0A;font-weight:bold;}");
+    auto *v = new QVBoxLayout(this);
+    v->setContentsMargins(10, 8, 10, 8);
+    v->setSpacing(5);
+
+    auto *ht = new QHBoxLayout;
+    auto *lt = new QLabel(QString::fromUtf8("Modifier la page"), this); lt->setObjectName("titreEd");
+    ht->addWidget(lt, 1);
+    m_bCote = new QPushButton(QString::fromUtf8("◀ ▶"), this);
+    m_bCote->setToolTip(QString::fromUtf8("Mettre ce panneau de l'autre côté"));
+    m_bCote->setFocusPolicy(Qt::NoFocus);
+    connect(m_bCote, &QPushButton::clicked, this, [this]{ m_aDroite = !m_aDroite; placerPanneau(); });
+    ht->addWidget(m_bCote);
+    v->addLayout(ht);
+
+    // palette
+    m_filtre = new QLineEdit(this);
+    m_filtre->setPlaceholderText(QString::fromUtf8("Chercher un élément ou un bouton…"));
+    m_filtre->setClearButtonEnabled(true);
+    v->addWidget(m_filtre);
+    m_palette = new QListWidget(this);
+    m_palette->setIconSize(QSize(22, 22));
+    v->addWidget(m_palette, 1);
+    connect(m_filtre, &QLineEdit::textChanged, this, [this]{ remplirPalette(); });
+    connect(m_palette, &QListWidget::itemDoubleClicked, this, [this]{ ajouterChoisi(); });
+    auto *ha = new QHBoxLayout;
+    auto *bAj = new QPushButton(QString::fromUtf8("Ajouter"), this);
+    auto *bRe = new QPushButton(QString::fromUtf8("Retirer"), this);
+    for (auto *b : {bAj, bRe}) { b->setFocusPolicy(Qt::NoFocus); ha->addWidget(b); }
+    connect(bAj, &QPushButton::clicked, this, [this]{ ajouterChoisi(); });
+    connect(bRe, &QPushButton::clicked, this, [this]{ retirerChoisi(); });
+    v->addLayout(ha);
+
+    // propriétés
+    m_lblNom = new QLabel(QString::fromUtf8("Clique sur un élément de la page"), this);
+    m_lblNom->setObjectName("sousEd");
+    m_lblNom->setWordWrap(true);
+    v->addWidget(m_lblNom);
+    auto *g = new QGridLayout;
+    g->setHorizontalSpacing(4); g->setVerticalSpacing(3);
+    auto spin = [&](int l, int c, const QString &t, QSpinBox *&s, int min, int max) {
+        g->addWidget(new QLabel(t, this), l, c * 2);
+        s = new QSpinBox(this); s->setRange(min, max);
+        g->addWidget(s, l, c * 2 + 1);
+        connect(s, qOverload<int>(&QSpinBox::valueChanged), this, [this]{
+            if (m_maj || m_sel < 0) return;
+            PlacementElt &e = m_p[m_sel];
+            using namespace Disposition;
+            e.x = qBound(0, m_sx->value(), COLS - 1); e.y = qBound(0, m_sy->value(), ROWS - 1);
+            e.w = qBound(1, m_sw->value(), COLS - e.x); e.h = qBound(1, m_sh->value(), ROWS - e.y);
+            modifie();
+        });
+    };
+    spin(0, 0, "X", m_sx, 0, Disposition::COLS - 1);
+    spin(0, 1, "Larg.", m_sw, 1, Disposition::COLS);
+    spin(1, 0, "Y", m_sy, 0, Disposition::ROWS - 1);
+    spin(1, 1, "Haut.", m_sh, 1, Disposition::ROWS);
+    v->addLayout(g);
+
+    auto *form = new QFormLayout;
+    form->setHorizontalSpacing(6); form->setVerticalSpacing(3);
+    m_texte = new QLineEdit(this);
+    connect(m_texte, &QLineEdit::textEdited, this, [this](const QString &t){ setOption("texte", t); });
+    m_mode = new QComboBox(this);
+    m_mode->addItem(QString::fromUtf8("Suit la bascule"), "bascule");
+    m_mode->addItem(QString::fromUtf8("Pièce"), "piece");
+    m_mode->addItem(QString::fromUtf8("Machine"), "machine");
+    m_mode->addItem(QString::fromUtf8("Reste à parcourir"), "reste");
+    connect(m_mode, qOverload<int>(&QComboBox::activated), this, [this]{ setOption("mode", m_mode->currentData().toString()); });
+    m_style = new QComboBox(this);
+    m_style->addItem(QString::fromUtf8("Page Exécution"), "");
+    m_style->addItem(QString::fromUtf8("DRO manuel (cadre bleu)"), "manuel");
+    connect(m_style, qOverload<int>(&QComboBox::activated), this, [this]{ setOption("style", m_style->currentData().toString()); });
+    m_align = new QComboBox(this);
+    m_align->addItem(QString::fromUtf8("À gauche"), "");
+    m_align->addItem(QString::fromUtf8("Au centre"), "c");
+    m_align->addItem(QString::fromUtf8("À droite"), "d");
+    connect(m_align, qOverload<int>(&QComboBox::activated), this, [this]{ setOption("align", m_align->currentData().toString()); });
+    m_police = new QSpinBox(this);
+    m_police->setRange(0, 200);
+    m_police->setSpecialValueText(QString::fromUtf8("auto (suit le cadre)"));
+    m_police->setSuffix(" px");
+    connect(m_police, qOverload<int>(&QSpinBox::valueChanged), this, [this](int v){
+        if (!m_maj) setOption("police", v > 0 ? QString::number(v) : QString());
+    });
+    auto ligne = [&](const QString &t, QWidget *w, QWidget *&lab) {
+        auto *l = new QLabel(t, this); lab = l; form->addRow(l, w);
+    };
+    ligne(QString::fromUtf8("Texte"), m_texte, m_lTexte);
+    ligne(QString::fromUtf8("Cote"), m_mode, m_lMode);
+    ligne(QString::fromUtf8("Style"), m_style, m_lStyle);
+    ligne(QString::fromUtf8("Alignement"), m_align, m_lAlign);
+    ligne(QString::fromUtf8("Police"), m_police, m_lPolice);
+    v->addLayout(form);
+
+    auto *hm = new QHBoxLayout;
+    hm->addWidget(new QLabel(QString::fromUtf8("Couleurs pour"), this));
+    m_modeCoul = new QComboBox(this);
+    m_modeCoul->addItem(QString::fromUtf8("le mode clair"));
+    m_modeCoul->addItem(QString::fromUtf8("le mode sombre"));
+    m_modeCoul->setCurrentIndex(Theme::sombre() ? 1 : 0);
+    hm->addWidget(m_modeCoul, 1);
+    v->addLayout(hm);
+    connect(m_modeCoul, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]{ majProprietes(); });
+    auto *hc = new QHBoxLayout;
+    const char *noms[3] = {"Cadre", "Fond", "Texte"};
+    for (int k = 0; k < 3; ++k) {
+        m_bCoul[k] = new QPushButton(QString::fromUtf8(noms[k]), this);
+        m_bCoul[k]->setFocusPolicy(Qt::NoFocus);
+        connect(m_bCoul[k], &QPushButton::clicked, this, [this, k]{ choisirCouleur(k); });
+        hc->addWidget(m_bCoul[k]);
+    }
+    v->addLayout(hc);
+    m_bDefaut = new QPushButton(QString::fromUtf8("Couleurs d'origine"), this);
+    m_bDefaut->setFocusPolicy(Qt::NoFocus);
+    connect(m_bDefaut, &QPushButton::clicked, this, [this]{
+        if (m_sel < 0) return;
+        const int m = sombre() ? 1 : 0;
+        m_p[m_sel].cadre[m].clear(); m_p[m_sel].fond[m].clear(); m_p[m_sel].texte[m].clear();
+        modifie();
+    });
+    v->addWidget(m_bDefaut);
+    m_lblAlerte = new QLabel(this);
+    m_lblAlerte->setWordWrap(true);
+    m_lblAlerte->setStyleSheet("color:#FF7070;font-weight:bold;");
+    v->addWidget(m_lblAlerte);
+
+    // fin
+    auto *hf = new QHBoxLayout;
+    auto *bOr = new QPushButton(QString::fromUtf8("D'origine"), this);
+    auto *bAn = new QPushButton(QString::fromUtf8("Annuler"), this);
+    auto *bEn = new QPushButton(QString::fromUtf8("Enregistrer"), this);
+    bEn->setObjectName("vert");
+    bOr->setToolTip(QString::fromUtf8("Revenir à la disposition d'origine (pas encore enregistrée)"));
+    bEn->setToolTip(QString::fromUtf8("Enregistrer et verrouiller la disposition"));
+    for (auto *b : {bOr, bAn, bEn}) { b->setFocusPolicy(Qt::NoFocus); hf->addWidget(b); }
+    connect(bOr, &QPushButton::clicked, this, [this]{
+        m_p = Disposition::defautExecution(); m_sel = -1; modifie(); remplirPalette();
+    });
+    connect(bAn, &QPushButton::clicked, this, [this]{ finir(false); });
+    connect(bEn, &QPushButton::clicked, this, [this]{ finir(true); });
+    v->addLayout(hf);
+    auto *aide = new QLabel(QString::fromUtf8("Glisser : déplacer · bords / coins : étirer · flèches : une case · Suppr : retirer"), this);
+    aide->setWordWrap(true);
+    aide->setStyleSheet("color:#8C9AA7;font-size:8pt;");
+    v->addWidget(aide);
+
+    m_calque = new CalqueEdition(this, page->grille());
+    connect(page->grille(), &GrilleElements::placementsAppliques, this, [this]{ if (m_calque) { m_calque->raise(); m_calque->update(); } });
+    page->grille()->installEventFilter(this);
+    page->installEventFilter(this);
+    placerPanneau();
+    remplirPalette();
+    majProprietes();
+    show();
+    raise();
+}
+
+EditionPage::~EditionPage()
+{
+    if (m_calque) m_calque->deleteLater();
+}
+
+bool EditionPage::sombre() const { return m_modeCoul && m_modeCoul->currentIndex() == 1; }
+
+bool EditionPage::eventFilter(QObject *o, QEvent *e)
+{
+    if (e->type() == QEvent::Resize) {
+        if (o == m_page->grille() && m_calque) m_calque->setGeometry(m_page->grille()->rect());
+        if (o == m_page) placerPanneau();
+    }
+    return QFrame::eventFilter(o, e);
+}
+
+void EditionPage::placerPanneau()
+{
+    const int w = 320;
+    const int h = m_page->height() - 16;
+    setGeometry(m_aDroite ? m_page->width() - w - 8 : 8, 8, w, h);
+    raise();
+}
+
+bool EditionPage::chevauche(int i) const
+{
+    if (i < 0 || i >= m_p.size()) return false;
+    const DefElement *di = Disposition::definition(m_p[i].id);
+    if (di && di->superpose) return false;
+    const QRect a(m_p[i].x, m_p[i].y, m_p[i].w, m_p[i].h);
+    for (int j = 0; j < m_p.size(); ++j) {
+        if (j == i) continue;
+        const DefElement *dj = Disposition::definition(m_p[j].id);
+        if (dj && dj->superpose) continue;
+        if (a.intersects(QRect(m_p[j].x, m_p[j].y, m_p[j].w, m_p[j].h))) return true;
+    }
+    return false;
+}
+
+void EditionPage::choisir(int i)
+{
+    m_sel = i;
+    majProprietes();
+    if (m_calque) m_calque->update();
+}
+
+void EditionPage::modifie()
+{
+    m_page->appliquerDisposition(m_p);
+    majProprietes();
+    if (m_calque) { m_calque->raise(); m_calque->update(); }
+    raise();
+}
+
+void EditionPage::remplirPalette()
+{
+    m_palette->clear();
+    QSet<QString> poses;
+    for (const PlacementElt &e : m_p) poses.insert(e.id);
+    auto entete = [this](const QString &t) {
+        auto *it = new QListWidgetItem(t, m_palette);
+        it->setFlags(Qt::NoItemFlags);
+        QFont f = it->font(); f.setBold(true); it->setFont(f);
+        it->setForeground(QColor("#A6CE39"));
+    };
+    const QString filtre = m_filtre->text().trimmed();
+    entete(QString::fromUtf8("EazySmartNC"));
+    for (const DefElement &d : Disposition::elementsExecution()) {
+        if (!filtre.isEmpty() && !d.nom.contains(filtre, Qt::CaseInsensitive)) continue;
+        const bool pose = !d.multiple && poses.contains(d.id);
+        auto *it = new QListWidgetItem(d.nom + (pose ? QString::fromUtf8("  ✓") : QString()), m_palette);
+        it->setData(Qt::UserRole, d.id);
+        if (pose) { it->setFlags(Qt::ItemIsEnabled); it->setForeground(QColor("#6C7D8D")); }
+    }
+    const QVector<BoutonVcpDef> &vcp = CatalogueVcp::instance().boutons();
+    entete(QString::fromUtf8("Boutons Centroid (%1)").arg(vcp.size()));
+    for (const BoutonVcpDef &b : vcp) {
+        if (!filtre.isEmpty() && !b.libelle.contains(filtre, Qt::CaseInsensitive) && !b.nom.contains(filtre, Qt::CaseInsensitive)) continue;
+        const QString id = "vcp:" + b.nom;
+        const bool pose = poses.contains(id);
+        auto *it = new QListWidgetItem(b.libelle + (pose ? QString::fromUtf8("  ✓") : QString()), m_palette);
+        if (!b.svg.isEmpty()) it->setIcon(QIcon(b.svg));
+        it->setData(Qt::UserRole, id);
+        it->setToolTip(b.nom);
+        if (pose) { it->setFlags(Qt::ItemIsEnabled); it->setForeground(QColor("#6C7D8D")); }
+    }
+}
+
+void EditionPage::ajouterChoisi()
+{
+    QListWidgetItem *it = m_palette->currentItem();
+    if (!it || !(it->flags() & Qt::ItemIsSelectable)) return;
+    QString id = it->data(Qt::UserRole).toString();
+    const DefElement *d = Disposition::definition(id);
+    if (!d) return;
+    if (d->multiple) id = Disposition::nouvelId(d->id, m_p);
+    else for (const PlacementElt &e : m_p) if (e.id == id) return;
+    PlacementElt n;
+    n.id = id;
+    n.options = d->optionsDefaut;
+    n.w = Disposition::estVcp(id) ? 5 : qMax(d->minW * 2, 4);
+    n.h = Disposition::estVcp(id) ? 5 : qMax(d->minH * 2, 2);
+    // première place libre
+    bool trouve = false;
+    using namespace Disposition;
+    for (int y = 0; y + n.h <= ROWS && !trouve; ++y)
+        for (int x = 0; x + n.w <= COLS && !trouve; ++x) {
+            const QRect r(x, y, n.w, n.h);
+            bool libre = true;
+            for (const PlacementElt &e : m_p) {
+                const DefElement *de = Disposition::definition(e.id);
+                if ((!de || !de->superpose) && r.intersects(QRect(e.x, e.y, e.w, e.h))) { libre = false; break; }
+            }
+            if (libre) { n.x = x; n.y = y; trouve = true; }
+        }
+    if (d->fond) m_p.prepend(n); else m_p << n;          // un cadre se pose derrière
+    m_sel = d->fond ? 0 : m_p.size() - 1;
+    modifie();
+    remplirPalette();
+    if (!trouve) m_lblAlerte->setText(QString::fromUtf8("Pas de place libre : posé en haut à gauche. Fais de la place puis déplace-le."));
+}
+
+void EditionPage::retirerChoisi()
+{
+    if (m_sel < 0 || m_sel >= m_p.size()) return;
+    const DefElement *d = Disposition::definition(m_p[m_sel].id);
+    if (d && d->obligatoire) {
+        QMessageBox::information(this, QString::fromUtf8("Disposition"),
+            QString::fromUtf8("« %1 » est obligatoire sur la page Exécution (sécurité) : on peut le déplacer ou l'étirer, pas le retirer.").arg(d->nom));
+        return;
+    }
+    m_p.remove(m_sel);
+    m_sel = -1;
+    modifie();
+    remplirPalette();
+}
+
+QString EditionPage::option(const QString &cle) const
+{
+    if (m_sel < 0) return QString();
+    QHash<QString, QString> o;
+    if (const DefElement *d = Disposition::definition(m_p[m_sel].id)) o = lireOptions(d->optionsDefaut);
+    const QHash<QString, QString> o2 = lireOptions(m_p[m_sel].options);
+    for (auto i = o2.begin(); i != o2.end(); ++i) o.insert(i.key(), i.value());
+    return o.value(cle);
+}
+
+void EditionPage::setOption(const QString &cle, const QString &valeur)
+{
+    if (m_sel < 0 || m_maj) return;
+    QHash<QString, QString> o = lireOptions(m_p[m_sel].options);
+    o.insert(cle, valeur);
+    if (valeur.isEmpty()) o.remove(cle);
+    m_p[m_sel].options = ecrireOptions(o);
+    if (cle == "texte" && valeur.isEmpty()) {          // texte vide : on garde la clé pour ne pas reprendre « TITRE »
+        o.insert("texte", " ");
+        m_p[m_sel].options = ecrireOptions(o);
+    }
+    m_page->appliquerDisposition(m_p);
+    if (m_calque) { m_calque->raise(); m_calque->update(); }
+}
+
+void EditionPage::majProprietes()
+{
+    m_maj = true;
+    const bool ok = m_sel >= 0 && m_sel < m_p.size();
+    for (QWidget *w : std::initializer_list<QWidget *>{m_sx, m_sy, m_sw, m_sh, m_bCoul[0], m_bCoul[1], m_bCoul[2], m_bDefaut})
+        w->setEnabled(ok);
+    m_lblAlerte->clear();
+    const QString b = ok ? Disposition::base(m_p[m_sel].id) : QString();
+    const bool dro = b.startsWith("dro_"), texte = typesTexte().contains(b);
+    const bool police = texte || dro || b.startsWith("btn_");
+    m_lTexte->setVisible(b == "etiquette"); m_texte->setVisible(b == "etiquette");
+    m_lMode->setVisible(dro);  m_mode->setVisible(dro);
+    m_lStyle->setVisible(dro); m_style->setVisible(dro);
+    m_lAlign->setVisible(texte); m_align->setVisible(texte);
+    m_lPolice->setVisible(police); m_police->setVisible(police);
+    if (!ok) {
+        m_lblNom->setText(QString::fromUtf8("Clique sur un élément de la page"));
+        for (QPushButton *bt : m_bCoul) bt->setStyleSheet(QString());
+        m_maj = false;
+        return;
+    }
+    const PlacementElt &e = m_p[m_sel];
+    const DefElement *d = Disposition::definition(e.id);
+    m_lblNom->setText((d ? d->nom : e.id) + (d && d->obligatoire ? QString::fromUtf8("  🔒 obligatoire") : QString()));
+    m_sx->setValue(e.x); m_sy->setValue(e.y); m_sw->setValue(e.w); m_sh->setValue(e.h);
+    m_texte->setText(option("texte").trimmed());
+    m_mode->setCurrentIndex(qMax(0, m_mode->findData(option("mode").isEmpty() ? "bascule" : option("mode"))));
+    m_style->setCurrentIndex(qMax(0, m_style->findData(option("style"))));
+    m_align->setCurrentIndex(qMax(0, m_align->findData(option("align"))));
+    m_police->setValue(option("police").toInt());
+    const int m = sombre() ? 1 : 0;
+    const QString c[3] = {e.cadre[m], e.fond[m], e.texte[m]};
+    const char *noms[3] = {"Cadre", "Fond", "Texte"};
+    for (int k = 0; k < 3; ++k) {
+        if (c[k].isEmpty()) { m_bCoul[k]->setStyleSheet(QString()); m_bCoul[k]->setText(QString::fromUtf8(noms[k])); continue; }
+        m_bCoul[k]->setText(QString::fromUtf8(noms[k]));
+        m_bCoul[k]->setStyleSheet(QString("QPushButton{background:%1;color:%2;border:1px solid #7A8691;border-radius:4px;padding:5px;}")
+                                  .arg(c[k], luminance(QColor(c[k])) > 0.4 ? "#000" : "#FFF"));
+    }
+    // lisibilité : texte choisi sur fond choisi (ou fond clair par défaut)
+    if (!e.texte[m].isEmpty() || !e.fond[m].isEmpty()) {
+        const QColor fond(e.fond[m].isEmpty() ? (m ? "#232B32" : "#F7F8F7") : e.fond[m]);
+        const QColor tx(e.texte[m].isEmpty() ? (m ? "#E6EBE6" : "#1E241E") : e.texte[m]);
+        if (contraste(fond, tx) < 3.0)
+            m_lblAlerte->setText(QString::fromUtf8("Texte peu lisible sur ce fond."));
+    }
+    if (chevauche(m_sel))
+        m_lblAlerte->setText(m_lblAlerte->text() + (m_lblAlerte->text().isEmpty() ? "" : "\n")
+                             + QString::fromUtf8("Chevauche un autre élément."));
+    m_maj = false;
+}
+
+void EditionPage::choisirCouleur(int quoi)
+{
+    if (m_sel < 0) return;
+    PlacementElt &e = m_p[m_sel];
+    const int m = sombre() ? 1 : 0;
+    QString *cible = quoi == 0 ? &e.cadre[m] : quoi == 1 ? &e.fond[m] : &e.texte[m];
+    const QColor c = QColorDialog::getColor(cible->isEmpty() ? QColor("#FFFFFF") : QColor(*cible), this,
+                                            QString::fromUtf8("Couleur"));
+    if (!c.isValid()) return;
+    *cible = c.name();
+    modifie();
+}
+
+void EditionPage::finir(bool enregistrer)
+{
+    if (enregistrer) {
+        for (int i = 0; i < m_p.size(); ++i)
+            if (chevauche(i)) {
+                if (QMessageBox::question(this, QString::fromUtf8("Disposition"),
+                        QString::fromUtf8("Des éléments se chevauchent (contour rouge). Enregistrer quand même ?")) != QMessageBox::Yes)
+                    return;
+                break;
+            }
+        if (!Disposition::enregistrer("execution", m_p, true)) {
+            QMessageBox::warning(this, QString::fromUtf8("Disposition"),
+                                 QString::fromUtf8("Impossible d'écrire %1").arg(Disposition::fichier()));
+            return;
+        }
+    }
+    m_page->grille()->removeEventFilter(this);
+    m_page->removeEventFilter(this);
+    emit termine(enregistrer);
+}

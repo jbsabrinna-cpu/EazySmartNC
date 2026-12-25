@@ -318,6 +318,10 @@ MainWindow::MainWindow(QWidget *parent)
     });
     // Disposition de la page Exécution (Configuration → Disposition)
     connect(m_configPage, &ConfigPage::dispositionChangee, this, [this]{ m_executionPage->rechargerDisposition(); });
+    connect(m_configPage, &ConfigPage::modifierPageExecution, this, [this]{
+        switchPage(2);
+        m_executionPage->entrerEdition();
+    });
     connect(m_configPage, &ConfigPage::machineChangee, this, [this] {
         for (Sim3DWidget *w : findChildren<Sim3DWidget*>()) w->update();
         if (Sim3DWidget *a = m_configPage->apercu()) a->fitAll();

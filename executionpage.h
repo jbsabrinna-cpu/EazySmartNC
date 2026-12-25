@@ -18,6 +18,7 @@
 #include <functional>
 #include "gcodeengine.h"
 #include "programmepage.h"
+#include "disposition.h"
 
 class QLabel;
 class QPushButton;
@@ -31,6 +32,9 @@ class QProgressBar;
 class Sim3DWidget;
 class GrilleElements;
 class BoutonVcp;
+class TexteElt;
+class EditionPage;
+class DroAxeElt;
 
 class ExecutionPage : public QWidget
 {
@@ -77,6 +81,10 @@ public:
     void montrerMessages();
     // Disposition réglée dans Configuration (relue après « Enregistrer »)
     void rechargerDisposition();
+    void appliquerDisposition(const QVector<PlacementElt> &p);   // aussi pendant l'édition
+    GrilleElements *grille() const { return m_grille; }
+    void entrerEdition();                                // mode édition sur la vraie page
+    bool enEdition() const { return m_edition != nullptr; }
     void majVoyantsVcp(const std::function<bool(int)> &voyant);   // voyants des boutons VCP posés
     void allerALigne(int ligne);                         // fait défiler le G-code
     void chercherLigne(int ligne);                       // passe en vue G-code sur cette ligne
@@ -91,6 +99,7 @@ signals:
     void resetRequested();
     void boutonVcp(int code, bool appui, bool jogAxe);                // bouton VCP de Centroid posé sur la page
     void macroVcp(const QString &macro);
+    void editionTerminee(bool enregistre);
 
 private:
     void construire();
@@ -100,20 +109,19 @@ private:
     void choisirVue(int v);                               // 0 blocs, 1 G-code
 
     // Position
-    QLabel *m_ax[3] = {nullptr, nullptr, nullptr};
-    QLabel *m_titrePos = nullptr;
+    DroAxeElt *m_dro[3] = {nullptr, nullptr, nullptr};
+    TexteElt *m_titrePos = nullptr;
     QPushButton *m_seg[3] = {nullptr, nullptr, nullptr};
     int m_modePos = 1;                                    // 0 machine, 1 pièce, 2 reste
     double m_val[3][3] = {};                              // [mode][axe]
     // Outil
-    QLabel *m_lblOutil = nullptr, *m_lblF = nullptr, *m_lblS = nullptr, *m_lblFo = nullptr;
-    QLabel *m_lblSo = nullptr;
+    TexteElt *m_lblOutil = nullptr, *m_lblF = nullptr, *m_lblS = nullptr;
     QProgressBar *m_barS = nullptr;
     QProgressBar *m_barF = nullptr;
     int m_feedOvr = 100;
     // Programme
     QPushButton *m_bBlocs = nullptr, *m_bGcode = nullptr;
-    QLabel *m_lblProg = nullptr;
+    TexteElt *m_lblProg = nullptr;
     QLabel *m_lblAlerteCnc = nullptr;
     QString m_perime;                                    // non vide : le .nc ne correspond pas au programme ouvert
     QStackedWidget *m_pile = nullptr;
@@ -127,14 +135,17 @@ private:
     QVector<Ligne> m_rangs;
     QVector<float> m_tCumul;                              // temps estimé cumulé (s) à chaque ligne
     QProgressBar *m_barProg = nullptr;
-    QLabel *m_lblPct = nullptr, *m_lblTemps = nullptr;
+    TexteElt *m_lblPct = nullptr, *m_lblTemps = nullptr;
     // Vue 3D
     GrilleElements *m_grille = nullptr;
-    QWidget *m_droManuel = nullptr;                       // élément « DRO manuel » (gros DRO pièce)
     QVector<BoutonVcp *> m_vcp;                           // boutons VCP de Centroid posés sur la page
+    QStringList m_dynamiques;                             // éléments créés à la demande (étiquettes, cadres, VCP)
+    QWidget *creerElement(const QString &id);
+    EditionPage *m_edition = nullptr;
     Sim3DWidget *m_sim = nullptr;
     QPushButton *m_chMat = nullptr, *m_chOutil = nullptr, *m_chParc = nullptr;
-    QLabel *m_lblMsg = nullptr, *m_lblPrep = nullptr;
+    TexteElt *m_lblMsg = nullptr;
+    QLabel *m_lblPrep = nullptr;
     bool m_simCharge = false;                             // vue 3D construite pour ce programme
     void construire3D();
 protected:

@@ -22,7 +22,7 @@
 #include <QHideEvent>
 #include <QCheckBox>
 #include <QTabWidget>
-#include "editeurdisposition.h"
+#include "disposition.h"
 #include <QInputDialog>
 #include <QMessageBox>
 #include <QDesktopServices>
@@ -166,6 +166,7 @@ void ConfigPage::ouvrir(Rubrique r)
     m_pages->setCurrentIndex(int(r));
     for (int k = 0; k < m_menu.size(); ++k) m_menu[k]->setChecked(k == int(r));
     majInfos();
+    if (r == RDisposition) majDisposition();
     majSoftkeys();
 }
 
@@ -211,15 +212,22 @@ void ConfigPage::majSoftkeys()
         setSk(7, U("Actualiser"), [this]{ majInfos(); });
         break;
     case RDisposition: {
-        const bool v = m_editeurDisp->verrou();
-        if (!v) {
-            setSk(0, U("Ajouter"), [this]{ m_editeurDisp->ajouterChoisi(); });
-            setSk(1, U("Retirer"), [this]{ m_editeurDisp->retirerChoisi(); });
-            setSk(3, U("Disposition\nd'origine"), [this]{ m_editeurDisp->origine(); });
-        }
-        setSk(5, v ? U("Déverrouiller") : U("Verrouiller"), [this]{ m_editeurDisp->basculerVerrou(); });
-        if (m_editeurDisp->modifie()) setSk(6, U("Annuler"), [this]{ m_editeurDisp->recharger(); });
-        setSk(7, U("Enregistrer"), [this]{ m_editeurDisp->enregistrer(); });
+        bool v = true;
+        Disposition::charger("execution", &v);
+        if (!v) setSk(0, U("Modifier la page\nExécution"), [this]{ emit modifierPageExecution(); });
+        setSk(3, U("Disposition\nd'origine"), [this]{
+            if (QMessageBox::question(this, U("Disposition"),
+                    U("Remettre la disposition d'origine de la page Exécution ?")) != QMessageBox::Yes) return;
+            Disposition::effacer("execution");
+            majDisposition();
+            emit dispositionChangee();
+        });
+        setSk(5, v ? U("Déverrouiller") : U("Verrouiller"), [this]{
+            bool vv = true;
+            const QVector<PlacementElt> p = Disposition::charger("execution", &vv);
+            Disposition::enregistrer("execution", p, !vv);
+            majDisposition();
+        });
         break;
     }
     default: break;
@@ -1063,8 +1071,32 @@ void ConfigPage::appliquerTheme()
 // ═════════════════════════════════════════════════════════════
 QWidget *ConfigPage::construireDisposition()
 {
-    m_editeurDisp = new EditeurDisposition;
-    connect(m_editeurDisp, &EditeurDisposition::etatChange, this, [this]{ if (m_rub == RDisposition) majSoftkeys(); });
-    connect(m_editeurDisp, &EditeurDisposition::enregistre, this, &ConfigPage::dispositionChangee);
-    return m_editeurDisp;
+    auto *w = new QWidget;
+    w->setObjectName("panneau");
+    auto *v = new QVBoxLayout(w);
+    v->setContentsMargins(16, 12, 16, 12);
+    v->setSpacing(10);
+    v->addWidget(titre(U("Disposition de la page Exécution"),
+        U("Chaque morceau de la page (cotes, outil, avance, boutons, liste, vue 3D…) se déplace, s'étire "
+          "et change de couleur. On peut ajouter des étiquettes, des cadres et les boutons VCP de Centroid.")));
+    m_lblDisp = new QLabel(w);
+    m_lblDisp->setObjectName("badge");
+    v->addWidget(m_lblDisp, 0, Qt::AlignLeft);
+    v->addWidget(note(w, U("« Modifier la page Exécution » ouvre la vraie page en mode édition : on voit exactement le résultat. "
+                           "Un panneau sur le côté donne les éléments à ajouter, la taille, la police et les couleurs. "
+                           "« Enregistrer » enregistre et verrouille ; « Annuler » revient à l'état d'avant.")));
+    v->addWidget(note(w, U("Obligatoires (sécurité) : Stop, Arrêt avance et Message CNC12. "
+                           "La disposition est enregistrée avec la machine active (machines/<machine>/disposition.json).")));
+    v->addStretch(1);
+    majDisposition();
+    return w;
+}
+
+void ConfigPage::majDisposition()
+{
+    if (!m_lblDisp) return;
+    bool v = true;
+    Disposition::charger("execution", &v);
+    m_lblDisp->setText(v ? U("🔒 Verrouillée — « Déverrouiller » pour la modifier") : U("🔓 Modifiable"));
+    if (m_rub == RDisposition) majSoftkeys();
 }
