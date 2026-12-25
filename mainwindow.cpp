@@ -498,7 +498,10 @@ MainWindow::MainWindow(QWidget *parent)
     // Ce que CNC12 exécute au niveau 0 : un programme, ou une commande (MDI,
     // origines, POM… : C:\cncm\system\command_file_*.txt)
     connect(bridge, &CentroidBridgeWrapper::ligneJob, this, [this](int, int niveau, const QString &f) {
-        if (niveau == 0) m_jobNiveau0 = f;
+        if (niveau != 0) return;
+        // page d'où la commande est partie (Manuel ou MDI) : on y reste jusqu'à la fin
+        if (m_jobNiveau0.isEmpty()) m_pageJob = (m_currentPage == 0 || m_currentPage == 3) ? m_currentPage : 3;
+        m_jobNiveau0 = f;
     });
     connect(bridge, &CentroidBridgeWrapper::programmeTermine, this, [this](const QString &p) {
         m_jobNiveau0.clear();
@@ -2971,9 +2974,9 @@ void MainWindow::switchPage(int index)
     // programme est en cours ou en pause (Feed Hold) : on l'arrête d'abord
     // Commande en cours (MDI, origines, POM…) : on reste sur sa page (Manuel ou
     // MDI) jusqu'à la fin, comme pour un programme
-    if ((index == 0 || index == 2 || index == 3) && index != m_currentPage
-        && (m_currentPage == 0 || m_currentPage == 3) && commandeEnCours()) {
-        const QString ici = m_currentPage == 0 ? QString::fromUtf8("Mode manuel") : QStringLiteral("MDI");
+    // (même en passant par Programme, Simulation ou Fichiers)
+    if ((index == 0 || index == 2 || index == 3) && index != m_pageJob && commandeEnCours()) {
+        const QString ici = m_pageJob == 0 ? QString::fromUtf8("Mode manuel") : QStringLiteral("MDI");
         CrashHandler::journal("Changement de page refuse : commande en cours");
         ajouterMessageCnc(QString::fromUtf8("EazyNC : commande en cours en %1 — attends la fin ou arrête-la avant de changer de page").arg(ici));
         return;

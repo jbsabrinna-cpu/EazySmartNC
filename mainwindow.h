@@ -133,6 +133,7 @@ private:
     void rechargerDispositions();              // Exécution, Manuel, MDI
     bool commandeEnCours();                    // CNC12 exécute une commande (MDI, origines, POM), pas un programme
     QString m_jobNiveau0;                      // fichier exécuté par CNC12 au niveau 0
+    int m_pageJob = 3;                         // page d'où la commande en cours est partie
     void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI
     void ajouterMessageCnc(const QString &msg);
     void majCouleursPupitre(bool forcer = false);
