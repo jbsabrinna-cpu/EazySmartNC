@@ -733,6 +733,8 @@ MainWindow::MainWindow(QWidget *parent)
             // sur la page Exécution, qui montre le programme chargé ; on le lance là
             if (code == VcpEvent::CYCLE_START) {
                 if (!appui) return;
+                CrashHandler::journal(QString("Depart cycle (bouton Centroid) sur la page %1 : refuse, bascule sur Execution")
+                                          .arg(m_currentPage == 3 ? "MDI" : "Manuel"));
                 switchPage(2);
                 const QString prog = (bridge && bridge->isLoaded()) ? QFileInfo(bridge->programmeCharge()).fileName() : QString();
                 ajouterMessageCnc(QString::fromUtf8("EazyNC : Départ cycle demandé hors de la page Exécution — rien n'est lancé. "
