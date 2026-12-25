@@ -128,6 +128,21 @@ void CalqueEdition::paintEvent(QPaintEvent *)
     }
 }
 
+// Taille mini d'un cadre : assez pour que rien de ce qu'il contient ne passe sous sa taille mini
+static int minGroupe(const PlacementElt &av, const QVector<PlacementElt> &enfAv, bool horiz)
+{
+    const DefElement *d = Disposition::definition(av.id);
+    int mn = d ? (horiz ? d->minW : d->minH) : 1;
+    const int tot = horiz ? av.w : av.h;
+    for (const PlacementElt &e : enfAv) {
+        const DefElement *de = Disposition::definition(e.id);
+        const int me = de ? (horiz ? de->minW : de->minH) : 1, te = horiz ? e.w : e.h;
+        if (te > 0 && me > te) continue;                 // déjà plus petit que son mini : on ne bloque pas
+        if (te > 0) mn = qMax(mn, int(std::ceil(double(tot) * me / te - 1e-9)));
+    }
+    return qMin(mn, tot);
+}
+
 void CalqueEdition::mousePressEvent(QMouseEvent *e)
 {
     setFocus();
@@ -136,11 +151,21 @@ void CalqueEdition::mousePressEvent(QMouseEvent *e)
     const int s = m_ed->choisi();
     if (s >= 0 && s < pl.size()) {
         const int b = poignee(m_grille->rectCase(pl[s]), pos);
-        if (b) { m_mode = b; m_case0 = m_grille->caseSous(pos); m_avant = pl[s]; return; }
+        if (b) {
+            m_mode = b; m_case0 = m_grille->caseSous(pos); m_avant = pl[s]; prendreEnfants(s);
+            m_lienX = Lien(); m_lienY = Lien();
+            if (estLibre(s)) {
+                if (b & 1) prendreLien(s, true, m_avant.x);
+                if (b & 2) prendreLien(s, true, m_avant.x + m_avant.w);
+                if (b & 4) prendreLien(s, false, m_avant.y);
+                if (b & 8) prendreLien(s, false, m_avant.y + m_avant.h);
+            }
+            return;
+        }
     }
     const int trouve = elementSous(pos);
     m_ed->choisir(trouve);
-    if (trouve >= 0) { m_mode = -1; m_case0 = m_grille->caseSous(pos); m_avant = pl[trouve]; m_survol = -1; }
+    if (trouve >= 0) { m_mode = -1; m_case0 = m_grille->caseSous(pos); m_avant = pl[trouve]; m_survol = -1; prendreEnfants(trouve); }
 }
 
 void CalqueEdition::mouseMoveEvent(QMouseEvent *e)
@@ -162,8 +187,7 @@ void CalqueEdition::mouseMoveEvent(QMouseEvent *e)
     const QPoint c = m_grille->caseSous(pos);
     const int dx = c.x() - m_case0.x(), dy = c.y() - m_case0.y();
     PlacementElt n = m_avant;
-    const DefElement *d = Disposition::definition(n.id);
-    const int mw = d ? d->minW : 1, mh = d ? d->minH : 1;
+    const int mw = minGroupe(n, m_enfantsAvant, true), mh = minGroupe(n, m_enfantsAvant, false);
     using namespace Disposition;
     if (m_mode == -1) {
         n.x = qBound(0, m_avant.x + dx, COLS - n.w);
@@ -174,32 +198,186 @@ void CalqueEdition::mouseMoveEvent(QMouseEvent *e)
         if (m_mode & 2) x1 = qBound(x0 + mw, x1 + dx, COLS);
         if (m_mode & 4) y0 = qBound(0, y0 + dy, y1 - mh);
         if (m_mode & 8) y1 = qBound(y0 + mh, y1 + dy, ROWS);
+        // limite partagée : bornée pour que chaque voisin garde sa taille mini
+        if (m_lienX.actif) {
+            int &v = (m_mode & 1) ? x0 : x1;
+            v = bornerLien(m_lienX, true, v);
+            appliquerLien(m_lienX, true, v);
+        }
+        if (m_lienY.actif) {
+            int &v = (m_mode & 4) ? y0 : y1;
+            v = bornerLien(m_lienY, false, v);
+            appliquerLien(m_lienY, false, v);
+        }
         n.x = x0; n.y = y0; n.w = x1 - x0; n.h = y1 - y0;
     }
     PlacementElt &cur = pl[s];
     if (n.x != cur.x || n.y != cur.y || n.w != cur.w || n.h != cur.h) {
         cur.x = n.x; cur.y = n.y; cur.w = n.w; cur.h = n.h;
+        bougerEnfants(m_avant, cur);
         m_ed->modifie();
     }
 }
 
-void CalqueEdition::mouseReleaseEvent(QMouseEvent *) { m_mode = 0; }
+void CalqueEdition::mouseReleaseEvent(QMouseEvent *)
+{
+    m_mode = 0; m_enfants.clear(); m_enfantsAvant.clear();
+    m_lienX = Lien(); m_lienY = Lien();
+}
+
+bool CalqueEdition::estLibre(int i) const
+{
+    const QVector<PlacementElt> &pl = m_ed->placements();
+    const QRect r(pl[i].x, pl[i].y, pl[i].w, pl[i].h);
+    for (int j = 0; j < pl.size(); ++j) {
+        if (j == i) continue;
+        const DefElement *d = Disposition::definition(pl[j].id);
+        if (d && d->fond && QRect(pl[j].x, pl[j].y, pl[j].w, pl[j].h).contains(r)) return false;
+    }
+    return true;
+}
+
+// Cherche tout ce qui touche la limite (de proche en proche le long de la ligne) :
+// d'un côté ça grandit, de l'autre ça rétrécit, comme un séparateur.
+void CalqueEdition::prendreLien(int s, bool horiz, int ligne)
+{
+    const QVector<PlacementElt> &pl = m_ed->placements();
+    const int lim = horiz ? Disposition::COLS : Disposition::ROWS;
+    if (ligne <= 0 || ligne >= lim) return;
+    auto a0 = [&](const PlacementElt &e) { return horiz ? e.y : e.x; };
+    auto a1 = [&](const PlacementElt &e) { return horiz ? e.y + e.h : e.x + e.w; };
+    auto debut = [&](const PlacementElt &e) { return horiz ? e.x : e.y; };
+    auto fin = [&](const PlacementElt &e) { return horiz ? e.x + e.w : e.y + e.h; };
+    QVector<bool> pris(pl.size(), false);
+    pris[s] = true;
+    int seg0 = a0(pl[s]), seg1 = a1(pl[s]);
+    QVector<int> liste{ s };
+    for (bool encore = true; encore; ) {
+        encore = false;
+        for (int i = 0; i < pl.size(); ++i) {
+            if (pris[i] || m_enfants.contains(i)) continue;
+            if (fin(pl[i]) != ligne && debut(pl[i]) != ligne) continue;
+            if (a1(pl[i]) <= seg0 || a0(pl[i]) >= seg1) continue;
+            if (!estLibre(i)) continue;
+            pris[i] = true; liste << i; encore = true;
+            seg0 = qMin(seg0, a0(pl[i])); seg1 = qMax(seg1, a1(pl[i]));
+        }
+    }
+    if (liste.size() < 2) return;
+    Lien l; l.actif = true; l.ligne = ligne;
+    for (int i : liste) {
+        if (i == s) continue;                 // l'élément tiré est géré à part
+        Membre m; m.idx = i; m.av = pl[i]; m.cote = (fin(pl[i]) == ligne);
+        const DefElement *d = Disposition::definition(pl[i].id);
+        if (d && d->fond) {
+            const QRect rc(pl[i].x, pl[i].y, pl[i].w, pl[i].h);
+            for (int k = 0; k < pl.size(); ++k)
+                if (k != i && rc.contains(QRect(pl[k].x, pl[k].y, pl[k].w, pl[k].h))) { m.enf << k; m.enfAv << pl[k]; }
+        }
+        l.m << m;
+    }
+    (horiz ? m_lienX : m_lienY) = l;
+}
+
+int CalqueEdition::bornerLien(const Lien &l, bool horiz, int v) const
+{
+    int lo = 0, hi = horiz ? Disposition::COLS : Disposition::ROWS;
+    for (const Membre &m : l.m) {
+        const int mn = minGroupe(m.av, m.enfAv, horiz);
+        if (m.cote) lo = qMax(lo, (horiz ? m.av.x : m.av.y) + mn);
+        else        hi = qMin(hi, (horiz ? m.av.x + m.av.w : m.av.y + m.av.h) - mn);
+    }
+    return lo > hi ? l.ligne : qBound(lo, v, hi);
+}
+
+void CalqueEdition::appliquerLien(const Lien &l, bool horiz, int v)
+{
+    QVector<PlacementElt> &pl = m_ed->placements();
+    for (const Membre &m : l.m) {
+        PlacementElt n = m.av;
+        if (horiz) { if (m.cote) n.w = v - n.x; else { n.w = n.x + n.w - v; n.x = v; } }
+        else       { if (m.cote) n.h = v - n.y; else { n.h = n.y + n.h - v; n.y = v; } }
+        PlacementElt &e = pl[m.idx];
+        e.x = n.x; e.y = n.y; e.w = n.w; e.h = n.h;
+        echelle(pl, m.enf, m.enfAv, m.av, n);
+    }
+}
+
+// Un cadre est un groupe : ce qui est entièrement dedans le suit quand on le
+// déplace, et grandit / rétrécit avec lui quand on l'étire.
+void CalqueEdition::prendreEnfants(int cadre)
+{
+    m_enfants.clear();
+    m_enfantsAvant.clear();
+    const QVector<PlacementElt> &pl = m_ed->placements();
+    const DefElement *d = Disposition::definition(pl[cadre].id);
+    if (!d || !d->fond) return;
+    const QRect rc(pl[cadre].x, pl[cadre].y, pl[cadre].w, pl[cadre].h);
+    for (int i = 0; i < pl.size(); ++i) {
+        if (i == cadre) continue;
+        if (rc.contains(QRect(pl[i].x, pl[i].y, pl[i].w, pl[i].h))) {
+            m_enfants << i;
+            m_enfantsAvant << pl[i];
+        }
+    }
+}
+
+void CalqueEdition::groupeUneFois(int cadre, const PlacementElt &avant)
+{
+    QVector<PlacementElt> &pl = m_ed->placements();
+    const PlacementElt apres = pl[cadre];
+    pl[cadre] = avant;                     // les enfants se cherchent dans l'ancien rectangle
+    prendreEnfants(cadre);
+    pl[cadre] = apres;
+    bougerEnfants(avant, apres);
+    m_enfants.clear(); m_enfantsAvant.clear();
+}
+
+void CalqueEdition::bougerEnfants(const PlacementElt &a, const PlacementElt &n)
+{
+    echelle(m_ed->placements(), m_enfants, m_enfantsAvant, a, n);
+}
+
+void CalqueEdition::echelle(QVector<PlacementElt> &pl, const QVector<int> &enf, const QVector<PlacementElt> &enfAv,
+                            const PlacementElt &a, const PlacementElt &n)
+{
+    if (enf.isEmpty() || a.w <= 0 || a.h <= 0) return;
+    const double sx = double(n.w) / a.w, sy = double(n.h) / a.h;
+    for (int k = 0; k < enf.size(); ++k) {
+        const PlacementElt &e0 = enfAv[k];
+        PlacementElt &e = pl[enf[k]];
+        const DefElement *d = Disposition::definition(e.id);
+        const int mw = d ? d->minW : 1, mh = d ? d->minH : 1;
+        // bords gauche/haut et droit/bas mis à l'échelle : les écarts entre éléments restent proportionnels
+        const int x0 = n.x + qRound((e0.x - a.x) * sx), x1 = n.x + qRound((e0.x + e0.w - a.x) * sx);
+        const int y0 = n.y + qRound((e0.y - a.y) * sy), y1 = n.y + qRound((e0.y + e0.h - a.y) * sy);
+        e.x = qBound(0, x0, Disposition::COLS - 1);
+        e.y = qBound(0, y0, Disposition::ROWS - 1);
+        e.w = qBound(qMin(mw, Disposition::COLS - e.x), x1 - x0, Disposition::COLS - e.x);
+        e.h = qBound(qMin(mh, Disposition::ROWS - e.y), y1 - y0, Disposition::ROWS - e.y);
+    }
+}
 
 void CalqueEdition::keyPressEvent(QKeyEvent *e)
 {
     QVector<PlacementElt> &pl = m_ed->placements();
     const int s = m_ed->choisi();
     if (s < 0 || s >= pl.size()) { QWidget::keyPressEvent(e); return; }
+    if (e->key() == Qt::Key_Delete) { m_ed->retirerChoisi(); return; }
+    prendreEnfants(s);
+    const PlacementElt avant = pl[s];
     PlacementElt &c = pl[s];
     using namespace Disposition;
     switch (e->key()) {
-    case Qt::Key_Delete: m_ed->retirerChoisi(); return;
     case Qt::Key_Left:  c.x = qMax(0, c.x - 1); break;
     case Qt::Key_Right: c.x = qMin(COLS - c.w, c.x + 1); break;
     case Qt::Key_Up:    c.y = qMax(0, c.y - 1); break;
     case Qt::Key_Down:  c.y = qMin(ROWS - c.h, c.y + 1); break;
-    default: QWidget::keyPressEvent(e); return;
+    default: QWidget::keyPressEvent(e); m_enfants.clear(); return;
     }
+    // le groupe ne sort pas de la page : un enfant au bord bloque le déplacement
+    bougerEnfants(avant, c);
+    m_enfants.clear(); m_enfantsAvant.clear();
     m_ed->modifie();
 }
 
@@ -266,10 +444,12 @@ EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
         g->addWidget(s, l, c * 2 + 1);
         connect(s, qOverload<int>(&QSpinBox::valueChanged), this, [this]{
             if (m_maj || m_sel < 0) return;
+            const PlacementElt avant = m_p[m_sel];
             PlacementElt &e = m_p[m_sel];
             using namespace Disposition;
             e.x = qBound(0, m_sx->value(), COLS - 1); e.y = qBound(0, m_sy->value(), ROWS - 1);
             e.w = qBound(1, m_sw->value(), COLS - e.x); e.h = qBound(1, m_sh->value(), ROWS - e.y);
+            m_calque->groupeUneFois(m_sel, avant);       // un cadre emmène ce qu'il contient
             modifie();
         });
     };
@@ -380,7 +560,8 @@ EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
 
 EditionPage::~EditionPage()
 {
-    if (m_calque) m_calque->deleteLater();
+    delete m_calque;                 // tout de suite : il ne doit plus se peindre avec une page d'édition détruite
+    m_calque = nullptr;
 }
 
 bool EditionPage::sombre() const { return m_modeCoul && m_modeCoul->currentIndex() == 1; }

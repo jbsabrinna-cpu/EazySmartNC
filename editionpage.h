@@ -11,6 +11,7 @@
 //  Un panneau sur le côté (déplaçable à gauche / à droite) : palette,
 //  position, options (texte, mode de cote, police), couleurs.
 // ═══════════════════════════════════════════════════════════════
+#include <QPointer>
 #include <QWidget>
 #include <QFrame>
 #include "disposition.h"
@@ -30,6 +31,7 @@ class CalqueEdition : public QWidget
     Q_OBJECT
 public:
     CalqueEdition(EditionPage *ed, GrilleElements *grille);
+    void groupeUneFois(int cadre, const PlacementElt &avant);   // après un changement au chiffre près
 protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *e) override;
@@ -39,6 +41,20 @@ protected:
 private:
     int poignee(const QRect &r, const QPoint &p) const;
     int elementSous(const QPoint &pos) const;
+    void prendreEnfants(int cadre);          // éléments entièrement dans le cadre (ils le suivent)
+    void bougerEnfants(const PlacementElt &cadreAvant, const PlacementElt &cadreApres);
+    QVector<int> m_enfants;
+    QVector<PlacementElt> m_enfantsAvant;
+    // Bordure commune : les éléments de chaque côté de la limite tirée bougent ensemble
+    struct Membre { int idx; PlacementElt av; bool cote; QVector<int> enf; QVector<PlacementElt> enfAv; };
+    struct Lien { bool actif = false; int ligne = 0; QVector<Membre> m; };
+    Lien m_lienX, m_lienY;
+    bool estLibre(int i) const;              // pas posé dans un cadre
+    void prendreLien(int s, bool horiz, int ligne);
+    int bornerLien(const Lien &l, bool horiz, int v) const;
+    void appliquerLien(const Lien &l, bool horiz, int v);
+    static void echelle(QVector<PlacementElt> &pl, const QVector<int> &enf, const QVector<PlacementElt> &enfAv,
+                        const PlacementElt &a, const PlacementElt &n);
     EditionPage *m_ed;
     GrilleElements *m_grille;
     int m_mode = 0;                          // 0 rien, -1 déplacer, sinon bits g d h b
@@ -76,7 +92,7 @@ private:
     void finir(bool enregistrer);
 
     ExecutionPage *m_page;
-    CalqueEdition *m_calque = nullptr;
+    QPointer<CalqueEdition> m_calque;
     QVector<PlacementElt> m_p;
     int m_sel = -1;
     bool m_aDroite = true, m_maj = false;
