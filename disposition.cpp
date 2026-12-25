@@ -501,6 +501,14 @@ bool Disposition::pupitreVcpCnc12(const QString &page, QVector<PlacementElt> &p,
     for (const PlacementElt &e : p) deja.insert(e.id);
     int lignes = 0, colonnes = 0;
     for (const auto &b : boutons) { lignes = qMax(lignes, std::get<0>(b)); colonnes = qMax(colonnes, std::get<1>(b)); }
+    // 25/12/2026 : le RESET de CNC12 n'est pas dans la grille du VCP (panneau à
+    // part sur l'écran de CNC12) : on l'ajoute sur une ligne en dessous, en double largeur
+    bool resetDansPeau = false;
+    for (const auto &b : boutons) if (std::get<2>(b) == "reset") resetDansPeau = true;
+    if (!resetDansPeau && !deja.contains("vcp:reset")) {
+        ++lignes;
+        boutons.append({ lignes, 1, QStringLiteral("reset") });
+    }
     // cadre + titre, puis la grille du VCP dans la place qui reste
     PlacementElt c; c.id = QString("cadre:%1").arg(prochainNumero(p, "cadre"));
     c.x = z.x(); c.y = z.y(); c.w = z.width(); c.h = z.height(); c.options = "vcp_import=1";
@@ -520,6 +528,7 @@ bool Disposition::pupitreVcpCnc12(const QString &page, QVector<PlacementElt> &p,
         deja.insert(id);
         PlacementElt e; e.id = id; e.options = "vcp_import=1";
         e.x = x0 + (std::get<1>(b) - 1) * cw; e.y = y0 + (std::get<0>(b) - 1) * ch; e.w = cw; e.h = ch;
+        if (id == "vcp:reset" && !resetDansPeau) e.w = qMin(2, colonnes) * cw;
         p << e; ++poses;
     }
     if (raison) *raison = QString::fromUtf8("%1 boutons du VCP de CNC12 posés%2.").arg(poses)
