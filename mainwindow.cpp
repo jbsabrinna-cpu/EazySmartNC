@@ -728,12 +728,14 @@ MainWindow::MainWindow(QWidget *parent)
             if (code == VcpEvent::CYCLE_START && m_currentPage == 3) {
                 // 25/12/2026 : sur la page MDI, Départ cycle = « Exécuter ligne » du
                 // programme MDI (comme le ▶ départ de la page MDI) : il ne lance
-                // jamais le programme chargé ; il reprend seulement un arrêt avance
+                // jamais le programme chargé. Programme en arrêt avance : il ne
+                // le reprend pas d'ici, il bascule sur Exécution (cas ci-dessous)
                 if (!appui) return;
-                CrashHandler::journal("Depart cycle (bouton Centroid) sur la page MDI : ligne MDI");
-                if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) { vcp->cycleStart(); return; }
-                if (m_mdi) m_mdi->executerLigne();
-                return;
+                if (!(bridge && bridge->isLoaded() && bridge->programmeEnCours())) {
+                    CrashHandler::journal("Depart cycle (bouton Centroid) sur la page MDI : ligne MDI");
+                    if (m_mdi) m_mdi->executerLigne();
+                    return;
+                }
             }
             if (code == VcpEvent::CYCLE_START) {
                 if (!appui) return;
@@ -2015,7 +2017,12 @@ void MainWindow::setupVcp()
     // Il ne lance JAMAIS le programme chargé dans CNC12 ; il reprend
     // seulement un mouvement en cours arrêté par HOLD.
     connect(ui->btnMdiCycleStart, &QToolButton::clicked, this, [this](){
-        if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) { vcp->cycleStart(); return; }
+        // programme en arrêt avance : on le reprend depuis la page Exécution
+        if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
+            switchPage(2);
+            ajouterMessageCnc(QString::fromUtf8("EazyNC : un programme est en cours (arrêt avance) — reprends-le ici avec Départ"));
+            return;
+        }
         if (m_mdi) m_mdi->executerLigne();
     });
     connect(ui->btnMdiCycleStop,  &QToolButton::clicked, this, [this](){ vcp->cycleStop(); });
