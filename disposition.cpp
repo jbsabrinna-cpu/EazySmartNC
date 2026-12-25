@@ -28,6 +28,7 @@ const QVector<DefElement> &Disposition::elementsExecution()
         {"messages",    QString::fromUtf8("Messages CNC12"),      6, 2, true },
         {"avancement",  QString::fromUtf8("Avancement"),          6, 3, false},
         {"vue3d",       QString::fromUtf8("Vue 3D"),              8, 8, false},
+        {"dromanuel",   QString::fromUtf8("DRO manuel (gros)"),   6, 6, false},
     };
     return l;
 }

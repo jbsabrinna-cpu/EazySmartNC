@@ -31,6 +31,8 @@
 #include <QTimer>
 #include <QDateTime>
 #include <cmath>
+#include <QPainter>
+#include <QPainterPath>
 #include <QDebug>
 
 // ── Couleurs du site ────────────────────────────────────────────
@@ -69,6 +71,55 @@ static QString duree(qint64 s)
     if (s < 0) s = 0;
     return QString::asprintf("%d:%02d:%02d", int(s / 3600), int(s / 60 % 60), int(s % 60));
 }
+
+// ── Élément « DRO manuel » : les gros DRO de la page Mode manuel ──
+// Dessiné (pas de QLabel) : les chiffres grandissent avec le cadre.
+// Lecture seule : l'origine se prend dans le Mode manuel.
+class DroManuelWidget : public QWidget
+{
+public:
+    explicit DroManuelWidget(QWidget *parent = nullptr) : QWidget(parent) {}
+    void setValeurs(const double v[3])
+    {
+        bool change = false;
+        for (int a = 0; a < 3; ++a) if (m_v[a] != v[a]) { m_v[a] = v[a]; change = true; }
+        if (change) update();
+    }
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing);
+        const char *noms[3] = {"X", "Y", "Z"};
+        const double esp = 6, h = (height() - 2 * esp) / 3.0;
+        for (int a = 0; a < 3; ++a) {
+            const QRectF r(1, a * (h + esp) + 1, width() - 2, h - 2);
+            p.setPen(QPen(QColor("#3E6E9E"), 2));
+            p.setBrush(QColor("#E3EEFA"));
+            p.drawRoundedRect(r, 7, 7);
+            const double lb = qMin(92.0, r.width() * 0.22);
+            QPainterPath bloc;
+            bloc.addRoundedRect(QRectF(r.left(), r.top(), lb + 7, r.height()), 7, 7);
+            QPainterPath coupe; coupe.addRect(QRectF(r.left() + lb, r.top(), 7, r.height()));
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor("#2F5C8A"));
+            p.drawPath(bloc.subtracted(coupe));
+            QFont f("Consolas"); f.setStyleHint(QFont::Monospace); f.setBold(true);
+            f.setPixelSize(int(qMax(10.0, qMin(r.height() * 0.55, lb * 0.6))));
+            p.setFont(f); p.setPen(Qt::white);
+            p.drawText(QRectF(r.left(), r.top(), lb, r.height()), Qt::AlignCenter, noms[a]);
+            const QString val = QString::asprintf("%+.3f", m_v[a]);
+            const QRectF rv(r.left() + lb + 6, r.top(), r.width() - lb - 16, r.height());
+            int px = int(r.height() * 0.62);
+            f.setPixelSize(qMax(10, px));
+            while (px > 10 && QFontMetricsF(f).horizontalAdvance(val) > rv.width()) { px -= 2; f.setPixelSize(px); }
+            p.setFont(f); p.setPen(QColor("#13263A"));
+            p.drawText(rv, Qt::AlignRight | Qt::AlignVCenter, val);
+        }
+    }
+private:
+    double m_v[3] = {0, 0, 0};
+};
 
 // ═══════════════════════════════════════════════════════════════
 ExecutionPage::ExecutionPage(QWidget *parent) : QWidget(parent)
@@ -398,6 +449,8 @@ void ExecutionPage::construire()
         qDebug() << "[EXEC] vue 3D prete";
     });
     m_grille->ajouter("vue3d", v3);
+    m_droManuel = new DroManuelWidget;
+    m_grille->ajouter("dromanuel", m_droManuel);
     rechargerDisposition();
 
     m_seg[m_modePos]->setChecked(true);
@@ -871,6 +924,7 @@ void ExecutionPage::majPositions()
     m_titrePos->setText(QString::fromUtf8(t[m_modePos]));
     for (int i = 0; i < 3; ++i) m_seg[i]->setChecked(i == m_modePos);
     for (int a = 0; a < 3; ++a) m_ax[a]->setText(fmt(m_val[m_modePos][a]));
+    if (m_droManuel) static_cast<DroManuelWidget *>(m_droManuel)->setValeurs(m_val[1]);   // toujours la position pièce
 }
 
 void ExecutionPage::updateSpindle(int rpm, int spindleOvr)

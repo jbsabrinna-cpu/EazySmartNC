@@ -130,6 +130,7 @@ private:
     QLabel *m_lblPct = nullptr, *m_lblTemps = nullptr;
     // Vue 3D
     GrilleElements *m_grille = nullptr;
+    QWidget *m_droManuel = nullptr;                       // élément « DRO manuel » (gros DRO pièce)
     QVector<BoutonVcp *> m_vcp;                           // boutons VCP de Centroid posés sur la page
     Sim3DWidget *m_sim = nullptr;
     QPushButton *m_chMat = nullptr, *m_chOutil = nullptr, *m_chParc = nullptr;
