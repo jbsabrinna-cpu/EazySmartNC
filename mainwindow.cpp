@@ -3134,26 +3134,41 @@ bool MainWindow::departApresStop()
 {
     if (!m_stopPause) return false;
     if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours()) { m_stopPause = false; return false; }
-    if (!m_brocheAvantStop) {
-        m_stopPause = false;
-        vcp->cycleStart();
-        majReprise();
-        return true;
-    }
-    // la broche d'abord, puis le départ quand elle a eu le temps de prendre sa vitesse
-    vcp->spindleStart();
-    ajouterMessageCnc(QString::fromUtf8("EazyNC : broche remise en route — départ dans 3 s"));
-    qDebug() << "[REPRISE] depart apres stop : broche en route, depart dans 3 s";
-    QTimer::singleShot(3000, this, [this]{
-        if (!m_stopPause || !bridge || !bridge->isLoaded() || !bridge->programmeEnCours()) return;
-        if (!bridge->voyant(1073)) {
-            alerte(QString::fromUtf8("La broche ne tourne pas — départ annulé. Remets la broche en route puis Départ cycle"));
-            return;
+    if (m_departAttente) return true;                        // déjà demandé : on attend la broche
+    m_departAttente = true;
+    // PLC Acorn : pendant l'arrêt avance la broche est coupée ; notre stop broche
+    // pose SpindlePause_M, que seul un appui sur Broche marche efface. Broche
+    // marche en mode AUTO ne démarre que si M3 / M4 est actif dans le programme.
+    // On démarre la broche, on attend qu'elle tourne (voyant 1073) puis le temps
+    // qu'elle prenne sa vitesse, et seulement après : Départ cycle.
+    const bool auto_ = bridge->voyant(1058);
+    if (auto_ || m_brocheAvantStop) vcp->spindleStart();
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : broche remise en route — départ quand elle est à vitesse"));
+    qDebug() << "[REPRISE] depart apres stop : broche marche (auto" << auto_ << ", avant" << m_brocheAvantStop << ")";
+    auto *t = new QTimer(this);
+    auto *depuis = new QElapsedTimer;
+    auto *tourne = new qint64(-1);                           // heure où la broche s'est mise à tourner
+    depuis->start();
+    t->setInterval(100);
+    connect(t, &QTimer::timeout, this, [this, t, depuis, tourne]{
+        auto fin = [this, t, depuis, tourne]{ m_departAttente = false; t->stop(); t->deleteLater(); delete depuis; delete tourne; };
+        if (!m_stopPause || !bridge || !bridge->isLoaded() || !bridge->programmeEnCours()) { fin(); return; }
+        const bool broche = bridge->voyant(1073);
+        if (broche && *tourne < 0) *tourne = depuis->elapsed();
+        if (*tourne >= 0) {
+            if (depuis->elapsed() - *tourne < 3000) return;   // le temps de prendre sa vitesse
+            qDebug() << "[REPRISE] broche en route depuis 3 s -> Depart cycle";
+        } else {
+            if (depuis->elapsed() < 2000) return;
+            // pas de M3 / M4 actif à cet endroit du programme : rien à attendre
+            qDebug() << "[REPRISE] broche non commandee a cet endroit -> Depart cycle";
         }
         m_stopPause = false;
         vcp->cycleStart();
         majReprise();
+        fin();
     });
+    t->start();
     return true;
 }
 
