@@ -20,45 +20,106 @@
 //  Pour ajouter un élément : une ligne ici, puis
 //  m_grille->ajouter("<id>", widget) dans ExecutionPage::construire().
 // ═══════════════════════════════════════════════════════════════
-const QVector<DefElement> &Disposition::elementsExecution()
+static QVector<DefElement> &tousElements()
 {
-    auto d = [](const char *id, const char *nom, int mw, int mh, bool obl = false, const char *opt = "") {
+    auto d = [](const char *id, const char *nom, int mw, int mh, bool obl = false, const char *opt = "", const char *pages = "execution") {
         DefElement e; e.id = id; e.nom = QString::fromUtf8(nom); e.minW = mw; e.minH = mh;
-        e.obligatoire = obl; e.optionsDefaut = opt; return e;
+        e.obligatoire = obl; e.optionsDefaut = opt; e.pages = pages; return e;
     };
     static QVector<DefElement> l;
     if (l.isEmpty()) {
+        // ── Exécution ──
         l << d("dro_x", "Cote X", 4, 2) << d("dro_y", "Cote Y", 4, 2) << d("dro_z", "Cote Z", 4, 2)
           << d("titre_pos", "Titre position (machine / pièce / reste)", 4, 1)
           << d("bascule_pos", "Bascule Machine / Pièce / Reste", 6, 2)
           << d("outil_nom", "Outil (numéro et nom)", 4, 1)
-          << d("avance", "Avance F + override", 4, 1)
-          << d("barre_f", "Barre override avance", 2, 1)
-          << d("vitesse", "Vitesse broche S + override", 4, 1)
-          << d("barre_s", "Barre override broche", 2, 1)
+          << d("avance", "Avance F + override", 4, 1, false, "", "execution,manuel,mdi")
+          << d("barre_f", "Barre override avance", 2, 1, false, "", "execution,manuel,mdi")
+          << d("vitesse", "Vitesse broche S + override", 4, 1, false, "", "execution,manuel,mdi")
+          << d("barre_s", "Barre override broche", 2, 1, false, "", "execution,manuel,mdi")
           << d("btn_depart", "Bouton Départ cycle", 2, 2)
-          << d("btn_arret", "Bouton Arrêt avance", 2, 2, true)
-          << d("btn_stop", "Bouton Stop", 2, 2, true)
-          << d("btn_reset", "Bouton Reset", 2, 1)
+          << d("btn_arret", "Bouton Arrêt avance (stop)", 2, 2, true, "", "execution,manuel,mdi")
+          << d("btn_stop", "Bouton Stop (arrêt interne)", 2, 2, true, "", "execution,manuel,mdi")
+          << d("btn_reset", "Bouton Reset", 2, 1, false, "", "execution,manuel,mdi")
           << d("onglets_prog", "Onglets Blocs / G-code", 6, 2)
           << d("nom_prog", "Nom du programme", 4, 1)
           << d("liste_prog", "Liste du programme", 8, 6)
           << d("sommaire", "Sommaire", 5, 4)
-          << d("message", "Message CNC12", 6, 1, true)
+          << d("message", "Message CNC12", 6, 1, true, "", "execution,manuel")
           << d("alerte", "Alerte « programme pas dans CNC12 »", 6, 2)
           << d("pourcent", "Avancement en %", 2, 1)
           << d("barre_prog", "Barre d'avancement", 3, 1)
           << d("temps", "Temps écoulé / restant", 6, 1)
-          << d("vue3d", "Vue 3D", 8, 8);
-        DefElement et = d("etiquette", "Étiquette (texte libre)", 2, 1, false, "texte=TITRE");
+          << d("vue3d", "Vue 3D", 8, 8, false, "", "execution,manuel");
+        // ── Mode manuel et MDI ──
+        l << d("dro_origine_x", "Cote X + bouton origine", 6, 2, false, "", "manuel,mdi")
+          << d("dro_origine_y", "Cote Y + bouton origine", 6, 2, false, "", "manuel,mdi")
+          << d("dro_origine_z", "Cote Z + bouton origine", 6, 2, false, "", "manuel,mdi")
+          << d("origine_active", "Origine active (G54…)", 2, 1, false, "", "manuel")
+          << d("titre_manuel", "Titre « Position pièce »", 4, 1, false, "", "manuel,mdi")
+          << d("info_prog", "Programme chargé", 6, 1, false, "", "manuel")
+          << d("info_outil", "Outil", 6, 1, false, "", "manuel,mdi")
+          << d("codes_g", "Codes G actifs", 6, 1, false, "", "manuel")
+          << d("messages", "Historique des messages", 6, 3, false, "", "manuel")
+          << d("reste", "Reste à parcourir (X Y Z)", 6, 4, false, "", "manuel")
+          << d("machine", "Cotes machine (X Y Z)", 6, 4, false, "", "manuel")
+          << d("zone_imd", "Origines / palpage / IMD", 14, 12, false, "", "manuel")
+          << d("journal_mdi", "Journal MDI (lignes envoyées)", 6, 4, false, "", "mdi")
+          << d("editeur_mdi", "Programme MDI", 16, 10, true, "", "mdi")
+          // pupitre (les mêmes boutons sur Manuel et MDI)
+          << d("jauge_s", "Broche : jauge override", 4, 1, false, "", "manuel,mdi")
+          << d("br_m3", "Broche M3", 2, 2, false, "", "manuel,mdi")
+          << d("br_m4", "Broche M4", 2, 2, false, "", "manuel,mdi")
+          << d("br_auto", "Broche AUTO / MAN", 2, 2, false, "", "manuel,mdi")
+          << d("br_moins", "Broche −", 2, 2, false, "", "manuel,mdi")
+          << d("br_pct", "Broche %", 2, 2, false, "", "manuel,mdi")
+          << d("br_plus", "Broche +", 2, 2, false, "", "manuel,mdi")
+          << d("br_marche", "Broche marche", 2, 2, false, "", "manuel,mdi")
+          << d("br_arret", "Broche arrêt", 2, 2, false, "", "manuel,mdi")
+          << d("jog_xp", "Jog X+", 2, 2, false, "", "manuel,mdi")
+          << d("jog_xm", "Jog X−", 2, 2, false, "", "manuel,mdi")
+          << d("jog_yp", "Jog Y+", 2, 2, false, "", "manuel,mdi")
+          << d("jog_ym", "Jog Y−", 2, 2, false, "", "manuel,mdi")
+          << d("jog_zp", "Jog Z+", 2, 2, false, "", "manuel,mdi")
+          << d("jog_zm", "Jog Z−", 2, 2, false, "", "manuel,mdi")
+          << d("jog_lent", "Jog lent / rapide (tortue / lièvre)", 2, 2, false, "", "manuel,mdi")
+          << d("jog_x1", "Jog ×1", 2, 2, false, "", "manuel,mdi")
+          << d("jog_x10", "Jog ×10", 2, 2, false, "", "manuel,mdi")
+          << d("jog_x100", "Jog ×100", 2, 2, false, "", "manuel,mdi")
+          << d("jog_inc", "Jog INC | CONT", 4, 2, false, "", "manuel,mdi")
+          << d("jog_mpg", "Manivelle (MPG)", 2, 2, false, "", "manuel,mdi")
+          << d("jauge_f", "Avance : jauge override", 4, 1, false, "", "manuel,mdi")
+          << d("av_moins", "Avance −", 2, 2, false, "", "manuel,mdi")
+          << d("av_pct", "Avance %", 2, 2, false, "", "manuel,mdi")
+          << d("av_plus", "Avance +", 2, 2, false, "", "manuel,mdi")
+          << d("btn_pom", "POM (points de référence)", 4, 2, false, "", "manuel,mdi");
+        DefElement et = d("etiquette", "Étiquette (texte libre)", 2, 1, false, "texte=TITRE", "");
         et.multiple = true;
-        DefElement ca = d("cadre", "Cadre (fond)", 2, 2);
+        DefElement ca = d("cadre", "Cadre (fond)", 2, 2, false, "", "");
         ca.multiple = true; ca.fond = true; ca.superpose = true;
         l << et << ca;
         // l'alerte se pose sur la liste ; on pose librement des boutons sur la vue 3D
         for (DefElement &x : l) if (x.id == "alerte" || x.id == "vue3d") x.superpose = true;
     }
     return l;
+}
+
+const QVector<DefElement> &Disposition::elements(const QString &page)
+{
+    static QHash<QString, QVector<DefElement>> parPage;
+    auto it = parPage.find(page);
+    if (it != parPage.end()) return *it;
+    QVector<DefElement> r;
+    for (const DefElement &e : tousElements())
+        if (e.pages.isEmpty() || e.pages.split(',').contains(page)) r << e;
+    return *parPage.insert(page, r);
+}
+
+QString Disposition::nomPage(const QString &page)
+{
+    if (page == "manuel") return QString::fromUtf8("Mode manuel");
+    if (page == "mdi") return QString::fromUtf8("MDI");
+    return QString::fromUtf8("Exécution");
 }
 
 QString Disposition::base(const QString &id)
@@ -81,7 +142,7 @@ QString Disposition::nouvelId(const QString &b, const QVector<PlacementElt> &p)
 const DefElement *Disposition::definition(const QString &id)
 {
     const QString b = base(id);
-    for (const DefElement &d : elementsExecution()) if (d.id == b) return &d;
+    for (const DefElement &d : tousElements()) if (d.id == b) return &d;
     if (estVcp(id)) {
         static QHash<QString, DefElement> vcp;
         if (!vcp.contains(id)) {
@@ -100,8 +161,12 @@ const DefElement *Disposition::definition(const QString &id)
 
 // Disposition d'origine : celle de Jb (trois colonnes), faite d'éléments séparés.
 // Grille 96 × 64 ; les cadres sont posés d'abord (derrière).
-QVector<PlacementElt> Disposition::defautExecution()
+static QVector<PlacementElt> defautManuelMdi(bool mdi);
+
+QVector<PlacementElt> Disposition::defaut(const QString &page)
 {
+    if (page == "manuel") return defautManuelMdi(false);
+    if (page == "mdi") return defautManuelMdi(true);
     auto p = [](const char *id, int x, int y, int w, int h, const char *opt = "") {
         PlacementElt e; e.id = QString::fromLatin1(id); e.x = x; e.y = y; e.w = w; e.h = h;
         e.options = QString::fromUtf8(opt); return e;
@@ -140,6 +205,86 @@ QVector<PlacementElt> Disposition::defautExecution()
         // vue 3D
         p("vue3d",       38,  0, 58, 64),
     };
+}
+
+// Disposition d'origine des pages Mode manuel et MDI : celle d'avant (25/12/2026),
+// faite d'éléments séparés. Le pupitre (broche, déplacement, avance, cycle) est
+// à droite sur les deux pages : ce sont les mêmes boutons.
+static QVector<PlacementElt> defautManuelMdi(bool mdi)
+{
+    auto p = [](const char *id, int x, int y, int w, int h, const char *opt = "") {
+        PlacementElt e; e.id = QString::fromLatin1(id); e.x = x; e.y = y; e.w = w; e.h = h;
+        e.options = QString::fromUtf8(opt); return e;
+    };
+    // cadres et titres aux couleurs du thème (comme l'ancienne page), clair / sombre
+    auto cadre = [&](const char *id, int x, int y, int w, int h) {
+        PlacementElt e = p(id, x, y, w, h);
+        e.cadre[0] = "#B7C2CC"; e.fond[0] = "#F4F6F8";
+        e.cadre[1] = "#3A4651"; e.fond[1] = "#232B32";
+        return e;
+    };
+    auto titre = [&](const char *id, int x, int y, int w, int h, const char *texte) {
+        PlacementElt e = p(id, x, y, w, h, texte); e.texte[0] = "#5B6B7A"; e.texte[1] = "#8C9AA7"; return e;
+    };
+    QVector<PlacementElt> r;
+    // ── Pupitre (x 74 à 95) ──
+    r << cadre("cadre:11", 74, 0, 22, 16) << cadre("cadre:12", 74, 16, 22, 25)
+      << cadre("cadre:13", 74, 41, 22, 9) << cadre("cadre:14", 74, 50, 22, 14);
+    r << titre("etiquette:11", 75, 0, 12, 2, "texte=Broche")
+      << p("jauge_s", 75, 2, 20, 2)
+      << p("br_m3", 75, 4, 6, 3) << p("br_m4", 82, 4, 6, 3) << p("br_auto", 89, 4, 6, 3)
+      << p("br_moins", 75, 8, 6, 3) << p("br_pct", 82, 8, 6, 3) << p("br_plus", 89, 8, 6, 3)
+      << p("br_marche", 75, 12, 13, 3) << p("br_arret", 89, 12, 6, 3);
+    r << titre("etiquette:12", 75, 16, 12, 2, "texte=Déplacement")
+      << p("jog_yp", 80, 18, 5, 5) << p("jog_zp", 90, 18, 5, 5)
+      << p("jog_xm", 75, 23, 5, 5) << p("jog_lent", 80, 23, 5, 5) << p("jog_xp", 85, 23, 5, 5)
+      << p("jog_ym", 80, 28, 5, 5) << p("jog_zm", 90, 28, 5, 5)
+      << p("jog_x1", 75, 34, 5, 3) << p("jog_x10", 80, 34, 5, 3) << p("jog_x100", 85, 34, 10, 3)
+      << p("jog_inc", 75, 38, 10, 3) << p("jog_mpg", 85, 38, 10, 3);
+    r << titre("etiquette:13", 75, 41, 12, 2, "texte=Avance")
+      << p("jauge_f", 75, 43, 20, 2)
+      << p("av_moins", 75, 46, 6, 3) << p("av_pct", 82, 46, 6, 3) << p("av_plus", 89, 46, 6, 3);
+    r << titre("etiquette:14", 75, 50, 12, 2, "texte=Cycle")
+      << p("btn_arret", 75, 52, 20, 4)
+      << p("btn_stop", 75, 56, 10, 3) << p("btn_reset", 85, 56, 10, 3)
+      << p("btn_pom", 75, 60, 20, 3);
+    if (!mdi) {
+        // ── Position pièce, gros chiffres (x 0 à 37) ──
+        r << p("origine_active", 1, 0, 5, 2) << p("titre_manuel", 6, 0, 31, 2, "align=d")
+          << p("dro_origine_x", 0, 2, 38, 8) << p("dro_origine_y", 0, 10, 38, 8) << p("dro_origine_z", 0, 18, 38, 8);
+        // reste + machine, vue 3D
+        r << cadre("cadre:1", 0, 27, 38, 9)
+          << p("reste", 1, 28, 18, 7) << p("machine", 19, 28, 18, 7)
+          << cadre("cadre:2", 0, 36, 38, 28) << p("vue3d", 1, 37, 36, 26);
+        // infos (x 38 à 73)
+        r << cadre("cadre:3", 38, 0, 36, 17)
+          << p("info_prog", 39, 1, 34, 2) << p("info_outil", 39, 3, 34, 2)
+          << p("vitesse", 39, 5, 34, 3) << p("barre_s", 39, 8, 34, 1)
+          << p("avance", 39, 10, 34, 3) << p("barre_f", 39, 13, 34, 1)
+          << p("codes_g", 39, 14, 34, 2);
+        r << cadre("cadre:4", 38, 17, 36, 13)
+          << titre("etiquette:1", 39, 17, 20, 2, "texte=Messages CNC12")
+          << p("messages", 39, 19, 34, 7) << p("message", 39, 26, 34, 3);
+        r << p("zone_imd", 38, 30, 36, 34);
+    } else {
+        // ── colonne gauche (x 0 à 16) ──
+        r << p("titre_manuel", 0, 0, 17, 2)
+          << p("dro_origine_x", 0, 2, 17, 5) << p("dro_origine_y", 0, 7, 17, 5) << p("dro_origine_z", 0, 12, 17, 5);
+        r << cadre("cadre:1", 0, 17, 17, 13)
+          << p("info_outil", 1, 18, 15, 2)
+          << p("vitesse", 1, 20, 15, 3) << p("barre_s", 1, 23, 15, 1)
+          << p("avance", 1, 25, 15, 3) << p("barre_f", 1, 28, 15, 1);
+        r << cadre("cadre:2", 0, 30, 17, 34)
+          << titre("etiquette:1", 1, 30, 15, 2, "texte=Journal (lignes envoyées)")
+          << p("journal_mdi", 1, 32, 15, 31);
+        // ── programme MDI au centre ──
+        r << p("editeur_mdi", 17, 0, 57, 64);
+    }
+    // cadres d'abord (derrière)
+    std::stable_sort(r.begin(), r.end(), [](const PlacementElt &a, const PlacementElt &b) {
+        return a.id.startsWith("cadre:") && !b.id.startsWith("cadre:");
+    });
+    return r;
 }
 
 bool Disposition::estVcp(const QString &id) { return id.startsWith(QLatin1String("vcp:")); }
@@ -185,12 +330,12 @@ QVector<PlacementElt> Disposition::charger(const QString &page, bool *verrou)
     }
     if (r.isEmpty()) {
         if (verrou) *verrou = true;
-        return page == "execution" ? defautExecution() : r;
+        return defaut(page);
     }
     // Les éléments obligatoires sont toujours là
-    if (page == "execution") {
-        const QVector<PlacementElt> def = defautExecution();
-        for (const DefElement &d : elementsExecution()) {
+    {
+        const QVector<PlacementElt> def = defaut(page);
+        for (const DefElement &d : elements(page)) {
             if (!d.obligatoire) continue;
             bool la = false;
             for (const PlacementElt &e : r) la |= e.id == d.id;

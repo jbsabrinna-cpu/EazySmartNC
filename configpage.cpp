@@ -213,19 +213,22 @@ void ConfigPage::majSoftkeys()
         break;
     case RDisposition: {
         bool v = true;
-        Disposition::charger("execution", &v);
-        if (!v) setSk(0, U("Modifier la page\nExécution"), [this]{ emit modifierPageExecution(); });
+        const QString pg = pageDisp();
+        Disposition::charger(pg, &v);
+        if (!v) setSk(0, U("Modifier la page\n") + Disposition::nomPage(pg), [this]{ emit modifierPage(pageDisp()); });
         setSk(3, U("Disposition\nd'origine"), [this]{
+            const QString p = pageDisp();
             if (QMessageBox::question(this, U("Disposition"),
-                    U("Remettre la disposition d'origine de la page Exécution ?")) != QMessageBox::Yes) return;
-            Disposition::effacer("execution");
+                    U("Remettre la disposition d'origine de la page %1 ?").arg(Disposition::nomPage(p))) != QMessageBox::Yes) return;
+            Disposition::effacer(p);
             majDisposition();
             emit dispositionChangee();
         });
         setSk(5, v ? U("Déverrouiller") : U("Verrouiller"), [this]{
             bool vv = true;
-            const QVector<PlacementElt> p = Disposition::charger("execution", &vv);
-            Disposition::enregistrer("execution", p, !vv);
+            const QString p = pageDisp();
+            const QVector<PlacementElt> pl = Disposition::charger(p, &vv);
+            Disposition::enregistrer(p, pl, !vv);
             majDisposition();
         });
         break;
@@ -1040,6 +1043,7 @@ void ConfigPage::appliquerTheme()
         "QWidget#transparent,QTabWidget QStackedWidget{background:transparent;}"
         "QWidget#menuConfig,QWidget#panneau{background:%2;border:1px solid %3;border-radius:8px;}"
         "QLabel{color:%4;background:transparent;font-size:10pt;}"
+        "QMessageBox{background:%2;}"                    // questions (avant : texte clair sur fond clair)
         "QLabel#titreMenu{font-size:13pt;font-weight:bold;padding:4px 2px 8px 2px;}"
         "QLabel#titre{font-size:14pt;font-weight:bold;}"
         "QLabel#sousTitre{font-size:11pt;font-weight:bold;}"
@@ -1052,6 +1056,8 @@ void ConfigPage::appliquerTheme()
         "QTabBar{background:transparent;}"
         "QDoubleSpinBox,QComboBox,QLineEdit{background:%12;color:%13;border:1px solid %3;border-radius:4px;padding:4px 6px;font-size:10pt;}"
         "QDoubleSpinBox:disabled,QComboBox:disabled{color:%5;}"
+        // liste déroulante des QComboBox : mêmes couleurs que le champ (avant : blanc sur blanc)
+        "QComboBox QAbstractItemView{background:%12;color:%13;border:1px solid %3;selection-background-color:%6;selection-color:%7;outline:none;}"
         "QListWidget{background:%12;color:%13;border:1px solid %3;border-radius:4px;font-size:10pt;}"
         "QListWidget::item{padding:8px 6px;}"
         "QListWidget::item:selected{background:%8;color:%9;}"
@@ -1076,27 +1082,44 @@ QWidget *ConfigPage::construireDisposition()
     auto *v = new QVBoxLayout(w);
     v->setContentsMargins(16, 12, 16, 12);
     v->setSpacing(10);
-    v->addWidget(titre(U("Disposition de la page Exécution"),
-        U("Chaque morceau de la page (cotes, outil, avance, boutons, liste, vue 3D…) se déplace, s'étire "
-          "et change de couleur. On peut ajouter des étiquettes, des cadres et les boutons VCP de Centroid.")));
+    v->addWidget(titre(U("Disposition des pages"),
+        U("Chaque morceau des pages Exécution, Mode manuel et MDI (cotes, outil, avance, boutons, liste, vue 3D…) "
+          "se déplace, s'étire et change de couleur. On peut ajouter des étiquettes, des cadres et les boutons VCP de Centroid.")));
+    auto *h = new QHBoxLayout;
+    auto *lp = new QLabel(U("Page :"), w);
+    lp->setStyleSheet("font-weight:bold;");
+    m_cbPageDisp = new QComboBox(w);
+    for (const char *p : { "execution", "manuel", "mdi" })
+        m_cbPageDisp->addItem(Disposition::nomPage(QString::fromLatin1(p)), QString::fromLatin1(p));
+    m_cbPageDisp->setMinimumWidth(220);
+    connect(m_cbPageDisp, qOverload<int>(&QComboBox::currentIndexChanged), this, [this]{ majDisposition(); });
+    h->addWidget(lp); h->addWidget(m_cbPageDisp); h->addStretch(1);
+    v->addLayout(h);
     m_lblDisp = new QLabel(w);
     m_lblDisp->setObjectName("badge");
     v->addWidget(m_lblDisp, 0, Qt::AlignLeft);
-    v->addWidget(note(w, U("« Modifier la page Exécution » ouvre la vraie page en mode édition : on voit exactement le résultat. "
+    v->addWidget(note(w, U("« Modifier la page » ouvre la vraie page en mode édition : on voit exactement le résultat. "
                            "Un panneau sur le côté donne les éléments à ajouter, la taille, la police et les couleurs. "
                            "« Enregistrer » enregistre et verrouille ; « Annuler » revient à l'état d'avant.")));
-    v->addWidget(note(w, U("Obligatoires (sécurité) : Stop, Arrêt avance et Message CNC12. "
+    v->addWidget(note(w, U("Un cadre emmène ce qu'il contient ; tirer la limite entre deux cadres voisins agrandit l'un et réduit l'autre. "
+                           "Le pupitre (broche, jogs, avance, cycle) est le même sur Mode manuel et MDI : chaque page a sa propre place pour lui.")));
+    v->addWidget(note(w, U("Obligatoires (sécurité) : Stop et Arrêt avance sur chaque page, Message CNC12 sur Exécution et Mode manuel. "
                            "La disposition est enregistrée avec la machine active (machines/<machine>/disposition.json).")));
     v->addStretch(1);
     majDisposition();
     return w;
 }
 
+QString ConfigPage::pageDisp() const
+{
+    return m_cbPageDisp ? m_cbPageDisp->currentData().toString() : QStringLiteral("execution");
+}
+
 void ConfigPage::majDisposition()
 {
     if (!m_lblDisp) return;
     bool v = true;
-    Disposition::charger("execution", &v);
+    Disposition::charger(pageDisp(), &v);
     m_lblDisp->setText(v ? U("🔒 Verrouillée — « Déverrouiller » pour la modifier") : U("🔓 Modifiable"));
     if (m_rub == RDisposition) majSoftkeys();
 }

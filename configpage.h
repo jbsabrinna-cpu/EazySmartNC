@@ -52,7 +52,7 @@ signals:
     void machineChangee();           // machine active rechargée : redessiner les vues 3D
     void themeDemande(bool sombre);
     void dispositionChangee();       // disposition changée : la page Exécution se relit
-    void modifierPageExecution();    // ouvrir la page Exécution en mode édition
+    void modifierPage(const QString &page);   // ouvrir la page (execution, manuel, mdi) en mode édition
 
 private:
     // Aperçu 3D qui suit le formulaire avant « Enregistrer » (machine active, modèle simple)
@@ -69,6 +69,8 @@ private:
     QWidget *construireProgrammes();
     QWidget *construireDisposition();
     QLabel *m_lblDisp = nullptr;
+    QComboBox *m_cbPageDisp = nullptr;
+    QString pageDisp() const;
     void majDisposition();
     QWidget *titre(const QString &t, const QString &sousTitre = QString());
     void majSoftkeys();

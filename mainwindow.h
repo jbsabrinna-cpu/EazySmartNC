@@ -13,6 +13,7 @@
 #include <QPair>
 #include <QDateTime>
 #include <QElapsedTimer>
+class PageModulable;
 class QPushButton;
 class QFrame;
 #include "centroidbridgewrapper.h"
@@ -129,6 +130,7 @@ private:
     // ── Page Mode manuel (mise en page refaite en C++) ──────
     void construirePageManuel();
     void construirePageMdi();                  // MDI : même thème que le Mode manuel
+    void rechargerDispositions();              // Exécution, Manuel, MDI
     void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI
     void ajouterMessageCnc(const QString &msg);
     void majCouleursPupitre(bool forcer = false);
@@ -181,7 +183,11 @@ private:
     bool         m_pomRequise = false;         // CNC12 éteint / non référencé : POM à faire
     bool         m_pomLancee = false, m_pomVueEnCours = false, m_pomVuNonFaites = false;      // « Plus tard » : plus affiché jusqu'aux prochaines POM
     void majCadrePom(bool pomFaites);
-    QWidget     *m_colVcp = nullptr;           // pupitre (colonne droite du Mode manuel)
+    QWidget     *m_colVcp = nullptr;           // (ancien) pupitre en colonne
+    PageModulable *m_pageManuel = nullptr;     // pages Mode manuel / MDI en éléments (Configuration → Disposition)
+    PageModulable *m_pageMdi = nullptr;
+    QHash<QString, QWidget *> m_pupitre;       // éléments du pupitre, partagés Manuel / MDI
+    QStringList m_pupitreIds;
     QBoxLayout  *m_racineManuel = nullptr;
     QBoxLayout  *m_racineMdi = nullptr;
     QPushButton *m_btnPom = nullptr;           // POM (= RESET HOME CNC12)

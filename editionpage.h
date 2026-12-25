@@ -16,7 +16,6 @@
 #include <QFrame>
 #include "disposition.h"
 
-class ExecutionPage;
 class QListWidget;
 class QLineEdit;
 class QLabel;
@@ -67,7 +66,7 @@ class EditionPage : public QFrame
 {
     Q_OBJECT
 public:
-    explicit EditionPage(ExecutionPage *page);
+    explicit EditionPage(HoteDisposition *hote);
     ~EditionPage() override;
 
     QVector<PlacementElt> &placements() { return m_p; }
@@ -91,7 +90,8 @@ private:
     QString option(const QString &cle) const;
     void finir(bool enregistrer);
 
-    ExecutionPage *m_page;
+    HoteDisposition *m_hote;
+    QWidget *m_page;                         // la page (hôte)
     QPointer<CalqueEdition> m_calque;
     QVector<PlacementElt> m_p;
     int m_sel = -1;

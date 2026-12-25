@@ -36,7 +36,7 @@ class TexteElt;
 class EditionPage;
 class DroAxeElt;
 
-class ExecutionPage : public QWidget
+class ExecutionPage : public QWidget, public HoteDisposition
 {
     Q_OBJECT
 public:
@@ -81,8 +81,10 @@ public:
     void montrerMessages();
     // Disposition réglée dans Configuration (relue après « Enregistrer »)
     void rechargerDisposition();
-    void appliquerDisposition(const QVector<PlacementElt> &p);   // aussi pendant l'édition
-    GrilleElements *grille() const { return m_grille; }
+    void appliquerDisposition(const QVector<PlacementElt> &p) override;   // aussi pendant l'édition
+    GrilleElements *grille() const override { return m_grille; }
+    QWidget *hoteWidget() override { return this; }
+    QString nomPageDisposition() const override { return "execution"; }
     void entrerEdition();                                // mode édition sur la vraie page
     bool enEdition() const { return m_edition != nullptr; }
     void majVoyantsVcp(const std::function<bool(int)> &voyant);   // voyants des boutons VCP posés

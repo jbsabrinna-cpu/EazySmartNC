@@ -48,6 +48,7 @@ protected:
 // plus gros consommateurs. Seul le niveau le plus haut est compté.
 #include <QElapsedTimer>
 #include <QHash>
+#include <QPointer>
 #include <QTimer>
 #include <QWidget>
 #include <algorithm>
@@ -58,18 +59,21 @@ public:
     bool notify(QObject *o, QEvent *e) override
     {
         if (m_prof++ > 0) { const bool r = QApplication::notify(o, e); --m_prof; return r; }
+        // l'objet peut être détruit pendant l'événement (deleteLater…) : garde
+        const QPointer<QObject> garde(o);
+        const int type = int(e->type());
         QElapsedTimer c; c.start();
         const bool r = QApplication::notify(o, e);
         --m_prof;
         const qint64 us = c.nsecsElapsed() / 1000;
-        if (us > 2000) {                                  // on ne garde que ce qui dépasse 2 ms
+        if (us > 2000 && garde) {                         // on ne garde que ce qui dépasse 2 ms
             QString cle = QString::fromLatin1(o->metaObject()->className());
             if (!o->objectName().isEmpty()) cle += "#" + o->objectName();
             if (auto *tm = qobject_cast<QTimer *>(o)) cle += QString(" %1ms").arg(tm->interval());
             if (o->parent()) cle += QString(" dans ") + o->parent()->metaObject()->className();
             for (QObject *p = o->parent(); p; p = p->parent())
                 if (!p->objectName().isEmpty()) { cle += "#" + p->objectName(); break; }
-            cle += QString(" (evt %1)").arg(int(e->type()));
+            cle += QString(" (evt %1)").arg(type);
             Cumul &x = m_cumul[cle]; x.us += us; ++x.n; x.maxi = qMax(x.maxi, us);
         }
         if (!m_bilan.isValid()) m_bilan.start();

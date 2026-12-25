@@ -1,6 +1,5 @@
 #pragma execution_character_set("utf-8")
 #include "editionpage.h"
-#include "executionpage.h"
 #include "elementspage.h"
 #include "cataloguevcp.h"
 #include "theme.h"
@@ -384,9 +383,9 @@ void CalqueEdition::keyPressEvent(QKeyEvent *e)
 // ═══════════════════════════════════════════════════════════════
 //  Panneau
 // ═══════════════════════════════════════════════════════════════
-EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
+EditionPage::EditionPage(HoteDisposition *hote) : QFrame(hote->hoteWidget()), m_hote(hote), m_page(hote->hoteWidget())
 {
-    m_p = page->grille()->placements();
+    m_p = hote->grille()->placements();
     setObjectName("panneauEdition");
     setStyleSheet(
         "#panneauEdition{background:#232B32;border:2px solid #FF9A2E;border-radius:8px;}"
@@ -404,7 +403,7 @@ EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
     v->setSpacing(5);
 
     auto *ht = new QHBoxLayout;
-    auto *lt = new QLabel(QString::fromUtf8("Modifier la page"), this); lt->setObjectName("titreEd");
+    auto *lt = new QLabel(QString::fromUtf8("Modifier la page ") + Disposition::nomPage(m_hote->nomPageDisposition()), this); lt->setObjectName("titreEd");
     ht->addWidget(lt, 1);
     m_bCote = new QPushButton(QString::fromUtf8("◀ ▶"), this);
     m_bCote->setToolTip(QString::fromUtf8("Mettre ce panneau de l'autre côté"));
@@ -543,7 +542,7 @@ EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
     bEn->setToolTip(QString::fromUtf8("Enregistrer et verrouiller la disposition"));
     for (auto *b : {bOr, bAn, bEn}) { b->setFocusPolicy(Qt::NoFocus); hf->addWidget(b); }
     connect(bOr, &QPushButton::clicked, this, [this]{
-        m_p = Disposition::defautExecution(); m_sel = -1; modifie(); remplirPalette();
+        m_p = Disposition::defaut(m_hote->nomPageDisposition()); m_sel = -1; modifie(); remplirPalette();
     });
     connect(bAn, &QPushButton::clicked, this, [this]{ finir(false); });
     connect(bEn, &QPushButton::clicked, this, [this]{ finir(true); });
@@ -553,10 +552,10 @@ EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
     aide->setStyleSheet("color:#8C9AA7;font-size:8pt;");
     v->addWidget(aide);
 
-    m_calque = new CalqueEdition(this, page->grille());
-    connect(page->grille(), &GrilleElements::placementsAppliques, this, [this]{ if (m_calque) { m_calque->raise(); m_calque->update(); } });
-    page->grille()->installEventFilter(this);
-    page->installEventFilter(this);
+    m_calque = new CalqueEdition(this, hote->grille());
+    connect(hote->grille(), &GrilleElements::placementsAppliques, this, [this]{ if (m_calque) { m_calque->raise(); m_calque->update(); } });
+    hote->grille()->installEventFilter(this);
+    m_page->installEventFilter(this);
     placerPanneau();
     remplirPalette();
     majProprietes();
@@ -575,7 +574,7 @@ bool EditionPage::sombre() const { return m_modeCoul && m_modeCoul->currentIndex
 bool EditionPage::eventFilter(QObject *o, QEvent *e)
 {
     if (e->type() == QEvent::Resize) {
-        if (o == m_page->grille() && m_calque) m_calque->setGeometry(m_page->grille()->rect());
+        if (o == m_hote->grille() && m_calque) m_calque->setGeometry(m_hote->grille()->rect());
         if (o == m_page) placerPanneau();
     }
     return QFrame::eventFilter(o, e);
@@ -613,7 +612,7 @@ void EditionPage::choisir(int i)
 
 void EditionPage::modifie()
 {
-    m_page->appliquerDisposition(m_p);
+    m_hote->appliquerDisposition(m_p);
     majProprietes();
     if (m_calque) { m_calque->raise(); m_calque->update(); }
     raise();
@@ -632,7 +631,7 @@ void EditionPage::remplirPalette()
     };
     const QString filtre = m_filtre->text().trimmed();
     entete(QString::fromUtf8("EazySmartNC"));
-    for (const DefElement &d : Disposition::elementsExecution()) {
+    for (const DefElement &d : Disposition::elements(m_hote->nomPageDisposition())) {
         if (!filtre.isEmpty() && !d.nom.contains(filtre, Qt::CaseInsensitive)) continue;
         const bool pose = !d.multiple && poses.contains(d.id);
         auto *it = new QListWidgetItem(d.nom + (pose ? QString::fromUtf8("  ✓") : QString()), m_palette);
@@ -723,7 +722,7 @@ void EditionPage::setOption(const QString &cle, const QString &valeur)
         o.insert("texte", " ");
         m_p[m_sel].options = ecrireOptions(o);
     }
-    m_page->appliquerDisposition(m_p);
+    m_hote->appliquerDisposition(m_p);
     if (m_calque) { m_calque->raise(); m_calque->update(); }
 }
 
@@ -735,12 +734,17 @@ void EditionPage::majProprietes()
         w->setEnabled(ok);
     m_lblAlerte->clear();
     const QString b = ok ? Disposition::base(m_p[m_sel].id) : QString();
-    const bool dro = b.startsWith("dro_"), texte = typesTexte().contains(b);
-    const bool police = texte || dro || b.startsWith("btn_");
+    // options : sur Exécution (éléments dessinés par EazySmartNC) ; sur Manuel / MDI,
+    // seules les étiquettes en ont (les autres sont les éléments d'origine de la page)
+    const bool exec = m_hote->nomPageDisposition() == "execution";
+    const bool dro = exec && b.startsWith("dro_") && !b.startsWith("dro_origine");
+    const bool texte = b == "etiquette" || (exec && typesTexte().contains(b));
+    const bool police = texte || dro || (exec && b.startsWith("btn_"));
+    const bool vcp = ok && Disposition::estVcp(m_p[m_sel].id);
     m_lTexte->setVisible(b == "etiquette"); m_texte->setVisible(b == "etiquette");
     m_lMode->setVisible(dro);  m_mode->setVisible(dro);
     m_lStyle->setVisible(dro); m_style->setVisible(dro);
-    m_lStyleVcp->setVisible(b == "vcp"); m_styleVcp->setVisible(b == "vcp");
+    m_lStyleVcp->setVisible(vcp); m_styleVcp->setVisible(vcp);
     m_lAlign->setVisible(texte); m_align->setVisible(texte);
     m_lPolice->setVisible(police); m_police->setVisible(police);
     if (!ok) {
@@ -804,13 +808,13 @@ void EditionPage::finir(bool enregistrer)
                     return;
                 break;
             }
-        if (!Disposition::enregistrer("execution", m_p, true)) {
+        if (!Disposition::enregistrer(m_hote->nomPageDisposition(), m_p, true)) {
             QMessageBox::warning(this, QString::fromUtf8("Disposition"),
                                  QString::fromUtf8("Impossible d'écrire %1").arg(Disposition::fichier()));
             return;
         }
     }
-    m_page->grille()->removeEventFilter(this);
+    m_hote->grille()->removeEventFilter(this);
     m_page->removeEventFilter(this);
     emit termine(enregistrer);
 }

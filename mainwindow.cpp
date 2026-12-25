@@ -5,6 +5,7 @@
 #include <QTimer>
 #include "mainwindow.h"
 #include "VcpEvents.h"
+#include "pagemodulable.h"
 #include <QShortcut>
 #include "unites.h"
 
@@ -315,18 +316,19 @@ MainWindow::MainWindow(QWidget *parent)
     m_configPage->fichierOutils = []{ return QApplication::applicationDirPath() + "/tools.json"; };
     connect(m_configPage, &ConfigPage::themeDemande, this, [this](bool sombre) {
         Theme::setSombre(sombre); appliquerTheme();
-        m_executionPage->rechargerDisposition();          // couleurs choisies pour ce mode
+        rechargerDispositions();                          // couleurs choisies pour ce mode
     });
-    // Disposition de la page Exécution (Configuration → Disposition)
-    connect(m_configPage, &ConfigPage::dispositionChangee, this, [this]{ m_executionPage->rechargerDisposition(); });
-    connect(m_configPage, &ConfigPage::modifierPageExecution, this, [this]{
-        switchPage(2);
-        m_executionPage->entrerEdition();
+    // Disposition des pages Exécution, Manuel, MDI (Configuration → Disposition)
+    connect(m_configPage, &ConfigPage::dispositionChangee, this, [this]{ rechargerDispositions(); });
+    connect(m_configPage, &ConfigPage::modifierPage, this, [this](const QString &page){
+        if (page == "manuel" && m_pageManuel) { switchPage(0); m_pageManuel->entrerEdition(); }
+        else if (page == "mdi" && m_pageMdi) { switchPage(3); m_pageMdi->entrerEdition(); }
+        else { switchPage(2); m_executionPage->entrerEdition(); }
     });
     connect(m_configPage, &ConfigPage::machineChangee, this, [this] {
         for (Sim3DWidget *w : findChildren<Sim3DWidget*>()) w->update();
         if (Sim3DWidget *a = m_configPage->apercu()) a->fitAll();
-        m_executionPage->rechargerDisposition();          // une disposition par machine
+        rechargerDispositions();                          // une disposition par machine
     });
     connect(m_fileBrowserPage, &FileBrowserPage::openEncFile,
             this, [this](const QString &path){
@@ -723,6 +725,16 @@ MainWindow::MainWindow(QWidget *parent)
     // ── PAGE MODE MANUEL : mise en page ──────────────────────
     construirePageManuel();
     construirePageMdi();
+    // boutons VCP de Centroid posés sur Manuel / MDI (Configuration → Disposition)
+    for (PageModulable *pg : { m_pageManuel, m_pageMdi }) {
+        if (!pg) continue;
+        connect(pg, &PageModulable::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
+            vcp->boutonVcp(code, appui, jogAxe);
+        });
+        connect(pg, &PageModulable::macroVcp, this, [this](const QString &m){
+            sendCommand(QString("G65 \"%1\"").arg(m));
+        });
+    }
 
     // ── ÉTAT INITIAL ─────────────────────────────────────────
     refreshIncCont();
@@ -905,6 +917,39 @@ static int grosBrocheAvance(QWidget *p, QGridLayout *g, int ligne, const QString
     g->addLayout(h, ligne++, 0, 1, 2);
     g->addWidget(bar, ligne++, 0, 1, 2);
     return ligne;
+}
+
+// Même chose en éléments séparés (pages réglables) : titre + valeur + %, puis la barre.
+// La valeur prend la taille de sa case (police auto).
+static QWidget *grosValeur(QWidget *p, const QString &titre, QLabel *&val, QLabel *&pct)
+{
+    const QString mono = "'IBM Plex Mono','Consolas','Courier New',monospace";
+    auto *w = new QWidget(p);
+    auto *v = new QVBoxLayout(w); v->setContentsMargins(4, 0, 4, 0); v->setSpacing(0);
+    auto *t = new QLabel(titre, w);
+    t->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}");
+    val = new QLabel(w);
+    val->setStyleSheet(QString("QLabel{font-family:%1;font-weight:bold;color:#13263A;"
+                               "background:transparent;border:none;}").arg(mono));
+    val->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    pct = new QLabel("100%", w);
+    pct->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    pct->setStyleSheet("QLabel{font-size:16pt;font-weight:900;color:#3a8f34;background:transparent;border:none;}");
+    auto *h = new QHBoxLayout; h->setSpacing(6); h->addWidget(val, 1); h->addWidget(pct);
+    v->addWidget(t);
+    v->addLayout(h, 1);
+    policeAutoLabel(val, 0.8, "S 24000 tr/min");
+    return w;
+}
+
+static QWidget *grosBarre(QWidget *p, QProgressBar *&bar)
+{
+    bar = new QProgressBar(p);
+    bar->setRange(0, 200);
+    bar->setValue(100);
+    bar->setTextVisible(false);
+    bar->setStyleSheet(STYLE_JAUGE_VERTE);
+    return bar;
 }
 
 QString styleBouton(const char *couleur, bool allume, int taille = 9)
@@ -1093,21 +1138,18 @@ void MainWindow::construirePageManuel()
     for (QWidget *w : p->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
         w->hide();
 
+    // 25/12/2026 : page faite d'éléments séparés, réglable dans Configuration →
+    // Disposition comme la page Exécution (disposition d'origine = celle d'avant)
     auto *racine = new QHBoxLayout(p);
-    racine->setContentsMargins(8, 8, 8, 8);
-    racine->setSpacing(8);
-
-    // Zone gauche : grille 2 colonnes (disposition CNC12)
-    auto *grille = new QGridLayout;
-    grille->setSpacing(8);
-    grille->setColumnStretch(0, 105);
-    grille->setColumnStretch(1, 100);
-    grille->setRowStretch(0, 0);
-    grille->setRowStretch(1, 1);
-    racine->addLayout(grille, 1);
+    racine->setContentsMargins(2, 2, 2, 2);
+    m_pageManuel = new PageModulable("manuel", p);
+    racine->addWidget(m_pageManuel);
+    PageModulable *pm = m_pageManuel;
+    auto fixe = [pm](const char *id, QWidget *w) { pm->ajouterFixe(QString::fromLatin1(id), new ConteneurElt(w)); };
 
     const QString mono = "'IBM Plex Mono','Consolas','Courier New',monospace";
-    const QString styleGros  = QString("QLabel{font-family:%1;font-size:54pt;font-weight:bold;color:#13263A;"
+    // taille des gros chiffres : suit la case (police auto)
+    const QString styleGros  = QString("QLabel{font-family:%1;font-weight:bold;color:#13263A;"
                                        "background:transparent;border:none;padding-right:10px;}").arg(mono);
     const QString stylePetit = QString("QLabel{font-family:%1;font-size:12pt;color:#303030;background:transparent;border:none;}").arg(mono);
     const QString styleTitre = "QLabel{color:#6a6a7a;font-size:8pt;font-weight:bold;background:transparent;border:none;}";
@@ -1115,14 +1157,15 @@ void MainWindow::construirePageManuel()
 
     // ── Haut gauche : gros DRO, un cadre par axe ────────────
     {
-        auto *v = new QVBoxLayout; v->setSpacing(6);
-        auto *entete = new QHBoxLayout;
         auto *g54 = new QLabel("G54", p); g54->setStyleSheet(styleVert);
         m_lblOrigineActive = g54;
         g54->setToolTip(QString::fromUtf8("Origine pièce active (Gestion pt origine)"));
         auto *tp = new QLabel(Unites::texteCnc(QString::fromUtf8("Position pièce (mm) · clic sur l'axe pour l'origine")), p); tp->setStyleSheet(styleTitre);
-        entete->addWidget(g54); entete->addStretch(1); entete->addWidget(tp);
-        v->addLayout(entete);
+        tp->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+        fixe("origine_active", g54);
+        fixe("titre_manuel", tp);
+        const char *idsDro[3] = { "dro_origine_x", "dro_origine_y", "dro_origine_z" };
+        int iDro = 0;
         const std::pair<QPushButton*, QLabel*> axes[3] = {
             { ui->btnWorkX, ui->lblWorkX }, { ui->btnWorkY, ui->lblWorkY }, { ui->btnWorkZ, ui->lblWorkZ } };
         // Cadre bleu ciel ; bouton d'axe bleu foncé sur toute la hauteur
@@ -1131,8 +1174,6 @@ void MainWindow::construirePageManuel()
             auto *f = new QFrame(p);
             f->setObjectName("cadreDro");
             f->setStyleSheet("QFrame#cadreDro{background:#E3EEFA;border:2px solid #3E6E9E;border-radius:7px;}");
-            f->setMinimumHeight(104);
-            f->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
             auto *h = new QHBoxLayout(f); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(0);
             a.first->setParent(f);
             a.first->setMinimumSize(92, 0);
@@ -1143,48 +1184,45 @@ void MainWindow::construirePageManuel()
             a.second->setParent(f);
             a.second->setStyleSheet(styleGros);
             a.second->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            a.second->setMinimumSize(0, 0);
+            a.second->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
             a.second->show();
+            policeAutoLabel(a.second, 0.62, "-0000.0000");
             h->addWidget(a.first);
             h->addWidget(a.second, 1);
-            v->addWidget(f, 1);
+            fixe(idsDro[iDro++], f);
         }
         majBoutonsAxes();
-        grille->addLayout(v, 0, 0);
     }
 
-    // ── Haut droite : infos + messages ──────────────────────
+    // ── Infos + messages ────────────────────────────────────
     {
-        auto *v = new QVBoxLayout; v->setSpacing(6);
-        auto *g = new QGridLayout; g->setHorizontalSpacing(10); g->setVerticalSpacing(1);
         const QString styleVal = "QLabel{font-size:10pt;font-weight:bold;color:#000000;background:transparent;border:none;}";
-        int ligne = 0;
-        auto info = [&](const QString &titre, QLabel *val) {
-            auto *t = new QLabel(titre, p); t->setStyleSheet(styleTitre);
-            val->setStyleSheet(styleVal); val->show();
-            g->addWidget(t, ligne, 0); g->addWidget(val, ligne, 1); ++ligne;
+        auto info = [&](const char *id, const QString &titre, QLabel *val) {
+            auto *w = new QWidget(p);
+            auto *h = new QHBoxLayout(w); h->setContentsMargins(4, 0, 4, 0); h->setSpacing(10);
+            auto *t = new QLabel(titre, w); t->setStyleSheet(styleTitre);
+            val->setParent(w); val->setStyleSheet(styleVal); val->show();
+            h->addWidget(t); h->addWidget(val, 1);
+            fixe(id, w);
         };
-        info("Programme", ui->lblJobName);
-        info("Outil", ui->lblTool);
+        info("info_prog", "Programme", ui->lblJobName);
+        info("info_outil", "Outil", ui->lblTool);
         // 23/12/2026 : broche et avance en grand, chacune avec la barre de
         // son pourcentage (override), à la place des petites lignes
         ui->lblFeedrate->hide(); ui->lblSpindle->hide();
-        auto gros = [&](const QString &titre, QLabel *&val, QLabel *&pct, QProgressBar *&bar) {
-            ligne = grosBrocheAvance(p, g, ligne, titre, val, pct, bar, 20);
-        };
-        gros("Broche", m_grosS, m_pctS, m_barS);
-        gros("Avance", m_grosF, m_pctF, m_barF);
+        fixe("vitesse", grosValeur(p, "Broche", m_grosS, m_pctS));
+        fixe("barre_s", grosBarre(p, m_barS));
+        fixe("avance", grosValeur(p, "Avance", m_grosF, m_pctF));
+        fixe("barre_f", grosBarre(p, m_barF));
         majGrosBrocheAvance();
-        g->setColumnStretch(1, 1);
         ui->lblMdiGCodes->setStyleSheet(QString("QLabel{font-family:%1;font-size:8pt;color:#606060;background:transparent;border:none;}").arg(mono));
         ui->lblMdiGCodes->setWordWrap(true);
         ui->lblMdiGCodes->show();
-        g->addWidget(ui->lblMdiGCodes, ligne, 0, 1, 2);
-        v->addWidget(cadreVert(p, QString(), g));
+        fixe("codes_g", ui->lblMdiGCodes);
 
-        auto *vm = new QVBoxLayout; vm->setSpacing(4);
         m_lblMsgDernier = new QLabel(p);
         m_lblMsgDernier->setWordWrap(true);
-        m_lblMsgDernier->setMinimumHeight(28);
         m_lblMsgDernier->setText(QString::fromUtf8("Aucun message"));
         Theme::poser(m_lblMsgDernier, "QLabel{background:#E8E8E8;color:#606060;border-radius:4px;padding:4px 8px;font-size:10pt;}");
         ui->txtMessages->setReadOnly(true);
@@ -1192,59 +1230,46 @@ void MainWindow::construirePageManuel()
                                                "font-family:%1;font-size:9pt;color:#404040;}").arg(mono));
         ui->txtMessages->clear();
         ui->txtMessages->show();
-        vm->addWidget(ui->txtMessages, 1);
-        vm->addWidget(m_lblMsgDernier);
-        auto *fm = cadreVert(p, "Messages CNC12", vm);
-        v->addWidget(fm, 1);
-        grille->addLayout(v, 0, 1);
+        fixe("messages", ui->txtMessages);
+        fixe("message", m_lblMsgDernier);
     }
 
     // ── Bas gauche : reste + machine (compact) et vue 3D ────
     {
-        auto *v = new QVBoxLayout; v->setSpacing(8);
-        // Reste à parcourir | Machine, côte à côte, chiffres moyens
+        // Reste à parcourir | Machine : deux éléments, chiffres moyens
         const QString styleNom = QString("QLabel{font-family:%1;font-size:15pt;font-weight:bold;color:#3E4C59;"
                                          "background:transparent;border:none;}").arg(mono);
         const QString styleVal = QString("QLabel{font-family:%1;font-size:15pt;font-weight:bold;color:#1C232A;"
                                          "background:transparent;border:none;}").arg(mono);
-        auto *hc = new QHBoxLayout; hc->setSpacing(18);
-        auto colonne = [&](const QString &titre, QLabel *x, QLabel *y, QLabel *z) {
-            auto *g = new QGridLayout; g->setVerticalSpacing(0); g->setHorizontalSpacing(10);
+        auto colonne = [&](const char *id, const QString &titre, QLabel *x, QLabel *y, QLabel *z) {
+            auto *w = new QWidget(p);
+            auto *g = new QGridLayout(w); g->setContentsMargins(4, 0, 4, 0); g->setVerticalSpacing(0); g->setHorizontalSpacing(10);
             auto *t = new QLabel(titre, p);
             t->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:9pt;background:transparent;border:none;}");
             g->addWidget(t, 0, 0, 1, 2);
             const char *noms = "XYZ";
             QLabel *vals[3] = { x, y, z };
             for (int i = 0; i < 3; ++i) {
-                auto *n = new QLabel(QString(QChar(noms[i])), p); n->setStyleSheet(styleNom);
+                auto *n = new QLabel(QString(QChar(noms[i])), w); n->setStyleSheet(styleNom);
+                vals[i]->setParent(w);
                 vals[i]->setStyleSheet(styleVal); vals[i]->setAlignment(Qt::AlignRight | Qt::AlignVCenter); vals[i]->show();
                 g->addWidget(n, i + 1, 0); g->addWidget(vals[i], i + 1, 1);
             }
             g->setColumnStretch(1, 1);
-            hc->addLayout(g, 1);
+            fixe(id, w);
         };
-        colonne(QString::fromUtf8("Reste à parcourir"), ui->lblDTGX, ui->lblDTGY, ui->lblDTGZ);
-        auto *sep = new QFrame(p); sep->setFrameShape(QFrame::VLine); sep->setStyleSheet("QFrame{color:#B7C2CC;}");
-        hc->addWidget(sep);
-        colonne("Machine", ui->lblMachineX, ui->lblMachineY, ui->lblMachineZ);
-        auto *fc = cadreVert(p, QString(), hc);
-        fc->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-        v->addWidget(fc);
+        colonne("reste", QString::fromUtf8("Reste à parcourir"), ui->lblDTGX, ui->lblDTGY, ui->lblDTGZ);
+        colonne("machine", "Machine", ui->lblMachineX, ui->lblMachineY, ui->lblMachineZ);
 
         // Vue 3D : brut, pièce du programme chargé et fraise à sa vraie position
         m_simManuel = new Sim3DWidget(p);
         m_simManuel->setObjectName("simManuel");
         m_simManuel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        m_simManuel->setMinimumHeight(160);
         if (QWidget *tp = m_simManuel->findChild<QWidget *>("tpBar")) tp->hide();
         m_simManuel->setShowTool(true);
         m_simManuel->setShowToolPath(false);
         m_simManuel->setStockOpaque(true);
-        auto *lv = new QVBoxLayout; lv->setContentsMargins(0, 0, 0, 0);
-        lv->addWidget(m_simManuel, 1);
-        auto *f3d = cadreVert(p, QString(), lv);
-        f3d->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Expanding);
-        v->addWidget(f3d, 1);
+        fixe("vue3d", m_simManuel);
         connect(m_simManuel, &Sim3DWidget::parcoursPret, this, [this]{
             const int l = m_executionPage ? m_executionPage->ligneCourante() : 0;
             if (l > 1) m_simManuel->seekToLine(l - 1);
@@ -1254,7 +1279,6 @@ void MainWindow::construirePageManuel()
                 m_vueManuelAJour = false;
                 if (m_currentPage == 0) QTimer::singleShot(0, this, [this]{ chargerVueManuel(); });
             });
-        grille->addLayout(v, 1, 0);
     }
 
     // ── Bas droite : IMD caché / origines ───────────────────
@@ -1497,46 +1521,44 @@ void MainWindow::construirePageManuel()
                         : QString::fromUtf8("Origine %1 refusée par CNC12 (code %2)").arg(a).arg(rc);
         erreur(msg);
     });
-    grille->addWidget(m_zoneImd, 1, 1);
+    fixe("zone_imd", m_zoneImd);
     connect(m_zoneImd, &ZoneImd::origineActive, this, [this](int axe){ m_axeOrigine = axe; majBoutonsAxes(); });
 
-    // ── Colonne droite : pupitre ────────────────────────────
-    auto *droite = new QVBoxLayout;
-    droite->setSpacing(8);
-    auto *colDroite = new QWidget(p);
-    colDroite->setFixedWidth(430);            // 23/12/2026 : élargi vers la gauche, Z dans sa colonne
-    colDroite->setLayout(droite);
-    droite->setContentsMargins(0, 0, 0, 0);
-    racine->addWidget(colDroite);
-    m_colVcp = colDroite;
-    m_racineManuel = racine;
-
-    auto jauge = [&](QLabel *lbl, QProgressBar *g, QGridLayout *gr, int ligne) {
+    // ── Pupitre : chaque bouton est un élément (mêmes boutons sur la page MDI) ──
+    m_pupitreIds.clear();
+    auto pupitre = [&](const char *id, QWidget *w) {
+        // le pupitre est aussi sur la page MDI : même conteneur pour les deux pages
+        auto *c = new ConteneurElt(w);
+        m_pupitre.insert(QString::fromLatin1(id), c);
+        m_pupitreIds << QString::fromLatin1(id);
+        pm->ajouterFixe(QString::fromLatin1(id), c);
+    };
+    auto jauge = [&](const char *id, QLabel *lbl, QProgressBar *g) {
+        auto *w = new QWidget(p);
+        auto *h = new QHBoxLayout(w); h->setContentsMargins(2, 0, 2, 0); h->setSpacing(8);
+        lbl->setParent(w); g->setParent(w);
         lbl->setStyleSheet("QLabel{color:#404040;font-size:8pt;font-weight:bold;background:transparent;border:none;}");
         lbl->show();
-        g->setFixedHeight(14);
         g->setTextVisible(false);
         g->setRange(0, 200);             // override 0-200 %, comme les barres vertes de CNC12
         g->setStyleSheet(STYLE_JAUGE_VERTE);
+        g->setMinimumHeight(0);
+        g->setMaximumHeight(QWIDGETSIZE_MAX);
         g->show();
-        gr->addWidget(lbl, ligne, 0);
-        gr->addWidget(g, ligne, 1, 1, 2);
+        h->addWidget(lbl); h->addWidget(g, 1);
+        pupitre(id, w);
     };
     // 22/12/2026 : plus de potard rond (peu pratique au doigt) : le pourcentage
     // seul, en gros, entre les boutons − et +
-    auto molette = [&](QDial *d, QLabel *lbl) {
-        auto *v = new QVBoxLayout; v->setSpacing(0);
+    auto molette = [&](const char *id, QDial *d, QLabel *lbl) {
         d->hide();
         lbl->setAlignment(Qt::AlignCenter); lbl->show();
-        lbl->setMinimumWidth(80);
-        v->addWidget(lbl);
-        return v;
+        pupitre(id, lbl);
     };
 
     // Broche
     {
-        auto *g = new QGridLayout; g->setSpacing(8);
-        jauge(ui->lblSpindleOverride, ui->gaugeSpindleSpeed, g, 0);
+        jauge("jauge_s", ui->lblSpindleOverride, ui->gaugeSpindleSpeed);
         for (QWidget *b : { (QWidget*)ui->btnSpindleCW, (QWidget*)ui->btnSpindleCCW, (QWidget*)ui->btnSpindleAutoMan,
                             (QWidget*)ui->btnSpindleMinus, (QWidget*)ui->btnSpindlePlus,
                             (QWidget*)ui->btnSpindleStart, (QWidget*)ui->btnSpindleStop })
@@ -1547,19 +1569,17 @@ void MainWindow::construirePageManuel()
         ui->btnSpindleStop->setToolButtonStyle(Qt::ToolButtonTextOnly);
         ui->btnSpindleCW->setText("M3");
         ui->btnSpindleCCW->setText("M4");
-        g->addWidget(ui->btnSpindleCW, 1, 0);
-        g->addWidget(ui->btnSpindleCCW, 1, 1);
-        g->addWidget(ui->btnSpindleAutoMan, 1, 2);
-        g->addWidget(ui->btnSpindleMinus, 2, 0);
-        g->addLayout(molette(ui->dialSpindleOverride, ui->lblDialSpindle), 2, 1);
-        g->addWidget(ui->btnSpindlePlus, 2, 2);
-        g->addWidget(ui->btnSpindleStart, 3, 0, 1, 2);
-        g->addWidget(ui->btnSpindleStop, 3, 2);
-        droite->addWidget(cadreVert(p, "Broche", g), 4);          // hauteur ∝ nombre de rangées
+        pupitre("br_m3", ui->btnSpindleCW);
+        pupitre("br_m4", ui->btnSpindleCCW);
+        pupitre("br_auto", ui->btnSpindleAutoMan);
+        pupitre("br_moins", ui->btnSpindleMinus);
+        molette("br_pct", ui->dialSpindleOverride, ui->lblDialSpindle);
+        pupitre("br_plus", ui->btnSpindlePlus);
+        pupitre("br_marche", ui->btnSpindleStart);
+        pupitre("br_arret", ui->btnSpindleStop);
     }
     // Déplacement
     {
-        auto *g = new QGridLayout; g->setSpacing(8);
         for (QWidget *b : { (QWidget*)ui->btnJogYPlus, (QWidget*)ui->btnJogZPlus, (QWidget*)ui->btnJogXMinus,
                             (QWidget*)ui->btnJogXPlus, (QWidget*)ui->btnJogYMinus, (QWidget*)ui->btnJogZMinus,
                             (QWidget*)ui->btnJogX1, (QWidget*)ui->btnJogX10, (QWidget*)ui->btnJogX100,
@@ -1568,39 +1588,31 @@ void MainWindow::construirePageManuel()
         ui->btnJogX1->setText(QString::fromUtf8("×1"));
         ui->btnJogX10->setText(QString::fromUtf8("×10"));
         ui->btnJogX100->setText(QString::fromUtf8("×100"));
-        // Disposition des axes comme CNC12 (essai façon TNC abandonné le 20/12)
-        // 23/12/2026 : Y et Z aussi hauts que X (rangées de la croix égales)
-        for (QWidget *b : { (QWidget*)ui->btnJogYPlus, (QWidget*)ui->btnJogZPlus, (QWidget*)ui->btnJogXMinus,
-                            (QWidget*)ui->btnJogXPlus, (QWidget*)ui->btnJogYMinus, (QWidget*)ui->btnJogZMinus })
-            b->setMinimumHeight(66);
-        g->setRowStretch(0, 1); g->setRowStretch(1, 1); g->setRowStretch(2, 1);
-        g->setRowStretch(3, 0); g->setRowStretch(4, 0);
-        // Croix X / Y sur 3 colonnes, Z à part dans la 4e colonne
-        g->addWidget(ui->btnJogYPlus, 0, 1);  g->addWidget(ui->btnJogZPlus, 0, 3);
-        g->addWidget(ui->btnJogXMinus, 1, 0); g->addWidget(ui->btnJogXPlus, 1, 2);
-        g->addWidget(ui->btnJogYMinus, 2, 1); g->addWidget(ui->btnJogZMinus, 2, 3);
-        for (int c = 0; c < 4; ++c) g->setColumnStretch(c, 1);
-        g->setHorizontalSpacing(8);
+        // Disposition des axes comme CNC12 (croix X / Y, Z à part) : disposition d'origine
+        pupitre("jog_yp", ui->btnJogYPlus);  pupitre("jog_zp", ui->btnJogZPlus);
+        pupitre("jog_xm", ui->btnJogXMinus); pupitre("jog_xp", ui->btnJogXPlus);
+        pupitre("jog_ym", ui->btnJogYMinus); pupitre("jog_zm", ui->btnJogZMinus);
         // x1 / x10 / x100 : vague + valeur
         ui->btnJogX1->setIcon(iconeSvg(SVG_X1));     ui->btnJogX1->setIconSize(QSize(30, 12));
         ui->btnJogX10->setIcon(iconeSvg(SVG_X10));   ui->btnJogX10->setIconSize(QSize(30, 12));
         ui->btnJogX100->setIcon(iconeSvg(SVG_X100)); ui->btnJogX100->setIconSize(QSize(30, 12));
-        g->addWidget(ui->btnJogX1, 3, 0); g->addWidget(ui->btnJogX10, 3, 1); g->addWidget(ui->btnJogX100, 3, 2, 1, 2);
-        // Boutons doubles : INC | CONT et tortue | lièvre, la moitié active allumée
+        pupitre("jog_x1", ui->btnJogX1); pupitre("jog_x10", ui->btnJogX10); pupitre("jog_x100", ui->btnJogX100);
+        // Boutons doubles : INC | CONT, la moitié active allumée
         // (un seul bouton bascule ne montrait pas clairement l'état)
         ui->btnJogIncCont->hide(); ui->btnJogRapid->hide();
-        auto paire = [&](QPushButton *&a, QPushButton *&b, int ligne) {
-            a = new QPushButton(p); b = new QPushButton(p);
-            bouton(a, 38); bouton(b, 38);
-            auto *h = new QHBoxLayout; h->setSpacing(0); h->setContentsMargins(0, 0, 0, 0);
-            h->addWidget(a); h->addWidget(b);
-            g->addLayout(h, ligne, 0, 1, 2);
-        };
-        paire(m_btnInc, m_btnCont, 4);
+        {
+            auto *w = new QWidget(p);
+            m_btnInc = new QPushButton(w); m_btnCont = new QPushButton(w);
+            bouton(m_btnInc, 38); bouton(m_btnCont, 38);
+            for (QPushButton *b : { m_btnInc, m_btnCont }) { b->setMinimumSize(0, 0); }
+            auto *h = new QHBoxLayout(w); h->setSpacing(0); h->setContentsMargins(0, 0, 0, 0);
+            h->addWidget(m_btnInc); h->addWidget(m_btnCont);
+            pupitre("jog_inc", w);
+        }
         m_btnInc->setText("INC"); m_btnCont->setText("CONT");
         m_btnInc->setToolTip(QString::fromUtf8("Jog incrémental (un pas par appui)"));
         m_btnCont->setToolTip(QString::fromUtf8("Jog continu"));
-        g->addWidget(ui->btnJogMPG, 4, 2, 1, 2);
+        pupitre("jog_mpg", ui->btnJogMPG);
         // Lent / rapide : carré en diagonale au centre de la croix
         auto *diag = new BoutonDiagonal(p);
         // 21/12/2026 : trois avances x1 / x10 / x100. Tortue = x1 ou x10 (un clic
@@ -1618,7 +1630,7 @@ void MainWindow::construirePageManuel()
             refreshJogSteps();
         };
         m_btnLentRapide = diag;
-        g->addWidget(diag, 1, 1);
+        pupitre("jog_lent", diag);
         // Boutons doubles : seul un clic sur la moitié éteinte change le mode
         auto choisir = [this](QPushButton *b, bool voulu, bool *etat, bool rapide) {
             if (!b) return;
@@ -1632,22 +1644,18 @@ void MainWindow::construirePageManuel()
         };
         choisir(m_btnInc,    true,  &modeInc,   false);
         choisir(m_btnCont,   false, &modeInc,   false);
-        droite->addWidget(cadreVert(p, QString::fromUtf8("Déplacement"), g), 6);
     }
     // Avance
     {
-        auto *g = new QGridLayout; g->setSpacing(8);
-        jauge(ui->lblFeedOverride, ui->gaugeFeedOverride, g, 0);
+        jauge("jauge_f", ui->lblFeedOverride, ui->gaugeFeedOverride);
         bouton(ui->btnFeedMinus); bouton(ui->btnFeedPlus);
-        g->addWidget(ui->btnFeedMinus, 1, 0);
-        g->addLayout(molette(ui->dialFeedOverride, ui->lblDialFeed), 1, 1);
-        g->addWidget(ui->btnFeedPlus, 1, 2);
-        droite->addWidget(cadreVert(p, "Avance", g), 2);
+        pupitre("av_moins", ui->btnFeedMinus);
+        molette("av_pct", ui->dialFeedOverride, ui->lblDialFeed);
+        pupitre("av_plus", ui->btnFeedPlus);
     }
     // Cycle
     {
-        auto *g = new QGridLayout; g->setSpacing(8);
-        // Disposition TNC : ▶ départ / ■ stop (= Feed Hold, pause) en grand,
+        // Disposition TNC : ■ stop (= Feed Hold, pause) en grand,
         // « Arrêt interne » (= Cycle Cancel, annule le programme) et RESET en dessous
         bouton(ui->btnCycleStart, 54); bouton(ui->btnFeedHold, 54);
         bouton(ui->btnCycleStop, 38);  bouton(ui->btnCycleReset, 38);
@@ -1662,12 +1670,13 @@ void MainWindow::construirePageManuel()
         // CNC12 (dangereux). M, S, F s'exécutent tout de suite ; le programme
         // se lance depuis la page Exécution.
         ui->btnCycleStart->hide();
-        g->addWidget(ui->btnFeedHold, 0, 0, 1, 2);
-        g->addWidget(ui->btnCycleStop, 1, 0);  g->addWidget(ui->btnCycleReset, 1, 1);
+        pupitre("btn_arret", ui->btnFeedHold);
+        pupitre("btn_stop", ui->btnCycleStop);
+        pupitre("btn_reset", ui->btnCycleReset);
         // POM = bouton RESET HOME du pupitre CNC12 : un appui, CNC12 refait les points de référence
         m_btnPom = new QPushButton(QString::fromUtf8("⌂ POM  (points de référence)"), p);
         bouton(m_btnPom, 38);
-        g->addWidget(m_btnPom, 2, 0, 1, 2);
+        pupitre("btn_pom", m_btnPom);
         connect(m_btnPom, &QPushButton::clicked, this, [this]{
             if (!bridge || !bridge->isLoaded()) { ajouterMessageCnc(QString::fromUtf8("CNC12 non connecté")); return; }
             // Même commande que resources/vcp/Buttons/reset_home, lancée tout de suite comme le VCP
@@ -1676,7 +1685,6 @@ void MainWindow::construirePageManuel()
             m_pomLancee = true; m_pomVueEnCours = false;
             qDebug() << "[POM]" << cmd;
         });
-        droite->addWidget(cadreVert(p, "Cycle", g), 3);
     }
     // (plus d'espace vide en bas : les boutons prennent la hauteur)
 
@@ -1686,6 +1694,7 @@ void MainWindow::construirePageManuel()
     connect(ui->btnFeedHold,    &QPushButton::clicked, this, [this]{ if (m_demande == "hold")  m_demande.clear(); });
 
     majCouleursPupitre(true);
+    m_pageManuel->rechargerDisposition();
 }
 
 void MainWindow::ajouterMessageCnc(const QString &brut)
@@ -2046,32 +2055,30 @@ void MainWindow::construirePageMdi()
     for (QWidget *w : p->findChildren<QWidget*>(QString(), Qt::FindDirectChildrenOnly))
         w->hide();
 
+    // 25/12/2026 : page faite d'éléments séparés (Configuration → Disposition)
     auto *racine = new QHBoxLayout(p);
-    racine->setContentsMargins(8, 8, 8, 8);
-    racine->setSpacing(8);
-    m_racineMdi = racine;
+    racine->setContentsMargins(2, 2, 2, 2);
+    m_pageMdi = new PageModulable("mdi", p);
+    racine->addWidget(m_pageMdi);
+    PageModulable *pm = m_pageMdi;
+    auto fixe = [pm](const char *id, QWidget *w) { pm->ajouterFixe(QString::fromLatin1(id), new ConteneurElt(w)); };
 
     const QString mono = "'IBM Plex Mono','Consolas','Courier New',monospace";
     const QString styleTitre = "QLabel{color:#6a6a7a;font-size:8pt;font-weight:bold;background:transparent;border:none;}";
 
-    // ── Colonne gauche ──────────────────────────────────────
-    auto *colG = new QWidget(p);
-    colG->setFixedWidth(330);
-    auto *v = new QVBoxLayout(colG);
-    v->setContentsMargins(0, 0, 0, 0);
-    v->setSpacing(6);
+    // ── Position ────────────────────────────────────────────
     {
-        auto *tp = new QLabel(Unites::texteCnc(QString::fromUtf8("Position pièce (mm)")), colG);
+        auto *tp = new QLabel(Unites::texteCnc(QString::fromUtf8("Position pièce (mm)")), p);
         tp->setStyleSheet(styleTitre);
-        v->addWidget(tp);
+        fixe("titre_manuel", tp);
         const std::pair<QPushButton*, QLabel*> axes[3] = {
             { ui->btnMdiWorkX, ui->lblMdiWorkX }, { ui->btnMdiWorkY, ui->lblMdiWorkYDro }, { ui->btnMdiWorkZ, ui->lblMdiWorkZDro } };
+        const char *ids[3] = { "dro_origine_x", "dro_origine_y", "dro_origine_z" };
         const char *noms = "XYZ";
         for (int i = 0; i < 3; ++i) {
-            auto *f = new QFrame(colG);
+            auto *f = new QFrame(p);
             f->setObjectName("cadreDro");
             f->setStyleSheet("QFrame#cadreDro{background:#E3EEFA;border:2px solid #3E6E9E;border-radius:7px;}");
-            f->setFixedHeight(62);
             auto *h = new QHBoxLayout(f); h->setContentsMargins(0, 0, 0, 0); h->setSpacing(0);
             QPushButton *b = axes[i].first;
             QLabel *l = axes[i].second;
@@ -2084,68 +2091,68 @@ void MainWindow::construirePageMdi()
                             "QPushButton:hover{background:#3A6C9E;}QPushButton:pressed{background:#24496E;}");
             b->show();
             l->setParent(f);
-            l->setStyleSheet(QString("QLabel{font-family:%1;font-size:24pt;font-weight:bold;color:#13263A;"
+            l->setStyleSheet(QString("QLabel{font-family:%1;font-weight:bold;color:#13263A;"
                                      "background:transparent;border:none;padding-right:8px;}").arg(mono));
             l->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+            l->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
             l->show();
+            policeAutoLabel(l, 0.55, "-0000.0000");
             h->addWidget(b);
             h->addWidget(l, 1);
-            v->addWidget(f);
+            fixe(ids[i], f);
         }
     }
+    // ── Outil, broche, avance ───────────────────────────────
     {
-        auto *g = new QGridLayout; g->setHorizontalSpacing(10); g->setVerticalSpacing(1);
         const QString styleVal = "QLabel{font-size:10pt;font-weight:bold;color:#000000;background:transparent;border:none;}";
-        int ligne = 0;
-        auto info = [&](const QString &titre, QLabel *val) {
-            auto *t = new QLabel(titre, colG); t->setStyleSheet(styleTitre);
-            val->setParent(colG);
-            val->setStyleSheet(styleVal); val->show();
-            g->addWidget(t, ligne, 0); g->addWidget(val, ligne, 1); ++ligne;
-        };
-        info("Outil", ui->lblMdiTool2);
+        auto *w = new QWidget(p);
+        auto *h = new QHBoxLayout(w); h->setContentsMargins(4, 0, 4, 0); h->setSpacing(10);
+        auto *t = new QLabel("Outil", w); t->setStyleSheet(styleTitre);
+        ui->lblMdiTool2->setParent(w);
+        ui->lblMdiTool2->setStyleSheet(styleVal); ui->lblMdiTool2->show();
+        h->addWidget(t); h->addWidget(ui->lblMdiTool2, 1);
+        fixe("info_outil", w);
         // 23/12/2026 : broche et avance en grand avec la barre du pourcentage
         ui->lblMdiFeedrate2->hide(); ui->lblMdiSpindle2->hide();
-        ligne = grosBrocheAvance(colG, g, ligne, "Broche", m_grosS2, m_pctS2, m_barS2, 17);
-        ligne = grosBrocheAvance(colG, g, ligne, "Avance", m_grosF2, m_pctF2, m_barF2, 17);
+        fixe("vitesse", grosValeur(p, "Broche", m_grosS2, m_pctS2));
+        fixe("barre_s", grosBarre(p, m_barS2));
+        fixe("avance", grosValeur(p, "Avance", m_grosF2, m_pctF2));
+        fixe("barre_f", grosBarre(p, m_barF2));
         majGrosBrocheAvance();
-        g->setColumnStretch(1, 1);
-        v->addWidget(cadreVert(colG, QString(), g));
     }
-    {
-        auto *vj = new QVBoxLayout; vj->setSpacing(0);
-        ui->txtMdiHistory->setParent(colG);
-        ui->txtMdiHistory->setReadOnly(true);
-        ui->txtMdiHistory->setStyleSheet(QString("QTextEdit{background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;"
-                                                 "font-family:%1;font-size:9pt;color:#404040;}").arg(mono));
-        ui->txtMdiHistory->show();
-        vj->addWidget(ui->txtMdiHistory, 1);
-        v->addWidget(cadreVert(colG, QString::fromUtf8("Journal (lignes envoyées)"), vj), 1);
-    }
-    racine->addWidget(colG);
+    // ── Journal ─────────────────────────────────────────────
+    ui->txtMdiHistory->setReadOnly(true);
+    ui->txtMdiHistory->setStyleSheet(QString("QTextEdit{background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;"
+                                             "font-family:%1;font-size:9pt;color:#404040;}").arg(mono));
+    ui->txtMdiHistory->show();
+    fixe("journal_mdi", ui->txtMdiHistory);
 
-    // ── Centre : programme MDI ──────────────────────────────
+    // ── Programme MDI ───────────────────────────────────────
     if (m_mdi) {
-        auto *vc = new QVBoxLayout; vc->setContentsMargins(0, 0, 0, 0);
-        auto *cadre = cadreVert(p, QString(), vc);
-        m_mdi->setParent(cadre);
-        vc->addWidget(m_mdi, 1);
         m_mdi->show();
-        racine->addWidget(cadre, 1);
+        fixe("editeur_mdi", m_mdi);
     }
-    // ── Droite : le pupitre du Mode manuel y vient quand la page MDI s'affiche
+    // ── Pupitre : les mêmes boutons que le Mode manuel ──────
+    for (const QString &id : std::as_const(m_pupitreIds))
+        pm->ajouterFixe(id, m_pupitre.value(id));
+    m_pageMdi->rechargerDisposition();
+}
+
+void MainWindow::rechargerDispositions()
+{
+    if (m_executionPage) m_executionPage->rechargerDisposition();
+    if (m_pageMdi) m_pageMdi->rechargerDisposition();
+    if (m_pageManuel) m_pageManuel->rechargerDisposition();
+    // le pupitre retourne sur la page affichée
+    if (m_currentPage == 3) placerPupitre(true); else placerPupitre(false);
 }
 
 void MainWindow::placerPupitre(bool mdi)
 {
-    if (!m_colVcp || !m_racineManuel || !m_racineMdi) return;
-    QBoxLayout *cible = mdi ? m_racineMdi : m_racineManuel;
-    if (cible->indexOf(m_colVcp) >= 0) return;
-    QBoxLayout *source = mdi ? m_racineManuel : m_racineMdi;
-    source->removeWidget(m_colVcp);
-    m_colVcp->setParent(mdi ? ui->pageMdi : ui->pageManuel);
-    cible->addWidget(m_colVcp);
-    m_colVcp->show();
+    // le pupitre (mêmes boutons) passe sur la page affichée, à sa place dans
+    // la disposition de cette page
+    PageModulable *pg = mdi ? m_pageMdi : m_pageManuel;
+    if (pg) pg->prendreFixes();
 }
 
 void MainWindow::setupMdi()
@@ -3498,6 +3505,10 @@ void MainWindow::updateDisplay()
     refreshDTG();                   // pièce + machine : refreshDroRapide (40/s)
     T("dtg");
     majCouleursPupitre();
+    // voyants des boutons Centroid posés sur Manuel / MDI (page affichée seulement)
+    if (bridge && bridge->isLoaded())
+        for (PageModulable *pg : { m_pageManuel, m_pageMdi })
+            if (pg && pg->isVisible()) pg->majVoyantsVcp([this](int s){ return bridge->voyant(s); });
     T("pupitre");
     if (!state.isLoaded()) return;
     if ((m_ticsAffichage % 5) == 0) {
@@ -3674,6 +3685,7 @@ void MainWindow::updateDisplay()
             if (pileMain < 0 || stack < pileMain) pileMain = stack;
             if (stack == pileMain)
                 m_executionPage->setLigneCourante(line, enCours);
+                for (PageModulable *pg : { m_pageManuel, m_pageMdi }) if (pg) pg->setUsinageEnCours(enCours);
         }
     }
     T("execLigne");

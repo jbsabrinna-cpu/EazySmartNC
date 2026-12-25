@@ -39,6 +39,7 @@ struct DefElement
     bool fond = false;              // se pose derrière les autres (cadre)
     bool superpose = false;         // peut chevaucher d'autres éléments sans alerte
     QString optionsDefaut;
+    QString pages;                  // pages où on peut le poser (« execution,manuel ») ; vide = toutes
 };
 
 namespace Disposition
@@ -47,9 +48,13 @@ constexpr int COLS = 96;            // grille fine : ~20 × 14 px par case sur u
 constexpr int ROWS = 64;
 constexpr int VERSION = 2;          // disposition.json d'une autre version : ignoré (disposition d'origine)
 
-const QVector<DefElement> &elementsExecution();
-const DefElement *definition(const QString &id);   // cadres et boutons VCP
-QVector<PlacementElt> defautExecution();
+// Pages réglables : « execution », « manuel », « mdi »
+const QVector<DefElement> &elements(const QString &page);   // palette de la page
+const DefElement *definition(const QString &id);   // tous les éléments et boutons VCP
+QVector<PlacementElt> defaut(const QString &page);  // disposition d'origine
+QString nomPage(const QString &page);               // « Exécution », « Mode manuel »…
+inline const QVector<DefElement> &elementsExecution() { return elements("execution"); }
+inline QVector<PlacementElt> defautExecution() { return defaut("execution"); }
 
 QString fichier();                                  // disposition.json de la machine active
 QVector<PlacementElt> charger(const QString &page, bool *verrou = nullptr);
@@ -61,6 +66,18 @@ QString base(const QString &id);                    // « etiquette:3 » -> « e
 QString nouvelId(const QString &base, const QVector<PlacementElt> &p);   // prochain « base:n » libre
 QString nomVcp(const QString &id);                  // « vcp:park » -> « park »
 }
+
+// ── Page qui accueille une disposition (Exécution, Manuel, MDI) ──
+class GrilleElements;
+class HoteDisposition
+{
+public:
+    virtual ~HoteDisposition() = default;
+    virtual QWidget *hoteWidget() = 0;
+    virtual GrilleElements *grille() const = 0;
+    virtual void appliquerDisposition(const QVector<PlacementElt> &p) = 0;
+    virtual QString nomPageDisposition() const = 0;
+};
 
 // ── Conteneur qui place les éléments sur la grille ─────────────
 class GrilleElements : public QWidget

@@ -15,6 +15,7 @@ DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
 SOURCES += \
     disposition.cpp \
     editionpage.cpp \
+    pagemodulable.cpp \
     elementspage.cpp \
     boutonvcp.cpp \
     diagnostic.cpp \
@@ -84,6 +85,7 @@ SOURCES += \
 HEADERS += \
     disposition.h \
     editionpage.h \
+    pagemodulable.h \
     elementspage.h \
     boutonvcp.h \
     cataloguevcp.h \
