@@ -1103,7 +1103,7 @@ QWidget *ConfigPage::construireDisposition()
                            "« Enregistrer » enregistre et verrouille ; « Annuler » revient à l'état d'avant.")));
     v->addWidget(note(w, U("Un cadre emmène ce qu'il contient ; tirer la limite entre deux cadres voisins agrandit l'un et réduit l'autre. "
                            "Le pupitre (broche, jogs, avance, cycle) est le même sur Mode manuel et MDI : chaque page a sa propre place pour lui.")));
-    v->addWidget(note(w, U("Obligatoires (sécurité) : Stop et Arrêt avance sur chaque page, Message CNC12 sur Exécution et Mode manuel. "
+    v->addWidget(note(w, U("Obligatoires (sécurité) : Stop et Arrêt avance sur chaque page, Message CNC12 sur chaque page. "
                            "La disposition est enregistrée avec la machine active (machines/<machine>/disposition.json).")));
     v->addStretch(1);
     majDisposition();

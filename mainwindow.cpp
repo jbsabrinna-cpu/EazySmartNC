@@ -488,23 +488,19 @@ MainWindow::MainWindow(QWidget *parent)
     connect(bridge, &CentroidBridgeWrapper::messageCnc, this, [this](const QString &t) {
         m_msgParEvenements = true;
         ajouterMessageCnc(t);
-        if (m_executionPage) m_executionPage->updateMessages(t);
     });
     connect(bridge, &CentroidBridgeWrapper::questionM2xx, this,
             [this](int codeM, int, const QString &t, bool attend) {
         afficherQuestionM2xx(codeM, t, attend);
-        if (!m_executionPage) return;
-        m_executionPage->updateMessages(QString("M%1 : %2").arg(codeM).arg(QString(t).replace("\\n", " ")));
+        ajouterMessageCnc(QString("M%1 : %2").arg(codeM).arg(QString(t).replace("\\n", " ")));
     });
     connect(bridge, &CentroidBridgeWrapper::questionM2xxEffacee, this, [this] { fermerQuestionM2xx(); });
     connect(bridge, &CentroidBridgeWrapper::programmeTermine, this, [this](const QString &p) {
-        if (m_executionPage)
-            m_executionPage->updateMessages(QString::fromUtf8("Programme terminé : ") + QFileInfo(p).fileName());
+        ajouterMessageCnc(QString::fromUtf8("Programme terminé : ") + QFileInfo(p).fileName());
     });
     connect(bridge, &CentroidBridgeWrapper::connexionPerdue, this, [this] {
         m_cncPerdu = true;
-        if (m_executionPage)
-            m_executionPage->updateMessages(QString::fromUtf8("Connexion à CNC12 perdue — relancer EazyNC après CNC12"));
+        ajouterMessageCnc(QString::fromUtf8("Connexion à CNC12 perdue — relancer EazyNC après CNC12"));
     });
     // CNC12 mis à jour depuis la dernière compilation ? (DLL d'EazyNC différente
     // de celle de CNC12) -> prévenir au lieu de se tromper sans rien dire.
@@ -567,8 +563,7 @@ MainWindow::MainWindow(QWidget *parent)
             if (++*essais > 40) {
                 minuteur->stop(); minuteur->deleteLater();
                 qDebug() << "[CNC12] pas de connexion après 2 min";
-                if (m_executionPage)
-                    m_executionPage->updateMessages(QString::fromUtf8("CNC12 ne répond pas : relancer EazyNC une fois CNC12 démarré"));
+                ajouterMessageCnc(QString::fromUtf8("CNC12 ne répond pas : relancer EazyNC une fois CNC12 démarré"));
                 return;
             }
             *enCours = true;
@@ -582,8 +577,7 @@ MainWindow::MainWindow(QWidget *parent)
                 minuteur->stop(); minuteur->deleteLater();
                 bridge->finaliserConnexion();
                 verifierDllCnc12();
-                if (m_executionPage)
-                    m_executionPage->updateMessages(QString::fromUtf8("CNC12 connecté"));
+                ajouterMessageCnc(QString::fromUtf8("CNC12 connecté"));
             });
             veilleur->setFuture(QtConcurrent::run([]() { return CentroidBridgeWrapper::essayerPipe(); }));
         });
@@ -731,6 +725,16 @@ MainWindow::MainWindow(QWidget *parent)
         connect(pg, &PageModulable::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
             // 25/12/2026 : Départ cycle posé sur Manuel / MDI ne lance rien : on va
             // sur la page Exécution, qui montre le programme chargé ; on le lance là
+            if (code == VcpEvent::CYCLE_START && m_currentPage == 3) {
+                // 25/12/2026 : sur la page MDI, Départ cycle = « Exécuter ligne » du
+                // programme MDI (comme le ▶ départ de la page MDI) : il ne lance
+                // jamais le programme chargé ; il reprend seulement un arrêt avance
+                if (!appui) return;
+                CrashHandler::journal("Depart cycle (bouton Centroid) sur la page MDI : ligne MDI");
+                if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) { vcp->cycleStart(); return; }
+                if (m_mdi) m_mdi->executerLigne();
+                return;
+            }
             if (code == VcpEvent::CYCLE_START) {
                 if (!appui) return;
                 CrashHandler::journal(QString("Depart cycle (bouton Centroid) sur la page %1 : refuse, bascule sur Execution")
@@ -1158,6 +1162,8 @@ void MainWindow::construirePageManuel()
     m_pageManuel = new PageModulable("manuel", p);
     racine->addWidget(m_pageManuel);
     PageModulable *pm = m_pageManuel;
+    m_pupitre.clear();
+    m_pupitreIds.clear();
     auto fixe = [pm](const char *id, QWidget *w) { pm->ajouterFixe(QString::fromLatin1(id), new ConteneurElt(w)); };
 
     const QString mono = "'IBM Plex Mono','Consolas','Courier New',monospace";
@@ -1243,8 +1249,14 @@ void MainWindow::construirePageManuel()
                                                "font-family:%1;font-size:9pt;color:#404040;}").arg(mono));
         ui->txtMessages->clear();
         ui->txtMessages->show();
-        fixe("messages", ui->txtMessages);
-        fixe("message", m_lblMsgDernier);
+        // messages : les mêmes sur Mode manuel et MDI (comme le pupitre)
+        for (auto [id, w] : { std::pair<const char *, QWidget *>{ "messages", ui->txtMessages },
+                              std::pair<const char *, QWidget *>{ "message", m_lblMsgDernier } }) {
+            auto *c = new ConteneurElt(w);
+            m_pupitre.insert(QString::fromLatin1(id), c);
+            m_pupitreIds << QString::fromLatin1(id);
+            pm->ajouterFixe(QString::fromLatin1(id), c);
+        }
     }
 
     // ── Bas gauche : reste + machine (compact) et vue 3D ────
@@ -1538,7 +1550,6 @@ void MainWindow::construirePageManuel()
     connect(m_zoneImd, &ZoneImd::origineActive, this, [this](int axe){ m_axeOrigine = axe; majBoutonsAxes(); });
 
     // ── Pupitre : chaque bouton est un élément (mêmes boutons sur la page MDI) ──
-    m_pupitreIds.clear();
     auto pupitre = [&](const char *id, QWidget *w) {
         // le pupitre est aussi sur la page MDI : même conteneur pour les deux pages
         auto *c = new ConteneurElt(w);
@@ -1714,6 +1725,8 @@ void MainWindow::ajouterMessageCnc(const QString &brut)
 {
     const QString msg = brut.trimmed();
     if (msg.isEmpty() || msg == m_dernierMsg) return;
+    // 25/12/2026 : les messages vont sur les trois pages (Manuel, MDI, Exécution)
+    if (m_executionPage) m_executionPage->updateMessages(msg);
     if (!m_dernierMsg.isEmpty()) {
         m_histMsg.prepend(m_dernierMsg);
         while (m_histMsg.size() > 100) m_histMsg.removeLast();

@@ -45,7 +45,7 @@ static QVector<DefElement> &tousElements()
           << d("nom_prog", "Nom du programme", 4, 1)
           << d("liste_prog", "Liste du programme", 8, 6)
           << d("sommaire", "Sommaire", 5, 4)
-          << d("message", "Message CNC12", 6, 1, true, "", "execution,manuel")
+          << d("message", "Message CNC12 (dernier)", 6, 1, true, "", "execution,manuel,mdi")
           << d("alerte", "Alerte « programme pas dans CNC12 »", 6, 2)
           << d("pourcent", "Avancement en %", 2, 1)
           << d("barre_prog", "Barre d'avancement", 3, 1)
@@ -60,7 +60,7 @@ static QVector<DefElement> &tousElements()
           << d("info_prog", "Programme chargé", 6, 1, false, "", "manuel")
           << d("info_outil", "Outil", 6, 1, false, "", "manuel,mdi")
           << d("codes_g", "Codes G actifs", 6, 1, false, "", "manuel")
-          << d("messages", "Historique des messages", 6, 3, false, "", "manuel")
+          << d("messages", "Historique des messages", 6, 3, false, "", "manuel,mdi")
           << d("reste", "Reste à parcourir (X Y Z)", 6, 4, false, "", "manuel")
           << d("machine", "Cotes machine (X Y Z)", 6, 4, false, "", "manuel")
           << d("zone_imd", "Origines / palpage / IMD", 14, 12, false, "", "manuel")
@@ -278,7 +278,7 @@ static QVector<PlacementElt> defautManuelMdi(bool mdi)
           << titre("etiquette:1", 1, 30, 15, 2, "texte=Journal (lignes envoyées)")
           << p("journal_mdi", 1, 32, 15, 31);
         // ── programme MDI au centre ──
-        r << p("editeur_mdi", 17, 0, 57, 64);
+        r << p("editeur_mdi", 17, 0, 57, 59) << p("message", 17, 59, 57, 5);
     }
     // cadres d'abord (derrière)
     std::stable_sort(r.begin(), r.end(), [](const PlacementElt &a, const PlacementElt &b) {

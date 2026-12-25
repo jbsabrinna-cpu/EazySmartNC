@@ -802,7 +802,8 @@ void ExecutionPage::updateMessages(const QString &msg)
     if (m.isEmpty() || (!m_messages.isEmpty() && m_messages.last().endsWith(m))) return;
     m_messages << QDateTime::currentDateTime().toString("HH:mm:ss") + "  " + m;
     while (m_messages.size() > 200) m_messages.removeFirst();
-    const QString t = QString::fromUtf8("CNC12 : ") + m;
+    // les messages d'EazySmartNC gardent leur nom ; les autres viennent de CNC12
+    const QString t = m.startsWith("EazyNC") || m.startsWith("EazySmartNC") ? m : QString::fromUtf8("CNC12 : ") + m;
     m_lblMsg->setToolTip(t);
     m_lblMsg->setText(t);
 }
