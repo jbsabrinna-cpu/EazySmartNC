@@ -2943,6 +2943,16 @@ void MainWindow::exitSelectionMode()
 // ─────────────────────────────────────────────────────────────
 void MainWindow::switchPage(int index)
 {
+    // 25/12/2026 : comme sur la TNC, pas de Mode manuel ni de MDI tant qu'un
+    // programme est en cours ou en pause (Feed Hold) : on l'arrête d'abord
+    if ((index == 0 || index == 3) && index != m_currentPage
+        && bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
+        const QString nom = index == 0 ? QString::fromUtf8("Mode manuel") : QStringLiteral("MDI");
+        CrashHandler::journal(QString("Page %1 refusee : programme en cours").arg(index == 0 ? "Manuel" : "MDI"));
+        ajouterMessageCnc(QString::fromUtf8("EazyNC : programme en cours (ou en pause) — arrête le programme avant d'aller en %1").arg(nom));
+        if (m_currentPage == 0 || m_currentPage == 3) index = 2;      // déjà sur Manuel / MDI : on va sur Exécution
+        else return;
+    }
     if (index != 0 && m_mpgTourne && m_mpgTourne->actif())
         m_mpgTourne->rendre(TRF("Manivelle : la main revient à CNC12 (axes machine)"));
     // stackedPages : 0=Manuel 1=Programme 2=Exécution 3=MDI 4=Simulation
