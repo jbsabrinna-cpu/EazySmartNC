@@ -729,6 +729,17 @@ MainWindow::MainWindow(QWidget *parent)
     for (PageModulable *pg : { m_pageManuel, m_pageMdi }) {
         if (!pg) continue;
         connect(pg, &PageModulable::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
+            // 25/12/2026 : Départ cycle posé sur Manuel / MDI ne lance rien : on va
+            // sur la page Exécution, qui montre le programme chargé ; on le lance là
+            if (code == VcpEvent::CYCLE_START) {
+                if (!appui) return;
+                switchPage(2);
+                const QString prog = (bridge && bridge->isLoaded()) ? QFileInfo(bridge->programmeCharge()).fileName() : QString();
+                ajouterMessageCnc(QString::fromUtf8("EazyNC : Départ cycle demandé hors de la page Exécution — rien n'est lancé. "
+                                                    "Vérifie le programme%1 et appuie sur Départ ici pour le lancer.")
+                                      .arg(prog.isEmpty() ? QString() : QString::fromUtf8(" « %1 »").arg(prog)));
+                return;
+            }
             vcp->boutonVcp(code, appui, jogAxe);
         });
         connect(pg, &PageModulable::macroVcp, this, [this](const QString &m){
@@ -2672,6 +2683,12 @@ void MainWindow::setupSoftkeys()
     connect(m_executionPage, &ExecutionPage::resetRequested,     this, [this](){ vcp->reset(); });
     // Boutons VCP de Centroid posés sur la page (Configuration → Disposition)
     connect(m_executionPage, &ExecutionPage::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
+        // Départ cycle de Centroid posé sur Exécution : mêmes contrôles que notre
+        // bouton Départ (programme chargé et confirmé par CNC12)
+        if (code == VcpEvent::CYCLE_START) {
+            if (appui) emit m_executionPage->cycleStartRequested();
+            return;
+        }
         vcp->boutonVcp(code, appui, jogAxe);
     });
     connect(m_executionPage, &ExecutionPage::macroVcp, this, [this](const QString &m){
