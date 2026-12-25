@@ -101,8 +101,8 @@ private:
     QLineEdit *m_filtre = nullptr, *m_texte = nullptr;
     QLabel *m_lblNom = nullptr, *m_lblAlerte = nullptr;
     QSpinBox *m_sx = nullptr, *m_sy = nullptr, *m_sw = nullptr, *m_sh = nullptr, *m_police = nullptr;
-    QComboBox *m_mode = nullptr, *m_style = nullptr, *m_align = nullptr;
-    QWidget *m_lTexte = nullptr, *m_lMode = nullptr, *m_lStyle = nullptr, *m_lAlign = nullptr, *m_lPolice = nullptr;
+    QComboBox *m_mode = nullptr, *m_style = nullptr, *m_align = nullptr, *m_styleVcp = nullptr;
+    QWidget *m_lTexte = nullptr, *m_lMode = nullptr, *m_lStyle = nullptr, *m_lAlign = nullptr, *m_lPolice = nullptr, *m_lStyleVcp = nullptr;
     QPushButton *m_bCoul[3] = {nullptr, nullptr, nullptr};
     QPushButton *m_bDefaut = nullptr, *m_bCote = nullptr;
     QComboBox *m_modeCoul = nullptr;

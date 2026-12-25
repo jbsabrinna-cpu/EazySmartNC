@@ -45,16 +45,33 @@ void BoutonVcp::majStyle()
     const QString cadre   = m_cadre.isEmpty() ? QStringLiteral("#B7C2CC") : m_cadre;
     const QString fond    = m_fond.isEmpty()  ? QStringLiteral("#FFFFFF") : m_fond;
     const QString texte   = m_texte.isEmpty() ? QStringLiteral("#1C232A") : m_texte;
+    // style EazySmartNC : texte en gros (jogs « X+ »), taille selon le bouton
+    const int px = m_texteEazy ? qBound(10, int(qMin(height() * 0.38, width() * 0.9 / qMax(2, int(m_def.libelle.size())))), 40) : 12;
     setStyleSheet(QString(
-        "QPushButton{background:%1;color:%2;border:%3;border-radius:6px;font-size:9pt;font-weight:bold;padding:2px;}"
+        "QPushButton{background:%1;color:%2;border:%3;border-radius:6px;font-size:%4px;font-weight:bold;padding:2px;}"
         "QPushButton:pressed{background:#EEF6DC;}"
         "QPushButton:disabled{background:#E4E8EC;color:#9AA5AF;}")
-        .arg(fond, texte, (m_def.voyant >= 0 && m_allume) ? "3px solid " + bordOn : "1px solid " + cadre));
+        .arg(fond, texte, (m_def.voyant >= 0 && m_allume) ? "3px solid " + bordOn : "1px solid " + cadre)
+        .arg(px));
+}
+
+void BoutonVcp::setOptionsElt(const QHash<QString, QString> &o)
+{
+    const bool eazy = o.value("style") == "eazy";
+    if (eazy == m_texteEazy) return;
+    m_texteEazy = eazy;
+    majStyle();
+    majIcone();
 }
 
 void BoutonVcp::majIcone()
 {
-    if (m_def.svg.isEmpty()) return;
+    if (m_texteEazy || m_def.svg.isEmpty()) {           // texte : X+, Y−… police selon la taille
+        setIcon(QIcon());
+        setText(m_def.libelle);
+        return;
+    }
+    setText(QString());
     QSvgRenderer r(m_def.svg);
     if (!r.isValid()) { setText(m_def.libelle); return; }
     const int c = qMax(8, qMin(width(), height()) - 8);
@@ -74,5 +91,6 @@ void BoutonVcp::majIcone()
 void BoutonVcp::resizeEvent(QResizeEvent *e)
 {
     QPushButton::resizeEvent(e);
+    if (m_texteEazy) majStyle();
     majIcone();
 }

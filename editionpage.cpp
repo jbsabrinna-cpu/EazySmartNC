@@ -473,6 +473,11 @@ EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
     m_style->addItem(QString::fromUtf8("Page Exécution"), "");
     m_style->addItem(QString::fromUtf8("DRO manuel (cadre bleu)"), "manuel");
     connect(m_style, qOverload<int>(&QComboBox::activated), this, [this]{ setOption("style", m_style->currentData().toString()); });
+    // bouton Centroid : même bouton (même jog CNC12), deux dessins
+    m_styleVcp = new QComboBox(this);
+    m_styleVcp->addItem(QString::fromUtf8("Image Centroid"), "");
+    m_styleVcp->addItem(QString::fromUtf8("EazySmartNC (texte)"), "eazy");
+    connect(m_styleVcp, qOverload<int>(&QComboBox::activated), this, [this]{ setOption("style", m_styleVcp->currentData().toString()); });
     m_align = new QComboBox(this);
     m_align->addItem(QString::fromUtf8("À gauche"), "");
     m_align->addItem(QString::fromUtf8("Au centre"), "c");
@@ -491,6 +496,7 @@ EditionPage::EditionPage(ExecutionPage *page) : QFrame(page), m_page(page)
     ligne(QString::fromUtf8("Texte"), m_texte, m_lTexte);
     ligne(QString::fromUtf8("Cote"), m_mode, m_lMode);
     ligne(QString::fromUtf8("Style"), m_style, m_lStyle);
+    ligne(QString::fromUtf8("Dessin"), m_styleVcp, m_lStyleVcp);
     ligne(QString::fromUtf8("Alignement"), m_align, m_lAlign);
     ligne(QString::fromUtf8("Police"), m_police, m_lPolice);
     v->addLayout(form);
@@ -734,6 +740,7 @@ void EditionPage::majProprietes()
     m_lTexte->setVisible(b == "etiquette"); m_texte->setVisible(b == "etiquette");
     m_lMode->setVisible(dro);  m_mode->setVisible(dro);
     m_lStyle->setVisible(dro); m_style->setVisible(dro);
+    m_lStyleVcp->setVisible(b == "vcp"); m_styleVcp->setVisible(b == "vcp");
     m_lAlign->setVisible(texte); m_align->setVisible(texte);
     m_lPolice->setVisible(police); m_police->setVisible(police);
     if (!ok) {
@@ -749,6 +756,7 @@ void EditionPage::majProprietes()
     m_texte->setText(option("texte").trimmed());
     m_mode->setCurrentIndex(qMax(0, m_mode->findData(option("mode").isEmpty() ? "bascule" : option("mode"))));
     m_style->setCurrentIndex(qMax(0, m_style->findData(option("style"))));
+    m_styleVcp->setCurrentIndex(qMax(0, m_styleVcp->findData(option("style"))));
     m_align->setCurrentIndex(qMax(0, m_align->findData(option("align"))));
     m_police->setValue(option("police").toInt());
     const int m = sombre() ? 1 : 0;

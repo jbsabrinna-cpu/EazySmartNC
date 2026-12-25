@@ -2636,13 +2636,6 @@ void MainWindow::setupSoftkeys()
     connect(m_executionPage, &ExecutionPage::resetRequested,     this, [this](){ vcp->reset(); });
     // Boutons VCP de Centroid posés sur la page (Configuration → Disposition)
     connect(m_executionPage, &ExecutionPage::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
-        // X / Y / Z de Centroid posés dans la page : même chemin que nos boutons
-        // (direct si la pièce est droite, jog tourné si l'origine est tournée)
-        static const int axes[6][3] = {{VcpEvent::JOG_X_PLUS, 0, +1}, {VcpEvent::JOG_X_MINUS, 0, -1},
-                                       {VcpEvent::JOG_Y_PLUS, 1, +1}, {VcpEvent::JOG_Y_MINUS, 1, -1},
-                                       {VcpEvent::JOG_Z_PLUS, 2, +1}, {VcpEvent::JOG_Z_MINUS, 2, -1}};
-        for (const auto &a : axes)
-            if (a[0] == code) { this->jogAxe(a[1], a[2], appui); return; }
         vcp->boutonVcp(code, appui, jogAxe);
     });
     connect(m_executionPage, &ExecutionPage::macroVcp, this, [this](const QString &m){
@@ -4385,6 +4378,16 @@ void MainWindow::jogAxe(int axe, int signe, bool presse)
             if (modeInc) m_mpgTourne->pas(axe, signe * jogStep * 0.001);
             else ajouterMessageCnc(TRF("EazyNC : manivelle tournée active, jog continu indisponible (manivelle ou INCR)"));
         }
+        return;
+    }
+    // 25/12/2026 : nos boutons de jog = le jog VCP de Centroid, exactement le
+    // même chemin que le bouton Centroid (appui / relâché directs). La pièce
+    // tournée est suivie par le PLC (mode rotation par le PLC), comme pour le VCP.
+    {
+        static const int codes[3][2] = {{VcpEvent::JOG_X_PLUS, VcpEvent::JOG_X_MINUS},
+                                        {VcpEvent::JOG_Y_PLUS, VcpEvent::JOG_Y_MINUS},
+                                        {VcpEvent::JOG_Z_PLUS, VcpEvent::JOG_Z_MINUS}};
+        if (axe >= 0 && axe < 3) vcp->boutonVcp(codes[axe][s], presse, true);
         return;
     }
     if (presse) {

@@ -7,8 +7,9 @@
 // ═══════════════════════════════════════════════════════════════
 #include <QPushButton>
 #include "cataloguevcp.h"
+#include "elementspage.h"
 
-class BoutonVcp : public QPushButton
+class BoutonVcp : public QPushButton, public ElementPage
 {
     Q_OBJECT
 public:
@@ -17,6 +18,9 @@ public:
     void setVoyant(bool allume);
     void setUsinageEnCours(bool enCours);     // jogs grisés pendant l'usinage
     void setCouleurs(const QString &cadre, const QString &fond, const QString &texte);
+    // ElementPage : couleurs et option « style » (image Centroid ou texte EazySmartNC)
+    void setCouleursElt(const QString &c, const QString &f, const QString &t) override { setCouleurs(c, f, t); }
+    void setOptionsElt(const QHash<QString, QString> &o) override;
 signals:
     void evenement(int code, bool appui, bool jogAxe);
     void macro(const QString &chemin);
@@ -28,4 +32,5 @@ private:
     BoutonVcpDef m_def;
     bool m_allume = false;
     QString m_cadre, m_fond, m_texte;
+    bool m_texteEazy = false;            // style EazySmartNC : le nom en gros à la place de l'image
 };
