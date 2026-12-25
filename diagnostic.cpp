@@ -71,9 +71,12 @@ void Diagnostic::evenementVcp(int code, bool appui)
     static const QVector<int> jogs = {33, 35, 37, 39, 43, 45};
     if (appui && m_bouge && jogs.contains(code)) finirMouvement("nouvel appui");
     if (appui && jogs.contains(code)) m_tAppuiJog = m_horloge.elapsed();
-    note(QString("bouton EazySmartNC -> VCP : %1 %2   | voyants : %3")
-         .arg(nomEvenementVcp(code), appui ? "appui" : "relache", etatVoyants()));
-    if (appui && jogs.contains(code)) note("  PLC jog : " + etatJogPlc());
+    // 25/12/2026 : plus aucune lecture CNC12 ici. Les voyants et le PLC lus à
+    // chaque appui (une quinzaine d'appels) retenaient le programme pendant
+    // qu'on tenait un jog : le relâché et le suivant partaient en retard.
+    // L'état est écrit à la fin du mouvement, une fois le bouton lâché.
+    if (jogs.contains(code)) m_jogTenu = appui;
+    note(QString("bouton EazySmartNC -> VCP : %1 %2").arg(nomEvenementVcp(code), appui ? "appui" : "relache"));
 }
 
 // ── Voyants VCP lus dans les sorties PLC (mêmes numéros que MainWindow) ──
@@ -487,7 +490,8 @@ void Diagnostic::tic()
     if (!actif() || !m_bridge || !m_bridge->isLoaded()) return;
     if (!m_snapshotFait) { m_snapshotFait = true; instantaneCnc("connexion", true); }
     ++m_compteur;
-    if (m_compteur % 5 == 0) surveillerPlc();          // 0,5 s
+    // PLC surveillé seulement à l'arrêt, bouton lâché (lectures CNC12 lentes)
+    if (m_compteur % 5 == 0 && !m_bouge && !m_jogTenu) surveillerPlc();          // 0,5 s
     if (m_compteur % 50 == 0) listerUsb(false);        // 5 s
     double p[8] = {0};
     if (!m_bridge->droPousse(p)) return;
@@ -505,9 +509,8 @@ void Diagnostic::tic()
             if (m_tAppuiJog >= 0 && t - m_tAppuiJog < 3000)
                 delai = QString("  (depart %1 ms apres l'appui)").arg(t - m_tAppuiJog);
             m_tAppuiJog = -1;
-            note("mouvement : debut" + delai + "  | voyants : " + etatVoyants());
-            note("  PLC jog : " + etatJogPlc());
-            instantaneCnc("debut mouvement", false);
+            // pendant le mouvement : rien de lourd (le bouton doit rester libre)
+            note("mouvement : debut" + delai);
         }
         m_immobile = 0;
         for (int i = 0; i < 3; ++i) m_pos[i] = p[i];
@@ -519,7 +522,7 @@ void Diagnostic::tic()
     } else if (!m_bouge) {
         m_tPos = t;
         // entrées PLC : un coup d'œil toutes les 10 s à l'arrêt (changements seulement)
-        if (t - m_dernierPollEntrees > 10000) { m_dernierPollEntrees = t; instantaneCnc("a l'arret", false); }
+        if (t - m_dernierPollEntrees > 10000 && !m_jogTenu) { m_dernierPollEntrees = t; instantaneCnc("a l'arret", false); }
     }
 }
 

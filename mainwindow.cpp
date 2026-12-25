@@ -741,6 +741,35 @@ MainWindow::MainWindow(QWidget *parent)
     connect(timer, &QTimer::timeout, this, &MainWindow::updateDisplay);
     timer->start(100);
 
+    // ── Mesure de réactivité (25/12/2026) : retard de la boucle d'événements par
+    // page. Un appui de bouton attend que la boucle soit libre ; si une page la
+    // tient (dessin 3D, lectures CNC12…), le bouton répond en retard.
+    {
+        auto *sonde = new QTimer(this);
+        sonde->setTimerType(Qt::PreciseTimer);
+        auto *chrono = new QElapsedTimer; chrono->start();
+        struct Stat { qint64 n = 0, somme = 0, maxi = 0, lents = 0; };
+        auto *stats = new QHash<int, Stat>;
+        auto *bilan = new QElapsedTimer; bilan->start();
+        connect(sonde, &QTimer::timeout, this, [this, chrono, stats, bilan] {
+            const qint64 retard = qMax<qint64>(0, chrono->restart() - 20);
+            Stat &s = (*stats)[m_currentPage];
+            ++s.n; s.somme += retard; s.maxi = qMax(s.maxi, retard); if (retard > 50) ++s.lents;
+            if (bilan->elapsed() < 5000) return;
+            bilan->restart();
+            static const char *noms[] = {"Manuel", "Programme", "Execution", "MDI", "Simulation", "Fichiers"};
+            for (auto it = stats->begin(); it != stats->end(); ++it) {
+                if (!it->n) continue;
+                const QString nom = (it.key() >= 0 && it.key() < 6) ? noms[it.key()] : QString::number(it.key());
+                CrashHandler::journal(QString("Reactivite page %1 : retard moyen %2 ms, maxi %3 ms, %4 blocages > 50 ms sur %5 mesures | affichage moy %6 ms")
+                                          .arg(nom).arg(double(it->somme) / it->n, 0, 'f', 1).arg(it->maxi)
+                                          .arg(it->lents).arg(it->n).arg(m_dureeAffMoy, 0, 'f', 1));
+            }
+            stats->clear();
+        });
+        sonde->start(20);
+    }
+
     // DRO rapides : positions seules, ~40 fois par seconde (le reste à 10/s)
     m_droTimer = new QTimer(this);
     m_droTimer->setTimerType(Qt::PreciseTimer);

@@ -18,7 +18,6 @@ void VcpController::setApi(CentroidBridgeWrapper *a)
 void VcpController::momentary(int code)
 {
     if (!api) return;
-    Diagnostic::instance().evenementVcp(code, true);
 
     // Le PLC ne tourne qu'à ~51 cycles/s (un cycle = 20 ms, mesuré le 20/12/2026) :
     // un appui de 20 ms passait souvent entre deux cycles (RAPIDE / LENT à cliquer
@@ -26,6 +25,7 @@ void VcpController::momentary(int code)
     // relâché 80 ms plus tard sans figer le programme (avant : pause de 80 ms)
     api->handleVcpButtonRaw(code);
     QTimer::singleShot(80, this, [this, code] { if (api) api->handleVcpButtonRaw(-code); });
+    Diagnostic::instance().evenementVcp(code, true);
 }
 
 //────────────────────────────────────────────
@@ -34,7 +34,6 @@ void VcpController::momentary(int code)
 void VcpController::handleJog(bool pressed, int eventCode)
 {
     if (!api) return;
-    Diagnostic::instance().evenementVcp(eventCode, pressed);
 
     // Comme un bouton VCP de Centroid : appui envoyé tout de suite, relâché
     // envoyé tout de suite. Plus de pause du programme ni de petit coup en plus
@@ -44,9 +43,11 @@ void VcpController::handleJog(bool pressed, int eventCode)
     // le relâché d'un appui plus court est simplement décalé, sans bloquer.
     if (pressed) {
         jogTimer.restart();
-        api->handleVcpButtonRaw(eventCode);
+        api->handleVcpButtonRaw(eventCode);              // d'abord la machine…
+        Diagnostic::instance().evenementVcp(eventCode, true);   // …ensuite le journal
         return;
     }
+    Diagnostic::instance().evenementVcp(eventCode, false);
     const qint64 duree = jogTimer.isValid() ? jogTimer.elapsed() : 1000;
     if (duree >= 60) {
         api->handleVcpButtonRaw(-eventCode);
@@ -164,8 +165,8 @@ void VcpController::boutonVcp(int code, bool pressed, bool jogAxe)
                                VcpEvent::JOG_Y_PLUS, VcpEvent::JOG_Z_MINUS, VcpEvent::JOG_Z_PLUS};
     for (int j : jogs) if (j == code) { handleJog(pressed, code); return; }
     if (jogAxe) {
-        Diagnostic::instance().evenementVcp(code, pressed);
         api->handleVcpButtonRaw(pressed ? code : -code);
+        Diagnostic::instance().evenementVcp(code, pressed);
         return;
     }
     if (pressed) momentary(code);

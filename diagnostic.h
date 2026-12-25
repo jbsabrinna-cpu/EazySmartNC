@@ -69,6 +69,7 @@ private:
     QString m_dernierePlc;
     QStringList m_usb;
     qint64 m_tAppuiJog = -1;
+    bool m_jogTenu = false;                 // un bouton de jog est tenu : pas de lecture CNC12 lourde
     int m_compteur = 0;
 
     CentroidBridgeWrapper *m_bridge = nullptr;
