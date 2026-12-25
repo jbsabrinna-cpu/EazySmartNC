@@ -1,0 +1,350 @@
+// ═══════════════════════════════════════════════════════════════
+//  reprise.cpp — voir reprise.h
+// ═══════════════════════════════════════════════════════════════
+#include "reprise.h"
+#include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <map>
+#include <regex>
+#include <sstream>
+
+namespace Reprise {
+namespace {
+
+struct Mot { char l; double v; };
+
+// Mots d'une ligne (commentaires ( ) et ; retirés). Une ligne « :::: … » est un
+// commentaire pour nous (texte du BLK FORM écrit par EazyNC).
+std::vector<Mot> mots(const std::string &brut, std::string *comment = nullptr)
+{
+    std::vector<Mot> r;
+    std::string s;
+    int prof = 0;
+    for (char c : brut) {
+        if (c == '(') { ++prof; continue; }
+        if (c == ')') { if (prof) --prof; continue; }
+        if (prof) { if (comment) *comment += c; continue; }
+        if (c == ';') break;
+        s += char(std::toupper(static_cast<unsigned char>(c)));
+    }
+    size_t d = s.find_first_not_of(" \t\r\n");
+    if (d == std::string::npos || s[d] == ':' || s[d] == '%') return r;
+    for (size_t i = d; i < s.size();) {
+        const char c = s[i];
+        if (c >= 'A' && c <= 'Z') {
+            size_t j = i + 1;
+            while (j < s.size() && (s[j] == ' ' || s[j] == '\t')) ++j;
+            const size_t k0 = j;
+            if (j < s.size() && (s[j] == '-' || s[j] == '+')) ++j;
+            bool chiffre = false;
+            while (j < s.size() && (std::isdigit(static_cast<unsigned char>(s[j])) || s[j] == '.')) { chiffre = true; ++j; }
+            if (chiffre) { r.push_back({c, std::atof(s.substr(k0, j - k0).c_str())}); i = j; continue; }
+            i = j; continue;
+        }
+        ++i;
+    }
+    return r;
+}
+
+std::string nb(double v)
+{
+    if (std::fabs(v) < 0.00005) v = 0;
+    char b[32];
+    std::snprintf(b, sizeof b, "%.4f", v);
+    std::string s(b);
+    while (s.size() > 1 && s.back() == '0') s.pop_back();
+    if (s.back() == '.') s.pop_back();
+    if (s == "-0") s = "0";
+    return s;
+}
+
+bool estG(double v, int g) { return std::fabs(v - g) < 0.001; }
+
+struct Etat {
+    int unites = 21, plan = 17, comp = 40, mvt = 0, retour = 98, broche = 5;
+    bool absolu = true, g43 = false, m7 = false, m8 = false;
+    std::string wcs = "G54";
+    int outil = -1, h = -1;
+    double S = 0, F = 0;
+    double pos[3] = {0, 0, 0};
+    bool connu[3] = {false, false, false};
+    std::map<char, double> cycle;     // mots du dernier cycle de perçage (Z R Q P F)
+    std::string interdit;             // rotation / échelle / décalage programmés actifs
+};
+
+struct Mouvement {
+    enum Type { Aucun, Droite, Arc, Cycle } type = Aucun;
+    int g = 0;                        // 0 1 2 3, ou code du cycle
+    double debut[3] = {0, 0, 0}, fin[3] = {0, 0, 0}, centre[2] = {0, 0};
+    bool debutConnu[3] = {false, false, false}, finConnue[3] = {false, false, false};
+};
+
+// Applique une ligne : état avant -> état après, et le mouvement de la ligne
+void appliquer(const std::string &brut, Etat &e, Mouvement &m)
+{
+    std::string comment;
+    const std::vector<Mot> w = mots(brut, &comment);
+    m = Mouvement();
+    // « T25 deja en broche » : l'outil ne change pas, EazyNC a retiré le T M6
+    static const std::regex reDeja(R"(^\s*T(\d+)\s+deja en broche)", std::regex::icase);
+    std::smatch sm;
+    if (w.empty()) {
+        if (std::regex_search(comment, sm, reDeja)) { e.outil = std::atoi(sm[1].str().c_str()); e.h = e.outil; }
+        return;
+    }
+    bool g53 = false, nonMvt = false, m6 = false, inconnu = false, cycleLigne = false;
+    int t = -1;
+    double ax[3]; bool aAx[3] = {false, false, false};
+    double I = 0, J = 0, R = 0; bool aI = false, aJ = false, aR = false;
+    for (const Mot &x : w) {
+        switch (x.l) {
+        case 'G': {
+            const double g = x.v;
+            if (estG(g, 0) || estG(g, 1) || estG(g, 2) || estG(g, 3)) e.mvt = int(g + 0.5);
+            else if (estG(g, 17) || estG(g, 18) || estG(g, 19)) e.plan = int(g + 0.5);
+            else if (estG(g, 20) || estG(g, 21)) e.unites = int(g + 0.5);
+            else if (estG(g, 90)) e.absolu = true;
+            else if (estG(g, 91)) e.absolu = false;
+            else if (estG(g, 40) || estG(g, 41) || estG(g, 42)) e.comp = int(g + 0.5);
+            else if (estG(g, 43)) e.g43 = true;
+            else if (estG(g, 49)) e.g43 = false;
+            else if (estG(g, 53)) g53 = true;
+            else if (g >= 53.5 && g < 59.95) { char b[24]; std::snprintf(b, sizeof b, "G%g", g); e.wcs = b; }
+            else if (estG(g, 80)) e.mvt = 80;
+            else if ((g >= 72.5 && g < 74.5) || estG(g, 76) || (g >= 80.5 && g < 89.5)) { e.mvt = int(g + 0.5); cycleLigne = true; }
+            else if (estG(g, 98) || estG(g, 99)) e.retour = int(g + 0.5);
+            else if (estG(g, 68)) e.interdit = "rotation programmée (G68)";
+            else if (estG(g, 69)) { if (e.interdit.find("G68") != std::string::npos) e.interdit.clear(); }
+            else if (estG(g, 51)) e.interdit = "facteur d'échelle (G51)";
+            else if (estG(g, 50)) { if (e.interdit.find("G51") != std::string::npos) e.interdit.clear(); }
+            else if (estG(g, 52) || estG(g, 92)) e.interdit = "décalage programmé (G52 / G92)";
+            else if (estG(g, 28) || estG(g, 30)) inconnu = true;
+            else if (estG(g, 4) || estG(g, 10) || estG(g, 65)) nonMvt = true;
+            break;
+        }
+        case 'M': {
+            const int mm = int(x.v + 0.5);
+            if (mm == 3 || mm == 4 || mm == 5) e.broche = mm;
+            else if (mm == 7) e.m7 = true;
+            else if (mm == 8) e.m8 = true;
+            else if (mm == 9) e.m7 = e.m8 = false;
+            else if (mm == 6) m6 = true;
+            else if (mm == 25) { e.connu[2] = false; }       // Centroid : Z en haut machine
+            else if (mm >= 100) nonMvt = true;               // macros M1xx / M2xx
+            break;
+        }
+        case 'T': t = int(x.v + 0.5); break;
+        case 'H': e.h = int(x.v + 0.5); break;
+        case 'S': e.S = x.v; break;
+        case 'F': e.F = x.v; break;
+        case 'X': ax[0] = x.v; aAx[0] = true; break;
+        case 'Y': ax[1] = x.v; aAx[1] = true; break;
+        case 'Z': ax[2] = x.v; aAx[2] = true; break;
+        case 'I': I = x.v; aI = true; break;
+        case 'J': J = x.v; aJ = true; break;
+        case 'R': R = x.v; aR = true; break;
+        default: break;
+        }
+    }
+    if (m6) {
+        if (t >= 0) e.outil = t;
+        for (bool &c : e.connu) c = false;                    // le changement d'outil bouge la machine
+        return;
+    }
+    const bool axes = aAx[0] || aAx[1] || aAx[2];
+    if (!axes || nonMvt) return;
+    if (g53 || inconnu) {                                     // coordonnées machine : position pièce inconnue
+        for (int a = 0; a < 3; ++a) if (aAx[a] || inconnu) e.connu[a] = false;
+        return;
+    }
+    // Cycle de perçage (G81…) : Z = fond, R = plan R ; X/Y = le trou
+    if (e.mvt == 73 || e.mvt == 74 || e.mvt == 76 || (e.mvt >= 81 && e.mvt <= 89)) {
+        if (cycleLigne) e.cycle.clear();
+        for (const Mot &x : w)
+            if (x.l == 'Z' || x.l == 'R' || x.l == 'Q' || x.l == 'P' || x.l == 'F') e.cycle[x.l] = x.v;
+        m.type = Mouvement::Cycle; m.g = e.mvt;
+        for (int a = 0; a < 3; ++a) { m.debut[a] = e.pos[a]; m.debutConnu[a] = e.connu[a]; }
+        for (int a = 0; a < 2; ++a) {
+            if (aAx[a]) { e.pos[a] = e.absolu ? ax[a] : e.pos[a] + ax[a]; if (e.absolu) e.connu[a] = true; }
+            m.fin[a] = e.pos[a]; m.finConnue[a] = e.connu[a];
+        }
+        if (e.retour == 99 && e.cycle.count('R')) { e.pos[2] = e.cycle['R']; e.connu[2] = true; }
+        m.fin[2] = e.pos[2]; m.finConnue[2] = e.connu[2];
+        return;
+    }
+    if (e.mvt == 80) e.mvt = 0;
+    m.g = e.mvt;
+    for (int a = 0; a < 3; ++a) { m.debut[a] = e.pos[a]; m.debutConnu[a] = e.connu[a]; }
+    for (int a = 0; a < 3; ++a) {
+        if (!aAx[a]) continue;
+        if (e.absolu) { e.pos[a] = ax[a]; e.connu[a] = true; }
+        else e.pos[a] += ax[a];
+    }
+    for (int a = 0; a < 3; ++a) { m.fin[a] = e.pos[a]; m.finConnue[a] = e.connu[a]; }
+    if (e.mvt == 2 || e.mvt == 3) {
+        m.type = Mouvement::Arc;
+        if (e.plan == 17) {
+            if (aI || aJ) { m.centre[0] = m.debut[0] + I; m.centre[1] = m.debut[1] + J; }
+            else if (aR) {
+                // centre depuis le rayon (R < 0 : arc de plus de 180°)
+                const double dx = m.fin[0] - m.debut[0], dy = m.fin[1] - m.debut[1];
+                const double d = std::hypot(dx, dy);
+                const double r = std::fabs(R);
+                const double h = (d < 2 * r) ? std::sqrt(r * r - d * d / 4) : 0;
+                double s = (e.mvt == 2) ? -1 : 1;
+                if (R < 0) s = -s;
+                m.centre[0] = m.debut[0] + dx / 2 - s * h * dy / (d > 0 ? d : 1);
+                m.centre[1] = m.debut[1] + dy / 2 + s * h * dx / (d > 0 ? d : 1);
+            }
+        }
+    } else {
+        m.type = Mouvement::Droite;
+    }
+}
+
+double distSegment(const double p[3], const double a[3], const double b[3], bool zConnu)
+{
+    const int n = zConnu ? 3 : 2;
+    double ab2 = 0, t = 0;
+    for (int k = 0; k < n; ++k) { ab2 += (b[k] - a[k]) * (b[k] - a[k]); t += (p[k] - a[k]) * (b[k] - a[k]); }
+    t = ab2 > 1e-12 ? std::max(0.0, std::min(1.0, t / ab2)) : 0;
+    double d2 = 0;
+    for (int k = 0; k < n; ++k) { const double q = a[k] + t * (b[k] - a[k]) - p[k]; d2 += q * q; }
+    return std::sqrt(d2);
+}
+
+std::string nettoyer(const std::string &brut)
+{
+    std::string s = brut;
+    while (!s.empty() && (s.back() == '\r' || s.back() == '\n')) s.pop_back();
+    return s;
+}
+
+} // namespace
+
+Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
+                   const std::string &nomProgramme, const Options &o)
+{
+    Resultat res;
+    const int n = int(lignes.size());
+    if (n == 0) { res.erreur = "Programme vide."; return res; }
+    if (a.ligneCnc < 1) { res.erreur = "Ligne en cours inconnue : CNC12 n'a pas indiqué où il en était."; return res; }
+
+    // Relecture : état avant chaque ligne et mouvement de chaque ligne
+    std::vector<Etat> avant(n + 1);
+    std::vector<Mouvement> mv(n);
+    Etat e;
+    for (int i = 0; i < n; ++i) { avant[i] = e; appliquer(lignes[i], e, mv[i]); }
+    avant[n] = e;
+
+    // Ligne interrompue : CNC12 lit en avance, la vraie ligne est à la ligne
+    // annoncée ou avant. Fin du mouvement = position + reste à parcourir.
+    double cible[3];
+    for (int k = 0; k < 3; ++k) cible[k] = a.piece[k] + a.reste[k];
+    const double tol = o.tolerance;
+    const int haut = std::min(n - 1, a.ligneCnc - 1 + 3), bas = std::max(0, a.ligneCnc - 1 - 400);
+    int N = -1;
+    for (int i = haut; i >= bas && N < 0; --i) {
+        const Mouvement &m = mv[i];
+        if (m.type == Mouvement::Aucun) continue;
+        if (m.type == Mouvement::Cycle) {
+            if (m.finConnue[0] && m.finConnue[1] && std::fabs(m.fin[0] - a.piece[0]) < tol && std::fabs(m.fin[1] - a.piece[1]) < tol)
+                N = i;
+            continue;
+        }
+        bool fin = true;
+        for (int k = 0; k < 3; ++k)
+            if (!m.finConnue[k] || std::fabs(m.fin[k] - cible[k]) > tol) fin = false;
+        if (!fin) continue;
+        if (m.type == Mouvement::Droite) {
+            if (m.debutConnu[0] && m.debutConnu[1] && distSegment(a.piece, m.debut, m.fin, m.debutConnu[2]) > 5 * tol) continue;
+        } else {
+            const double r0 = std::hypot(m.debut[0] - m.centre[0], m.debut[1] - m.centre[1]);
+            const double r1 = std::hypot(a.piece[0] - m.centre[0], a.piece[1] - m.centre[1]);
+            if (std::fabs(r0 - r1) > 5 * tol) continue;
+        }
+        N = i;
+    }
+    if (N < 0) {
+        res.erreur = "Impossible de retrouver la ligne interrompue (position d'arrêt et reste à parcourir "
+                     "ne correspondent à aucun déplacement autour de la ligne " + std::to_string(a.ligneCnc) + ").";
+        return res;
+    }
+    const Etat &ea = avant[N];          // état avant la ligne interrompue
+    const Etat &ep = avant[N + 1];      // après : outil, broche, arrosage, avance de la ligne
+    const Mouvement &m = mv[N];
+    res.ligne = N + 1;
+    res.texteLigne = nettoyer(lignes[N]);
+    if (!ea.interdit.empty()) { res.erreur = "Reprise impossible : " + ea.interdit + " active à cet endroit."; return res; }
+    if (ea.comp != 40) {
+        res.erreur = "Reprise impossible : compensation de rayon (G41 / G42) active à cet endroit. "
+                     "Utilise « Exécuter à partir du bloc ».";
+        return res;
+    }
+    if (!ea.absolu) { res.erreur = "Reprise impossible : programme en coordonnées relatives (G91) à cet endroit."; return res; }
+    if (m.type == Mouvement::Arc && ea.plan != 17) { res.erreur = "Reprise impossible : arc hors du plan XY (G18 / G19)."; return res; }
+
+    std::ostringstream p;
+    const char *nl = "\n";
+    p << "( ===== REPRISE de " << nomProgramme << " a la ligne " << (N + 1) << " ===== )" << nl;
+    p << "( Programme fabrique par EazySmartNC - le programme d'origine n'est pas modifie )" << nl;
+    p << "( Ligne interrompue : " << std::regex_replace(res.texteLigne, std::regex("[()]"), " ") << " )" << nl;
+    p << "G" << ep.unites << " G90 G17 G40 G80 " << ep.wcs << nl;
+    if (ep.outil >= 0) {
+        p << "T" << ep.outil << " M6" << nl;
+        if (ep.g43) p << "G43 H" << (ep.h >= 0 ? ep.h : ep.outil) << nl;
+    }
+    p << "G0 G53 Z0  ( remontee en haut machine )" << nl;
+    p << "G0 G53 X" << nb(a.machine[0]) << " Y" << nb(a.machine[1]) << "  ( au-dessus du point d'arret )" << nl;
+    if ((ep.broche == 3 || ep.broche == 4) && ep.S > 0) {
+        p << "S" << nb(ep.S) << " M" << ep.broche << nl;
+        if (ep.m7) p << "M7" << nl;
+        if (ep.m8) p << "M8" << nl;
+        if (o.tempoBroche > 0) p << "G4 P" << nb(o.tempoBroche) << nl;
+    } else {
+        if (ep.m7) p << "M7" << nl;
+        if (ep.m8) p << "M8" << nl;
+    }
+    const double F = ep.F > 0 ? ep.F : 300;
+    if (m.type != Mouvement::Cycle) {
+        p << "G0 Z" << nb(a.piece[2] + o.degagement) << nl;
+        p << "G1 Z" << nb(a.piece[2]) << " F" << nb(F) << "  ( point d'arret )" << nl;
+    }
+    p << "M0  ( Position abordee : Depart cycle pour reprendre l'usinage )" << nl;
+
+    // Fin de la ligne interrompue, depuis le point d'arrêt
+    std::string fin;
+    double reste2 = 0;
+    for (int k = 0; k < 3; ++k) reste2 += (m.fin[k] - a.piece[k]) * (m.fin[k] - a.piece[k]);
+    const bool restePeu = std::sqrt(reste2) < tol;
+    if (m.type == Mouvement::Droite) {
+        if (!restePeu)
+            fin = "G" + std::to_string(m.g) + " X" + nb(m.fin[0]) + " Y" + nb(m.fin[1]) + " Z" + nb(m.fin[2])
+                  + (m.g == 1 ? " F" + nb(F) : std::string());
+        res.resume = std::string(m.g == 0 ? "rapide" : "ligne droite") + " reprise au point d'arrêt";
+    } else if (m.type == Mouvement::Arc) {
+        const bool cercle = std::hypot(m.fin[0] - m.debut[0], m.fin[1] - m.debut[1]) < tol;
+        const bool auDebut = std::hypot(a.piece[0] - m.debut[0], a.piece[1] - m.debut[1]) < tol;
+        if (!restePeu || (cercle && auDebut))
+            fin = "G" + std::to_string(m.g) + " X" + nb(m.fin[0]) + " Y" + nb(m.fin[1]) + " Z" + nb(m.fin[2])
+                  + " I" + nb(m.centre[0] - a.piece[0]) + " J" + nb(m.centre[1] - a.piece[1]) + " F" + nb(F);
+        res.resume = "arc repris au point d'arrêt (centre recalculé)";
+    } else {
+        // perçage : le trou est refait en entier
+        const int g = m.g;
+        fin = "G" + std::to_string(ea.retour) + " G90 G" + std::to_string(g) + " X" + nb(m.fin[0]) + " Y" + nb(m.fin[1]);
+        for (char c : std::string("ZRQPF"))
+            if (ep.cycle.count(c)) fin += std::string(" ") + c + nb(ep.cycle.at(c));
+        res.resume = "trou refait en entier (cycle de perçage)";
+    }
+    if (!fin.empty()) p << fin << "  ( fin de la ligne " << (N + 1) << " )" << nl;
+    else p << "( la ligne " << (N + 1) << " etait finie )" << nl;
+    for (int i = N + 1; i < n; ++i) p << nettoyer(lignes[i]) << nl;
+    res.programme = p.str();
+    res.ok = true;
+    return res;
+}
+
+} // namespace Reprise

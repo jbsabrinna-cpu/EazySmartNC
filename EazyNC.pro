@@ -56,6 +56,7 @@ SOURCES += \
     blkmodele3d.cpp \
     insertnceditor.cpp \
     executionpage.cpp \
+    reprise.cpp \
     filebrowserpage.cpp \
     gcodeeditor.cpp \
     gcodeengine.cpp \
@@ -83,6 +84,7 @@ SOURCES += \
 # HEADERS
 #────────────────────────────────────────────
 HEADERS += \
+    reprise.h \
     disposition.h \
     editionpage.h \
     pagemodulable.h \

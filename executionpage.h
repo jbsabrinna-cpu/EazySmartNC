@@ -58,6 +58,10 @@ public:
     int  ligneCourante() const { return m_ligne; }
 
     QString currentNcPath() const { return m_ncPath; }
+    // Reprise au point d'arrêt : ligne lue par CNC12 et positions affichées
+    void positionsArret(double mach[3], double piece[3], double reste[3]) const {
+        for (int a = 0; a < 3; ++a) { mach[a] = m_val[0][a]; piece[a] = m_val[1][a]; reste[a] = m_val[2][a]; }
+    }
     // Bloc choisi d'un clic dans la liste (-1 = aucun) ; nom affiché
     int     blocChoisi() const { return m_choix; }
     QString nomBlocChoisi() const;

@@ -57,6 +57,7 @@ static void fenetreNormale(QWidget *w)
 #include <QPainter>
 #include <QPainterPath>
 #include <QMouseEvent>
+#include "reprise.h"
 #include <QSvgRenderer>
 #include <QStyle>
 #include <QStyleOption>
@@ -404,6 +405,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_simPage, &SimulationPage::cycleStartRequested, this, [this](){
         // Départ cycle : le programme doit être chargé ET confirmé par CNC12
         // (avant : chargement puis départ cycle 200 ms après, à l'aveugle).
+        if (repriseBloqueDepart()) return;
         const QString path = m_executionPage->currentNcPath();
         if (!path.isEmpty() && bridge && bridge->isLoaded()) {
             chargerDansCnc12(path, [this](bool ok){ if (ok) vcp->cycleStart(); });
@@ -2742,6 +2744,7 @@ void MainWindow::setupSoftkeys()
     connect(m_executionPage, &ExecutionPage::cycleStartRequested, this, [this](){
         // Départ cycle : le programme doit être chargé ET confirmé par CNC12
         // (avant : chargement puis départ cycle 200 ms après, à l'aveugle).
+        if (repriseBloqueDepart()) return;
         const QString path = m_executionPage->currentNcPath();
         if (!path.isEmpty() && bridge && bridge->isLoaded()) {
             chargerDansCnc12(path, [this](bool ok){ if (ok) vcp->cycleStart(); });
@@ -2761,6 +2764,14 @@ void MainWindow::setupSoftkeys()
         connect(garde, &QTimer::timeout, this, &MainWindow::verifierProgrammeCnc12);
         garde->start();
         connect(m_executionPage, &ExecutionPage::programmeChange, this, &MainWindow::verifierProgrammeCnc12);
+    }
+    // Reprise au point d'arrêt : bouton orange « Dégagement manuel » pendant
+    // un arrêt avance, puis « Aborder la position »
+    {
+        auto *t = new QTimer(this);
+        t->setInterval(300);
+        connect(t, &QTimer::timeout, this, &MainWindow::majReprise);
+        t->start();
     }
 
     // Page Programme : un .enc ouvert devient LE programme (Exécution + CNC12),
@@ -2991,6 +3002,161 @@ void MainWindow::alerte(const QString &texte)
     m_bandeauAlerte->raise();
     m_bandeauAlerte->show();
     m_minuteurAlerte->start(6000);
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Reprise au point d'arrêt (« Aborder à nouveau le contour » de la TNC)
+//  Arrêt avance -> bouton orange DÉGAGEMENT MANUEL : EazySmartNC note la
+//  ligne et la position, fabrique le programme de reprise, puis fait
+//  Cycle Cancel. On dégage l'outil (jogs libres) ; Départ cycle est refusé
+//  jusqu'à ABORDER LA POSITION, qui charge le programme de reprise :
+//  Départ cycle -> l'outil revient au point d'arrêt et s'arrête (M0),
+//  Départ cycle -> l'usinage reprend. Le programme d'origine n'est jamais modifié.
+// ─────────────────────────────────────────────────────────────
+void MainWindow::majReprise()
+{
+    if (!m_btnReprise) {
+        m_btnReprise = new QPushButton(this);
+        m_btnReprise->setFocusPolicy(Qt::NoFocus);
+        m_btnReprise->setCursor(Qt::PointingHandCursor);
+        m_btnReprise->setStyleSheet("QPushButton{background:#E67E00;color:#FFFFFF;font-size:15pt;font-weight:bold;"
+                                    "border:3px solid #FFFFFF;border-radius:10px;padding:12px 18px;}"
+                                    "QPushButton:pressed{background:#B86400;}");
+        connect(m_btnReprise, &QPushButton::clicked, this, [this]{
+            if (m_repriseEtat == 2) aborderPosition(); else degagementManuel();
+        });
+        m_btnRepriseAnnuler = new QPushButton(QString::fromUtf8("Abandonner la reprise"), this);
+        m_btnRepriseAnnuler->setFocusPolicy(Qt::NoFocus);
+        m_btnRepriseAnnuler->setStyleSheet("QPushButton{background:#5B6B7A;color:#FFFFFF;font-size:10pt;"
+                                           "border:1px solid #FFFFFF;border-radius:6px;padding:6px 10px;}");
+        connect(m_btnRepriseAnnuler, &QPushButton::clicked, this, [this]{
+            if (QMessageBox::question(this, QString::fromUtf8("Reprise"),
+                    QString::fromUtf8("Abandonner la reprise au point d'arrêt ?\n\n"
+                                      "Départ cycle relancera alors le programme depuis le début.")) != QMessageBox::Yes) return;
+            m_repriseEtat = 0;
+            ajouterMessageCnc(QString::fromUtf8("EazyNC : reprise au point d'arrêt abandonnée"));
+            majReprise();
+        });
+    }
+    const bool cnc = bridge && bridge->isLoaded();
+    const bool pause = cnc && m_repriseEtat == 0 && bridge->programmeEnCours() && !commandeEnCours()
+                       && bridge->voyant(1104);
+    const bool voir = pause || m_repriseEtat == 2;
+    if (voir) {
+        const QString txt = m_repriseEtat == 2
+            ? QString::fromUtf8("⚑  ABORDER LA POSITION\nligne %1").arg(m_repriseLigne)
+            : QString::fromUtf8("⚠  DÉGAGEMENT MANUEL");
+        if (m_btnReprise->text() != txt) m_btnReprise->setText(txt);
+        m_btnReprise->adjustSize();
+        const int w = qMax(380, m_btnReprise->sizeHint().width());
+        m_btnReprise->setFixedWidth(w);
+        m_btnReprise->move(width() - w - 24, height() - m_btnReprise->height() - 150);
+        if (!m_btnReprise->isVisible()) m_btnReprise->show();
+        m_btnReprise->raise();
+    } else if (m_btnReprise->isVisible()) {
+        m_btnReprise->hide();
+    }
+    const bool voirAnnuler = m_repriseEtat == 2;
+    if (voirAnnuler) {
+        m_btnRepriseAnnuler->adjustSize();
+        m_btnRepriseAnnuler->move(m_btnReprise->x(), m_btnReprise->y() + m_btnReprise->height() + 6);
+        if (!m_btnRepriseAnnuler->isVisible()) m_btnRepriseAnnuler->show();
+        m_btnRepriseAnnuler->raise();
+    } else if (m_btnRepriseAnnuler->isVisible()) {
+        m_btnRepriseAnnuler->hide();
+    }
+}
+
+bool MainWindow::repriseBloqueDepart()
+{
+    if (m_repriseEtat != 2) return false;
+    alerte(QString::fromUtf8("Dégagement en cours — appuie d'abord sur « Aborder la position » "
+                             "(ou « Abandonner la reprise » pour repartir du début)"));
+    return true;
+}
+
+void MainWindow::degagementManuel()
+{
+    if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) return;
+    const QString nc = m_executionPage->currentNcPath();
+    const QString job = bridge->programmeCharge();
+    if (nc.isEmpty() || (!job.isEmpty() && QFileInfo(job).fileName().compare(QFileInfo(nc).fileName(), Qt::CaseInsensitive) != 0)) {
+        alerte(QString::fromUtf8("Reprise impossible — le programme qui tourne dans CNC12 n'est pas celui de la page Exécution"));
+        return;
+    }
+    // Position et ligne lues MAINTENANT (avant le Cycle Cancel)
+    Reprise::Arret a;
+    m_executionPage->positionsArret(a.machine, a.piece, a.reste);
+    a.ligneCnc = m_executionPage->ligneCourante();
+    QFile f(nc);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) { alerte(QString::fromUtf8("Reprise impossible — programme illisible : ") + nc); return; }
+    QTextStream ts(&f);
+    ts.setEncoding(QStringConverter::Latin1);
+    std::vector<std::string> lignes;
+    while (!ts.atEnd()) lignes.push_back(ts.readLine().toStdString());
+    f.close();
+    const Reprise::Resultat r = Reprise::fabriquer(lignes, a, QFileInfo(nc).fileName().toStdString());
+    qDebug().noquote() << QString("[REPRISE] arret : ligne CNC12 %1, piece X%2 Y%3 Z%4, machine X%5 Y%6, reste X%7 Y%8 Z%9")
+                          .arg(a.ligneCnc).arg(a.piece[0]).arg(a.piece[1]).arg(a.piece[2])
+                          .arg(a.machine[0]).arg(a.machine[1]).arg(a.reste[0]).arg(a.reste[1]).arg(a.reste[2]);
+    if (!r.ok) {
+        qDebug().noquote() << "[REPRISE] refus :" << QString::fromStdString(r.erreur);
+        QMessageBox::warning(this, QString::fromUtf8("Dégagement manuel"),
+            QString::fromStdString(r.erreur) + QString::fromUtf8("\n\nLe programme reste en pause : Départ cycle pour continuer, "
+                                                                "ou Cycle Cancel pour l'arrêter."));
+        return;
+    }
+    const QString texteLigne = QString::fromStdString(r.texteLigne).trimmed();
+    if (QMessageBox::question(this, QString::fromUtf8("Dégagement manuel"),
+            QString::fromUtf8("Arrêt sur la ligne %1 :\n%2\n\n"
+                              "Le programme va être arrêté (Cycle Cancel, la broche s'arrête). "
+                              "Tu pourras dégager l'outil avec les axes, puis « Aborder la position » "
+                              "ramènera l'outil au point d'arrêt.\n\nContinuer ?").arg(r.ligne).arg(texteLigne))
+        != QMessageBox::Yes) return;
+    m_repriseTexte = QString::fromStdString(r.programme);
+    m_repriseSource = nc;
+    m_repriseLigne = r.ligne;
+    m_repriseResume = QString::fromStdString(r.resume);
+    m_repriseEtat = 2;
+    qDebug().noquote() << QString("[REPRISE] ligne %1 : %2 (%3) -> Cycle Cancel").arg(r.ligne).arg(texteLigne, m_repriseResume);
+    vcp->cycleStop();
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : dégagement manuel — programme arrêté ligne %1. Dégage l'outil, "
+                                        "puis « Aborder la position »").arg(r.ligne));
+    majReprise();
+}
+
+void MainWindow::aborderPosition()
+{
+    if (m_repriseEtat != 2) return;
+    if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
+        alerte(QString::fromUtf8("CNC12 exécute quelque chose — attends la fin avant d'aborder la position"));
+        return;
+    }
+    // Fichier à côté du programme d'origine (jamais modifié)
+    const QFileInfo fi(m_repriseSource);
+    QString base = fi.completeBaseName();
+    base.remove(QRegularExpression("-REPRISE-L\\d+$"));
+    const QString chemin = fi.absolutePath() + "/" + base + QString("-REPRISE-L%1.nc").arg(m_repriseLigne);
+    QFile f(chemin);
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+        alerte(QString::fromUtf8("Reprise impossible — écriture refusée : ") + chemin);
+        return;
+    }
+    QTextStream ts(&f);
+    ts.setEncoding(QStringConverter::Latin1);
+    ts << m_repriseTexte;
+    f.close();
+    m_repriseEtat = 0;
+    majReprise();
+    m_executionPage->loadRawFile(chemin);
+    m_executionPage->setInfoCnc12(QString::fromUtf8("REPRISE ligne %1 de %2 : Départ cycle → l'outil revient au point d'arrêt "
+                                                    "et s'arrête ; Départ cycle à nouveau → l'usinage reprend")
+                                      .arg(m_repriseLigne).arg(fi.fileName()));
+    if (bridge && bridge->isLoaded()) chargerDansCnc12(chemin, nullptr);
+    switchPage(2);
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : programme de reprise chargé (%1) — Départ cycle : retour au point d'arrêt (Z remonte, X/Y, "
+                                        "broche, descente), arrêt ; Départ cycle : reprise").arg(QFileInfo(chemin).fileName()));
+    qDebug().noquote() << "[REPRISE] chargé :" << chemin;
 }
 
 bool MainWindow::commandeEnCours()

@@ -137,6 +137,16 @@ private:
     QTimer *m_minuteurAlerte = nullptr;
     QString m_jobNiveau0;                      // fichier exécuté par CNC12 au niveau 0
     int m_pageJob = 3;                         // page d'où la commande en cours est partie
+    // Reprise au point d'arrêt (« Aborder à nouveau le contour » de la TNC)
+    // 0 = rien ; 2 = programme arrêté par Dégagement manuel, en attente d'« Aborder la position »
+    int m_repriseEtat = 0;
+    QString m_repriseTexte, m_repriseSource, m_repriseResume;
+    int m_repriseLigne = 0;
+    QPushButton *m_btnReprise = nullptr, *m_btnRepriseAnnuler = nullptr;
+    void majReprise();
+    void degagementManuel();
+    void aborderPosition();
+    bool repriseBloqueDepart();                // Départ cycle refusé pendant le dégagement
     void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI
     void ajouterMessageCnc(const QString &msg);
     void majCouleursPupitre(bool forcer = false);
