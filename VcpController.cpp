@@ -204,6 +204,23 @@ void VcpController::cycleStart()
     CrashHandler::journal(QStringLiteral("Depart cycle envoye par EazyNC"));
     momentary(VcpEvent::CYCLE_START);
 }
+// Bouton VCP de Centroid posé sur une page : jogs X/Y/Z avec la logique de
+// jog d'EazyNC, autres jogs (axes rotatifs…) appui / relâche tels quels,
+// le reste en appui court (au moins 3 cycles PLC).
+void VcpController::boutonVcp(int code, bool pressed, bool jogAxe)
+{
+    if (!api) return;
+    static const int jogs[] = {VcpEvent::JOG_X_MINUS, VcpEvent::JOG_X_PLUS, VcpEvent::JOG_Y_MINUS,
+                               VcpEvent::JOG_Y_PLUS, VcpEvent::JOG_Z_MINUS, VcpEvent::JOG_Z_PLUS};
+    for (int j : jogs) if (j == code) { handleJog(pressed, code); return; }
+    if (jogAxe) {
+        Diagnostic::instance().evenementVcp(code, pressed);
+        api->handleVcpButtonRaw(pressed ? code : -code);
+        return;
+    }
+    if (pressed) momentary(code);
+}
+
 void VcpController::cycleStop()  { momentary(VcpEvent::CYCLE_STOP); }
 void VcpController::reset()      { momentary(VcpEvent::RESET); }
 

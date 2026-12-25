@@ -55,6 +55,9 @@ public:
     void cycleStop();
     void reset();
 
+    // Bouton VCP de Centroid posé sur une page (éditeur de disposition)
+    void boutonVcp(int code, bool pressed, bool jogAxe);
+
     // Mode INCR de CNC12 (voyant lu par MainWindow) : un clic = un seul pas
     void setIncremental(bool on) { m_incremental = on; }
 

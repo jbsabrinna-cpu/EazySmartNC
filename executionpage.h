@@ -8,12 +8,14 @@
 //  Centre  : programme en BLOCS EazyNC (fait / en cours / à venir,
 //            opérations des blocs 3D) ou en G-CODE, avancement + temps.
 //  Droite  : vue 3D en direct (matière usinée jusqu'à la ligne en cours).
-//  Le jog, la broche et les corrections restent sur la page Mode manuel.
+//  Disposition réglable (Configuration → Disposition, voir disposition.h) :
+//  ci-dessus la disposition d'origine ; on peut y poser des boutons VCP.
 // ═══════════════════════════════════════════════════════════════
 #include <QWidget>
 #include <QVector>
 #include <QElapsedTimer>
 #include <QIcon>
+#include <functional>
 #include "gcodeengine.h"
 #include "programmepage.h"
 
@@ -27,6 +29,8 @@ class QFrame;
 class QStackedWidget;
 class QProgressBar;
 class Sim3DWidget;
+class GrilleElements;
+class BoutonVcp;
 
 class ExecutionPage : public QWidget
 {
@@ -71,6 +75,9 @@ public:
     void basculerBlocsGcode();
     void basculerAgrandir3D();
     void montrerMessages();
+    // Disposition réglée dans Configuration (relue après « Enregistrer »)
+    void rechargerDisposition();
+    void majVoyantsVcp(const std::function<bool(int)> &voyant);   // voyants des boutons VCP posés
     void allerALigne(int ligne);                         // fait défiler le G-code
     void chercherLigne(int ligne);                       // passe en vue G-code sur cette ligne
 
@@ -82,6 +89,8 @@ signals:
     void feedHoldRequested();
     void cycleStopRequested();
     void resetRequested();
+    void boutonVcp(int code, bool appui, bool jogAxe);                // bouton VCP de Centroid posé sur la page
+    void macroVcp(const QString &macro);
 
 private:
     void construire();
@@ -120,7 +129,8 @@ private:
     QProgressBar *m_barProg = nullptr;
     QLabel *m_lblPct = nullptr, *m_lblTemps = nullptr;
     // Vue 3D
-    QWidget *m_colG = nullptr, *m_colC = nullptr;
+    GrilleElements *m_grille = nullptr;
+    QVector<BoutonVcp *> m_vcp;                           // boutons VCP de Centroid posés sur la page
     Sim3DWidget *m_sim = nullptr;
     QPushButton *m_chMat = nullptr, *m_chOutil = nullptr, *m_chParc = nullptr;
     QLabel *m_lblMsg = nullptr, *m_lblPrep = nullptr;

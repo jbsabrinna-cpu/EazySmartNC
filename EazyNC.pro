@@ -13,6 +13,8 @@ DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
 # SOURCES
 #────────────────────────────────────────────
 SOURCES += \
+    disposition.cpp \
+    boutonvcp.cpp \
     diagnostic.cpp \
     mdieditor.cpp \
     editeurgcode.cpp \
@@ -78,6 +80,9 @@ SOURCES += \
 # HEADERS
 #────────────────────────────────────────────
 HEADERS += \
+    disposition.h \
+    boutonvcp.h \
+    cataloguevcp.h \
     diagnostic.h \
     dossiers.h \
     iconesection.h \

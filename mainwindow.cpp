@@ -2625,6 +2625,13 @@ void MainWindow::setupSoftkeys()
     connect(m_executionPage, &ExecutionPage::feedHoldRequested,  this, [this](){ vcp->feedHold(); });
     connect(m_executionPage, &ExecutionPage::cycleStopRequested, this, [this](){ vcp->cycleStop(); });
     connect(m_executionPage, &ExecutionPage::resetRequested,     this, [this](){ vcp->reset(); });
+    // Boutons VCP de Centroid posés sur la page (Configuration → Disposition)
+    connect(m_executionPage, &ExecutionPage::boutonVcp, this, [this](int code, bool appui, bool jogAxe){
+        vcp->boutonVcp(code, appui, jogAxe);
+    });
+    connect(m_executionPage, &ExecutionPage::macroVcp, this, [this](const QString &m){
+        sendCommand(QString("G65 \"%1\"").arg(m));
+    });
 
     // CYCLE START depuis bouton interne ExecutionPage (avec loadFile)
     connect(m_executionPage, &ExecutionPage::cycleStartRequested, this, [this](){
@@ -3608,6 +3615,8 @@ void MainWindow::updateDisplay()
             const int ovrS = (bridge && bridge->isLoaded()) ? qRound(bridge->variableSysteme(25016, 100.0)) : 100;
             m_executionPage->updateSpindle(rpm, ovrS);
         }
+        if (bridge && bridge->isLoaded())
+            m_executionPage->majVoyantsVcp([this](int s){ return bridge->voyant(s); });
     T("execBroche");
         m_executionPage->updateFeed(
             state.getFeedrate(), state.getFeedOverride());

@@ -7,6 +7,9 @@
 #include "sim3dwidget.h"
 #include "simulationpage.h"
 #include "Ncfileparser.h"
+#include "disposition.h"
+#include "boutonvcp.h"
+#include "theme.h"
 
 #include <QBoxLayout>
 #include <QGridLayout>
@@ -79,16 +82,12 @@ void ExecutionPage::construire()
     setAttribute(Qt::WA_StyledBackground, true);
     setStyleSheet("#execPage{background:#E4E6E4;}" + styleCarte());
 
-    auto *racine = new QHBoxLayout(this);
-    racine->setContentsMargins(8, 8, 8, 8);
-    racine->setSpacing(8);
-
-    // ════ Colonne gauche : position, outil, pupitre ════════════════
-    m_colG = new QWidget;
-    m_colG->setFixedWidth(300);
-    auto *g = new QVBoxLayout(m_colG);
-    g->setContentsMargins(0, 0, 0, 0);
-    g->setSpacing(8);
+    // Les éléments sont posés sur une grille (disposition réglable dans
+    // Configuration, voir disposition.h) ; par défaut, les trois colonnes d'origine.
+    auto *racine = new QVBoxLayout(this);
+    racine->setContentsMargins(0, 0, 0, 0);
+    m_grille = new GrilleElements;
+    racine->addWidget(m_grille);
 
     {   // Position
         auto *c = carte();
@@ -124,9 +123,6 @@ void ExecutionPage::construire()
             h->addWidget(m_ax[a], 1);
             v->addLayout(h);
         }
-        // La colonne s'élargit si la police est plus large que prévu
-        // (mise à l'échelle Windows, police de remplacement…).
-        m_colG->setFixedWidth(qMax(300, mNom.horizontalAdvance(QStringLiteral("X")) + 6 + largeurVal + 24 + 4));
         auto *seg = new QHBoxLayout;
         seg->setSpacing(4);
         const char *modes[3] = {"Machine", "Pièce", "Reste"};
@@ -142,7 +138,7 @@ void ExecutionPage::construire()
         }
         v->addSpacing(8);
         v->addLayout(seg);
-        g->addWidget(c);
+        m_grille->ajouter("position", c);
     }
     {   // Outil + avance / broche
         auto *c = carte();
@@ -173,7 +169,7 @@ void ExecutionPage::construire()
         m_barS->setRange(0, 150);
         m_barS->setTextVisible(false);
         v->addWidget(m_barS);
-        g->addWidget(c);
+        m_grille->ajouter("outil", c);
     }
     {   // Pupitre
         auto *c = carte();
@@ -212,7 +208,7 @@ void ExecutionPage::construire()
                                    "QPushButton:pressed{background:#EEF6DC;}").arg(VERT));
         connect(raz, &QPushButton::clicked, this, &ExecutionPage::resetRequested);
         v->addWidget(raz);
-        g->addWidget(c);
+        m_grille->ajouter("pupitre", c);
     }
     {   // Sommaire : chapitres, blocs et annotations ; la partie en cours est surlignée en vert
         auto *c = carte();
@@ -237,16 +233,18 @@ void ExecutionPage::construire()
             m_listeBlocs->scrollToItem(m_listeBlocs->item(k));
         });
         v->addWidget(m_sommaire, 1);
-        g->addWidget(c, 1);
+        m_grille->ajouter("sommaire", c);
     }
-    racine->addWidget(m_colG);
 
     // ════ Colonne centrale : programme ═════════════════════════════
-    m_colC = new QWidget;
-    m_colC->setFixedWidth(430);
-    auto *cc = new QVBoxLayout(m_colC);
+    auto *wProg = new QWidget;                 // élément « programme » : onglets + liste
+    auto *cc = new QVBoxLayout(wProg);
     cc->setContentsMargins(0, 0, 0, 0);
     cc->setSpacing(8);
+    auto *wMsg = new QWidget;                  // élément « messages » : alerte + message CNC12
+    auto *ccm = new QVBoxLayout(wMsg);
+    ccm->setContentsMargins(0, 0, 0, 0);
+    ccm->setSpacing(4);
     {
         auto *h = new QHBoxLayout;
         h->setSpacing(6);
@@ -276,13 +274,14 @@ void ExecutionPage::construire()
     m_lblAlerteCnc->setStyleSheet("color:#FFFFFF;background:#C62828;border-radius:4px;"
                                   "padding:6px 8px;font-size:10pt;font-weight:bold;");
     m_lblAlerteCnc->hide();
-    cc->addWidget(m_lblAlerteCnc);
+    ccm->addWidget(m_lblAlerteCnc);
     m_lblMsg = new QLabel(" ");
     m_lblMsg->setWordWrap(false);
     m_lblMsg->setStyleSheet("color:#B07000;font-size:9pt;font-weight:bold;");
     m_lblMsg->setFixedHeight(QFontMetrics(m_lblMsg->font()).height() + 6);
     m_lblMsg->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
-    cc->addWidget(m_lblMsg);
+    ccm->addWidget(m_lblMsg);
+    ccm->addStretch(1);
 
     m_pile = new QStackedWidget;
     m_listeBlocs = new QListWidget;
@@ -335,9 +334,10 @@ void ExecutionPage::construire()
         m_lblTemps = new QLabel(QString::fromUtf8("0:00:00 écoulé"));
         m_lblTemps->setProperty("sous", true);
         v->addWidget(m_lblTemps);
-        cc->addWidget(c);
+        m_grille->ajouter("avancement", c);
     }
-    racine->addWidget(m_colC);
+    m_grille->ajouter("programme", wProg);
+    m_grille->ajouter("messages", wMsg);
 
     // ════ Droite : vue 3D en direct ════════════════════════════════
     auto *v3 = new QFrame;
@@ -397,7 +397,8 @@ void ExecutionPage::construire()
         m_dernier3D.start();
         qDebug() << "[EXEC] vue 3D prete";
     });
-    racine->addWidget(v3, 1);
+    m_grille->ajouter("vue3d", v3);
+    rechargerDisposition();
 
     m_seg[m_modePos]->setChecked(true);
     choisirVue(0);
@@ -416,9 +417,7 @@ void ExecutionPage::basculerBlocsGcode() { choisirVue(m_pile->currentIndex() == 
 
 void ExecutionPage::basculerAgrandir3D()
 {
-    const bool grand = m_colG->isVisible();
-    m_colG->setVisible(!grand);
-    m_colC->setVisible(!grand);
+    m_grille->setSeul(m_grille->seul().isEmpty() ? QStringLiteral("vue3d") : QString());
 }
 
 void ExecutionPage::montrerMessages()
@@ -826,6 +825,8 @@ void ExecutionPage::setLigneCourante(int ligne, bool enCours)
     if (enCours && !m_enCours) m_chrono.start();
     if (!enCours && m_enCours && m_chrono.isValid()) m_tempsAvant += m_chrono.elapsed() / 1000;
     if (enCours && ligne > 0 && ligne < m_ligne - 50) { m_tempsAvant = 0; m_chrono.start(); }   // reparti du début
+    if (enCours != m_enCours)
+        for (BoutonVcp *b : m_vcp) b->setUsinageEnCours(enCours);
     m_enCours = enCours;
     const bool change = ligne != m_ligne;
     m_ligne = ligne;
@@ -975,4 +976,39 @@ QString ExecutionPage::fabriquerPartiel(bool seul, QString *err)
     ts << GCodeEngine::toText(out);
     f.close();
     return chemin;
+}
+
+// ── Disposition (éditeur dans Configuration) ───────────────────
+// (Re)lit disposition.json de la machine active, crée les boutons VCP posés
+// et place tous les éléments.
+void ExecutionPage::rechargerDisposition()
+{
+    const QVector<PlacementElt> p = Disposition::charger("execution");
+    // Boutons VCP : on recrée ceux de la disposition (les anciens sont supprimés)
+    for (BoutonVcp *b : m_vcp) {
+        m_grille->retirer("vcp:" + b->def().nom);
+        b->hide();
+        b->deleteLater();
+    }
+    m_vcp.clear();
+    const int m = Theme::sombre() ? 1 : 0;
+    for (const PlacementElt &e : p) {
+        if (!Disposition::estVcp(e.id) || m_grille->element(e.id)) continue;
+        const BoutonVcpDef *d = CatalogueVcp::instance().bouton(Disposition::nomVcp(e.id));
+        if (!d) continue;                                    // pas de CNC12 sur ce PC
+        auto *b = new BoutonVcp(*d);
+        b->setCouleurs(e.cadre[m], e.fond[m], e.texte[m]);
+        b->setUsinageEnCours(m_enCours);
+        connect(b, &BoutonVcp::evenement, this, &ExecutionPage::boutonVcp);
+        connect(b, &BoutonVcp::macro, this, &ExecutionPage::macroVcp);
+        m_grille->ajouter(e.id, b);
+        m_vcp << b;
+    }
+    m_grille->appliquer(p);
+}
+
+void ExecutionPage::majVoyantsVcp(const std::function<bool(int)> &voyant)
+{
+    for (BoutonVcp *b : m_vcp)
+        if (b->def().voyant >= 0) b->setVoyant(voyant(b->def().voyant));
 }
