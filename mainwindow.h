@@ -132,6 +132,9 @@ private:
     void construirePageMdi();                  // MDI : même thème que le Mode manuel
     void rechargerDispositions();              // Exécution, Manuel, MDI
     bool commandeEnCours();                    // CNC12 exécute une commande (MDI, origines, POM), pas un programme
+    void alerte(const QString &texte);         // bandeau rouge en gros (et dans les messages)
+    QPushButton *m_bandeauAlerte = nullptr;
+    QTimer *m_minuteurAlerte = nullptr;
     QString m_jobNiveau0;                      // fichier exécuté par CNC12 au niveau 0
     int m_pageJob = 3;                         // page d'où la commande en cours est partie
     void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI

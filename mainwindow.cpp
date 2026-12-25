@@ -763,7 +763,7 @@ MainWindow::MainWindow(QWidget *parent)
                                           .arg(m_currentPage == 3 ? "MDI" : "Manuel"));
                 switchPage(2);
                 const QString prog = (bridge && bridge->isLoaded()) ? QFileInfo(bridge->programmeCharge()).fileName() : QString();
-                ajouterMessageCnc(QString::fromUtf8("EazyNC : Départ cycle demandé hors de la page Exécution — rien n'est lancé. "
+                alerte(QString::fromUtf8("EazyNC : Départ cycle demandé hors de la page Exécution — rien n'est lancé. "
                                                     "Vérifie le programme%1 et appuie sur Départ ici pour le lancer.")
                                       .arg(prog.isEmpty() ? QString() : QString::fromUtf8(" « %1 »").arg(prog)));
                 return;
@@ -2041,7 +2041,7 @@ void MainWindow::setupVcp()
         // programme en arrêt avance : on le reprend depuis la page Exécution
         if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
             switchPage(2);
-            ajouterMessageCnc(QString::fromUtf8("EazyNC : un programme est en cours (arrêt avance) — reprends-le ici avec Départ"));
+            alerte(QString::fromUtf8("EazyNC : un programme est en cours (arrêt avance) — reprends-le ici avec Départ"));
             return;
         }
         if (m_mdi) m_mdi->executerLigne();
@@ -2962,6 +2962,37 @@ void MainWindow::exitSelectionMode()
 // ─────────────────────────────────────────────────────────────
 //  SWITCH PAGE
 // ─────────────────────────────────────────────────────────────
+// 25/12/2026 : alerte bien visible (bandeau rouge, gros texte, au milieu en haut
+// de l'écran), qui reste aussi dans les messages. Disparaît seule après 6 s ou au clic.
+void MainWindow::alerte(const QString &texte)
+{
+    ajouterMessageCnc(texte);
+    if (!m_bandeauAlerte) {
+        m_bandeauAlerte = new QPushButton(this);
+        m_bandeauAlerte->setStyleSheet("QPushButton{background:#C62828;color:#FFFFFF;font-size:18pt;font-weight:bold;"
+                                       "border:3px solid #FFFFFF;border-radius:10px;padding:16px 24px;text-align:center;}");
+        m_bandeauAlerte->setCursor(Qt::PointingHandCursor);
+        m_bandeauAlerte->setFocusPolicy(Qt::NoFocus);
+        connect(m_bandeauAlerte, &QPushButton::clicked, m_bandeauAlerte, &QWidget::hide);
+        m_minuteurAlerte = new QTimer(this);
+        m_minuteurAlerte->setSingleShot(true);
+        connect(m_minuteurAlerte, &QTimer::timeout, m_bandeauAlerte, &QWidget::hide);
+    }
+    QString t = texte;
+    if (t.startsWith("EazyNC : ")) t = t.mid(9);
+    // retour à la ligne au tiret pour un texte long
+    t.replace(QString::fromUtf8(" — "), "\n");
+    t.replace(". ", ".\n");
+    m_bandeauAlerte->setText(QString::fromUtf8("⚠  ") + t);
+    const int w = qMin(width() - 40, 1200);
+    m_bandeauAlerte->setFixedWidth(w);
+    m_bandeauAlerte->adjustSize();
+    m_bandeauAlerte->move((width() - w) / 2, 90);
+    m_bandeauAlerte->raise();
+    m_bandeauAlerte->show();
+    m_minuteurAlerte->start(6000);
+}
+
 bool MainWindow::commandeEnCours()
 {
     return bridge && bridge->isLoaded() && bridge->programmeEnCours()
@@ -2978,14 +3009,14 @@ void MainWindow::switchPage(int index)
     if ((index == 0 || index == 2 || index == 3) && index != m_pageJob && commandeEnCours()) {
         const QString ici = m_pageJob == 0 ? QString::fromUtf8("Mode manuel") : QStringLiteral("MDI");
         CrashHandler::journal("Changement de page refuse : commande en cours");
-        ajouterMessageCnc(QString::fromUtf8("EazyNC : commande en cours en %1 — attends la fin ou arrête-la avant de changer de page").arg(ici));
+        alerte(QString::fromUtf8("EazyNC : commande en cours en %1 — attends la fin ou arrête-la avant de changer de page").arg(ici));
         return;
     }
     if ((index == 0 || index == 3) && index != m_currentPage
         && bridge && bridge->isLoaded() && bridge->programmeEnCours() && !commandeEnCours()) {
         const QString nom = index == 0 ? QString::fromUtf8("Mode manuel") : QStringLiteral("MDI");
         CrashHandler::journal(QString("Page %1 refusee : programme en cours").arg(index == 0 ? "Manuel" : "MDI"));
-        ajouterMessageCnc(QString::fromUtf8("EazyNC : programme en cours (ou en pause) — arrête le programme avant d'aller en %1").arg(nom));
+        alerte(QString::fromUtf8("EazyNC : programme en cours (ou en pause) — arrête le programme avant d'aller en %1").arg(nom));
         if (m_currentPage == 0 || m_currentPage == 3) index = 2;      // déjà sur Manuel / MDI : on va sur Exécution
         else return;
     }
