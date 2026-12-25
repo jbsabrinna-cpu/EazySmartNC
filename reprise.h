@@ -31,6 +31,7 @@ struct Options {
     double degagement = 2.0;         // descente en avance sur les derniers mm
     double tempoBroche = 3.0;        // s, après remise en route de la broche
     double tolerance = 0.02;         // mm, pour retrouver la ligne
+    int outilEnBroche = -1;          // outil déjà en broche : pas de T M6 (pas de question de CNC12)
 };
 
 struct Resultat {
@@ -40,6 +41,9 @@ struct Resultat {
     int ligne = 0;                   // ligne interrompue (1 = première)
     std::string texteLigne;          // son texte, pour l'affichage
     std::string resume;              // ce que fait la reprise, en une phrase
+    double cible[3] = {0, 0, 0};     // point d'arrêt (pièce) : X Y Z à aborder
+    double cibleMachine[3] = {0, 0, 0};
+    bool sansZ = false;              // perçage : pas de descente en Z (le cycle la fait)
 };
 
 Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,

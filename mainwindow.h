@@ -143,6 +143,16 @@ private:
     QString m_repriseTexte, m_repriseSource, m_repriseResume;
     int m_repriseLigne = 0;
     QPushButton *m_btnReprise = nullptr, *m_btnRepriseAnnuler = nullptr;
+    // Cadre « Aborder la position » : les axes à aborder disparaissent un par un
+    struct AxeAborder { QString nom; double cible; int type; QLabel *lbl; };   // type 0 = machine X, 1 = machine Y, 2 = pièce Z
+    QFrame *m_cadreAborder = nullptr;
+    QLabel *m_aborderEtat = nullptr;
+    QVector<AxeAborder> m_aborderAxes;
+    double m_aborderCible[3] = {0, 0, 0}, m_aborderCibleMachine[3] = {0, 0, 0};
+    bool m_aborderSansZ = false;
+    int  m_aborderEtape = -1;                  // -1 : cadre fermé ; 0..n : axes ; n : position abordée
+    bool m_aborderParti = false;               // le programme de reprise a démarré
+    void majCadreAborder();
     void majReprise();
     void degagementManuel();
     void aborderPosition();

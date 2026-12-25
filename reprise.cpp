@@ -254,10 +254,15 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
                 N = i;
             continue;
         }
-        bool fin = true;
-        for (int k = 0; k < 3; ++k)
-            if (!m.finConnue[k] || std::fabs(m.fin[k] - cible[k]) > tol) fin = false;
-        if (!fin) continue;
+        // axe inconnu (après G53 Z0 ou un changement d'outil) : la ligne ne le
+        // commande pas, il reste où il est -> on ne le compare pas
+        bool fin = true; int compares = 0;
+        for (int k = 0; k < 3; ++k) {
+            if (!m.finConnue[k]) continue;
+            ++compares;
+            if (std::fabs(m.fin[k] - cible[k]) > tol) fin = false;
+        }
+        if (!fin || compares == 0) continue;
         if (m.type == Mouvement::Droite) {
             if (m.debutConnu[0] && m.debutConnu[1] && distSegment(a.piece, m.debut, m.fin, m.debutConnu[2]) > 5 * tol) continue;
         } else {
@@ -274,7 +279,9 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
     }
     const Etat &ea = avant[N];          // état avant la ligne interrompue
     const Etat &ep = avant[N + 1];      // après : outil, broche, arrosage, avance de la ligne
-    const Mouvement &m = mv[N];
+    Mouvement m = mv[N];
+    for (int k = 0; k < 3; ++k)                 // axe inconnu : il ne bouge pas sur cette ligne
+        if (!m.finConnue[k]) { m.fin[k] = a.piece[k]; m.finConnue[k] = true; }
     res.ligne = N + 1;
     res.texteLigne = nettoyer(lignes[N]);
     if (!ea.interdit.empty()) { res.erreur = "Reprise impossible : " + ea.interdit + " active à cet endroit."; return res; }
@@ -293,11 +300,13 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
     p << "( Ligne interrompue : " << std::regex_replace(res.texteLigne, std::regex("[()]"), " ") << " )" << nl;
     p << "G" << ep.unites << " G90 G17 G40 G80 " << ep.wcs << nl;
     if (ep.outil >= 0) {
-        p << "T" << ep.outil << " M6" << nl;
+        if (ep.outil != o.outilEnBroche) p << "T" << ep.outil << " M6" << nl;
+        else p << "( T" << ep.outil << " deja en broche )" << nl;
         if (ep.g43) p << "G43 H" << (ep.h >= 0 ? ep.h : ep.outil) << nl;
     }
     p << "G0 G53 Z0  ( remontee en haut machine )" << nl;
-    p << "G0 G53 X" << nb(a.machine[0]) << " Y" << nb(a.machine[1]) << "  ( au-dessus du point d'arret )" << nl;
+    p << "G0 G53 X" << nb(a.machine[0]) << "  ( aborder X )" << nl;
+    p << "G0 G53 Y" << nb(a.machine[1]) << "  ( aborder Y )" << nl;
     if ((ep.broche == 3 || ep.broche == 4) && ep.S > 0) {
         p << "S" << nb(ep.S) << " M" << ep.broche << nl;
         if (ep.m7) p << "M7" << nl;
@@ -343,6 +352,8 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
     else p << "( la ligne " << (N + 1) << " etait finie )" << nl;
     for (int i = N + 1; i < n; ++i) p << nettoyer(lignes[i]) << nl;
     res.programme = p.str();
+    for (int k = 0; k < 3; ++k) { res.cible[k] = a.piece[k]; res.cibleMachine[k] = a.machine[k]; }
+    res.sansZ = (m.type == Mouvement::Cycle);
     res.ok = true;
     return res;
 }

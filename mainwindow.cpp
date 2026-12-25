@@ -3030,9 +3030,6 @@ void MainWindow::majReprise()
         m_btnRepriseAnnuler->setStyleSheet("QPushButton{background:#5B6B7A;color:#FFFFFF;font-size:10pt;"
                                            "border:1px solid #FFFFFF;border-radius:6px;padding:6px 10px;}");
         connect(m_btnRepriseAnnuler, &QPushButton::clicked, this, [this]{
-            if (QMessageBox::question(this, QString::fromUtf8("Reprise"),
-                    QString::fromUtf8("Abandonner la reprise au point d'arrêt ?\n\n"
-                                      "Départ cycle relancera alors le programme depuis le début.")) != QMessageBox::Yes) return;
             m_repriseEtat = 0;
             ajouterMessageCnc(QString::fromUtf8("EazyNC : reprise au point d'arrêt abandonnée"));
             majReprise();
@@ -3045,7 +3042,7 @@ void MainWindow::majReprise()
     if (voir) {
         const QString txt = m_repriseEtat == 2
             ? QString::fromUtf8("⚑  ABORDER LA POSITION\nligne %1").arg(m_repriseLigne)
-            : QString::fromUtf8("⚠  DÉGAGEMENT MANUEL");
+            : QString::fromUtf8("⚠  DÉPLACEMENT MANUEL");
         if (m_btnReprise->text() != txt) m_btnReprise->setText(txt);
         m_btnReprise->adjustSize();
         const int w = qMax(380, m_btnReprise->sizeHint().width());
@@ -3065,18 +3062,20 @@ void MainWindow::majReprise()
     } else if (m_btnRepriseAnnuler->isVisible()) {
         m_btnRepriseAnnuler->hide();
     }
+    majCadreAborder();
 }
 
 bool MainWindow::repriseBloqueDepart()
 {
     if (m_repriseEtat != 2) return false;
-    alerte(QString::fromUtf8("Dégagement en cours — appuie d'abord sur « Aborder la position » "
+    alerte(QString::fromUtf8("Déplacement manuel en cours — appuie d'abord sur « Aborder la position » "
                              "(ou « Abandonner la reprise » pour repartir du début)"));
     return true;
 }
 
 void MainWindow::degagementManuel()
 {
+    // Comme le stop interne de la TNC : pas de question, on arrête
     if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) return;
     const QString nc = m_executionPage->currentNcPath();
     const QString job = bridge->programmeCharge();
@@ -3095,32 +3094,28 @@ void MainWindow::degagementManuel()
     std::vector<std::string> lignes;
     while (!ts.atEnd()) lignes.push_back(ts.readLine().toStdString());
     f.close();
-    const Reprise::Resultat r = Reprise::fabriquer(lignes, a, QFileInfo(nc).fileName().toStdString());
-    qDebug().noquote() << QString("[REPRISE] arret : ligne CNC12 %1, piece X%2 Y%3 Z%4, machine X%5 Y%6, reste X%7 Y%8 Z%9")
+    Reprise::Options o;
+    o.outilEnBroche = state.getToolNumber();          // outil déjà en broche : pas de T M6 ni de question
+    const Reprise::Resultat r = Reprise::fabriquer(lignes, a, QFileInfo(nc).fileName().toStdString(), o);
+    qDebug().noquote() << QString("[REPRISE] arret : ligne CNC12 %1, piece X%2 Y%3 Z%4, machine X%5 Y%6, reste X%7 Y%8 Z%9, outil en broche T%10")
                           .arg(a.ligneCnc).arg(a.piece[0]).arg(a.piece[1]).arg(a.piece[2])
-                          .arg(a.machine[0]).arg(a.machine[1]).arg(a.reste[0]).arg(a.reste[1]).arg(a.reste[2]);
+                          .arg(a.machine[0]).arg(a.machine[1]).arg(a.reste[0]).arg(a.reste[1]).arg(a.reste[2]).arg(o.outilEnBroche);
     if (!r.ok) {
         qDebug().noquote() << "[REPRISE] refus :" << QString::fromStdString(r.erreur);
-        QMessageBox::warning(this, QString::fromUtf8("Dégagement manuel"),
-            QString::fromStdString(r.erreur) + QString::fromUtf8("\n\nLe programme reste en pause : Départ cycle pour continuer, "
-                                                                "ou Cycle Cancel pour l'arrêter."));
+        alerte(QString::fromStdString(r.erreur) + QString::fromUtf8(" — le programme reste en pause : Départ cycle pour continuer"));
         return;
     }
-    const QString texteLigne = QString::fromStdString(r.texteLigne).trimmed();
-    if (QMessageBox::question(this, QString::fromUtf8("Dégagement manuel"),
-            QString::fromUtf8("Arrêt sur la ligne %1 :\n%2\n\n"
-                              "Le programme va être arrêté (Cycle Cancel, la broche s'arrête). "
-                              "Tu pourras dégager l'outil avec les axes, puis « Aborder la position » "
-                              "ramènera l'outil au point d'arrêt.\n\nContinuer ?").arg(r.ligne).arg(texteLigne))
-        != QMessageBox::Yes) return;
     m_repriseTexte = QString::fromStdString(r.programme);
     m_repriseSource = nc;
     m_repriseLigne = r.ligne;
     m_repriseResume = QString::fromStdString(r.resume);
+    for (int k = 0; k < 3; ++k) { m_aborderCible[k] = r.cible[k]; m_aborderCibleMachine[k] = r.cibleMachine[k]; }
+    m_aborderSansZ = r.sansZ;
     m_repriseEtat = 2;
-    qDebug().noquote() << QString("[REPRISE] ligne %1 : %2 (%3) -> Cycle Cancel").arg(r.ligne).arg(texteLigne, m_repriseResume);
+    qDebug().noquote() << QString("[REPRISE] ligne %1 : %2 (%3) -> Cycle Cancel")
+                          .arg(r.ligne).arg(QString::fromStdString(r.texteLigne).trimmed(), m_repriseResume);
     vcp->cycleStop();
-    ajouterMessageCnc(QString::fromUtf8("EazyNC : dégagement manuel — programme arrêté ligne %1. Dégage l'outil, "
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : déplacement manuel — programme arrêté ligne %1. Dégage l'outil, "
                                         "puis « Aborder la position »").arg(r.ligne));
     majReprise();
 }
@@ -3149,14 +3144,96 @@ void MainWindow::aborderPosition()
     m_repriseEtat = 0;
     majReprise();
     m_executionPage->loadRawFile(chemin);
-    m_executionPage->setInfoCnc12(QString::fromUtf8("REPRISE ligne %1 de %2 : Départ cycle → l'outil revient au point d'arrêt "
-                                                    "et s'arrête ; Départ cycle à nouveau → l'usinage reprend")
-                                      .arg(m_repriseLigne).arg(fi.fileName()));
+    m_executionPage->setInfoCnc12(QString::fromUtf8("REPRISE ligne %1 de %2").arg(m_repriseLigne).arg(fi.fileName()));
     if (bridge && bridge->isLoaded()) chargerDansCnc12(chemin, nullptr);
     switchPage(2);
-    ajouterMessageCnc(QString::fromUtf8("EazyNC : programme de reprise chargé (%1) — Départ cycle : retour au point d'arrêt (Z remonte, X/Y, "
-                                        "broche, descente), arrêt ; Départ cycle : reprise").arg(QFileInfo(chemin).fileName()));
     qDebug().noquote() << "[REPRISE] chargé :" << chemin;
+
+    // Cadre des positions à aborder, dans l'ordre du programme de reprise :
+    // Z remonte en haut, puis X, puis Y, puis Z descend au point d'arrêt
+    if (!m_cadreAborder) {
+        m_cadreAborder = new QFrame(this);
+        m_cadreAborder->setObjectName("cadreAborder");
+        m_cadreAborder->setStyleSheet("#cadreAborder{background:#1E252B;border:3px solid #E67E00;border-radius:10px;}"
+                                      "QLabel{color:#FFFFFF;background:transparent;}");
+        auto *v = new QVBoxLayout(m_cadreAborder);
+        v->setContentsMargins(18, 12, 18, 14);
+        v->setSpacing(6);
+        auto *titre = new QLabel(QString::fromUtf8("ABORDER LA POSITION"), m_cadreAborder);
+        titre->setStyleSheet("color:#E67E00;font-size:15pt;font-weight:bold;");
+        v->addWidget(titre);
+        for (int k = 0; k < 4; ++k) {
+            auto *l = new QLabel(m_cadreAborder);
+            l->setStyleSheet("font-family:Consolas,monospace;font-size:20pt;font-weight:bold;");
+            v->addWidget(l);
+        }
+        m_aborderEtat = new QLabel(m_cadreAborder);
+        m_aborderEtat->setWordWrap(true);
+        m_aborderEtat->setStyleSheet("color:#FFD54F;font-size:12pt;font-weight:bold;");
+        v->addWidget(m_aborderEtat);
+    }
+    const QList<QLabel *> lbls = m_cadreAborder->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
+    // lbls[0] = titre, 1..4 = axes, 5 = état
+    m_aborderAxes.clear();
+    m_aborderAxes.append({ QString::fromUtf8("Z  haut machine"), 0.0, 3, lbls.value(1) });
+    m_aborderAxes.append({ "X", m_aborderCibleMachine[0], 0, lbls.value(2) });
+    m_aborderAxes.append({ "Y", m_aborderCibleMachine[1], 1, lbls.value(3) });
+    if (!m_aborderSansZ) m_aborderAxes.append({ "Z", m_aborderCible[2], 2, lbls.value(4) });
+    else if (lbls.value(4)) lbls.value(4)->hide();
+    for (const AxeAborder &ax : std::as_const(m_aborderAxes)) {
+        if (!ax.lbl) continue;
+        double v = ax.cible;
+        if (ax.type == 0) v = m_aborderCible[0];          // affiché en position pièce
+        if (ax.type == 1) v = m_aborderCible[1];
+        ax.lbl->setText(ax.type == 3 ? ax.nom : QString("%1  %2").arg(ax.nom).arg(v, 10, 'f', 3));
+        ax.lbl->show();
+    }
+    m_aborderEtat->setText(QString::fromUtf8("Départ cycle pour aborder la position"));
+    m_aborderEtape = 0;
+    m_aborderParti = false;
+    majCadreAborder();
+}
+
+// Suit l'abordage : chaque axe disparaît du cadre quand il est atteint
+void MainWindow::majCadreAborder()
+{
+    if (!m_cadreAborder) return;
+    if (m_aborderEtape < 0) { m_cadreAborder->hide(); return; }
+    const bool enCours = bridge && bridge->isLoaded() && bridge->programmeEnCours();
+    if (enCours) m_aborderParti = true;
+    double mach[3], piece[3], reste[3];
+    m_executionPage->positionsArret(mach, piece, reste);
+    const int n = int(m_aborderAxes.size());
+    if (m_aborderParti && enCours) {
+        // un axe après l'autre, dans l'ordre du programme de reprise
+        while (m_aborderEtape < n) {
+            const AxeAborder &ax = m_aborderAxes[m_aborderEtape];
+            bool atteint = false;
+            if (ax.type == 3) atteint = std::fabs(mach[2]) < 0.05;                   // Z en haut machine (G53 Z0)
+            else if (ax.type == 2) atteint = std::fabs(piece[2] - ax.cible) < 0.01;
+            else atteint = std::fabs(mach[ax.type] - ax.cible) < 0.01;
+            if (!atteint) break;
+            if (ax.lbl) ax.lbl->hide();
+            ++m_aborderEtape;
+        }
+        if (m_aborderEtape >= n) {
+            m_aborderEtat->setText(QString::fromUtf8("Position abordée — Départ cycle pour reprendre l'usinage"));
+            // reparti : l'outil quitte le point d'arrêt -> on ferme le cadre
+            const double d = std::hypot(piece[0] - m_aborderCible[0], piece[1] - m_aborderCible[1]);
+            if (d > 0.1 || (!m_aborderSansZ && std::fabs(piece[2] - m_aborderCible[2]) > 0.1)) m_aborderEtape = -1;
+        } else {
+            m_aborderEtat->setText(QString::fromUtf8("Abordage en cours…"));
+        }
+    } else if (m_aborderParti && !enCours) {
+        m_aborderEtape = -1;                                // programme fini ou annulé
+    }
+    if (m_aborderEtape < 0) { m_cadreAborder->hide(); return; }
+    m_cadreAborder->adjustSize();
+    const int w = qMax(360, m_cadreAborder->sizeHint().width());
+    m_cadreAborder->setFixedWidth(w);
+    m_cadreAborder->move(width() - w - 24, height() - m_cadreAborder->height() - 150);
+    if (!m_cadreAborder->isVisible()) m_cadreAborder->show();
+    m_cadreAborder->raise();
 }
 
 bool MainWindow::commandeEnCours()
