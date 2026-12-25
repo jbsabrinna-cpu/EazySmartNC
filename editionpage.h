@@ -96,6 +96,13 @@ private:
     QVector<PlacementElt> m_p;
     int m_sel = -1;
     bool m_aDroite = true, m_maj = false;
+    // panneau déplaçable / réductible
+    void reduire(bool r);
+    QLabel *m_titre = nullptr;
+    QPushButton *m_bReduire = nullptr;
+    bool m_reduit = false, m_libre = false, m_glisse = false;
+    QPoint m_posLibre, m_decalage;
+    QList<QPointer<QWidget>> m_caches;
 
     QListWidget *m_palette = nullptr;
     QLineEdit *m_filtre = nullptr, *m_texte = nullptr;

@@ -405,10 +405,25 @@ EditionPage::EditionPage(HoteDisposition *hote) : QFrame(hote->hoteWidget()), m_
     auto *ht = new QHBoxLayout;
     auto *lt = new QLabel(QString::fromUtf8("Modifier la page ") + Disposition::nomPage(m_hote->nomPageDisposition()), this); lt->setObjectName("titreEd");
     ht->addWidget(lt, 1);
+    // 25/12/2026 : le panneau se déplace (glisser son titre) et se réduit à sa
+    // barre de titre, pour régler ce qui est dessous
+    m_titre = lt;
+    lt->setCursor(Qt::SizeAllCursor);
+    lt->setToolTip(QString::fromUtf8("Glisser ici pour déplacer le panneau"));
+    lt->installEventFilter(this);
+    m_bReduire = new QPushButton(QString::fromUtf8("▁"), this);
+    m_bReduire->setToolTip(QString::fromUtf8("Réduire / agrandir le panneau"));
+    m_bReduire->setFocusPolicy(Qt::NoFocus);
+    m_bReduire->setFixedWidth(34);
+    connect(m_bReduire, &QPushButton::clicked, this, [this]{ reduire(!m_reduit); });
+    ht->addWidget(m_bReduire);
     m_bCote = new QPushButton(QString::fromUtf8("◀ ▶"), this);
-    m_bCote->setToolTip(QString::fromUtf8("Mettre ce panneau de l'autre côté"));
+    m_bCote->setToolTip(QString::fromUtf8("Ranger le panneau contre un bord (gauche / droite)"));
     m_bCote->setFocusPolicy(Qt::NoFocus);
-    connect(m_bCote, &QPushButton::clicked, this, [this]{ m_aDroite = !m_aDroite; placerPanneau(); });
+    connect(m_bCote, &QPushButton::clicked, this, [this]{
+        if (m_libre) m_libre = false; else m_aDroite = !m_aDroite;
+        placerPanneau();
+    });
     ht->addWidget(m_bCote);
     v->addLayout(ht);
 
@@ -571,8 +586,40 @@ EditionPage::~EditionPage()
 
 bool EditionPage::sombre() const { return m_modeCoul && m_modeCoul->currentIndex() == 1; }
 
+void EditionPage::reduire(bool r)
+{
+    if (r == m_reduit) return;
+    m_reduit = r;
+    if (r) {
+        m_caches.clear();
+        for (QWidget *w : findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly))
+            if (w != m_titre && w != m_bReduire && w != m_bCote && w->isVisible()) { m_caches << w; w->hide(); }
+    } else {
+        for (QWidget *w : std::as_const(m_caches)) if (w) w->show();
+        m_caches.clear();
+    }
+    m_bReduire->setText(r ? QString::fromUtf8("▢") : QString::fromUtf8("▁"));
+    placerPanneau();
+}
+
 bool EditionPage::eventFilter(QObject *o, QEvent *e)
 {
+    if (o == m_titre) {
+        auto *me = static_cast<QMouseEvent *>(e);
+        if (e->type() == QEvent::MouseButtonPress && me->button() == Qt::LeftButton) {
+            m_glisse = true;
+            m_decalage = me->globalPosition().toPoint() - pos();
+            return true;
+        }
+        if (e->type() == QEvent::MouseMove && m_glisse) {
+            m_libre = true;
+            m_posLibre = me->globalPosition().toPoint() - m_decalage;
+            placerPanneau();
+            return true;
+        }
+        if (e->type() == QEvent::MouseButtonRelease) { m_glisse = false; return true; }
+        if (e->type() == QEvent::MouseButtonDblClick) { reduire(!m_reduit); return true; }
+    }
     if (e->type() == QEvent::Resize) {
         if (o == m_hote->grille() && m_calque) m_calque->setGeometry(m_hote->grille()->rect());
         if (o == m_page) placerPanneau();
@@ -583,8 +630,16 @@ bool EditionPage::eventFilter(QObject *o, QEvent *e)
 void EditionPage::placerPanneau()
 {
     const int w = 320;
-    const int h = m_page->height() - 16;
-    setGeometry(m_aDroite ? m_page->width() - w - 8 : 8, 8, w, h);
+    const int h = m_reduit ? 44 : m_page->height() - 16;
+    if (m_libre) {
+        // libre : là où on l'a posé, sans sortir de la page
+        const int hMax = m_reduit ? h : qMin(h, m_page->height() - 16);
+        const int x = qBound(0, m_posLibre.x(), qMax(0, m_page->width() - w));
+        const int y = qBound(0, m_posLibre.y(), qMax(0, m_page->height() - (m_reduit ? h : 200)));
+        setGeometry(x, y, w, m_reduit ? h : qMin(hMax, m_page->height() - y - 8));
+    } else {
+        setGeometry(m_aDroite ? m_page->width() - w - 8 : 8, 8, w, h);
+    }
     raise();
 }
 
