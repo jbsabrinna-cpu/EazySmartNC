@@ -3016,7 +3016,7 @@ void MainWindow::switchPage(int index)
         && bridge && bridge->isLoaded() && bridge->programmeEnCours() && !commandeEnCours()) {
         const QString nom = index == 0 ? QString::fromUtf8("Mode manuel") : QStringLiteral("MDI");
         CrashHandler::journal(QString("Page %1 refusee : programme en cours").arg(index == 0 ? "Manuel" : "MDI"));
-        alerte(QString::fromUtf8("EazyNC : programme en cours (ou en pause) — arrête le programme avant d'aller en %1").arg(nom));
+        alerte(QString::fromUtf8("EazyNC : programme en cours (ou en pause) — attends la fin ou stoppe le programme en cours avant d'aller en %1").arg(nom));
         if (m_currentPage == 0 || m_currentPage == 3) index = 2;      // déjà sur Manuel / MDI : on va sur Exécution
         else return;
     }
