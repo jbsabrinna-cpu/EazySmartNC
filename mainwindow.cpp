@@ -3410,18 +3410,21 @@ void MainWindow::aborderPosition()
     const QList<QLabel *> lbls = m_cadreAborder->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
     // lbls[0] = titre, 1..4 = axes, 5 = état
     m_aborderAxes.clear();
-    m_aborderAxes.append({ QString::fromUtf8("Z  haut machine"), 0.0, 3, lbls.value(1) });
-    m_aborderAxes.append({ "X", m_aborderCibleMachine[0], 0, lbls.value(2) });
-    m_aborderAxes.append({ "Y", m_aborderCibleMachine[1], 1, lbls.value(3) });
-    if (!m_aborderSansZ) m_aborderAxes.append({ "Z", m_aborderCible[2], 2, lbls.value(4) });
+    m_aborderAxes.append({ QString::fromUtf8("Z haut"), 0.0, 3, lbls.value(1), 0 });
+    m_aborderAxes.append({ "X", m_aborderCibleMachine[0], 0, lbls.value(2), 0 });
+    m_aborderAxes.append({ "Y", m_aborderCibleMachine[1], 1, lbls.value(3), 0 });
+    if (!m_aborderSansZ) m_aborderAxes.append({ "Z", m_aborderCible[2], 2, lbls.value(4), 0 });
     else if (lbls.value(4)) lbls.value(4)->hide();
-    for (const AxeAborder &ax : std::as_const(m_aborderAxes)) {
-        if (!ax.lbl) continue;
-        double v = ax.cible;
-        if (ax.type == 0) v = m_aborderCible[0];          // affiché en position pièce
-        if (ax.type == 1) v = m_aborderCible[1];
-        ax.lbl->setText(ax.type == 3 ? ax.nom : QString("%1  %2").arg(ax.nom).arg(v, 10, 'f', 3));
-        ax.lbl->show();
+    {
+        double mach[3], piece[3], reste[3];
+        m_executionPage->positionsArret(mach, piece, reste);
+        for (int k = 0; k < m_aborderAxes.size(); ++k) {
+            const AxeAborder &ax = m_aborderAxes[k];
+            if (!ax.lbl) continue;
+            ax.lbl->setTextFormat(Qt::RichText);
+            ax.lbl->setText(texteAxeAborder(ax, mach, piece, k == 0));
+            ax.lbl->show();
+        }
     }
     m_aborderEtat->setText(QString::fromUtf8("Départ cycle pour aborder la position"));
     m_aborderEtape = 0;
@@ -3430,7 +3433,22 @@ void MainWindow::aborderPosition()
     majCadreAborder();
 }
 
-// Suit l'abordage : chaque axe disparaît du cadre quand il est atteint
+// Une ligne du cadre : « X  +80.100   reste  -12.345 », ou « ✓ X » une fois atteint
+QString MainWindow::texteAxeAborder(const AxeAborder &ax, const double mach[3], const double piece[3], bool courant) const
+{
+    if (ax.valide)
+        return QString::fromUtf8("<span style='color:#66BB6A'>✓ %1</span>").arg(ax.nom.toHtmlEscaped());
+    double cible = ax.cible, reste = 0.0;
+    if (ax.type == 3) reste = 0.0 - mach[2];
+    else if (ax.type == 2) reste = ax.cible - piece[2];
+    else { reste = ax.cible - mach[ax.type]; cible = m_aborderCible[ax.type]; }   // affiché en position pièce
+    const QString coul = courant ? "#FFFFFF" : "#8A8A8A";
+    const QString val = ax.type == 3 ? QString("G53 Z0") : QString::number(cible, 'f', 3);
+    return QString("<span style='color:%1'>%2&nbsp;&nbsp;%3&nbsp;&nbsp;&nbsp;<span style='font-size:11pt'>reste</span>&nbsp;%4</span>")
+        .arg(coul, ax.nom.toHtmlEscaped(), val, QString::number(reste, 'f', 3));
+}
+
+// Suit l'abordage : DRO « reste » de chaque axe, coche quand il est atteint, puis il disparaît
 void MainWindow::majCadreAborder()
 {
     if (!m_cadreAborder) return;
@@ -3449,7 +3467,8 @@ void MainWindow::majCadreAborder()
             else if (ax.type == 2) atteint = std::fabs(piece[2] - ax.cible) < 0.02;
             else atteint = std::fabs(mach[ax.type] - ax.cible) < 0.01;
             if (!atteint) break;
-            if (ax.lbl) ax.lbl->hide();
+            // parcours fini : coche verte, puis la ligne disparaît (1,2 s)
+            m_aborderAxes[m_aborderEtape].valide = QDateTime::currentMSecsSinceEpoch();
             ++m_aborderEtape;
         }
         // X et Y abordés, puis l'outil quitte le point d'arrêt : l'usinage a
@@ -3464,6 +3483,14 @@ void MainWindow::majCadreAborder()
             if (resteZ && d < 0.05) m_aborderVuAuPoint = true;
         }
         if (m_aborderEtape < 0) { m_cadreAborder->hide(); return; }
+        // DRO de chaque axe : cible et distance restante, coche quand c'est fait
+        const qint64 tNow = QDateTime::currentMSecsSinceEpoch();
+        for (int k = 0; k < n; ++k) {
+            const AxeAborder &ax = m_aborderAxes[k];
+            if (!ax.lbl) continue;
+            if (ax.valide && tNow - ax.valide > 1200) { ax.lbl->hide(); continue; }
+            ax.lbl->setText(texteAxeAborder(ax, mach, piece, k == m_aborderEtape));
+        }
         if (m_aborderEtape >= n) {
             m_aborderEtat->setText(QString::fromUtf8("Position abordée — reprise de l'usinage"));
             // reparti : l'outil quitte le point d'arrêt -> on ferme le cadre
@@ -3750,8 +3777,10 @@ void MainWindow::refreshDroRapide()
     ui->lblMachineX->setText(QString::asprintf("%+.4f", m[0]));
     ui->lblMachineY->setText(QString::asprintf("%+.4f", m[1]));
     ui->lblMachineZ->setText(QString::asprintf("%+.4f", m[2]));
-    if (m_executionPage && m_currentPage == 2)
+    if (m_executionPage && m_currentPage == 2) {
         m_executionPage->updateDro(w[0], w[1], w[2], m[0], m[1], m[2], m_dtg[0], m_dtg[1], m_dtg[2]);
+        if (m_aborderEtape >= 0) majCadreAborder();          // DRO « reste » du cadre Aborder, en direct
+    }
     if (m_simManuel && m_currentPage == 0) {
         m_simManuel->setLiveToolPos(QVector3D(float(w[0]), float(w[1]), float(w[2])));
         if ((nTic % 40) == 1 && state.isLoaded()) m_simManuel->setLiveToolNumber(state.getToolNumber());
