@@ -40,7 +40,7 @@ MdiEditor::MdiEditor(QWidget *parent) : QWidget(parent)
     // Éditeur façon Notepad++ : numéros de ligne, ligne courante, couleurs
     m_edit = new EditeurGCode(this);
     m_edit->setProperty("themeFixe", true);        // fond blanc même en mode sombre (couleurs du G-code)
-    m_edit->setPremierNumero(0);           // 0 = BEGIN PGM, comme sur la TNC
+    m_edit->setPremierNumero(1);           // 26/12/2026 : plus de BEGIN PGM, lignes à partir de 1
     m_edit->installEventFilter(this);      // saisie guidée : le clavier écrit dans le bloc
     auto *ve = new QVBoxLayout;            // éditeur + barre d'état collés
     ve->setSpacing(0);
@@ -89,27 +89,26 @@ bool MdiEditor::estLignePgm(const QString &texte)
 
 void MdiEditor::assurerEnTete()
 {
+    // 26/12/2026 : plus de lignes BEGIN PGM / END PGM. On enlève celles
+    // d'un ancien mdi.nc (le reste du programme ne bouge pas).
     QTextDocument *d = m_edit->document();
-    static const QRegularExpression debut("^\\s*;\\s*BEGIN PGM\\b"), fin("^\\s*;\\s*END PGM\\b");
-    const QTextCursor garde = m_edit->textCursor();
-    const int bloc = garde.blockNumber();
-    bool ajoutDebut = false;
-    if (!debut.match(d->firstBlock().text()).hasMatch()) {
-        QTextCursor c(d->firstBlock());
-        c.insertText(QStringLiteral("; BEGIN PGM MDI MM\n"));
-        ajoutDebut = true;
-    }
-    if (!fin.match(d->lastBlock().text()).hasMatch()) {
-        QTextCursor c(d->lastBlock());
-        c.movePosition(QTextCursor::EndOfBlock);
-        if (d->lastBlock().text().trimmed().isEmpty() && d->blockCount() > 1)
-            c.insertText(QStringLiteral("; END PGM MDI MM"));
-        else
-            c.insertText(QStringLiteral("\n; END PGM MDI MM"));
-    }
-    if (ajoutDebut) {
-        const QTextBlock b = d->findBlockByNumber(bloc + 1);
-        if (b.isValid()) m_edit->setTextCursor(QTextCursor(b));
+    for (QTextBlock b = d->lastBlock(); b.isValid();) {
+        const QTextBlock prec = b.previous();
+        if (estLignePgm(b.text())) {
+            QTextCursor c(b);
+            if (prec.isValid()) {                 // avec le retour à la ligne d'avant
+                c.setPosition(prec.position() + prec.length() - 1);
+                c.setPosition(b.position() + b.length() - 1, QTextCursor::KeepAnchor);
+            } else if (b.next().isValid()) {      // première ligne : avec son retour à la ligne
+                c.setPosition(b.position());
+                c.setPosition(b.next().position(), QTextCursor::KeepAnchor);
+            } else {
+                c.setPosition(b.position());
+                c.setPosition(b.position() + b.length() - 1, QTextCursor::KeepAnchor);
+            }
+            c.removeSelectedText();
+        }
+        b = prec;
     }
 }
 
@@ -772,10 +771,8 @@ void MdiEditor::charger()
         m_edit->setPlainText(in.readAll());
     }
     assurerEnTete();
-    // Curseur sur le dernier bloc avant END PGM
-    QTextBlock b = m_edit->document()->lastBlock();
-    if (b.previous().isValid()) b = b.previous();
-    m_edit->setTextCursor(QTextCursor(b));
+    // Curseur sur la dernière ligne
+    m_edit->setTextCursor(QTextCursor(m_edit->document()->lastBlock()));
 }
 
 void MdiEditor::enregistrer()
