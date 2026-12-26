@@ -19,6 +19,7 @@
 #include <QWidget>
 #include <QVector>
 #include <QString>
+#include <QStringList>
 
 class EditeurGCode;
 class QKeyEvent;
@@ -42,6 +43,9 @@ public:
     // Exécute la ligne du curseur (softkey ou ▶ départ de la page MDI)
     void executerLigne();
     static QString commandeDe(const QString &texte);   // commande CNC12 d'une ligne (vide si aucune)
+    // Reprise d'une ligne MDI arrêtée : ligne en cours d'envoi (0 = première) et tout le texte
+    int ligneEnAttente() const { return m_ligneEnvoyee; }
+    QStringList lignesTexte() const;
 
 signals:
     // Ligne à exécuter tout de suite par CNC12

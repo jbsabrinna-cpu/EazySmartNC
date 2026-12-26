@@ -748,6 +748,7 @@ MainWindow::MainWindow(QWidget *parent)
                 // jamais le programme chargé. Programme en arrêt avance : il ne
                 // le reprend pas d'ici, il bascule sur Exécution (cas ci-dessous)
                 if (!appui) return;
+                if (departCasParticulier()) return;
                 if (commandeEnCours()) {                       // ligne MDI en pause : on la reprend
                     CrashHandler::journal("Depart cycle (bouton Centroid) sur la page MDI : reprise de la commande");
                     vcp->cycleStart();
@@ -761,6 +762,7 @@ MainWindow::MainWindow(QWidget *parent)
             }
             if (code == VcpEvent::CYCLE_START) {
                 if (!appui) return;
+                if (departCasParticulier()) return;
                 if (commandeEnCours()) {                       // commande (POM, MDI…) en pause : reprise
                     CrashHandler::journal("Depart cycle (bouton Centroid) : reprise de la commande en cours");
                     vcp->cycleStart();
@@ -2045,6 +2047,7 @@ void MainWindow::setupVcp()
     // Il ne lance JAMAIS le programme chargé dans CNC12 ; il reprend
     // seulement un mouvement en cours arrêté par HOLD.
     connect(ui->btnMdiCycleStart, &QToolButton::clicked, this, [this](){
+        if (departCasParticulier()) return;
         if (commandeEnCours()) { vcp->cycleStart(); return; }    // ligne MDI en pause : reprise
         // programme en arrêt avance : on le reprend depuis la page Exécution
         if (bridge && bridge->isLoaded() && bridge->programmeEnCours()) {
@@ -2259,6 +2262,12 @@ void MainWindow::setupMdi()
 
     // Une ligne à exécuter : CNC12 attend ▶ Départ cycle (comme la TNC)
     connect(m_mdi, &MdiEditor::commande, this, [this](const QString &cmd) {
+        // Ligne MDI qui part : gardée pour Stop / Dégagement manuel / Aborder
+        m_mdiJobLigne = m_mdi->ligneEnAttente();
+        m_mdiJobLignes = m_mdi->lignesTexte();
+        m_mdiJobT = QDateTime::currentMSecsSinceEpoch();
+        static const QRegularExpression reMvt("(^| )(G0*[0-3]( |$)|[XYZ][-+.0-9\\[#])");
+        m_mdiJobMouvement = cmd.contains(reMvt);
         // M3 / M4 : broche en AUTO confirmée avant d'envoyer
         avecBrocheAuto(cmd, [this, cmd]() {
         if (!bridge || !bridge->isLoaded()) {
@@ -2277,6 +2286,7 @@ void MainWindow::setupMdi()
                                     .arg(cmd, QString::number(rc), prog.isEmpty() ? QString() : QString::fromUtf8(" « %1 »").arg(prog));
             ui->txtMdiHistory->append(QString("<span style='color:#C62828;font-weight:bold;'>⚠ %1</span>").arg(msg.toHtmlEscaped()));
             ajouterMessageCnc(QString::fromUtf8("⚠ MDI ") + msg);
+            m_mdiJobLigne = -1;
             m_mdi->ligneEnvoyee(false);
             return;
         }
@@ -3056,7 +3066,8 @@ void MainWindow::majReprise()
                                         "border:3px solid #FFFFFF;border-radius:10px;padding:12px 18px;}"
                                         "QPushButton:pressed{background:#8E1C1C;}");
         connect(m_btnStopInterne, &QPushButton::clicked, this, [this]{
-            if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) return;
+            if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours()
+                || (commandeEnCours() && !mdiMouvementEnCours())) return;
             qDebug() << "[REPRISE] stop interne -> Cycle Cancel";
             m_stopPause = false;
             vcp->cycleStop();
@@ -3068,6 +3079,10 @@ void MainWindow::majReprise()
                                            "border:1px solid #FFFFFF;border-radius:6px;padding:6px 10px;}");
         connect(m_btnRepriseAnnuler, &QPushButton::clicked, this, [this]{
             m_repriseEtat = 0;
+            m_repriseMdi = false;
+            m_mdiRepriseFichier.clear();
+            m_aborderEtape = -1;
+            majCadreAborder();
             ajouterMessageCnc(QString::fromUtf8("EazyNC : reprise au point d'arrêt abandonnée"));
             majReprise();
         });
@@ -3079,7 +3094,10 @@ void MainWindow::majReprise()
         m_stopPause = false;
         alerte(QString::fromUtf8("Programme reparti sans passer par EazySmartNC — vérifie que la broche tourne"));
     }
-    const bool pause = cnc && m_repriseEtat == 0 && m_stopPause && !commandeEnCours();
+    const bool pause = cnc && m_repriseEtat == 0 && m_stopPause && (!commandeEnCours() || mdiMouvementEnCours());
+    // ligne MDI finie depuis un moment : oubliée
+    if (m_mdiJobLigne >= 0 && !m_stopPause && cnc && !bridge->programmeEnCours()
+        && QDateTime::currentMSecsSinceEpoch() - m_mdiJobT > 3000) m_mdiJobLigne = -1;
     const bool voir = pause || m_repriseEtat == 2;
     if (voir) {
         const QString txt = m_repriseEtat == 2
@@ -3121,7 +3139,10 @@ void MainWindow::majReprise()
 // MDI, POM…) ou deuxième appui : Cycle Cancel comme avant.
 void MainWindow::arretProgramme()
 {
-    const bool prog = bridge && bridge->isLoaded() && bridge->programmeEnCours() && !commandeEnCours();
+    // Programme, ou ligne MDI qui fait bouger les axes : même logique (pause,
+    // broche arrêtée, STOP INTERNE ou DÉGAGEMENT MANUEL). Le reste : Stop simple.
+    const bool mdi = mdiMouvementEnCours();
+    const bool prog = bridge && bridge->isLoaded() && bridge->programmeEnCours() && (!commandeEnCours() || mdi);
     if (!prog) { vcp->cycleStop(); return; }
     if (m_stopPause) {                                       // deuxième appui : stop interne
         qDebug() << "[REPRISE] stop une 2e fois -> stop interne (Cycle Cancel)";
@@ -3132,6 +3153,7 @@ void MainWindow::arretProgramme()
         return;
     }
     m_brocheAvantStop = bridge->memoire(202) || bridge->voyant(1073);   // MEM202 = SpindleEnableOut_M (broche en marche)
+    m_stopBrocheDir = mdi ? bridge->brocheMdi() : 0;        // broche gardée par une ligne MDI d'avant
     if (!bridge->voyant(1104)) vcp->feedHold();
     QTimer::singleShot(300, this, [this]{ if (m_stopPause) vcp->spindleStop(); });
     m_stopPause = true;
@@ -3155,6 +3177,12 @@ bool MainWindow::departApresStop()
     // qu'elle prenne sa vitesse, et seulement après : Départ cycle.
     const bool auto_ = bridge->voyant(1058);
     if (auto_ || m_brocheAvantStop) vcp->spindleStart();
+    // Ligne MDI : la broche venait d'une ligne d'avant (gardée par le PLC), pas
+    // d'un M3 du programme. Demande neuve + relance malgré l'arrêt avance (W_12 + 8)
+    if (m_stopBrocheDir && m_brocheAvantStop) {
+        m_brocheRelance = true;
+        bridge->relancerBrocheMdi(m_stopBrocheDir);
+    }
     ajouterMessageCnc(QString::fromUtf8("EazyNC : broche remise en route — départ quand elle est à vitesse"));
     qDebug() << "[REPRISE] depart apres stop : broche marche (auto" << auto_ << ", avant" << m_brocheAvantStop << ")";
     auto *t = new QTimer(this);
@@ -3163,7 +3191,11 @@ bool MainWindow::departApresStop()
     depuis->start();
     t->setInterval(100);
     connect(t, &QTimer::timeout, this, [this, t, depuis, tourne]{
-        auto fin = [this, t, depuis, tourne]{ m_departAttente = false; t->stop(); t->deleteLater(); delete depuis; delete tourne; };
+        auto fin = [this, t, depuis, tourne]{
+            m_departAttente = false; t->stop(); t->deleteLater(); delete depuis; delete tourne;
+            // l'arrêt avance est levé par le Départ : la garde normale prend le relais
+            if (m_brocheRelance) QTimer::singleShot(1500, this, [this]{ m_brocheRelance = false; });
+        };
         if (!m_stopPause || !bridge || !bridge->isLoaded() || !bridge->programmeEnCours()) { fin(); return; }
         const bool broche = bridge->memoire(202) || bridge->voyant(1073);
         if (broche && *tourne < 0) *tourne = depuis->elapsed();
@@ -3216,6 +3248,8 @@ void MainWindow::majFeuVert()
         if (repriseBloqueDepart()) {
         } else if (m_stopPause) {
             departApresStop();                                       // la broche d'abord, puis Départ
+        } else if (m_currentPage == 3 && !m_mdiRepriseFichier.isEmpty()) {
+            lancerRepriseMdi();                                      // reprise d'une ligne MDI prête
         } else if (m_currentPage == 3) {
             if (m_mdi) m_mdi->executerLigne();                       // page MDI : la ligne MDI, jamais le programme
         } else {
@@ -3248,7 +3282,53 @@ void MainWindow::majFeuVert()
     } else m_brocheOffDepuis = 0;
     // W_12 : 1 = refus vu (+) 2 = broche M3 gardée, 4 = broche M4 gardée
     if (coupure) dir = 0;
-    bridge->ecrireSkinMot(12, (m_refusVu ? 1 : 0) + (dir == 3 ? 2 : dir == 4 ? 4 : 0));
+    bridge->ecrireSkinMot(12, (m_refusVu ? 1 : 0) + (dir == 3 ? 2 : dir == 4 ? 4 : 0) + (dir && m_brocheRelance ? 8 : 0));
+}
+
+bool MainWindow::mdiMouvementEnCours()
+{
+    return commandeEnCours() && m_mdiJobLigne >= 0 && m_mdiJobMouvement && m_pageJob == 3;
+}
+
+void MainWindow::positionsDirect(double mach[3], double piece[3], double reste[3])
+{
+    for (int a = 0; a < 3; ++a) {
+        const bool ok = bridge && bridge->isLoaded();
+        mach[a]  = ok ? bridge->getMachineDro(a) : 0.0;
+        piece[a] = ok ? bridge->getWorkDro(a) : 0.0;
+        reste[a] = ok ? bridge->getDroDTG(a) : 0.0;
+    }
+}
+
+bool MainWindow::departCasParticulier()
+{
+    if (repriseBloqueDepart()) return true;                  // dégagement : Aborder d'abord
+    if (m_stopPause) { departApresStop(); return true; }     // notre Stop : la broche d'abord
+    if (!m_mdiRepriseFichier.isEmpty() && m_currentPage == 3
+        && !(bridge && bridge->isLoaded() && bridge->programmeEnCours())) {
+        lancerRepriseMdi();
+        return true;
+    }
+    return false;
+}
+
+void MainWindow::lancerRepriseMdi()
+{
+    const QString chemin = m_mdiRepriseFichier;
+    m_mdiRepriseFichier.clear();
+    if (!bridge || !bridge->isLoaded() || chemin.isEmpty()) return;
+    const int dir = m_stopBrocheDir;
+    m_passeDroit = QDateTime::currentMSecsSinceEpoch() + 1500;
+    const int rc = bridge->sendMdiCommand(QString("G65 \"%1\"").arg(QDir::toNativeSeparators(chemin)), false);
+    CrashHandler::journal(QString("Reprise MDI lancee (G65) -> %1").arg(rc == 0 ? "acceptee" : QString("REFUSEE code %1").arg(rc)));
+    if (rc != 0) {
+        alerte(QString::fromUtf8("Reprise MDI refusée par CNC12 (code %1)").arg(rc));
+        m_aborderEtape = -1;
+        majCadreAborder();
+        return;
+    }
+    // la broche de la ligne d'avant reste gardée après la reprise
+    if (dir) bridge->relancerBrocheMdi(dir);
 }
 
 bool MainWindow::repriseBloqueDepart()
@@ -3262,7 +3342,45 @@ bool MainWindow::repriseBloqueDepart()
 void MainWindow::degagementManuel()
 {
     // Comme le stop interne de la TNC : pas de question, on arrête
-    if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) return;
+    if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours()) return;
+    const bool mdi = mdiMouvementEnCours();
+    if (commandeEnCours() && !mdi) return;
+    Reprise::Options o;
+    o.outilEnBroche = state.getToolNumber();                 // outil déjà en broche : pas de T M6 ni de question
+    o.tempoBroche = QSettings("EazyNC", "EazyNC").value("broche/montee", 8.0).toDouble();
+    if (mdi) {
+        // Ligne MDI : le « programme » est le programme MDI jusqu'à cette ligne
+        // (les lignes d'avant donnent G90/G91, G17, l'avance, l'outil, la broche)
+        Reprise::Arret a;
+        positionsDirect(a.machine, a.piece, a.reste);
+        std::vector<std::string> lignes;
+        for (int i = 0; i <= m_mdiJobLigne && i < m_mdiJobLignes.size(); ++i)
+            lignes.push_back(MdiEditor::commandeDe(m_mdiJobLignes.at(i)).toStdString());
+        a.ligneCnc = int(lignes.size());
+        const Reprise::Resultat r = Reprise::fabriquer(lignes, a, "MDI", o);
+        qDebug().noquote() << QString("[REPRISE] arret MDI : ligne %1, piece X%2 Y%3 Z%4, reste X%5 Y%6 Z%7")
+                              .arg(m_mdiJobLigne + 1).arg(a.piece[0]).arg(a.piece[1]).arg(a.piece[2])
+                              .arg(a.reste[0]).arg(a.reste[1]).arg(a.reste[2]);
+        if (!r.ok) {
+            qDebug().noquote() << "[REPRISE] refus MDI :" << QString::fromStdString(r.erreur);
+            alerte(QString::fromStdString(r.erreur) + QString::fromUtf8(" — la ligne reste en pause : Départ cycle pour continuer"));
+            return;
+        }
+        m_repriseTexte = QString::fromStdString(r.programme) + "\nM99\n";
+        m_repriseSource = QCoreApplication::applicationDirPath() + "/mdi.nc";
+        m_repriseLigne = m_mdiJobLigne;                       // numéro affiché dans l'éditeur MDI (0 = BEGIN PGM)
+        m_repriseResume = QString::fromStdString(r.resume);
+        for (int k = 0; k < 3; ++k) { m_aborderCible[k] = r.cible[k]; m_aborderCibleMachine[k] = r.cibleMachine[k]; }
+        m_aborderSansZ = r.sansZ;
+        m_repriseMdi = true;
+        m_repriseEtat = 2;
+        m_stopPause = false;
+        vcp->cycleStop();
+        ajouterMessageCnc(QString::fromUtf8("EazyNC : dégagement manuel — ligne MDI %1 arrêtée. Dégage l'outil, "
+                                            "puis « Aborder la position »").arg(m_repriseLigne));
+        majReprise();
+        return;
+    }
     const QString nc = m_executionPage->currentNcPath();
     const QString job = bridge->programmeCharge();
     if (nc.isEmpty() || (!job.isEmpty() && QFileInfo(job).fileName().compare(QFileInfo(nc).fileName(), Qt::CaseInsensitive) != 0)) {
@@ -3280,9 +3398,6 @@ void MainWindow::degagementManuel()
     std::vector<std::string> lignes;
     while (!ts.atEnd()) lignes.push_back(ts.readLine().toStdString());
     f.close();
-    Reprise::Options o;
-    o.outilEnBroche = state.getToolNumber();
-    o.tempoBroche = QSettings("EazyNC", "EazyNC").value("broche/montee", 8.0).toDouble();          // outil déjà en broche : pas de T M6 ni de question
     const Reprise::Resultat r = Reprise::fabriquer(lignes, a, QFileInfo(nc).fileName().toStdString(), o);
     qDebug().noquote() << QString("[REPRISE] arret : ligne CNC12 %1, piece X%2 Y%3 Z%4, machine X%5 Y%6, reste X%7 Y%8 Z%9, outil en broche T%10")
                           .arg(a.ligneCnc).arg(a.piece[0]).arg(a.piece[1]).arg(a.piece[2])
@@ -3298,6 +3413,7 @@ void MainWindow::degagementManuel()
     m_repriseResume = QString::fromStdString(r.resume);
     for (int k = 0; k < 3; ++k) { m_aborderCible[k] = r.cible[k]; m_aborderCibleMachine[k] = r.cibleMachine[k]; }
     m_aborderSansZ = r.sansZ;
+    m_repriseMdi = false;
     m_repriseEtat = 2;
     m_stopPause = false;
     qDebug().noquote() << QString("[REPRISE] ligne %1 : %2 (%3) -> Cycle Cancel")
@@ -3315,6 +3431,24 @@ void MainWindow::aborderPosition()
         alerte(QString::fromUtf8("CNC12 exécute quelque chose — attends la fin avant d'aborder la position"));
         return;
     }
+    if (m_repriseMdi) {
+        // Ligne MDI : fichier à côté de mdi.nc, lancé par Départ cycle sur la page MDI
+        const QString chemin = QCoreApplication::applicationDirPath() + "/mdi-REPRISE.nc";
+        QFile f(chemin);
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Text | QIODevice::Truncate)) {
+            alerte(QString::fromUtf8("Reprise impossible — écriture refusée : ") + chemin);
+            return;
+        }
+        QTextStream ts(&f);
+        ts.setEncoding(QStringConverter::Latin1);
+        ts << m_repriseTexte;
+        f.close();
+        m_repriseEtat = 0;
+        m_mdiRepriseFichier = chemin;
+        majReprise();
+        if (m_currentPage != 3) switchPage(3);
+        qDebug().noquote() << "[REPRISE] MDI pret :" << chemin;
+    } else {
     // Fichier à côté du programme d'origine (jamais modifié)
     const QFileInfo fi(m_repriseSource);
     QString base = fi.completeBaseName();
@@ -3336,6 +3470,7 @@ void MainWindow::aborderPosition()
     if (bridge && bridge->isLoaded()) chargerDansCnc12(chemin, nullptr);
     switchPage(2);
     qDebug().noquote() << "[REPRISE] chargé :" << chemin;
+    }
 
     // Cadre des positions à aborder, dans l'ordre du programme de reprise :
     // Z remonte en haut, puis X, puis Y, puis Z descend au point d'arrêt
@@ -3390,7 +3525,7 @@ void MainWindow::majCadreAborder()
     const bool enCours = bridge && bridge->isLoaded() && bridge->programmeEnCours();
     if (enCours) m_aborderParti = true;
     double mach[3], piece[3], reste[3];
-    m_executionPage->positionsArret(mach, piece, reste);
+    positionsDirect(mach, piece, reste);
     const int n = int(m_aborderAxes.size());
     if (m_aborderParti && enCours) {
         // un axe après l'autre, dans l'ordre du programme de reprise

@@ -74,6 +74,7 @@ public:
     int brocheMdi() const { return m_brocheMdi; }
     int brocheMdiSeq() const { return m_brocheSeq; }   // + 1 à chaque M3 / M4 envoyé
     void setBrocheMdi(int v) { m_brocheMdi = v; }
+    void relancerBrocheMdi(int v) { m_brocheMdi = v; ++m_brocheSeq; }   // demande neuve (reprise)
 
     // ── Garde-fou (essais du 05/12/2026) ──
     //  CNC12 peut répondre « accepté » à une commande sans l'exécuter : elle
