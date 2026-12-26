@@ -1948,13 +1948,22 @@ static QIcon iconeOnglet(int page, const QColor &c)
     p.setPen(pen);
     p.setBrush(Qt::NoBrush);
     switch (page) {
-    case 0: {   // Mode manuel : manivelle
-        p.drawEllipse(QPointF(11, 11), 8, 8);
-        p.drawEllipse(QPointF(11, 11), 2.2, 2.2);
-        for (int i = 0; i < 12; ++i) {
-            const double a = i * 3.14159265358979 / 6;
-            p.drawLine(QPointF(11 + 6.2 * std::cos(a), 11 + 6.2 * std::sin(a)), QPointF(11 + 8 * std::cos(a), 11 + 8 * std::sin(a)));
-        }
+    case 0: {   // Mode manuel : une main (doigts levés)
+        QPainterPath m;
+        // doigts (de gauche à droite), puis la paume et le pouce
+        const double xs[4] = { 6.0, 9.2, 12.4, 15.6 };
+        const double hauts[4] = { 6.0, 3.0, 2.5, 4.5 };
+        for (int k = 0; k < 4; ++k)
+            m.addRoundedRect(QRectF(xs[k] - 1.4, hauts[k], 2.8, 11.5 - hauts[k]), 1.4, 1.4);
+        m.addRoundedRect(QRectF(4.6, 9.5, 12.4, 9.5), 3.5, 3.5);
+        QPainterPath pouce;
+        pouce.moveTo(5.2, 14.5);
+        pouce.cubicTo(3.6, 12.6, 1.6, 10.6, 2.6, 9.4);
+        pouce.cubicTo(3.6, 8.4, 5.4, 10.2, 6.6, 11.8);
+        m.addPath(pouce);
+        p.setBrush(c);
+        p.setPen(Qt::NoPen);
+        p.drawPath(m.simplified());
         break; }
     case 2: {   // Exécution : départ cycle
         QPainterPath tr; tr.moveTo(7, 4); tr.lineTo(18, 11); tr.lineTo(7, 18); tr.closeSubpath();
