@@ -131,7 +131,6 @@ QSize BlocVcpElt::tailleCompacte(QWidget *s)
 
 QPixmap BlocVcpElt::apercu(QWidget *s, const QSize &taille)
 {
-    QElapsedTimer tm; tm.start();
     const qreal dpr = 2.0;                              // net même agrandi
     QPixmap px(taille * dpr);
     px.setDevicePixelRatio(dpr);
@@ -157,7 +156,6 @@ QPixmap BlocVcpElt::apercu(QWidget *s, const QSize &taille)
     s->render(&p, QPoint(), QRegion(), fl);
     if (changer) s->resize(avant);
     p.end();
-    if (tm.elapsed() > 50) qDebug().noquote() << "[APERCU] lent" << s->metaObject()->className() << tm.elapsed() << "ms";
     return px;
 }
 

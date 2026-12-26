@@ -1,3 +1,4 @@
+#include "plcinstall.h"
 #include "MainWindow.h"
 #include "crashhandler.h"
 #include "tnc620theme.h"
@@ -164,6 +165,14 @@ int main(int argc, char *argv[])
     a.setWindowIcon(QIcon(QStringLiteral(":/icons/eazysmartnc.png")));   // fenetre + barre des taches
 
 #ifdef WITH_CENTROID_API
+    // 26/12/2026 : premier lancement sur une machine avec CNC12 : proposer le PLC
+    // EazySmartNC (fonctions à cocher). L'installeur lancé, EazySmartNC se ferme
+    // (CNC12 fermé, coupure de la carte, puis on relance).
+    if (PlcInstall::aProposer() && !CentroidBridgeWrapper::cnc12Lance()) {
+        PlcInstall d(true);
+        d.exec();
+        if (d.aLanceInstalleur()) { CrashHandler::fin(); return 0; }
+    }
     // CNC12 pas encore lancé : on demande avant de le lancer (programmer sans machine)
     if (!QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool()
         && !CentroidBridgeWrapper::cnc12Lance()) {

@@ -6,6 +6,8 @@
 #include "theme.h"
 #include "translator.h"
 #include "mpgtourne.h"
+#include "plcinstall.h"
+#include <QPushButton>
 
 #include <QHBoxLayout>
 #include <QVBoxLayout>
@@ -731,6 +733,33 @@ QWidget *ConfigPage::construireCnc12()
     m_lblCnc12->setWordWrap(true);
     m_lblCnc12->setTextFormat(Qt::RichText);
     v->addWidget(m_lblCnc12);
+
+    // 26/12/2026 : PLC EazySmartNC (fonctions à cocher, installation)
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("PLC EazySmartNC"),
+                       TRF("Jog par le PLC et 3D ROT, Départ cycle protégé, Stop de la manivelle en pause, broche gardée en MDI.")));
+    {
+        auto *h = new QHBoxLayout;
+        auto *lbl = new QLabel(w);
+        lbl->setWordWrap(true);
+        auto maj = [lbl] {
+            lbl->setText(PlcInstall::plcEazyInstalle() ? TRF("Installé sur cette machine.")
+                         : PlcInstall::cnc12Present() ? TRF("Pas installé : CNC12 garde son PLC d'origine.")
+                                                      : TRF("CNC12 (Acorn fraisage) introuvable dans C:\cncm."));
+        };
+        maj();
+        auto *b = new QPushButton(TRF("Fonctions et installation…"), w);
+        b->setMinimumHeight(40);
+        connect(b, &QPushButton::clicked, this, [this, maj] {
+            PlcInstall d(false, this);
+            d.exec();
+            maj();
+            if (d.aLanceInstalleur()) window()->close();
+        });
+        h->addWidget(lbl, 1);
+        h->addWidget(b);
+        v->addLayout(h);
+    }
 
     // 24/12/2026 : mode hors ligne (programmer sans CNC12 : bureau, essai du logiciel)
     v->addSpacing(12);

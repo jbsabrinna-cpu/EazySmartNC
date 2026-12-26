@@ -598,19 +598,15 @@ EditionPage::EditionPage(HoteDisposition *hote) : QFrame(hote->hoteWidget()), m_
     aide->setStyleSheet("color:#8C9AA7;font-size:8pt;");
     v->addWidget(aide);
 
-    QElapsedTimer tc; tc.start();
     m_calque = new CalqueEdition(this, hote->grille());
     connect(hote->grille(), &GrilleElements::placementsAppliques, this, [this]{ if (m_calque) { m_calque->raise(); m_calque->update(); } });
     hote->grille()->installEventFilter(this);
     m_page->installEventFilter(this);
     placerPanneau();
-    qDebug().noquote() << "[EDITION] calque" << tc.elapsed() << "ms";
     remplirPalette();
-    qDebug().noquote() << "[EDITION] liste" << tc.elapsed() << "ms";
     majProprietes();
     show();
     raise();
-    qDebug().noquote() << "[EDITION] panneau pret" << tc.elapsed() << "ms";
 }
 
 EditionPage::~EditionPage()

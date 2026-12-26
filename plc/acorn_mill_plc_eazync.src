@@ -2560,6 +2560,28 @@ EzMvPx_FW                     IS FW24 ; EazyNC : deplacement dans le repere piec
 EzMvPy_FW                     IS FW25
 EzDev_FW                      IS FW27
 EzDevMax_FW                   IS FW28
+; 26/12/2026 EazyNC : le Depart cycle appartient a la page en cours d'EazyNC
+; SV_SKINNING_DATA_W_11 : battement d'EazyNC (change toutes les 200 ms) ;
+;   positif = Depart autorise, negatif = Depart refuse, 0 = pas d'avis
+; SV_SKINNING_DATA_W_12 : 1 = EazyNC a vu le refus (efface EzDepartRefuse_M)
+EzVieLu_FW                    IS FW52 ; EazyNC : battement lu ce cycle
+EzVieDern_FW                  IS FW53 ; EazyNC : dernier battement recu
+EzVie_T                       IS T59  ; EazyNC : pas de battement depuis 2 s -> EazyNC absent
+EzDepartBloque_M              IS MEM1009 ; EazyNC : Depart cycle refuse sur la page en cours
+EzDepartRefuse_M              IS MEM1010 ; EazyNC : un Depart a ete refuse (lu par EazyNC)
+; 26/12/2026 EazyNC : broche gardee en route apres une ligne MDI d'EazyNC
+; SV_SKINNING_DATA_W_12 : + 2 = M3 garde, + 4 = M4 garde (+ 1 = refus vu)
+EzBrocheDem_M                 IS MEM1011 ; EazyNC demande la broche (M3 / M4 en MDI)
+EzBrochePret_M                IS MEM1012 ; demande neuve permise (efface par arret d'urgence, stop...)
+EzBrocheGarde_M               IS MEM1013 ; broche gardee en route par EazyNC
+EzBrocheS_FW                  IS FW54    ; derniere vitesse commandee (si CNC12 la remet a 0)
+; SV_SKINNING_DATA_W_12 : + 8 = un programme tourne dans EazyNC : le Stop de la manivelle
+;   (bouton rouge), du clavier ou du pupitre fait d'abord une pause, EazyNC propose
+;   Stop interne / Degagement manuel. Un 2e appui pendant la pause = vrai Cycle Cancel.
+EzCancelExt_M                 IS MEM1014 ; un Stop (Cycle Cancel) hors EazyNC est appuye
+EzCancelAvale_M               IS MEM1015 ; ce Stop a ete change en pause (jusqu'au relachement)
+EzArretExt_M                  IS MEM1016 ; pause faite par un Stop hors EazyNC (lu par EazyNC)
+EzInterception_M              IS MEM1017 ; EazyNC est la et un programme tourne
 
 ;------------------------------------------------------------------------------
 ;           Word Definitions cont. (f32)
@@ -2974,6 +2996,7 @@ IF 1==1 THEN SET True_M,
              NoMacroKeyPressedTimer = 100,
              UsbMpgWheelStopped_T = 250,
              EzRotTick_T = 1000,
+             EzVie_T = 2000, EzVieLu_FW = 0.0, EzVieDern_FW = 0.0, EzBrocheS_FW = 0.0,
              EzRotAccX_FW = 0.0, EzRotAccY_FW = 0.0, EzRotAccZ_FW = 0.0,
              EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0, EzRotEx_FW = 0.0,
              EzRotEy_FW = 0.0, EzRotEm_FW = 0.0, EzRotLim_FW = 0.0,
@@ -4837,14 +4860,34 @@ IF FinalRapidRateOverride_W == 25 THEN (RapidOver25LED), (ExtUsb_RapidOver25Out_
 IF FinalRapidRateOverride_W == SV_MACHINE_PARAMETER_456 THEN (ExtUsb_RapidOverCustomOut_SV)
 
 ;--MPU11 Jog Panel Key Functions
-IF (CycleCancelKey_I || KbCycleCancel_M || SkinCycleCancel_SV || MpgResetKey_M ||
-  CycleCancel2 || SkinRestartCycleCancel_M || ExtUsb_CycleCancel_SV) ||
+; 26/12/2026 EazyNC : Stop hors EazyNC pendant un programme -> pause d'abord
+IF !EzVie_T && (SV_SKINNING_DATA_W_12 >= 8) THEN (EzInterception_M)
+IF CycleCancelKey_I || KbCycleCancel_M || MpgResetKey_M || CycleCancel2 ||
+  ExtUsb_CycleCancel_SV THEN (EzCancelExt_M)
+IF EzCancelExt_M && EzInterception_M && SV_PROGRAM_RUNNING && !FeedHoldLED && !EzCancelAvale_M &&
+  !ErrorFlag_M THEN SET EzCancelAvale_M, SET EzArretExt_M, SET ActivateFeedHold_M
+IF !EzCancelExt_M THEN RST EzCancelAvale_M
+IF !SV_PROGRAM_RUNNING || (!FeedHoldLED && !ActivateFeedHold_M && !EzCancelAvale_M) THEN RST EzArretExt_M
+IF (EzCancelExt_M && !EzCancelAvale_M) || SkinCycleCancel_SV || SkinRestartCycleCancel_M ||
   ErrorFlag_M THEN (DoCycleCancel)
 IF !SV_PROGRAM_RUNNING THEN (ExtUsb_CycleCancelOut_SV)
 IF SV_STOP THEN RST SkinRestartCycleStart_M
 IF SkinRestartCycleStart_M THEN (RestartCycleStart_PD)
+; 26/12/2026 EazyNC : si EazyNC est la (battement recent) et refuse le Depart
+; (page Manuel, MDI sans ligne, degagement en cours...), aucun Depart cycle ne
+; passe : manivelle, bouton, clavier, VCP. EazyNC ferme ou plante : plus de
+; battement, au bout de 2 s tout redevient comme CNC12 d'origine.
+IF True_M THEN EzVieLu_FW = SV_SKINNING_DATA_W_11 * 1.0, SET EzVie_T
+IF (EzVieLu_FW != EzVieDern_FW) THEN EzVieDern_FW = EzVieLu_FW, RST EzVie_T
+IF !EzVie_T && (SV_SKINNING_DATA_W_11 < 0) THEN (EzDepartBloque_M)
+IF (CycleStartKey_I || KbCycleStart_M || SkinCycleStart_SV || MpgCycleStart_M ||
+  CycleStart2 || ExtUsb_CycleStart_SV) && EzDepartBloque_M THEN SET EzDepartRefuse_M
+IF (SV_SKINNING_DATA_W_12 == 1) || (SV_SKINNING_DATA_W_12 == 3) || (SV_SKINNING_DATA_W_12 == 5) ||
+  (SV_SKINNING_DATA_W_12 == 9) || (SV_SKINNING_DATA_W_12 == 11) || (SV_SKINNING_DATA_W_12 == 13) ||
+  EzVie_T THEN RST EzDepartRefuse_M
 IF ((CycleStartKey_I || KbCycleStart_M || SkinCycleStart_SV || MpgCycleStart_M ||
-  CycleStart2 || ExtUsb_CycleStart_SV) && !DoorFeedHold_M && !TorchRestartModeLED_O) ||
+  CycleStart2 || ExtUsb_CycleStart_SV) && !DoorFeedHold_M && !TorchRestartModeLED_O &&
+  !EzDepartBloque_M) ||
   RestartCycleStart_PD THEN (DoCycleStart)
 IF SV_PROGRAM_RUNNING THEN (ExtUsb_CycleStartOut_SV)
 
@@ -5033,10 +5076,23 @@ IF ((M3_SV || M4_SV) && (SpinStartKey || KbSpinStart_M || SkinSpinStart_M || Spi
     !(SV_PROGRAM_RUNNING || SV_MDI_MODE))
   THEN RST SpindlePause_M
 
+; 26/12/2026 EazyNC : une ligne MDI d'EazyNC (command_file) se termine et CNC12
+; annule le M3 ; EazyNC demande alors de garder la broche (W_12). Jamais de
+; redemarrage seul : arret d'urgence, erreur, limite, stop, Broche arret -> la
+; demande doit etre refaite. EazyNC ferme : plus de battement -> broche coupee.
+IF !EzVie_T && (((SV_SKINNING_DATA_W_12 >= 2) && (SV_SKINNING_DATA_W_12 <= 5)) ||
+  (SV_SKINNING_DATA_W_12 >= 10)) THEN (EzBrocheDem_M)
+IF !EzBrocheDem_M THEN RST EzBrocheGarde_M, SET EzBrochePret_M
+IF SV_STOP || ErrorFlag_M || SV_LIMIT_TRIPPED || DoCycleCancel || SpinStopKey || KbSpinStop_M ||
+  SkinSpinStop_M || SpinToggleOff_M || ExtUsb_SpinStop_SV THEN RST EzBrocheGarde_M, RST EzBrochePret_M
+IF EzBrocheDem_M && EzBrochePret_M THEN SET EzBrocheGarde_M
+IF SpinAutoModeLED && (SV_PC_COMMANDED_SPINDLE_SPEED > 1.0) THEN EzBrocheS_FW = SV_PC_COMMANDED_SPINDLE_SPEED
+
 IF ((SpinStartKey || KbSpinStart_M || SkinSpinStart_M || SpinToggleOn_M || ExtUsb_SpinStart_SV) && !SpinAutoModeLED) ||
   (SpinAutoModeLED && (M3_SV || M4_SV) && !SpindlePause_M && !FeedHoldLED) ||
   ((SpinStartKey || KbSpinStart_M || SkinSpinStart_M || SpinToggleOn_M || ExtUsb_SpinStart_SV) && ((M3_SV || M4_SV) &&
-  SpinAutoModeLED)) THEN (SpinStart_M)
+  SpinAutoModeLED)) ||
+  (EzBrocheGarde_M && SpinAutoModeLED && (!FeedHoldLED || !SV_PROGRAM_RUNNING)) THEN (SpinStart_M)
 
 IF ((ProbeDetect && !ProbeDetectDisabled_M || SV_FORCE_PROBE_DETECTION_ON) &&
   ((SV_MACHINE_PARAMETER_416 == 1) || SV_MACHINE_PARAMETER_416 == 3)) ||
@@ -5044,7 +5100,7 @@ IF ((ProbeDetect && !ProbeDetectDisabled_M || SV_FORCE_PROBE_DETECTION_ON) &&
 	THEN (ProbeSpindleInhibit_M)
 
 IF (SpinStopKey || KbSpinStop_M || SkinSpinStop_M || SpinToggleOff_M || ExtUsb_SpinStop_SV) ||
-	(SpinAutoModeLED && !(M3_SV || M4_SV)) ||
+	(SpinAutoModeLED && !(M3_SV || M4_SV) && !EzBrocheGarde_M) ||
 	(SV_PC_RIGID_TAP_SPINDLE_OFF && SpinAutoModeLED) ||
 	ProbeSpindleInhibit_M || SV_STOP || ErrorFlag_M || SV_LIMIT_TRIPPED ||
 	!ChuckOpenCloseComplete_M || M51_SV || UnclampTool
@@ -5061,6 +5117,13 @@ IF SpinAutoManPD && SpinAutoModeLED
   THEN SV_PLC_SPINDLE_KNOB = 10, RST SpinAutoModeLED
 
 ;--Set spindle direction
+; EazyNC : sens de la broche gardee (M3 / M4 de la ligne MDI)
+IF EzBrocheGarde_M && SpinAutoModeLED && ((SV_SKINNING_DATA_W_12 == 2) || (SV_SKINNING_DATA_W_12 == 3) ||
+  (SV_SKINNING_DATA_W_12 == 10) || (SV_SKINNING_DATA_W_12 == 11))
+  THEN RST SpindleDirection_M
+IF EzBrocheGarde_M && SpinAutoModeLED && ((SV_SKINNING_DATA_W_12 == 4) || (SV_SKINNING_DATA_W_12 == 5) ||
+  (SV_SKINNING_DATA_W_12 == 12) || (SV_SKINNING_DATA_W_12 == 13))
+  THEN SET SpindleDirection_M
 ;------------------Set Clockwise direction
 IF ((KbSpinCW_M || SpinCWKey || SkinSpinCW_M || ExtUsb_SpinCW_SV) && !SpinAutoModeLED) || (M3_SV && SpinAutoModeLED)
   THEN RST SpindleDirection_M
@@ -5243,6 +5306,7 @@ IF CfgMaxSpeed_FW <= 0.0 THEN RPMPerBit_FW = 1.0
 
 ; In auto mode, assuming M3 or M4 present, use given RPM from CNC11/CNC12
 IF SpinAutoModeLED THEN SpinSpeedCommand_FW = SV_PC_COMMANDED_SPINDLE_SPEED
+IF EzBrocheGarde_M && SpinAutoModeLED && (SpinSpeedCommand_FW < 1.0) THEN SpinSpeedCommand_FW = EzBrocheS_FW
 IF SpinSpeedCommand_FW > 1 THEN SET MEM999
 IF SpinSpeedCommand_FW < 1 THEN RST MEM999
 
@@ -6945,7 +7009,7 @@ IF (((THCAuto_PD ^ THCAutoLED_O) || THCAutoOn_PD) && !THCAutoOff_PD && !THCNotIn
 ;ButtonPressed Section for Restart Feature
 ; Allows time for Skinning to pick up that a button has been pressed.
 IF (CycleStartKey_I || KbCycleStart_M || SkinCycleStart_SV || MpgCycleStart_M || CycleStart2) THEN SET CycleStartPressed_M, SET ButtonPressed_T
-IF (CycleCancelKey_I || KbCycleCancel_M || SkinCycleCancel_SV || MpgResetKey_M || CycleCancel2) THEN SET CycleCancelPressed_M, SET ButtonPressed_T
+IF (EzCancelExt_M && !EzCancelAvale_M) || SkinCycleCancel_SV THEN SET CycleCancelPressed_M, SET ButtonPressed_T
 IF (SkinTorchCheck_SV || MpgToolCheck_M) THEN SET TorchCheckPressed_M, SET ButtonPressed_T
 IF SkinTorchRestartForward_SV || (MpgMacro4_M && PlasmaWMPG_M) THEN (SV_PLC_RESTART_FORWARD)
 IF SkinTorchRestartBackward_SV || (MpgMacro2_M && PlasmaWMPG_M) THEN (SV_PLC_RESTART_REVERSE)
@@ -7009,7 +7073,7 @@ IF (((THCAuto_PD ^ THCAutoLED_O) || THCAutoOn_PD) && !THCAutoOff_PD && !TorchRes
 ; Allows time for Skinning to pick up that a button has been pressed.
 IF (CycleStartKey_I || KbCycleStart_M || SkinCycleStart_SV || MpgCycleStart_M)
   THEN SET CycleStartPressed_M, SET ButtonPressed_T
-IF (CycleCancelKey_I || KbCycleCancel_M || SkinCycleCancel_SV || MpgResetKey_M)
+IF (EzCancelExt_M && !EzCancelAvale_M) || SkinCycleCancel_SV
   THEN SET CycleCancelPressed_M, SET ButtonPressed_T
 IF (SkinTorchCheck_SV || MpgToolCheck_M) THEN SET TorchCheckPressed_M, SET ButtonPressed_T
 IF SkinTorchRestartForward_SV || (MpgMacro4_M && PlasmaWMPG_M) THEN (SV_PLC_RESTART_FORWARD)

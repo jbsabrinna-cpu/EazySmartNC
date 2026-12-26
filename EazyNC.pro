@@ -79,6 +79,7 @@ SOURCES += \
     tooltabledialog.cpp \
     originesdialog.cpp \
     mpgtourne.cpp \
+    plcinstall.cpp \
     translator.cpp \
     uniteditor.cpp \
     uniteditor_sommaire.cpp
@@ -171,7 +172,8 @@ HEADERS += \
     tooldatabase.h \
     tooltabledialog.h \
     originesdialog.h \
-    mpgtourne.h
+    mpgtourne.h \
+    plcinstall.h
 
 #────────────────────────────────────────────
 # UI FORMS

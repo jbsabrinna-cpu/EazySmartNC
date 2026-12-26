@@ -1,4 +1,4 @@
-PLC EazyNC pour Centroid Acorn (fraisage)  —  EazySmartNC, 21 decembre 2026
+PLC EazyNC pour Centroid Acorn (fraisage)  —  EazySmartNC, 26 decembre 2026
 ==========================================================================
 (English below)
 
@@ -17,6 +17,15 @@ clavier, manivelle sans fil, boutons d'EazyNC) passe par ce bloc :
   course, arret a 0,6 mm ; X et Y s'arretent ensemble ;
 - toute action sur la manivelle allume le mode MPG (on voit toujours qu'elle
   est active) ; les touches x1/x10/x100 ne forcent plus le mode INC.
+Depuis le 26/12/2026, trois fonctions en plus :
+- Depart cycle protege : le Depart (manivelle, clavier, VCP de CNC12) ne lance
+  le programme que depuis la page Execution d'EazyNC ;
+- Stop de la manivelle / du clavier pendant un programme : pause d'abord,
+  EazyNC propose Stop interne (reprise) ou Degagement manuel ;
+- broche gardee en route apres une ligne MDI (M3 / M4).
+Chaque fonction se coche ou se decoche dans EazyNC (Configuration > CNC12 >
+PLC EazySmartNC). Decochee, ou EazyNC ferme : CNC12 fonctionne comme
+d'origine. Au premier lancement, EazyNC propose d'installer ce PLC.
 Sans EazyNC, CNC12 garde son jog d'origine.
 
 AVANT D'INSTALLER — A LIRE
@@ -60,7 +69,7 @@ signaler le probleme (forum usinages.com ou GitHub) avec la version de CNC12.
 
 
 ==========================================================================
-EazyNC PLC for Centroid Acorn (mill)  —  EazySmartNC, December 21, 2026
+EazyNC PLC for Centroid Acorn (mill)  —  EazySmartNC, December 26, 2026
 ==========================================================================
 
 WHAT IT DOES
@@ -78,6 +87,15 @@ wireless MPG, EazyNC buttons) goes through this block:
   0.6 mm before it; X and Y stop together;
 - any action on the handwheel turns MPG mode on (you always see it is
   active); the x1/x10/x100 keys no longer force INC mode.
+Since 26/12/2026, three more functions:
+- protected Cycle Start: Cycle Start (handwheel, keyboard, CNC12 VCP) only
+  starts the program from EazyNC's Execution page;
+- handwheel / keyboard Stop during a program: pause first, EazyNC offers
+  internal Stop (resume) or manual retract;
+- spindle kept running after an MDI line (M3 / M4).
+Each function is switched on or off in EazyNC (Configuration > CNC12 >
+EazySmartNC PLC). Switched off, or EazyNC closed: CNC12 works as stock.
+On first start, EazyNC offers to install this PLC.
 Without EazyNC, CNC12 keeps its stock jog.
 
 BEFORE INSTALLING — PLEASE READ

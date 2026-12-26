@@ -70,6 +70,7 @@ static void fenetreNormale(QWidget *w)
 #include "crashhandler.h"
 #include "originesdialog.h"
 #include "mpgtourne.h"
+#include "plcinstall.h"
 #include "translator.h"
 #include <QMessageBox>
 #include <QSettings>
@@ -1709,6 +1710,13 @@ void MainWindow::construirePageManuel()
         // bascule x10 <-> x1), lièvre = x100 (vitesse maxi). x1 / x10 allument la
         // tortue, x100 le lièvre.
         diag->clic = [this](bool rapide) {
+            // Sans le jog par le PLC (PLC EazySmartNC décoché ou absent) : la
+            // vitesse du jog continu est le LENT / RAPIDE de CNC12
+            if (!m_plcRotDemande) {
+                vcp->toggleRapid(); modeRapid = !modeRapid;
+                refreshJogSteps();
+                return;
+            }
             // tortue = x1 (lent), lièvre = x100 (vitesse maxi) ; x10 : bouton x10
             if (rapide) { vcp->setX100(); jogStep = 100; }
             else        { vcp->setX1();   jogStep = 1; }
@@ -1928,7 +1936,7 @@ void MainWindow::majCouleursPupitre(bool forcer)
     poserIcone(ui->btnJogX10,  SVG_X10,  BLEU, jogStep == 10);
     poserIcone(ui->btnJogX100, SVG_X100, BLEU, jogStep == 100);
     if (m_btnLentRapide) {
-        static_cast<BoutonDiagonal *>(m_btnLentRapide)->setRapide(jogStep == 100);
+        static_cast<BoutonDiagonal *>(m_btnLentRapide)->setRapide(m_plcRotDemande ? jogStep == 100 : modeRapid);
         if (forcer) m_btnLentRapide->update();     // changement de thème
     }
     poserMoitie(m_btnInc,    BLEU,   modeInc,    true);
@@ -3314,11 +3322,16 @@ void MainWindow::majFeuVert()
     else if (commandeEnCours()) ok = true;                          // ligne MDI, origine, POM en pause
     else ok = (m_currentPage == 2);                                 // Exécution seulement
     // W_11 (le PLC n'a que W_1 à W_12) : battement qui change à chaque fois,
-    // positif = Départ autorisé, négatif = Départ refusé
-    bridge->ecrireSkinMot(11, ok ? (m_vie + 1) : -(m_vie + 1));
-    m_feuVertEcrit = ok ? 1 : 2;
+    // positif = Départ autorisé, négatif = Départ refusé.
+    // Fonction décochée (PLC EazySmartNC) : pas de battement -> le PLC laisse
+    // passer tous les Départs, comme CNC12 d'origine.
+    const bool feuVert = PlcInstall::feuVert();
+    if (feuVert) {
+        bridge->ecrireSkinMot(11, ok ? (m_vie + 1) : -(m_vie + 1));
+        m_feuVertEcrit = ok ? 1 : 2;
+    }
     // Départ refusé par le PLC : on fait ce que ferait notre Départ sur la page en cours
-    const bool refus = bridge->memoire(1010);
+    const bool refus = feuVert && bridge->memoire(1010);
     if (refus && !m_refusVu) {
         m_refusVu = true;
         CrashHandler::journal(QString("Depart cycle hors EazySmartNC refuse par le PLC (page %1)").arg(m_currentPage));
@@ -3343,7 +3356,7 @@ void MainWindow::majFeuVert()
     // Broche demandée en MDI (M3 / M4) : le PLC la garde en route après la ligne.
     // Oubliée dès qu'un programme démarre ou que la broche s'est arrêtée
     // (M5, Broche arrêt, Stop, arrêt d'urgence : le PLC la coupe).
-    int dir = bridge->brocheMdi();
+    int dir = PlcInstall::brocheMdi() ? bridge->brocheMdi() : 0;
     // (programme connu et qui n'est pas une commande : entre l'envoi d'une ligne
     // MDI et le moment où CNC12 dit quel fichier il exécute, le nom est encore
     // vide -> avant, la demande était oubliée là et la broche coupait en fin de ligne)
@@ -3369,7 +3382,8 @@ void MainWindow::majFeuVert()
     // Programme lancé (pas une commande MDI) : W_12 + 8 -> le PLC change le Stop
     // de la manivelle, du clavier ou du pupitre en pause (MEM1016) et EazySmartNC
     // propose Stop interne / Dégagement manuel, comme avec son propre Stop
-    const bool prog = bridge->programmeEnCours() && !m_jobNiveau0.isEmpty() && !commandeEnCours();
+    const bool prog = PlcInstall::stopManivelle()
+                      && bridge->programmeEnCours() && !m_jobNiveau0.isEmpty() && !commandeEnCours();
     if (prog && !bridge->voyant(1104)) m_brocheVue = bridge->memoire(202) || bridge->voyant(1073);
     // front montant seulement : MEM1016 reste à 1 toute la pause, et encore un
     // instant après notre Départ (le temps que l'arrêt avance tombe). Avant, ça
