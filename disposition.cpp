@@ -384,8 +384,20 @@ QString Disposition::equivalentVcp(const QString &id)
 bool Disposition::obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d)
 {
     const QString eq = equivalentVcp(d.id);
-    for (const PlacementElt &e : p)
+    static int profondeur = 0;                            // garde-fou (bloc dans le bloc)
+    for (const PlacementElt &e : p) {
         if (e.id == d.id || (!eq.isEmpty() && e.id == eq)) return true;
+        // 26/12/2026 : le bloc « Mon VCP » posé sur la page compte aussi : s'il
+        // contient le Feed Hold / Cycle Cancel de CNC12 (ou les nôtres), nos
+        // boutons obligatoires ne sont plus ajoutés de force par-dessus
+        if (e.id == "monvcp" && profondeur == 0) {
+            ++profondeur;
+            const QVector<PlacementElt> bloc = charger("monvcp");
+            --profondeur;
+            for (const PlacementElt &b : bloc)
+                if (b.id == d.id || (!eq.isEmpty() && b.id == eq)) return true;
+        }
+    }
     return false;
 }
 
