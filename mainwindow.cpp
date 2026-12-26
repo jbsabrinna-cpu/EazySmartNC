@@ -3032,8 +3032,8 @@ void MainWindow::alerte(const QString &texte)
 //  ligne et la position, fabrique le programme de reprise, puis fait
 //  Cycle Cancel. On dégage l'outil (jogs libres) ; Départ cycle est refusé
 //  jusqu'à ABORDER LA POSITION, qui charge le programme de reprise :
-//  Départ cycle -> l'outil revient au point d'arrêt et s'arrête (M0),
-//  Départ cycle -> l'usinage reprend. Le programme d'origine n'est jamais modifié.
+//  Départ cycle -> l'outil revient au point d'arrêt et l'usinage reprend (plus de M0),
+//  Le programme d'origine n'est jamais modifié.
 // ─────────────────────────────────────────────────────────────
 void MainWindow::majReprise()
 {
@@ -3447,7 +3447,7 @@ void MainWindow::majCadreAborder()
             ++m_aborderEtape;
         }
         if (m_aborderEtape >= n) {
-            m_aborderEtat->setText(QString::fromUtf8("Position abordée — Départ cycle pour reprendre l'usinage"));
+            m_aborderEtat->setText(QString::fromUtf8("Position abordée — reprise de l'usinage"));
             // reparti : l'outil quitte le point d'arrêt -> on ferme le cadre
             const double d = std::hypot(piece[0] - m_aborderCible[0], piece[1] - m_aborderCible[1]);
             if (d > 0.1 || (!m_aborderSansZ && std::fabs(piece[2] - m_aborderCible[2]) > 0.1)) m_aborderEtape = -1;

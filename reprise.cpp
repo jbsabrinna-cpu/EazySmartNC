@@ -324,7 +324,8 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
         p << "G0 Z" << nb(a.piece[2] + o.degagement) << nl;
         p << "G1 Z" << nb(a.piece[2]) << " F" << nb(F) << "  ( point d'arret )" << nl;
     }
-    p << "M0  ( Position abordee : Depart cycle pour reprendre l'usinage )" << nl;
+    // 26/12/2026 : plus de M0 ici. Sur l'Acorn, M0 coupe la broche et le Départ
+    // suivant repartait broche arrêtée. L'usinage reprend tout de suite, broche à vitesse.
 
     // Fin de la ligne interrompue, depuis le point d'arrêt
     std::string fin;
