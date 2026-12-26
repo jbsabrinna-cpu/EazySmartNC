@@ -1709,17 +1709,17 @@ void MainWindow::construirePageManuel()
     }
     // Cycle
     {
-        // Disposition TNC : ■ stop (= Feed Hold, pause) en grand,
-        // « Arrêt interne » (= Cycle Cancel, annule le programme) et RESET en dessous
+        // Comme le pupitre CNC12 (26/12/2026) : « Feed hold » (pause des axes) en grand,
+        // « ■ Stop » (= Cycle Cancel, le Stop de CNC12) et RESET en dessous
         bouton(ui->btnCycleStart, 54); bouton(ui->btnFeedHold, 54);
         bouton(ui->btnCycleStop, 38);  bouton(ui->btnCycleReset, 38);
         ui->btnCycleStart->setIcon(QIcon()); ui->btnCycleStart->setText(QString::fromUtf8("▶ départ"));
-        ui->btnFeedHold->setIcon(QIcon());   ui->btnFeedHold->setText(QString::fromUtf8("■ stop"));
-        ui->btnCycleStop->setIcon(QIcon());  ui->btnCycleStop->setText(QString::fromUtf8("Arrêt interne"));
+        ui->btnFeedHold->setIcon(QIcon());   ui->btnFeedHold->setText(QString::fromUtf8("❚❚ Feed hold"));
+        ui->btnCycleStop->setIcon(QIcon());  ui->btnCycleStop->setText(QString::fromUtf8("■ Stop"));
         ui->btnCycleStart->setToolButtonStyle(Qt::ToolButtonTextOnly);
         ui->btnCycleStop->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        ui->btnFeedHold->setToolTip(QString::fromUtf8("Pause des axes (Feed Hold)"));
-        ui->btnCycleStop->setToolTip(QString::fromUtf8("Annule le programme (Cycle Cancel) — pas de reprise"));
+        ui->btnFeedHold->setToolTip(QString::fromUtf8("Pause des axes (Feed Hold), comme FEED HOLD de CNC12"));
+        ui->btnCycleStop->setToolTip(QString::fromUtf8("Stop (Cycle Cancel), comme le Stop de CNC12"));
         // Pas de ▶ départ en Mode manuel : il lançait le programme chargé dans
         // CNC12 (dangereux). M, S, F s'exécutent tout de suite ; le programme
         // se lance depuis la page Exécution.

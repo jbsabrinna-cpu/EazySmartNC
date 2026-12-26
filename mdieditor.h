@@ -41,6 +41,7 @@ public:
     void ligneEnvoyee(bool ok);
     // Exécute la ligne du curseur (softkey ou ▶ départ de la page MDI)
     void executerLigne();
+    static QString commandeDe(const QString &texte);   // commande CNC12 d'une ligne (vide si aucune)
 
 signals:
     // Ligne à exécuter tout de suite par CNC12

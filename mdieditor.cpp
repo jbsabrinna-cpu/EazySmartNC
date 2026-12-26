@@ -57,8 +57,8 @@ MdiEditor::MdiEditor(QWidget *parent) : QWidget(parent)
     m_lblAide->setWordWrap(true);
     m_lblAide->setStyleSheet("QLabel{background:#FAEEDA;color:#633806;border-radius:4px;padding:3px 6px;font-size:9pt;}");
     m_lblAide->setText(QString::fromUtf8(
-        "Clic ou flèches ↑/↓ pour choisir la ligne · « Exécuter ligne » (ou ▶ départ) l'exécute, "
-        "puis le curseur passe à la suivante"));
+        "Clic ou flèches ↑/↓ pour choisir la ligne · Départ cycle l'exécute, "
+        "puis le curseur passe à la commande suivante"));
     v->addWidget(m_lblAide);
 
     construireBarres();
@@ -149,14 +149,9 @@ void MdiEditor::construireBarres()
     sk(h0, QString::fromUtf8("▲\nligne"),          [this]{ deplacerLigne(-1); });
     sk(h0, QString::fromUtf8("▼\nligne"),          [this]{ deplacerLigne(+1); });
     sk(h0, QString::fromUtf8("Supprimer\nligne"),  [this]{ supprimerLigne(); });
-    {   // vert comme Départ cycle : c'est elle qui fait bouger la machine
-        QToolButton *b = sk(h0, QString::fromUtf8("Exécuter\nligne ▶"), [this]{ executerLigne(); });
-        b->setStyleSheet(
-            "QToolButton{ background:#A6CE39; color:#1E2A0A; font-size:9pt; font-weight:bold;"
-            "  border:1px solid #6E8F1E; border-bottom:2px solid #55701A; border-radius:4px; padding:2px 4px; margin:3px 2px; }"
-            "QToolButton:hover{ background:#BBDD5A; }"
-            "QToolButton:pressed{ background:#8FB52C; }");
-    }
+    // 26/12/2026 : plus de softkey « Exécuter ligne » : Départ cycle (bouton
+    // Centroid, manivelle, clavier) exécute la ligne choisie, comme dans CNC12
+    sk(h0, QString(), nullptr)->setEnabled(false);
 
     // Barre 1 : saisie d'une ligne
     QHBoxLayout *h1 = barre();
@@ -568,8 +563,8 @@ void MdiEditor::terminer()
     m_enCommentaire = false;
     m_sk->setCurrentIndex(0);
     m_lblAide->setText(QString::fromUtf8(
-        "Clic ou flèches ↑/↓ pour choisir la ligne · « Exécuter ligne » (ou ▶ départ) l'exécute, "
-        "puis le curseur passe à la suivante"));
+        "Clic ou flèches ↑/↓ pour choisir la ligne · Départ cycle l'exécute, "
+        "puis le curseur passe à la commande suivante"));
     // Un bloc G0/G1 sans aucun axe ni correcteur ne fait rien : on ne l'écrit pas
     // (sauf s'il porte un commentaire : il devient une ligne de commentaire)
     QString code = l;
@@ -588,8 +583,8 @@ void MdiEditor::terminer()
 void MdiEditor::annuler()
 {
     m_lblAide->setText(QString::fromUtf8(
-        "Clic ou flèches ↑/↓ pour choisir la ligne · « Exécuter ligne » (ou ▶ départ) l'exécute, "
-        "puis le curseur passe à la suivante"));
+        "Clic ou flèches ↑/↓ pour choisir la ligne · Départ cycle l'exécute, "
+        "puis le curseur passe à la commande suivante"));
     m_saisie = false;
     m_enCommentaire = false;
     m_commentaire.clear();
@@ -668,18 +663,34 @@ void MdiEditor::supprimerLigne()
     majSurlignage();
 }
 
-void MdiEditor::executerLigne()
+QString MdiEditor::commandeDe(const QString &texte)
 {
-    if (m_saisie) terminer();
-    QTextBlock b = m_edit->textCursor().block();
-    // Ligne vide ou commentaire seul : on passe à la suivante
     static const QRegularExpression comm("\\([^)]*\\)|;.*$");
-    QString cmd = b.text();
+    QString cmd = texte;
     cmd.remove(comm);
     cmd = cmd.simplified();
     static const QRegularExpression plus("([A-Za-z])\\s*\\+");
     cmd.replace(plus, "\\1");                 // X+150 -> X150 pour CNC12
-    if (cmd.isEmpty()) { deplacerLigne(+1); return; }
+    return cmd;
+}
+
+void MdiEditor::executerLigne()
+{
+    if (m_saisie) terminer();
+    QTextBlock b = m_edit->textCursor().block();
+    // Ligne vide, commentaire ou END PGM : on prend la commande suivante ;
+    // s'il n'y en a pas, rien ne part et on le dit (avant : rien ne se passait)
+    QString cmd = commandeDe(b.text());
+    while (cmd.isEmpty() && b.next().isValid()) { b = b.next(); cmd = commandeDe(b.text()); }
+    if (cmd.isEmpty()) {
+        m_lblEtat->setText(QString::fromUtf8("Pas de commande sur cette ligne ni après — "
+                                             "choisis la ligne à exécuter (clic ou ↑/↓)"));
+        return;
+    }
+    if (b.blockNumber() != m_edit->textCursor().blockNumber()) {
+        m_edit->setTextCursor(QTextCursor(b));
+        m_edit->ensureCursorVisible();
+    }
     m_ligneEnvoyee = b.blockNumber();
     majSurlignage();
     emit commande(cmd);
@@ -692,11 +703,14 @@ void MdiEditor::ligneEnvoyee(bool ok)
     m_ligneEnvoyee = -1;
     if (ok) {
         m_ligneOk = n; m_ligneErreur = -1;
-        // pas à pas : le curseur passe à la ligne suivante
+        // pas à pas : le curseur passe à la commande suivante. S'il n'y en a
+        // plus (END PGM derrière), il reste sur la ligne exécutée : un nouveau
+        // Départ la refait au lieu de tomber sur END PGM et de ne rien faire
         QTextBlock b = m_edit->document()->findBlockByNumber(n);
-        if (b.next().isValid()) {
-            QTextCursor c(b.next());
-            m_edit->setTextCursor(c);
+        QTextBlock s = b.next();
+        while (s.isValid() && commandeDe(s.text()).isEmpty()) s = s.next();
+        if (s.isValid()) {
+            m_edit->setTextCursor(QTextCursor(s));
             m_edit->ensureCursorVisible();
         }
     } else {
