@@ -3257,7 +3257,12 @@ void MainWindow::majFeuVert()
     // propose Stop interne / Dégagement manuel, comme avec son propre Stop
     const bool prog = bridge->programmeEnCours() && !m_jobNiveau0.isEmpty() && !commandeEnCours();
     if (prog && !bridge->voyant(1104)) m_brocheVue = bridge->memoire(202) || bridge->voyant(1073);
-    if (prog && bridge->memoire(1016) && !m_stopPause && m_repriseEtat == 0) arretExterne();
+    // front montant seulement : MEM1016 reste à 1 toute la pause, et encore un
+    // instant après notre Départ (le temps que l'arrêt avance tombe). Avant, ça
+    // refaisait une pause et coupait la broche juste après la reprise.
+    const bool arretExt = bridge->memoire(1016);
+    if (prog && arretExt && !m_arretExtAvant && !m_stopPause && m_repriseEtat == 0) arretExterne();
+    m_arretExtAvant = arretExt;
     // W_12 : 1 = refus vu (+) 2 = broche M3 gardée, 4 = broche M4 gardée (+) 8 = programme en cours
     if (coupure) dir = 0;
     bridge->ecrireSkinMot(12, (m_refusVu ? 1 : 0) + (dir == 3 ? 2 : dir == 4 ? 4 : 0)

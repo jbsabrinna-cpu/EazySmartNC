@@ -160,7 +160,8 @@ private:
     // Stop (Cycle Cancel, le nôtre ou celui de Centroid posé sur nos pages) pendant
     // un programme : pause + broche arrêtée, puis STOP INTERNE ou DÉGAGEMENT MANUEL
     bool m_stopPause = false, m_brocheAvantStop = false;
-    bool m_brocheVue = false;                  // broche en marche avant la dernière pause (programme)
+    bool m_brocheVue = false;
+    bool m_arretExtAvant = false;              // MEM1016 au tour d'avant (front montant seulement)                  // broche en marche avant la dernière pause (programme)
     void arretExterne();                       // Stop de la manivelle / clavier changé en pause par le PLC
     bool m_departAttente = false;              // Départ demandé, on attend la broche
     qint64 m_stopT = 0;
