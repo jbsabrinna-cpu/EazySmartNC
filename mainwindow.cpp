@@ -3231,15 +3231,23 @@ void MainWindow::majFeuVert()
     // (M5, Broche arrêt, Stop, arrêt d'urgence : le PLC la coupe).
     int dir = bridge->brocheMdi();
     if (dir && bridge->programmeEnCours() && !commandeEnCours()) { bridge->setBrocheMdi(0); dir = 0; }
+    // Nouveau M3 / M4 : la demande retombe un tour (200 ms) pour que le PLC la
+    // voie comme neuve (après un Stop, il refuse une demande restée levée)
+    bool coupure = false;
+    if (bridge->brocheMdiSeq() != m_brocheSeqVu) { m_brocheSeqVu = bridge->brocheMdiSeq(); coupure = true; }
     if (dir && !bridge->programmeEnCours()) {
         if (bridge->voyant(1073)) m_brocheOffDepuis = 0;
         else if (!m_brocheOffDepuis) m_brocheOffDepuis = now;
         else if (now - m_brocheOffDepuis > 1500) {
-            CrashHandler::journal("Broche MDI : arretee (M5, arret broche, stop ou arret d'urgence) -> demande oubliee");
+            CrashHandler::journal(QString("Broche MDI : arretee (M5, arret broche, stop ou arret d'urgence) -> demande oubliee"
+                                          "  [PLC demande %1 pret %2 gardee %3 feed hold %4]")
+                                      .arg(bridge->memoire(1011)).arg(bridge->memoire(1012)).arg(bridge->memoire(1013))
+                                      .arg(bridge->voyant(1104)));
             bridge->setBrocheMdi(0); dir = 0; m_brocheOffDepuis = 0;
         }
     } else m_brocheOffDepuis = 0;
     // W_12 : 1 = refus vu (+) 2 = broche M3 gardée, 4 = broche M4 gardée
+    if (coupure) dir = 0;
     bridge->ecrireSkinMot(12, (m_refusVu ? 1 : 0) + (dir == 3 ? 2 : dir == 4 ? 4 : 0));
 }
 

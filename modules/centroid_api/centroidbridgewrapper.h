@@ -72,6 +72,7 @@ public:
     // 26/12/2026 : broche demandée par une ligne MDI d'EazySmartNC (3 = M3,
     // 4 = M4, 0 = rien / M5). Le PLC EazyNC la garde en route après la ligne.
     int brocheMdi() const { return m_brocheMdi; }
+    int brocheMdiSeq() const { return m_brocheSeq; }   // + 1 à chaque M3 / M4 envoyé
     void setBrocheMdi(int v) { m_brocheMdi = v; }
 
     // ── Garde-fou (essais du 05/12/2026) ──
@@ -152,5 +153,5 @@ private:
     double m_dro[3][8] = {};
     int    m_nDro[3] = {};
     qint64 m_tDro[3] = {-1000, -1000, -1000};
-    int m_brocheMdi = 0;
+    int m_brocheMdi = 0, m_brocheSeq = 0;
 };

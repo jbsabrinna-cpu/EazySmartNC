@@ -168,6 +168,7 @@ private:
     qint64 m_passeDroit = 0;                   // Départ envoyé par EazySmartNC : autorisé jusqu'à cette heure
     bool m_refusVu = false;
     qint64 m_brocheOffDepuis = 0;              // broche MDI gardée mais éteinte depuis…
+    int m_brocheSeqVu = 0;                     // dernier M3 / M4 vu (demande neuve -> coupure d'un tour au PLC)
     void majFeuVert();                        // heure du stop (le voyant Feed Hold met un peu de temps)
     void arretProgramme();
     bool departApresStop();                    // Départ cycle après notre stop : broche d'abord

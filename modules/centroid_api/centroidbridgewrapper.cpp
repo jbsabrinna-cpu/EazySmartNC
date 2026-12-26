@@ -573,7 +573,7 @@ int CentroidBridgeWrapper::sendMdiCommand(const QString &cmd, bool attendreDepar
         QRegularExpressionMatchIterator it = reM.globalMatch(s);
         while (it.hasNext()) {
             const int m = it.next().captured(1).toInt();
-            if (m == 3 || m == 4) m_brocheMdi = m;
+            if (m == 3 || m == 4) { m_brocheMdi = m; ++m_brocheSeq; }
             else if (m == 5 || m == 2 || m == 30) m_brocheMdi = 0;
         }
     }
