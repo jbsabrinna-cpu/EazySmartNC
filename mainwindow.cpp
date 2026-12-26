@@ -1811,7 +1811,7 @@ void MainWindow::majCouleursPupitre(bool forcer)
         enCours = cnc && bridge->programmeEnCours();
         if (cnc) {
             hold    = bridge->voyant(OUT_HOLD);
-            broche  = bridge->voyant(OUT_BROCHE);
+            broche  = bridge->voyant(OUT_BROCHE) || bridge->memoire(202);   // OUT1073 jamais piloté dans le PLC Acorn : SpindleEnableOut_M (MEM202)
             cw      = bridge->voyant(OUT_CW);
             ccw     = bridge->voyant(OUT_CCW);
             modeInc   = bridge->voyant(OUT_INCR);
@@ -3131,7 +3131,7 @@ void MainWindow::arretProgramme()
         majReprise();
         return;
     }
-    m_brocheAvantStop = bridge->voyant(1073);
+    m_brocheAvantStop = bridge->memoire(202) || bridge->voyant(1073);   // MEM202 = SpindleEnableOut_M (broche en marche)
     if (!bridge->voyant(1104)) vcp->feedHold();
     QTimer::singleShot(300, this, [this]{ if (m_stopPause) vcp->spindleStop(); });
     m_stopPause = true;
@@ -3151,7 +3151,7 @@ bool MainWindow::departApresStop()
     // PLC Acorn : pendant l'arrêt avance la broche est coupée ; notre stop broche
     // pose SpindlePause_M, que seul un appui sur Broche marche efface. Broche
     // marche en mode AUTO ne démarre que si M3 / M4 est actif dans le programme.
-    // On démarre la broche, on attend qu'elle tourne (voyant 1073) puis le temps
+    // On démarre la broche, on attend qu'elle tourne (MEM202, SpindleEnableOut_M) puis le temps
     // qu'elle prenne sa vitesse, et seulement après : Départ cycle.
     const bool auto_ = bridge->voyant(1058);
     if (auto_ || m_brocheAvantStop) vcp->spindleStart();
@@ -3165,7 +3165,7 @@ bool MainWindow::departApresStop()
     connect(t, &QTimer::timeout, this, [this, t, depuis, tourne]{
         auto fin = [this, t, depuis, tourne]{ m_departAttente = false; t->stop(); t->deleteLater(); delete depuis; delete tourne; };
         if (!m_stopPause || !bridge || !bridge->isLoaded() || !bridge->programmeEnCours()) { fin(); return; }
-        const bool broche = bridge->voyant(1073);
+        const bool broche = bridge->memoire(202) || bridge->voyant(1073);
         if (broche && *tourne < 0) *tourne = depuis->elapsed();
         if (*tourne >= 0) {
             const int montee = qRound(QSettings("EazyNC", "EazyNC").value("broche/montee", 8.0).toDouble() * 1000);
@@ -3236,7 +3236,7 @@ void MainWindow::majFeuVert()
     bool coupure = false;
     if (bridge->brocheMdiSeq() != m_brocheSeqVu) { m_brocheSeqVu = bridge->brocheMdiSeq(); coupure = true; }
     if (dir && !bridge->programmeEnCours()) {
-        if (bridge->voyant(1073)) m_brocheOffDepuis = 0;
+        if (bridge->memoire(202) || bridge->voyant(1073)) m_brocheOffDepuis = 0;   // MEM202 : broche en marche
         else if (!m_brocheOffDepuis) m_brocheOffDepuis = now;
         else if (now - m_brocheOffDepuis > 1500) {
             CrashHandler::journal(QString("Broche MDI : arretee (M5, arret broche, stop ou arret d'urgence) -> demande oubliee"
@@ -4203,7 +4203,7 @@ void MainWindow::updateDisplay()
         // (#25009, S × override), sinon la vitesse programmée (#4119)
         {
             int rpm = qRound(state.getSpindleSpeed());
-            if (rpm <= 0 && bridge && bridge->isLoaded() && bridge->voyant(1073)) {   // broche en marche (OUT1073)
+            if (rpm <= 0 && bridge && bridge->isLoaded() && (bridge->memoire(202) || bridge->voyant(1073))) {   // broche en marche (MEM202 / OUT1073)
                 rpm = qRound(bridge->variableSysteme(25009, 0.0));
                 if (rpm <= 0) rpm = qRound(bridge->variableSysteme(4119, 0.0) * bridge->variableSysteme(25016, 100.0) / 100.0);
             }
