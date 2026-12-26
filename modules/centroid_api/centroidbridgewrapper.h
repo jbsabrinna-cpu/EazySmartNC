@@ -69,6 +69,10 @@ public:
     int  sendMdiCommand(const QString &cmd, bool attendreDepart = false);
     // Appelé juste avant chaque commande IMD d'EazyNC (ex. rendre la manivelle)
     std::function<void()> avantCommande;
+    // 26/12/2026 : broche demandée par une ligne MDI d'EazySmartNC (3 = M3,
+    // 4 = M4, 0 = rien / M5). Le PLC EazyNC la garde en route après la ligne.
+    int brocheMdi() const { return m_brocheMdi; }
+    void setBrocheMdi(int v) { m_brocheMdi = v; }
 
     // ── Garde-fou (essais du 05/12/2026) ──
     //  CNC12 peut répondre « accepté » à une commande sans l'exécuter : elle
@@ -148,4 +152,5 @@ private:
     double m_dro[3][8] = {};
     int    m_nDro[3] = {};
     qint64 m_tDro[3] = {-1000, -1000, -1000};
+    int m_brocheMdi = 0;
 };

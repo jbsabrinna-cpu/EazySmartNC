@@ -167,6 +167,7 @@ private:
     int m_vie = 0, m_feuVertEcrit = -1;
     qint64 m_passeDroit = 0;                   // Départ envoyé par EazySmartNC : autorisé jusqu'à cette heure
     bool m_refusVu = false;
+    qint64 m_brocheOffDepuis = 0;              // broche MDI gardée mais éteinte depuis…
     void majFeuVert();                        // heure du stop (le voyant Feed Hold met un peu de temps)
     void arretProgramme();
     bool departApresStop();                    // Départ cycle après notre stop : broche d'abord

@@ -3212,7 +3212,6 @@ void MainWindow::majFeuVert()
     const bool refus = bridge->memoire(1010);
     if (refus && !m_refusVu) {
         m_refusVu = true;
-        bridge->ecrireSkinMot(12, 1);                               // vu : le PLC efface le drapeau
         CrashHandler::journal(QString("Depart cycle hors EazySmartNC refuse par le PLC (page %1)").arg(m_currentPage));
         if (repriseBloqueDepart()) {
         } else if (m_stopPause) {
@@ -3226,8 +3225,22 @@ void MainWindow::majFeuVert()
         }
     } else if (!refus && m_refusVu) {
         m_refusVu = false;
-        bridge->ecrireSkinMot(12, 0);
     }
+    // Broche demandée en MDI (M3 / M4) : le PLC la garde en route après la ligne.
+    // Oubliée dès qu'un programme démarre ou que la broche s'est arrêtée
+    // (M5, Broche arrêt, Stop, arrêt d'urgence : le PLC la coupe).
+    int dir = bridge->brocheMdi();
+    if (dir && bridge->programmeEnCours() && !commandeEnCours()) { bridge->setBrocheMdi(0); dir = 0; }
+    if (dir && !bridge->programmeEnCours()) {
+        if (bridge->voyant(1073)) m_brocheOffDepuis = 0;
+        else if (!m_brocheOffDepuis) m_brocheOffDepuis = now;
+        else if (now - m_brocheOffDepuis > 1500) {
+            CrashHandler::journal("Broche MDI : arretee (M5, arret broche, stop ou arret d'urgence) -> demande oubliee");
+            bridge->setBrocheMdi(0); dir = 0; m_brocheOffDepuis = 0;
+        }
+    } else m_brocheOffDepuis = 0;
+    // W_12 : 1 = refus vu (+) 2 = broche M3 gardée, 4 = broche M4 gardée
+    bridge->ecrireSkinMot(12, (m_refusVu ? 1 : 0) + (dir == 3 ? 2 : dir == 4 ? 4 : 0));
 }
 
 bool MainWindow::repriseBloqueDepart()

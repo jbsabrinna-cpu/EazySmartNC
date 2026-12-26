@@ -563,6 +563,20 @@ int CentroidBridgeWrapper::sendMdiCommand(const QString &cmd, bool attendreDepar
                               .arg(cmd, attendreDepart ? " [attend Depart]" : "")
                               .arg(rc == CNC_SUCCESS ? QString("accepte") : QString("REFUSE code %1").arg(rc))
                               .arg(programmeCharge()).arg(programmeEnCours() ? "oui" : "non"));
+    if (rc == CNC_SUCCESS) {
+        // M3 / M4 / M5 (M2, M30) de la ligne : broche à garder en route (PLC EazyNC)
+        QString s = cmd.toUpper();
+        s.remove(QRegularExpression("\\([^)]*\\)"));
+        s = s.section(';', 0, 0);
+        s.remove(QRegularExpression("\"[^\"]*\""));       // chemins de macros entre guillemets
+        const QRegularExpression reM("M0*(\\d+)(?!\\d|\\.)");
+        QRegularExpressionMatchIterator it = reM.globalMatch(s);
+        while (it.hasNext()) {
+            const int m = it.next().captured(1).toInt();
+            if (m == 3 || m == 4) m_brocheMdi = m;
+            else if (m == 5 || m == 2 || m == 30) m_brocheMdi = 0;
+        }
+    }
     return rc == CNC_SUCCESS ? 0 : (rc == 0 ? -2 : rc);
 }
 
