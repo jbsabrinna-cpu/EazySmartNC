@@ -13,6 +13,42 @@
 #include <QEvent>
 #include <QSet>
 #include <QTimer>
+#include <QPainter>
+
+std::function<QWidget *(const QString &)> AtelierVcp::sourceFixe;
+std::function<bool(int)> AtelierVcp::voyant;
+
+namespace {
+// Aperçu d'un bouton EazySmartNC : l'image du vrai bouton (icône, couleurs,
+// témoin), rafraîchie avec le reste de l'atelier
+class ApercuElt : public QWidget
+{
+public:
+    ApercuElt(const QString &id, const QString &nom) : m_id(id), m_nom(nom) {}
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter p(this);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        QWidget *s = AtelierVcp::sourceFixe ? AtelierVcp::sourceFixe(m_id) : nullptr;
+        if (s && s->width() > 4 && s->height() > 4) {
+            const QPixmap px = s->grab();
+            const QPixmap e = px.scaled(size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            p.drawPixmap((width() - e.width()) / 2, (height() - e.height()) / 2, e);
+            return;
+        }
+        p.setRenderHint(QPainter::Antialiasing);
+        p.setPen(QColor("#8C9AA7"));
+        p.setBrush(QColor("#E8ECEF"));
+        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
+        p.setPen(QColor("#1C232A"));
+        QFont f = font(); f.setBold(true); f.setPointSize(9); p.setFont(f);
+        p.drawText(rect().adjusted(3, 3, -3, -3), Qt::AlignCenter | Qt::TextWordWrap, m_nom);
+    }
+private:
+    QString m_id, m_nom;
+};
+}
 
 AtelierVcp::AtelierVcp(QWidget *parent) : QDialog(parent, Qt::Window)
 {
@@ -64,6 +100,9 @@ AtelierVcp::AtelierVcp(QWidget *parent) : QDialog(parent, Qt::Window)
     appliquerDisposition(Disposition::charger("monvcp"));
     resize(1500, 950);
     QTimer::singleShot(0, this, [this]{ placerToile(); ouvrirEdition(); });
+    auto *tm = new QTimer(this);
+    connect(tm, &QTimer::timeout, this, [this]{ majEtats(); });
+    tm->start(400);
 }
 
 AtelierVcp::~AtelierVcp()
@@ -100,16 +139,23 @@ QWidget *AtelierVcp::creerElement(const QString &id)
         if (!d) return nullptr;
         return new BoutonVcp(*d);                // dans l'atelier : pour voir, rien n'est envoyé à CNC12
     }
-    // boutons EazySmartNC : un aperçu avec leur nom (les vrais sont sur les pages)
-    if (const DefElement *d = Disposition::definition(id)) {
-        auto *l = new QLabel(d->nom);
-        l->setAlignment(Qt::AlignCenter);
-        l->setWordWrap(true);
-        l->setStyleSheet("QLabel{background:#E8ECEF;color:#1C232A;border:1px solid #8C9AA7;border-radius:6px;"
-                         "font-weight:bold;font-size:9pt;padding:2px;}");
-        return l;
-    }
+    // boutons EazySmartNC : l'image du vrai bouton (il reste sur sa page)
+    if (const DefElement *d = Disposition::definition(id)) return new ApercuElt(id, d->nom);
     return nullptr;
+}
+
+// témoins, image MPG filaire / sans fil, aperçus des boutons EazySmartNC
+void AtelierVcp::majEtats()
+{
+    for (const QString &id : std::as_const(m_dynamiques)) {
+        QWidget *w = m_grille->element(id);
+        if (!w) continue;
+        if (auto *b = dynamic_cast<BoutonVcp *>(w)) {
+            if (!voyant) continue;
+            if (b->def().voyant >= 0) b->setVoyant(voyant(b->def().voyant));
+            if (b->def().memBascule >= 0) b->setBascule(voyant(-b->def().memBascule));
+        } else if (dynamic_cast<ApercuElt *>(w)) w->update();
+    }
 }
 
 void AtelierVcp::appliquerDisposition(const QVector<PlacementElt> &p)

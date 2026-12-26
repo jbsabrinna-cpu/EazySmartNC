@@ -12,6 +12,7 @@
 // ═══════════════════════════════════════════════════════════════
 #include <QDialog>
 #include <QStringList>
+#include <functional>
 #include "disposition.h"
 
 class EditionPage;
@@ -29,6 +30,11 @@ public:
     GrilleElements *grille() const override { return m_grille; }
     void appliquerDisposition(const QVector<PlacementElt> &p) override;
     QString nomPageDisposition() const override { return QStringLiteral("monvcp"); }
+
+    // posés par la fenêtre principale : vrais boutons EazySmartNC (aperçu)
+    // et voyants / mémoires PLC (témoins, image MPG filaire ou sans fil)
+    static std::function<QWidget *(const QString &)> sourceFixe;
+    static std::function<bool(int)> voyant;          // n < 0 : mémoire PLC -n
 
 signals:
     void dispositionChangee();             // une page a reçu Mon VCP
@@ -48,4 +54,5 @@ private:
     QStringList m_dynamiques;
     EditionPage *m_edition = nullptr;
     QLabel *m_info = nullptr;
+    void majEtats();
 };

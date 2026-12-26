@@ -325,6 +325,16 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_configPage, &ConfigPage::dispositionChangee, this, [this]{ rechargerDispositions(); });
     // valeurs PLC affichées (réglage d'avance % du VCP de CNC12)
     MotPlcElt::lecteur = [this](int mot) { return (bridge && bridge->isLoaded()) ? bridge->motPlc(mot, -1) : -1; };
+    AtelierVcp::sourceFixe = [this](const QString &id) -> QWidget * {
+        for (HoteDisposition *h : { static_cast<HoteDisposition *>(m_pageManuel), static_cast<HoteDisposition *>(m_pageMdi),
+                                    static_cast<HoteDisposition *>(m_executionPage) })
+            if (h && h->grille()) if (QWidget *w = h->grille()->element(id)) return w;
+        return nullptr;
+    };
+    AtelierVcp::voyant = [this](int s) {
+        if (!bridge || !bridge->isLoaded()) return false;
+        return s < 0 ? bridge->memoire(-s) : bridge->voyant(s);
+    };
     connect(m_configPage, &ConfigPage::ouvrirMonVcp, this, [this]{
         auto *at = new AtelierVcp(this);
         at->setAttribute(Qt::WA_DeleteOnClose);
@@ -1921,8 +1931,74 @@ void MainWindow::majCouleursPupitre(bool forcer)
 // ─────────────────────────────────────────────────────────────
 //  NAVIGATION ONGLETS
 // ─────────────────────────────────────────────────────────────
+// Petites icônes des onglets, dessinées (couleur du texte de l'onglet)
+static QIcon iconeOnglet(int page, const QColor &c)
+{
+    const int s = 22;
+    QPixmap px(s * 2, s * 2);
+    px.setDevicePixelRatio(2.0);
+    px.fill(Qt::transparent);
+    QPainter p(&px);
+    p.setRenderHint(QPainter::Antialiasing);
+    QPen pen(c, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin);
+    p.setPen(pen);
+    p.setBrush(Qt::NoBrush);
+    switch (page) {
+    case 0: {   // Mode manuel : manivelle
+        p.drawEllipse(QPointF(11, 11), 8, 8);
+        p.drawEllipse(QPointF(11, 11), 2.2, 2.2);
+        for (int i = 0; i < 12; ++i) {
+            const double a = i * 3.14159265358979 / 6;
+            p.drawLine(QPointF(11 + 6.2 * std::cos(a), 11 + 6.2 * std::sin(a)), QPointF(11 + 8 * std::cos(a), 11 + 8 * std::sin(a)));
+        }
+        break; }
+    case 2: {   // Exécution : départ cycle
+        QPainterPath tr; tr.moveTo(7, 4); tr.lineTo(18, 11); tr.lineTo(7, 18); tr.closeSubpath();
+        p.setBrush(c); p.drawPath(tr);
+        break; }
+    case 3:     // MDI : ligne de commande
+        p.drawRoundedRect(QRectF(2.5, 4, 17, 14), 2, 2);
+        p.drawPolyline(QPolygonF({QPointF(6, 8), QPointF(9, 11), QPointF(6, 14)}));
+        p.drawLine(QPointF(11, 14), QPointF(16, 14));
+        break;
+    case 1:     // Programme : feuille avec des lignes
+        p.drawPolygon(QPolygonF({QPointF(5, 2.5), QPointF(13, 2.5), QPointF(17, 6.5), QPointF(17, 19.5), QPointF(5, 19.5)}));
+        p.drawLine(QPointF(8, 9), QPointF(14, 9));
+        p.drawLine(QPointF(8, 12.5), QPointF(14, 12.5));
+        p.drawLine(QPointF(8, 16), QPointF(12, 16));
+        break;
+    case 4: {   // Simulation : cube
+        const QPointF a(11, 3), b(19, 7), cc(19, 15), d(11, 19), e(3, 15), f(3, 7), m(11, 11);
+        p.drawPolygon(QPolygonF({a, b, cc, d, e, f}));
+        p.drawLine(f, m); p.drawLine(b, m); p.drawLine(m, d);
+        break; }
+    case 5:     // Fichiers : dossier
+        p.drawPolygon(QPolygonF({QPointF(2.5, 6), QPointF(8, 6), QPointF(10, 8), QPointF(19.5, 8),
+                                 QPointF(19.5, 18), QPointF(2.5, 18)}));
+        p.drawLine(QPointF(2.5, 10.5), QPointF(19.5, 10.5));
+        break;
+    }
+    p.end();
+    return QIcon(px);
+}
+
 void MainWindow::setupNavigation()
 {
+    // 26/12/2026 : ordre des onglets Manuel, Exécution, MDI, Programme,
+    // Simulation, Fichiers (les numéros de page ne changent pas)
+    if (auto *lay = qobject_cast<QBoxLayout *>(ui->tabModeManuel->parentWidget()->layout())) {
+        const QList<QToolButton *> ordre = { ui->tabModeManuel, ui->tabExecution, ui->tabMDI,
+                                             ui->tabProgrammation, ui->tabSimulation, ui->tabFichiers };
+        int debut = lay->count();
+        for (QToolButton *b : ordre) debut = qMin(debut, lay->indexOf(b));
+        for (QToolButton *b : ordre) lay->removeWidget(b);
+        for (int i = 0; i < ordre.size(); ++i) lay->insertWidget(debut + i, ordre[i]);
+    }
+    for (QToolButton *b : { ui->tabModeManuel, ui->tabProgrammation, ui->tabExecution,
+                            ui->tabMDI, ui->tabSimulation, ui->tabFichiers }) {
+        b->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        b->setIconSize(QSize(22, 22));
+    }
     connect(ui->tabModeManuel,    &QToolButton::clicked, this, [this](){ switchPage(0); });
     connect(ui->tabProgrammation, &QToolButton::clicked, this, [this](){ switchPage(1); });
     connect(ui->tabExecution,     &QToolButton::clicked, this, [this](){ switchPage(2); });
@@ -3634,8 +3710,10 @@ void MainWindow::updateTabStyles(int active)
         ui->tabModeManuel, ui->tabProgrammation, ui->tabExecution,
         ui->tabMDI, ui->tabSimulation, ui->tabFichiers
     };
-    for (int i = 0; i < tabs.size(); ++i)
+    for (int i = 0; i < tabs.size(); ++i) {
         tabs[i]->setStyleSheet(i == active ? styleOn : styleOff);
+        tabs[i]->setIcon(iconeOnglet(i, QColor(i == active ? t.actifTexte : t.ongletTexte)));
+    }
     if (m_btnConfig) {
         const bool on = (active == m_idxConfig && m_idxConfig >= 0);
         m_btnConfig->setStyleSheet(QString(
