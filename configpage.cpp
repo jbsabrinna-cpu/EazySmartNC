@@ -764,7 +764,7 @@ QWidget *ConfigPage::construireCnc12()
         h->addWidget(new QLabel(TRF("Montée en vitesse de la broche :"), w));
         auto *sp = new QDoubleSpinBox(w);
         sp->setRange(0.5, 60.0); sp->setDecimals(1); sp->setSingleStep(0.5); sp->setSuffix(" s");
-        sp->setValue(QSettings("EazyNC", "EazyNC").value("broche/montee", 7.0).toDouble());
+        sp->setValue(QSettings("EazyNC", "EazyNC").value("broche/montee", 8.0).toDouble());
         connect(sp, &QDoubleSpinBox::valueChanged, this, [](double s) {
             QSettings("EazyNC", "EazyNC").setValue("broche/montee", s);
         });

@@ -3156,7 +3156,7 @@ bool MainWindow::departApresStop()
         const bool broche = bridge->voyant(1073);
         if (broche && *tourne < 0) *tourne = depuis->elapsed();
         if (*tourne >= 0) {
-            const int montee = qRound(QSettings("EazyNC", "EazyNC").value("broche/montee", 7.0).toDouble() * 1000);
+            const int montee = qRound(QSettings("EazyNC", "EazyNC").value("broche/montee", 8.0).toDouble() * 1000);
             if (depuis->elapsed() - *tourne < montee) return;   // le temps de prendre sa vitesse (Configuration)
             qDebug() << "[REPRISE] broche en route depuis" << montee << "ms -> Depart cycle";
         } else {
@@ -3204,7 +3204,7 @@ void MainWindow::degagementManuel()
     f.close();
     Reprise::Options o;
     o.outilEnBroche = state.getToolNumber();
-    o.tempoBroche = QSettings("EazyNC", "EazyNC").value("broche/montee", 7.0).toDouble();          // outil déjà en broche : pas de T M6 ni de question
+    o.tempoBroche = QSettings("EazyNC", "EazyNC").value("broche/montee", 8.0).toDouble();          // outil déjà en broche : pas de T M6 ni de question
     const Reprise::Resultat r = Reprise::fabriquer(lignes, a, QFileInfo(nc).fileName().toStdString(), o);
     qDebug().noquote() << QString("[REPRISE] arret : ligne CNC12 %1, piece X%2 Y%3 Z%4, machine X%5 Y%6, reste X%7 Y%8 Z%9, outil en broche T%10")
                           .arg(a.ligneCnc).arg(a.piece[0]).arg(a.piece[1]).arg(a.piece[2])
