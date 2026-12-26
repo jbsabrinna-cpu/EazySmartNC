@@ -3426,6 +3426,7 @@ void MainWindow::aborderPosition()
     m_aborderEtat->setText(QString::fromUtf8("Départ cycle pour aborder la position"));
     m_aborderEtape = 0;
     m_aborderParti = false;
+    m_aborderVuAuPoint = false;
     majCadreAborder();
 }
 
@@ -3445,12 +3446,24 @@ void MainWindow::majCadreAborder()
             const AxeAborder &ax = m_aborderAxes[m_aborderEtape];
             bool atteint = false;
             if (ax.type == 3) atteint = std::fabs(mach[2]) < 0.05;                   // Z en haut machine (G53 Z0)
-            else if (ax.type == 2) atteint = std::fabs(piece[2] - ax.cible) < 0.01;
+            else if (ax.type == 2) atteint = std::fabs(piece[2] - ax.cible) < 0.02;
             else atteint = std::fabs(mach[ax.type] - ax.cible) < 0.01;
             if (!atteint) break;
             if (ax.lbl) ax.lbl->hide();
             ++m_aborderEtape;
         }
+        // X et Y abordés, puis l'outil quitte le point d'arrêt : l'usinage a
+        // repris. Le Z a pu être passé entre deux lectures (300 ms) : on ferme
+        // quand même (avant, le cadre restait sur « Z … Abordage en cours »)
+        if (m_aborderEtape < n) {
+            bool resteZ = true;
+            for (int k = m_aborderEtape; k < n; ++k)
+                if (m_aborderAxes[k].type == 0 || m_aborderAxes[k].type == 1) resteZ = false;
+            const double d = std::hypot(piece[0] - m_aborderCible[0], piece[1] - m_aborderCible[1]);
+            if (resteZ && m_aborderVuAuPoint && d > 0.1) m_aborderEtape = -1;
+            if (resteZ && d < 0.05) m_aborderVuAuPoint = true;
+        }
+        if (m_aborderEtape < 0) { m_cadreAborder->hide(); return; }
         if (m_aborderEtape >= n) {
             m_aborderEtat->setText(QString::fromUtf8("Position abordée — reprise de l'usinage"));
             // reparti : l'outil quitte le point d'arrêt -> on ferme le cadre

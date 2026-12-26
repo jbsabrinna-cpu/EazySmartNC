@@ -161,6 +161,7 @@ private:
     // un programme : pause + broche arrêtée, puis STOP INTERNE ou DÉGAGEMENT MANUEL
     bool m_stopPause = false, m_brocheAvantStop = false;
     bool m_brocheVue = false;
+    bool m_aborderVuAuPoint = false;           // abordage : outil passé au-dessus du point d'arrêt (X / Y)
     bool m_arretExtAvant = false;              // MEM1016 au tour d'avant (front montant seulement)                  // broche en marche avant la dernière pause (programme)
     void arretExterne();                       // Stop de la manivelle / clavier changé en pause par le PLC
     bool m_departAttente = false;              // Départ demandé, on attend la broche
