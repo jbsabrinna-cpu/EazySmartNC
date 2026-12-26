@@ -2,6 +2,7 @@
 //  reprise.cpp — voir reprise.h
 // ═══════════════════════════════════════════════════════════════
 #include "reprise.h"
+#include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -321,8 +322,13 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
     if (broche && o.tempoBroche > 0) p << "G4 P" << nb(o.tempoBroche) << "  ( fin de la montee en vitesse )" << nl;
     const double F = ep.F > 0 ? ep.F : 300;
     if (m.type != Mouvement::Cycle) {
-        p << "G0 Z" << nb(a.piece[2] + o.degagement) << nl;
-        p << "G1 Z" << nb(a.piece[2]) << " F" << nb(F) << "  ( point d'arret )" << nl;
+        // Jamais plus haut que le haut machine (G53 Z0) : arrêté près du haut,
+        // « point d'arrêt + 2 » dépassait la course Z (erreur 907)
+        const double zHaut = a.piece[2] - a.machine[2];       // Z pièce du haut machine
+        const double zApp = std::min(a.piece[2] + o.degagement, zHaut);
+        if (zApp > a.piece[2] + 0.001 && zApp < zHaut - 0.001) p << "G0 Z" << nb(zApp) << nl;
+        if (a.piece[2] < zHaut - 0.001)
+            p << "G1 Z" << nb(a.piece[2]) << " F" << nb(F) << "  ( point d'arret )" << nl;
     }
     // 26/12/2026 : plus de M0 ici. Sur l'Acorn, M0 coupe la broche et le Départ
     // suivant repartait broche arrêtée. L'usinage reprend tout de suite, broche à vitesse.
