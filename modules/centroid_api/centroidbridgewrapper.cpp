@@ -665,6 +665,11 @@ bool CentroidBridgeWrapper::ecrireVariable(int numero, double valeur)
     return loaded && CNC_Job_SetSystemVariable(numero, valeur) == CNC_SUCCESS;
 }
 
+bool CentroidBridgeWrapper::lireVariable(int numero, double &valeur)
+{
+    return loaded && CNC_Job_GetSystemVariable(numero, &valeur) == CNC_SUCCESS;
+}
+
 void CentroidBridgeWrapper::annulerJob()
 {
     if (loaded) CNC_Job_CancelExecution();
@@ -759,6 +764,7 @@ int  CentroidBridgeWrapper::activerWcs(int) { return -1; }
 
 QString CentroidBridgeWrapper::jobEnCours() { return QString(); }
 bool CentroidBridgeWrapper::ecrireVariable(int, double) { return false; }
+bool CentroidBridgeWrapper::lireVariable(int, double &) { return false; }
 void CentroidBridgeWrapper::annulerJob() {}
 int CentroidBridgeWrapper::lancerVerifie(const QString &, const QString &, int) { return -1; }
 

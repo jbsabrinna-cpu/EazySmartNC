@@ -242,6 +242,7 @@ private:
     QPushButton *m_btnLent = nullptr, *m_btnRapide = nullptr;   // (plus utilisés)
     QWidget *m_btnLentRapide = nullptr;   // carré coupé en diagonale : tortue / lièvre, au centre de la croix
     QWidget *m_dlgM2xx = nullptr;              // fenêtre des messages M200/M224... de CNC12
+    QPushButton *m_dlgM2xxOk = nullptr;        // son bouton Continuer / Valider (Départ de la manivelle = clic)
     void afficherQuestionM2xx(int codeM, const QString &texte, bool attend);
     void fermerQuestionM2xx();
     QToolButton *m_skGenerer = nullptr;        // softkey « Générer G-code »

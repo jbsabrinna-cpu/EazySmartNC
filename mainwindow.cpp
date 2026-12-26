@@ -3198,7 +3198,9 @@ void MainWindow::majFeuVert()
     m_vie = (m_vie + 1) % 30000;
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
     bool ok;
+    const bool question = m_dlgM2xx && m_dlgM2xx->isVisible() && m_dlgM2xxOk;
     if (now < m_passeDroit) ok = true;                              // Départ envoyé par EazySmartNC
+    else if (question) ok = false;                                  // message CNC12 ouvert : Départ = Continuer
     else if (m_repriseEtat == 2) ok = false;                        // dégagement : Aborder d'abord
     else if (m_stopPause) ok = false;                               // notre stop : la broche d'abord
     else if (!MachineGeo::i().prisOrigine) ok = true;               // POM à faire : CNC12 demande Départ
@@ -3213,7 +3215,12 @@ void MainWindow::majFeuVert()
     if (refus && !m_refusVu) {
         m_refusVu = true;
         CrashHandler::journal(QString("Depart cycle hors EazySmartNC refuse par le PLC (page %1)").arg(m_currentPage));
-        if (repriseBloqueDepart()) {
+        if (question) {
+            // M200 / M224 de CNC12 (changement d'outil...) : le Départ de la
+            // manivelle valide la fenêtre, comme le bouton Continuer
+            CrashHandler::journal("Depart manivelle -> valide le message CNC12");
+            QTimer::singleShot(0, m_dlgM2xxOk, &QPushButton::click);
+        } else if (repriseBloqueDepart()) {
         } else if (m_stopPause) {
             departApresStop();                                       // la broche d'abord, puis Départ
         } else if (m_currentPage == 3) {
@@ -4607,6 +4614,7 @@ void MainWindow::setupProgSoftkeys()
 // ─────────────────────────────────────────────────────────────
 void MainWindow::fermerQuestionM2xx()
 {
+    m_dlgM2xxOk = nullptr;
     if (m_dlgM2xx) { m_dlgM2xx->close(); m_dlgM2xx->deleteLater(); m_dlgM2xx = nullptr; }
 }
 
@@ -4615,6 +4623,19 @@ void MainWindow::afficherQuestionM2xx(int codeM, const QString &texte0, bool att
     fermerQuestionM2xx();
     QString texte = texte0;
     texte.replace("\\n", "\n").replace("\\t", "    ");
+    // Changement d'outil (macro M6) : on ajoute l'outil demandé et son nom
+    // (#4120 = outil appelé par T.. M6)
+    if (texte.contains("outil", Qt::CaseInsensitive) || texte.contains("tool", Qt::CaseInsensitive)) {
+        double v = 0.0;
+        if (bridge && bridge->lireVariable(4120, v) && v >= 1 && v <= ToolDatabase::MAX_TOOLS) {
+            const int T = int(v + 0.5);
+            const ToolData *td = ToolDatabase::instance().toolByT(T);
+            QString nom = td ? td->description.trimmed() : QString();
+            if (td && td->Routil > 0) nom += QString::fromUtf8("%1Ø%2").arg(nom.isEmpty() ? "" : "  ·  ")
+                                                .arg(td->Routil * 2.0, 0, 'g', 4);
+            texte += QString::fromUtf8("\n\nOutil à mettre : T%1%2").arg(T).arg(nom.isEmpty() ? QString() : "  —  " + nom);
+        }
+    }
     const bool saisie = (codeM == 224);           // M224 : CNC12 attend une valeur
     const bool info   = (codeM == 225 && !attend); // M225 : message temporisé
 
@@ -4679,6 +4700,7 @@ void MainWindow::afficherQuestionM2xx(int codeM, const QString &texte0, bool att
     if (edit) connect(edit, &QLineEdit::returnPressed, bOk, &QPushButton::click);
 
     m_dlgM2xx = dlg;
+    m_dlgM2xxOk = info ? nullptr : bOk;
     dlg->adjustSize();
     dlg->move(geometry().center() - QPoint(dlg->width() / 2, dlg->height() / 2));
     dlg->show();

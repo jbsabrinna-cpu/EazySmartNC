@@ -86,6 +86,7 @@ public:
     int  lancerVerifie(const QString &cmd, const QString &attendu, int delaiMs = 800);
     QString jobEnCours();                 // fichier en cours d'exécution ("" si aucun)
     bool ecrireVariable(int numero, double valeur);
+    bool lireVariable(int numero, double &valeur);
     void annulerJob();                    // Cycle Cancel par l'API
     // Voyant du panneau CNC12 (sortie PLC OUT1057…OUT1312, voir acorn_mill_plc.src)
     bool voyant(int sortie);
