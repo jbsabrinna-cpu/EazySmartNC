@@ -36,6 +36,7 @@ static void fenetreNormale(QWidget *w)
 #include "tooltabledialog.h"
 #include "tooldatabase.h"
 #include "ateliervcp.h"
+#include "blocvcp.h"
 #include "elementspage.h"
 #include "stockalphasoftkey.h"
 #include "zoneimd.h"
@@ -325,7 +326,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_configPage, &ConfigPage::dispositionChangee, this, [this]{ rechargerDispositions(); });
     // valeurs PLC affichées (réglage d'avance % du VCP de CNC12)
     MotPlcElt::lecteur = [this](int mot) { return (bridge && bridge->isLoaded()) ? bridge->motPlc(mot, -1) : -1; };
-    AtelierVcp::sourceFixe = [this](const QString &id) -> QWidget * {
+    BlocVcpElt::sourceFixe = [this](const QString &id) -> QWidget * {
         for (HoteDisposition *h : { static_cast<HoteDisposition *>(m_pageManuel), static_cast<HoteDisposition *>(m_pageMdi),
                                     static_cast<HoteDisposition *>(m_executionPage) })
             if (h && h->grille()) if (QWidget *w = h->grille()->element(id)) return w;
@@ -339,6 +340,9 @@ MainWindow::MainWindow(QWidget *parent)
         auto *at = new AtelierVcp(this);
         at->setAttribute(Qt::WA_DeleteOnClose);
         connect(at, &AtelierVcp::dispositionChangee, this, [this]{ rechargerDispositions(); });
+        connect(at, &AtelierVcp::placerDansPage, this, [this](const QString &page){
+            QTimer::singleShot(100, this, [this, page]{ emit m_configPage->modifierPage(page); });
+        });
         at->showMaximized();
     });
     connect(m_configPage, &ConfigPage::modifierPage, this, [this](const QString &page){

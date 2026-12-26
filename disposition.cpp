@@ -105,7 +105,9 @@ static QVector<DefElement> &tousElements()
         im.multiple = true; im.superpose = true;
         DefElement mo = d("mot", "Valeur PLC (réglage d'avance %)", 2, 1, false, "mot=31;pct=1", "");
         mo.multiple = true; mo.superpose = true;
-        l << et << ca << im << mo;
+        // le bloc Mon VCP (réglé dans l'atelier de Configuration) : un seul élément
+        DefElement mv = d("monvcp", "Mon VCP (bloc entier)", 20, 44, false, "", "");
+        l << et << ca << im << mo << mv;
         // l'alerte se pose sur la liste ; on pose librement des boutons sur la vue 3D
         for (DefElement &x : l) if (x.id == "alerte" || x.id == "vue3d") x.superpose = true;
     }
@@ -127,6 +129,7 @@ const QVector<DefElement> &Disposition::elements(const QString &page)
                 "jog_x1", "jog_x10", "jog_x100", "jog_inc", "jog_mpg", "jauge_f", "av_moins", "av_pct", "av_plus",
                 "btn_arret", "btn_stop", "btn_reset", "btn_pom", "btn_depart", "avance", "vitesse", "barre_f", "barre_s" };
             if (!e.pages.isEmpty() && !pupitre.contains(e.id)) continue;
+            if (e.id == "monvcp") continue;                 // pas de bloc dans le bloc
             DefElement c = e;
             c.obligatoire = false;
             r << c;
@@ -395,7 +398,7 @@ static bool estPupitreEazy(const QString &id)
     return s.contains(id);
 }
 
-static bool importVcp(const PlacementElt &e) { return lireOptions(e.options).value("vcp_import") == "1"; }
+static bool importVcp(const PlacementElt &e) { return e.id == "monvcp" || lireOptions(e.options).value("vcp_import") == "1"; }
 static QRect rectDe(const PlacementElt &e) { return QRect(e.x, e.y, e.w, e.h); }
 
 // Zone du pupitre sur une page : Exécution = le cadre qui contient l'arrêt avance
@@ -605,27 +608,19 @@ QString Disposition::questionMonVcp(const QString &page, const QVector<Placement
 
 bool Disposition::injecterMonVcp(const QString &page, QVector<PlacementElt> &p, QString *raison)
 {
+    // 26/12/2026 : Mon VCP est posé en un seul bloc (proportions gardées) à la
+    // place du pupitre ; l'utilisateur le place ensuite sur la page
     const QVector<PlacementElt> mon = charger("monvcp");
-    QRect b;
-    for (const PlacementElt &e : mon) b = b.isNull() ? rectDe(e) : b.united(rectDe(e));
-    if (mon.isEmpty() || b.isNull()) { if (raison) *raison = QString::fromUtf8("Mon VCP est vide."); return false; }
-    const QRect z = zoneRemplacement(page, p, raison);
-    if (z.isNull()) return false;
-    // Mon VCP ramené dans la zone du pupitre de la page
-    const double sx = double(z.width()) / b.width(), sy = double(z.height()) / b.height();
-    QVector<PlacementElt> m;
-    for (const PlacementElt &e0 : mon) {
-        PlacementElt e = e0;
-        const int x0 = z.x() + qRound((e0.x - b.x()) * sx), x1 = z.x() + qRound((e0.x + e0.w - b.x()) * sx);
-        const int y0 = z.y() + qRound((e0.y - b.y()) * sy), y1 = z.y() + qRound((e0.y + e0.h - b.y()) * sy);
-        e.x = x0; e.y = y0; e.w = qMax(1, x1 - x0); e.h = qMax(1, y1 - y0);
-        m << e;
-    }
-    const int nAvant = p.size();
-    const int n = ajouterBloc(p, m, page);
-    const int sautes = mon.size() - (p.size() - nAvant);
-    if (raison) *raison = QString::fromUtf8("Mon VCP posé sur la page %1 (%2 boutons)%3.").arg(nomPage(page)).arg(n)
-                              .arg(sautes > 0 ? QString::fromUtf8(" — %1 éléments pas pour cette page ou déjà ailleurs, laissés de côté").arg(sautes) : QString());
+    if (mon.isEmpty()) { if (raison) *raison = QString::fromUtf8("Mon VCP est vide."); return false; }
+    p.erase(std::remove_if(p.begin(), p.end(), [](const PlacementElt &e) { return e.id == "monvcp"; }), p.end());
+    QRect z = zoneRemplacement(page, p, nullptr);
+    if (z.isNull()) z = QRect(COLS - 24, 2, 22, ROWS - 4);   // pas de pupitre : à droite
+    PlacementElt b;
+    b.id = "monvcp";
+    b.x = z.x(); b.y = z.y(); b.w = z.width(); b.h = z.height();
+    p << b;
+    if (raison) *raison = QString::fromUtf8("Mon VCP posé sur la page %1 — place-le et donne-lui sa taille, puis Enregistrer.")
+                              .arg(nomPage(page));
     return true;
 }
 

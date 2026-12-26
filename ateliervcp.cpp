@@ -4,6 +4,7 @@
 #include "elementspage.h"
 #include "boutonvcp.h"
 #include "cataloguevcp.h"
+#include "blocvcp.h"
 #include <QVBoxLayout>
 #include <QHBoxLayout>
 #include <QPushButton>
@@ -15,40 +16,7 @@
 #include <QTimer>
 #include <QPainter>
 
-std::function<QWidget *(const QString &)> AtelierVcp::sourceFixe;
 std::function<bool(int)> AtelierVcp::voyant;
-
-namespace {
-// Aperçu d'un bouton EazySmartNC : l'image du vrai bouton (icône, couleurs,
-// témoin), rafraîchie avec le reste de l'atelier
-class ApercuElt : public QWidget
-{
-public:
-    ApercuElt(const QString &id, const QString &nom) : m_id(id), m_nom(nom) {}
-protected:
-    void paintEvent(QPaintEvent *) override
-    {
-        QPainter p(this);
-        p.setRenderHint(QPainter::SmoothPixmapTransform);
-        QWidget *s = AtelierVcp::sourceFixe ? AtelierVcp::sourceFixe(m_id) : nullptr;
-        if (s && s->width() > 4 && s->height() > 4) {
-            const QPixmap px = s->grab();
-            const QPixmap e = px.scaled(size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            p.drawPixmap((width() - e.width()) / 2, (height() - e.height()) / 2, e);
-            return;
-        }
-        p.setRenderHint(QPainter::Antialiasing);
-        p.setPen(QColor("#8C9AA7"));
-        p.setBrush(QColor("#E8ECEF"));
-        p.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), 6, 6);
-        p.setPen(QColor("#1C232A"));
-        QFont f = font(); f.setBold(true); f.setPointSize(9); p.setFont(f);
-        p.drawText(rect().adjusted(3, 3, -3, -3), Qt::AlignCenter | Qt::TextWordWrap, m_nom);
-    }
-private:
-    QString m_id, m_nom;
-};
-}
 
 AtelierVcp::AtelierVcp(QWidget *parent) : QDialog(parent, Qt::Window)
 {
@@ -67,13 +35,13 @@ AtelierVcp::AtelierVcp(QWidget *parent) : QDialog(parent, Qt::Window)
     auto *t = new QLabel(QString::fromUtf8("MON VCP"), this);
     t->setObjectName("titreAt");
     h->addWidget(t);
-    m_info = new QLabel(QString::fromUtf8("Modifie le VCP (liste des boutons à gauche), Enregistrer, puis « Injecter dans la page… »"), this);
+    m_info = new QLabel(QString::fromUtf8("Modifie le VCP (liste des boutons), Enregistrer, puis « Poser dans la page… »"), this);
     m_info->setObjectName("infoAt");
     h->addWidget(m_info, 1);
     auto *bImp = new QPushButton(QString::fromUtf8("Repartir du VCP de CNC12"), this);
     bImp->setObjectName("barre");
     bImp->setToolTip(QString::fromUtf8("Remplace Mon VCP par le VCP complet de CNC12 (peau active)"));
-    auto *bInj = new QPushButton(QString::fromUtf8("Injecter dans la page…"), this);
+    auto *bInj = new QPushButton(QString::fromUtf8("Poser dans la page…"), this);
     bInj->setObjectName("vertAt");
     auto *menu = new QMenu(bInj);
     for (const char *pg : {"manuel", "execution", "mdi"}) {
@@ -140,7 +108,7 @@ QWidget *AtelierVcp::creerElement(const QString &id)
         return new BoutonVcp(*d);                // dans l'atelier : pour voir, rien n'est envoyé à CNC12
     }
     // boutons EazySmartNC : l'image du vrai bouton (il reste sur sa page)
-    if (const DefElement *d = Disposition::definition(id)) return new ApercuElt(id, d->nom);
+    if (const DefElement *d = Disposition::definition(id)) return new ProxyFixe(id, d->nom, false);
     return nullptr;
 }
 
@@ -154,7 +122,7 @@ void AtelierVcp::majEtats()
             if (!voyant) continue;
             if (b->def().voyant >= 0) b->setVoyant(voyant(b->def().voyant));
             if (b->def().memBascule >= 0) b->setBascule(voyant(-b->def().memBascule));
-        } else if (dynamic_cast<ApercuElt *>(w)) w->update();
+        }
     }
 }
 
@@ -183,7 +151,11 @@ void AtelierVcp::ouvrirEdition()
         m_edition->deleteLater();
         m_edition = nullptr;
         appliquerDisposition(Disposition::charger("monvcp"));
-        m_info->setText(enregistre ? QString::fromUtf8("Mon VCP enregistré — « Injecter dans la page… » pour le poser sur une page")
+        if (enregistre) {
+            BlocVcpElt::nouvelleVersion();          // les pages qui ont le bloc se mettent à jour
+            emit dispositionChangee();
+        }
+        m_info->setText(enregistre ? QString::fromUtf8("Mon VCP enregistré — les pages qui l'ont sont à jour. « Poser dans la page… » pour l'ajouter ailleurs")
                                    : QString::fromUtf8("Modifications annulées"));
         QTimer::singleShot(0, this, [this]{ ouvrirEdition(); });   // on reste dans l'atelier
     });
@@ -201,6 +173,8 @@ void AtelierVcp::importerCnc12()
     delete m_edition;                            // l'éditeur garde sa propre copie : on le refait
     m_edition = nullptr;
     Disposition::enregistrer("monvcp", p, true);
+    BlocVcpElt::nouvelleVersion();
+    emit dispositionChangee();
     appliquerDisposition(p);
     m_info->setText(QString::fromUtf8("VCP de CNC12 repris : %1 boutons").arg(nb));
     ouvrirEdition();
@@ -209,9 +183,14 @@ void AtelierVcp::importerCnc12()
 void AtelierVcp::injecter(const QString &page)
 {
     QVector<PlacementElt> pl = Disposition::charger(page);
+    bool aBloc = false;
+    for (const PlacementElt &e : pl) if (e.id == "monvcp") aBloc = true;
+    const QString q = aBloc
+        ? QString::fromUtf8("La page %1 a déjà Mon VCP. Le reposer à la place de son pupitre ?").arg(Disposition::nomPage(page))
+        : Disposition::questionMonVcp(page, pl);
     if (QMessageBox::question(this, QString::fromUtf8("Mon VCP"),
-            Disposition::questionMonVcp(page, pl) +
-            QString::fromUtf8("\n\nC'est le dernier Mon VCP enregistré qui est posé (pense à Enregistrer avant)."))
+            q + QString::fromUtf8("\n\nC'est le dernier Mon VCP enregistré qui est posé (pense à Enregistrer avant).\n"
+                                  "Ensuite, la page s'ouvre pour le placer."))
         != QMessageBox::Yes) return;
     QString raison;
     if (!Disposition::injecterMonVcp(page, pl, &raison)) {
@@ -220,7 +199,6 @@ void AtelierVcp::injecter(const QString &page)
     }
     Disposition::enregistrer(page, pl, false);
     emit dispositionChangee();
-    m_info->setText(raison);
-    QMessageBox::information(this, QString::fromUtf8("Mon VCP"),
-        raison + QString::fromUtf8("\n\nTu peux encore le régler sur la page (Configuration → Disposition → Modifier la page)."));
+    emit placerDansPage(page);                   // la page s'ouvre en édition pour placer le bloc
+    close();
 }

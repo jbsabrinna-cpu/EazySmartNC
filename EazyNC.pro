@@ -16,6 +16,7 @@ SOURCES += \
     disposition.cpp \
     vcpskin.cpp \
     ateliervcp.cpp \
+    blocvcp.cpp \
     editionpage.cpp \
     pagemodulable.cpp \
     elementspage.cpp \
@@ -91,6 +92,7 @@ HEADERS += \
     editionpage.h \
     vcpskin.h \
     ateliervcp.h \
+    blocvcp.h \
     pagemodulable.h \
     elementspage.h \
     boutonvcp.h \

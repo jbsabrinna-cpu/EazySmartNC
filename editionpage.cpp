@@ -1,5 +1,6 @@
 #pragma execution_character_set("utf-8")
 #include "editionpage.h"
+#include "blocvcp.h"
 #include "elementspage.h"
 #include "cataloguevcp.h"
 #include "theme.h"
@@ -678,6 +679,7 @@ void EditionPage::modifie()
 void EditionPage::remplirPalette()
 {
     m_palette->clear();
+    m_palette->setIconSize(QSize(40, 32));
     QSet<QString> poses;
     for (const PlacementElt &e : m_p) poses.insert(e.id);
     auto entete = [this](const QString &t) {
@@ -693,6 +695,9 @@ void EditionPage::remplirPalette()
         const bool pose = !d.multiple && poses.contains(d.id);
         auto *it = new QListWidgetItem(d.nom + (pose ? QString::fromUtf8("  ✓") : QString()), m_palette);
         it->setData(Qt::UserRole, d.id);
+        // 26/12/2026 : le dessin de nos boutons dans la liste (image du vrai bouton)
+        if (QWidget *src = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(d.id) : nullptr)
+            if (src->width() > 4 && src->height() > 4) it->setIcon(QIcon(src->grab()));
         if (pose) { it->setFlags(Qt::ItemIsEnabled); it->setForeground(QColor("#6C7D8D")); }
     }
     const QVector<BoutonVcpDef> &vcp = CatalogueVcp::instance().boutons();

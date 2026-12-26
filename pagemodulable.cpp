@@ -1,6 +1,7 @@
 #pragma execution_character_set("utf-8")
 #include "pagemodulable.h"
 #include "boutonvcp.h"
+#include "blocvcp.h"
 #include "cataloguevcp.h"
 #include "editionpage.h"
 #include "theme.h"
@@ -74,6 +75,14 @@ void PageModulable::rechargerDisposition()
 QWidget *PageModulable::creerElement(const QString &id)
 {
     if (QWidget *c = creerElementCommun(id)) return c;      // étiquette, cadre, image, valeur PLC
+    if (id == "monvcp") {                                     // bloc Mon VCP : ses boutons Centroid comme les autres
+        auto *bl = new BlocVcpElt;
+        connect(bl, &BlocVcpElt::evenement, this, &PageModulable::boutonVcp);
+        connect(bl, &BlocVcpElt::macro, this, &PageModulable::macroVcp);
+        bl->setUsinageEnCours(m_enCours);
+        m_vcp << bl->boutons();
+        return bl;
+    }
     if (Disposition::estVcp(id)) {
         const BoutonVcpDef *d = CatalogueVcp::instance().bouton(Disposition::nomVcp(id));
         if (!d) return nullptr;                              // pas de CNC12 sur ce PC
@@ -92,11 +101,14 @@ void PageModulable::appliquerDisposition(const QVector<PlacementElt> &p)
     prendreFixes();
     QSet<QString> voulus;
     for (const PlacementElt &e : p) voulus.insert(e.id);
+    if (auto *bl = qobject_cast<BlocVcpElt *>(m_grille->element("monvcp")); bl && bl->perime())
+        voulus.remove("monvcp");                              // Mon VCP réenregistré : le bloc est refait
     for (const QString &id : std::as_const(m_dynamiques)) {
         if (voulus.contains(id)) continue;
         if (QWidget *w = m_grille->element(id)) {
             m_grille->retirer(id);
             if (auto *bt = qobject_cast<BoutonVcp *>(w)) m_vcp.removeAll(bt);
+            if (auto *bl = qobject_cast<BlocVcpElt *>(w)) for (BoutonVcp *bt : bl->boutons()) m_vcp.removeAll(bt);
             w->hide();
             w->deleteLater();
         }

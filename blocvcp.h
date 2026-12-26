@@ -1,0 +1,71 @@
+#pragma once
+#pragma execution_character_set("utf-8")
+// ═══════════════════════════════════════════════════════════════
+//  Bloc « Mon VCP » posé sur une page (26/12/2026)
+//  Un seul élément sur la page : on le déplace et on l'agrandit en
+//  entier, les boutons gardent leurs proportions et grandissent
+//  ensemble (rien d'écrasé, rien de caché). Son contenu se règle dans
+//  l'atelier Mon VCP de Configuration ; à l'enregistrement, toutes les
+//  pages qui ont le bloc se mettent à jour.
+// ═══════════════════════════════════════════════════════════════
+#include <QWidget>
+#include <QList>
+#include <QRectF>
+#include <QEvent>
+#include <functional>
+#include "disposition.h"
+#include "elementspage.h"
+
+class BoutonVcp;
+
+class BlocVcpElt : public QWidget, public ElementPage
+{
+    Q_OBJECT
+public:
+    explicit BlocVcpElt(QWidget *parent = nullptr);
+    QList<BoutonVcp *> boutons() const { return m_boutons; }
+    bool perime() const { return m_version != s_version; }     // Mon VCP réenregistré depuis
+    void setUsinageEnCours(bool enCours);
+    void setCouleursElt(const QString &, const QString &, const QString &) override {}
+    void setOptionsElt(const QHash<QString, QString> &) override {}
+
+    static void nouvelleVersion() { ++s_version; }
+    // proportions de la toile de l'atelier (largeur / hauteur) : la grille de
+    // Mon VCP y est dessinée, le bloc garde ces proportions sur les pages
+    static constexpr double RAPPORT_TOILE = 0.47;
+    // vrais boutons EazySmartNC (posé par la fenêtre principale)
+    static std::function<QWidget *(const QString &)> sourceFixe;
+
+signals:
+    void evenement(int code, bool appui, bool jogAxe);
+    void macro(const QString &chemin);
+
+protected:
+    void resizeEvent(QResizeEvent *) override;
+
+private:
+    void placer();
+    struct Piece { QWidget *w; QRectF r; bool fond; };   // r : place dans la grille de Mon VCP
+    QList<Piece> m_pieces;
+    QList<BoutonVcp *> m_boutons;
+    QRectF m_boite;                                      // boîte de Mon VCP (cases)
+    int m_version = 0;
+    static int s_version;
+};
+
+// Aperçu d'un bouton EazySmartNC dans le bloc ou l'atelier : l'image du vrai
+// bouton ; un appui est transmis au vrai bouton (marche aussi pour les jogs
+// maintenus)
+class ProxyFixe : public QWidget
+{
+public:
+    ProxyFixe(const QString &id, const QString &nom, bool actif, QWidget *parent = nullptr);
+protected:
+    void paintEvent(QPaintEvent *) override;
+    void mousePressEvent(QMouseEvent *e) override;
+    void mouseReleaseEvent(QMouseEvent *e) override;
+private:
+    void transmettre(QEvent::Type t);
+    QString m_id, m_nom;
+    bool m_actif;
+};

@@ -31,13 +31,13 @@ public:
     void appliquerDisposition(const QVector<PlacementElt> &p) override;
     QString nomPageDisposition() const override { return QStringLiteral("monvcp"); }
 
-    // posés par la fenêtre principale : vrais boutons EazySmartNC (aperçu)
-    // et voyants / mémoires PLC (témoins, image MPG filaire ou sans fil)
-    static std::function<QWidget *(const QString &)> sourceFixe;
+    // posé par la fenêtre principale : voyants / mémoires PLC (témoins,
+    // image MPG filaire ou sans fil)
     static std::function<bool(int)> voyant;          // n < 0 : mémoire PLC -n
 
 signals:
     void dispositionChangee();             // une page a reçu Mon VCP
+    void placerDansPage(const QString &page);   // ouvrir la page en édition pour placer le bloc
 
 protected:
     bool eventFilter(QObject *o, QEvent *e) override;
