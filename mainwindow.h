@@ -161,19 +161,6 @@ private:
     // un programme : pause + broche arrêtée, puis STOP INTERNE ou DÉGAGEMENT MANUEL
     bool m_stopPause = false, m_brocheAvantStop = false;
     bool m_departAttente = false;              // Départ demandé, on attend la broche
-    // Ligne MDI en cours (26/12/2026) : même Stop / Dégagement / Aborder qu'en Exécution
-    int m_mdiJobLigne = -1;                    // ligne du programme MDI envoyée (0 = première), -1 = aucune
-    QStringList m_mdiJobLignes;                // texte du programme MDI à l'envoi
-    bool m_mdiJobMouvement = false;            // la ligne fait bouger les axes
-    bool mdiMouvementEnCours();                // ligne MDI qui bouge, en cours ou en pause
-    int  m_stopBrocheDir = 0;                  // broche MDI gardée au moment du Stop (3 / 4)
-    bool m_brocheRelance = false;              // W_12 + 8 : le PLC relance la broche malgré l'arrêt avance
-    bool m_repriseMdi = false;                 // la reprise en attente est celle d'une ligne MDI
-    QString m_mdiRepriseFichier;               // reprise MDI prête : Départ cycle la lance (G65)
-    void positionsDirect(double mach[3], double piece[3], double reste[3]);
-    qint64 m_mdiJobT = 0;                      // heure d'envoi de la ligne MDI
-    bool departCasParticulier();               // Départ : dégagement, pause de notre Stop, reprise MDI prête
-    void lancerRepriseMdi();
     qint64 m_stopT = 0;
     // Feu vert du Départ cycle donné au PLC (SV_SKINNING_DATA_W_13 / 14 / 15) :
     // le Départ appartient à la page en cours d'EazySmartNC

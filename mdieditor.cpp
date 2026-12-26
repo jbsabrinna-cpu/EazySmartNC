@@ -694,11 +694,6 @@ QString MdiEditor::commandeDe(const QString &texte)
     return out.simplified();
 }
 
-QStringList MdiEditor::lignesTexte() const
-{
-    return m_edit->toPlainText().split('\n');
-}
-
 void MdiEditor::executerLigne()
 {
     if (m_saisie) terminer();
