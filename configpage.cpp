@@ -19,6 +19,8 @@
 #include <QComboBox>
 #include <QRadioButton>
 #include <QButtonGroup>
+#include <QDoubleSpinBox>
+#include <QFormLayout>
 #include <QHideEvent>
 #include <QCheckBox>
 #include <QTabWidget>
@@ -752,6 +754,26 @@ QWidget *ConfigPage::construireCnc12()
     v->addWidget(note(w, TRF("Programmation, simulation et G-code restent disponibles. Exécution, mode manuel et "
                              "table d'outils CNC12 ne sont pas reliés à la machine. "
                              "Prend effet au prochain démarrage d'EazyNC.")));
+
+    // 26/12/2026 : broche sans codeur -> temps fixe pour prendre sa vitesse
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("Broche"),
+                       TRF("Temps pour passer de l'arrêt à la vitesse maxi (pas de codeur : EazyNC attend ce temps).")));
+    {
+        auto *h = new QHBoxLayout;
+        h->addWidget(new QLabel(TRF("Montée en vitesse de la broche :"), w));
+        auto *sp = new QDoubleSpinBox(w);
+        sp->setRange(0.5, 60.0); sp->setDecimals(1); sp->setSingleStep(0.5); sp->setSuffix(" s");
+        sp->setValue(QSettings("EazyNC", "EazyNC").value("broche/montee", 7.0).toDouble());
+        connect(sp, &QDoubleSpinBox::valueChanged, this, [](double s) {
+            QSettings("EazyNC", "EazyNC").setValue("broche/montee", s);
+        });
+        h->addWidget(sp);
+        h->addStretch(1);
+        v->addLayout(h);
+    }
+    v->addWidget(note(w, TRF("Sert au Départ cycle après un Stop (la broche repart, puis le mouvement) et à "
+                             "« Aborder la position » (tempo avant de descendre). Mets un peu de marge.")));
 
     // Manivelle en 3D ROT (essais du 05/12/2026)
     v->addSpacing(12);
