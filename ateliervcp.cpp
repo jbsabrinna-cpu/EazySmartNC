@@ -145,7 +145,8 @@ void AtelierVcp::majEtats()
         if (auto *b = dynamic_cast<BoutonVcp *>(w)) {
             if (!voyant) continue;
             if (b->def().voyant >= 0) b->setVoyant(voyant(b->def().voyant));
-            if (b->def().memBascule >= 0) b->setBascule(voyant(-b->def().memBascule));
+            // pas de <switch> dans l'atelier : chaque bouton garde son image, comme dans
+            // la liste (sinon « Manivelle sans fil » s'affichait en MPG filaire)
         }
     }
 }
