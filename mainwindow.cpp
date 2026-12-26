@@ -4034,7 +4034,7 @@ void MainWindow::updateDisplay()
     // voyants des boutons Centroid posés sur Manuel / MDI (page affichée seulement)
     if (bridge && bridge->isLoaded())
         for (PageModulable *pg : { m_pageManuel, m_pageMdi })
-            if (pg && pg->isVisible()) pg->majVoyantsVcp([this](int s){ return bridge->voyant(s); });
+            if (pg && pg->isVisible()) pg->majVoyantsVcp([this](int s){ return s < 0 ? bridge->memoire(-s) : bridge->voyant(s); });
     T("pupitre");
     if (!state.isLoaded()) return;
     if ((m_ticsAffichage % 5) == 0) {
@@ -4191,7 +4191,7 @@ void MainWindow::updateDisplay()
             m_executionPage->updateSpindle(rpm, ovrS);
         }
         if (bridge && bridge->isLoaded())
-            m_executionPage->majVoyantsVcp([this](int s){ return bridge->voyant(s); });
+            m_executionPage->majVoyantsVcp([this](int s){ return s < 0 ? bridge->memoire(-s) : bridge->voyant(s); });
     T("execBroche");
         m_executionPage->updateFeed(
             state.getFeedrate(), state.getFeedOverride());

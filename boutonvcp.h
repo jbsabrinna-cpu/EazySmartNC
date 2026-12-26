@@ -16,6 +16,7 @@ public:
     explicit BoutonVcp(const BoutonVcpDef &def, QWidget *parent = nullptr);
     const BoutonVcpDef &def() const { return m_def; }
     void setVoyant(bool allume);
+    void setBascule(bool on);                 // mémoire du <switch> de CNC12 (MPG filaire / sans fil)
     void setUsinageEnCours(bool enCours);     // jogs grisés pendant l'usinage
     void setCouleurs(const QString &cadre, const QString &fond, const QString &texte);
     // ElementPage : couleurs et option « style » (image Centroid ou texte EazySmartNC)
@@ -32,6 +33,7 @@ private:
     void majIcone();
     BoutonVcpDef m_def;
     bool m_allume = false;
+    int m_bascule = -1;                       // -1 inconnu, 0 / 1
     QString m_cadre, m_fond, m_texte;
     bool m_texteEazy = false;            // style EazySmartNC : le nom en gros à la place de l'image
 };

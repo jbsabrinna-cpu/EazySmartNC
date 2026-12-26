@@ -939,7 +939,10 @@ void ExecutionPage::appliquerDisposition(const QVector<PlacementElt> &p)
 void ExecutionPage::majVoyantsVcp(const std::function<bool(int)> &voyant)
 {
     for (BoutonVcp *b : m_vcp)
+    {
         if (b->def().voyant >= 0) b->setVoyant(voyant(b->def().voyant));
+        if (b->def().memBascule >= 0) b->setBascule(voyant(-b->def().memBascule));   // < 0 : mémoire PLC
+    }
 }
 
 // ── Mode édition sur la vraie page (Configuration → Disposition) ──

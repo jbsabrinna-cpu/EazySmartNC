@@ -15,6 +15,7 @@
 #include <QDir>
 #include <QFile>
 #include <QXmlStreamReader>
+#include <QRegularExpression>
 
 struct BoutonVcpDef
 {
@@ -26,6 +27,10 @@ struct BoutonVcpDef
     QString macro;            // macro à lancer (G65 "…")
     QString svg;              // icône
     QString svgOn, svgOff;    // images allumé / éteint (RESET : reset_tripped.svg) au lieu du triangle
+    // <switch> de CNC12 : selon une mémoire du PLC, CNC12 montre un autre bouton
+    // (MPG : manivelle filaire, ou sans fil si MEM690). On change juste l'image.
+    int memBascule = -1;
+    QString svgBasculeOn, svgBasculeOff;
     bool estJog() const;      // bouton de jog (grisé pendant l'usinage)
 };
 
@@ -95,14 +100,35 @@ private:
             QXmlStreamReader x(&f);
             // 26/12/2026 : seul le <number> DANS <plc_output> est le voyant (avant, le
             // <plc_memory><number>690 du bouton MPG l'écrasait : voyant manivelle mort)
-            bool dansSortie = false;
+            bool dansSortie = false, dansDeclencheur = false;
+            int bascule = 0;                                 // 1 = dans <switch_on>, 2 = dans <switch_off>
             QString imgOn, imgOff;
+            auto svgDuGroupe = [&](const QString &g) {
+                QString n2 = g; n2.remove(QRegularExpression("_group$"));
+                const QString s = d.filePath(n2 + "/" + n2 + ".svg");
+                return QFile::exists(s) ? s : QString();
+            };
             while (!x.atEnd()) {
                 x.readNext();
-                if (x.isEndElement() && x.name() == QLatin1String("plc_output")) { dansSortie = false; continue; }
+                if (x.isEndElement()) {
+                    const QString e = x.name().toString();
+                    if (e == "plc_output") dansSortie = false;
+                    else if (e == "trigger") dansDeclencheur = false;
+                    else if (e == "switch_on" || e == "switch_off") bascule = 0;
+                    continue;
+                }
                 if (!x.isStartElement()) continue;
                 const QString n = x.name().toString();
                 if (n == "plc_output") { dansSortie = true; continue; }
+                if (n == "trigger") { dansDeclencheur = true; continue; }
+                if (n == "switch_on")  { bascule = 1; continue; }
+                if (n == "switch_off") { bascule = 2; continue; }
+                if (n == "number" && dansDeclencheur) { b.memBascule = x.readElementText().trimmed().toInt(); continue; }
+                if (n == "add" && bascule) {
+                    const QString s = svgDuGroupe(x.readElementText().trimmed());
+                    if (bascule == 1) b.svgBasculeOn = s; else b.svgBasculeOff = s;
+                    continue;
+                }
                 if (n == "skin_event_num") b.evenement = x.readElementText().trimmed().section(' ', 0, 0).toInt();
                 else if (n == "number" && dansSortie && b.voyant < 0) b.voyant = x.readElementText().trimmed().toInt();
                 else if (n == "color_on"  && dansSortie) b.couleurOn  = x.readElementText().trimmed();

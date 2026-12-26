@@ -117,7 +117,10 @@ void PageModulable::appliquerDisposition(const QVector<PlacementElt> &p)
 void PageModulable::majVoyantsVcp(const std::function<bool(int)> &voyant)
 {
     for (BoutonVcp *b : std::as_const(m_vcp))
+    {
         if (b->def().voyant >= 0) b->setVoyant(voyant(b->def().voyant));
+        if (b->def().memBascule >= 0) b->setBascule(voyant(-b->def().memBascule));   // < 0 : mémoire PLC
+    }
 }
 
 void PageModulable::setUsinageEnCours(bool enCours)

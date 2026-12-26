@@ -29,6 +29,13 @@ void BoutonVcp::setVoyant(bool allume)
     else update();
 }
 
+void BoutonVcp::setBascule(bool on)
+{
+    if (m_def.memBascule < 0 || int(on) == m_bascule) return;
+    m_bascule = on ? 1 : 0;
+    majIcone();
+}
+
 void BoutonVcp::setUsinageEnCours(bool enCours)
 {
     if (m_def.estJog()) setEnabled(!enCours);
@@ -73,8 +80,10 @@ void BoutonVcp::majIcone()
         return;
     }
     setText(QString());
-    const QString image = (m_allume && !m_def.svgOn.isEmpty()) ? m_def.svgOn
-                        : (!m_allume && !m_def.svgOff.isEmpty()) ? m_def.svgOff : m_def.svg;
+    QString image = (m_allume && !m_def.svgOn.isEmpty()) ? m_def.svgOn
+                  : (!m_allume && !m_def.svgOff.isEmpty()) ? m_def.svgOff : m_def.svg;
+    if (m_bascule == 1 && !m_def.svgBasculeOn.isEmpty()) image = m_def.svgBasculeOn;
+    if (m_bascule == 0 && !m_def.svgBasculeOff.isEmpty()) image = m_def.svgBasculeOff;
     QSvgRenderer r(image);
     if (!r.isValid()) { setText(m_def.libelle); return; }
     const int c = qMax(8, qMin(width(), height()) - 8);
