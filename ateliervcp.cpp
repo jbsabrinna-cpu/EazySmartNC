@@ -15,6 +15,8 @@
 #include <QSet>
 #include <QTimer>
 #include <QPainter>
+#include <QElapsedTimer>
+#include <QDebug>
 
 std::function<bool(int)> AtelierVcp::voyant;
 
@@ -167,7 +169,9 @@ void AtelierVcp::appliquerDisposition(const QVector<PlacementElt> &p)
 void AtelierVcp::ouvrirEdition()
 {
     if (m_edition) return;
+    QElapsedTimer te; te.start();
     m_edition = new EditionPage(this);
+    qDebug().noquote() << "[ATELIER] edition ouverte en" << te.elapsed() << "ms";
     connect(m_edition, &EditionPage::termine, this, [this](bool enregistre) {
         m_edition->hide();
         m_edition->deleteLater();

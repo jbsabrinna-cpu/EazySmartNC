@@ -8,7 +8,13 @@
 #include <QTimer>
 #include <QApplication>
 #include <QPointer>
+#include <QAbstractButton>
+#include <QLabel>
+#include <QProgressBar>
+#include <QDateTime>
 #include <algorithm>
+#include <QElapsedTimer>
+#include <QDebug>
 
 int BlocVcpElt::s_version = 1;
 std::function<QWidget *(const QString &)> BlocVcpElt::sourceFixe;
@@ -17,19 +23,72 @@ std::function<QWidget *(const QString &)> BlocVcpElt::sourceFixe;
 ProxyFixe::ProxyFixe(const QString &id, const QString &nom, bool actif, QWidget *parent)
     : QWidget(parent), m_id(id), m_nom(nom), m_actif(actif)
 {
-    // témoins, valeurs : l'image suit le vrai bouton. Elle est prise une fois
-    // par seconde (la prendre à chaque dessin faisait ramer l'édition)
+    // témoins, valeurs : l'image suit le vrai bouton, redessinée seulement
+    // quand son état change (le dessin d'un bouton coûte jusqu'à 0,5 s)
     auto *t = new QTimer(this);
-    connect(t, &QTimer::timeout, this, [this]{ if (isVisible()) rafraichir(); });
-    t->start(m_actif ? 700 : 1500);
+    connect(t, &QTimer::timeout, this, [this]{
+        if (!isVisible()) return;
+        QWidget *s = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(m_id) : nullptr;
+        const QString e = s ? BlocVcpElt::empreinte(s) : QString();
+        if ((e != m_empreinte || size() != m_tailleImage) && QDateTime::currentMSecsSinceEpoch() >= m_prochain) rafraichir();
+    });
+    t->start(400);
     QTimer::singleShot(0, this, [this]{ rafraichir(); });
+}
+
+QHash<QString, QPixmap> &BlocVcpElt::cacheListe()
+{
+    static QHash<QString, QPixmap> c;
+    return c;
+}
+
+QString BlocVcpElt::empreinte(QWidget *s)
+{
+    QString e = QString::number(s->isEnabled()) + s->styleSheet();
+    QList<QWidget *> l = s->findChildren<QWidget *>();
+    l.prepend(s);
+    for (QWidget *w : std::as_const(l)) {
+        if (auto *b = qobject_cast<QAbstractButton *>(w))
+            e += QString("|b%1%2%3%4").arg(b->text()).arg(b->isChecked()).arg(b->isEnabled()).arg(b->icon().cacheKey());
+        else if (auto *lb = qobject_cast<QLabel *>(w)) e += "|l" + lb->text();
+        else if (auto *pb = qobject_cast<QProgressBar *>(w)) e += QString("|p%1").arg(pb->value());
+        if (w != s) e += w->styleSheet();
+        e += QString::number(w->property("allume").toBool());
+    }
+    return e;
 }
 
 void ProxyFixe::rafraichir()
 {
     QWidget *s = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(m_id) : nullptr;
-    m_image = (s && s->width() > 4 && s->height() > 4) ? s->grab() : QPixmap();
+    QElapsedTimer tm; tm.start();
+    m_image = (s && s->width() > 4 && s->height() > 4 && width() > 2 && height() > 2)
+                  ? BlocVcpElt::apercu(s, size()) : QPixmap();
+    // un dessin lent (valeur qui change pendant l'usinage…) : espacé, pour ne
+    // jamais faire ramer EazySmartNC
+    m_prochain = QDateTime::currentMSecsSinceEpoch() + qMax<qint64>(0, tm.elapsed() * 8);
+    m_empreinte = s ? BlocVcpElt::empreinte(s) : QString();
+    m_tailleImage = size();
     update();
+}
+
+QPixmap BlocVcpElt::apercu(QWidget *s, const QSize &taille)
+{
+    QElapsedTimer tm; tm.start();
+    const qreal dpr = 2.0;                              // net même agrandi
+    QPixmap px(taille * dpr);
+    px.setDevicePixelRatio(dpr);
+    px.fill(Qt::transparent);
+    QPainter p(&px);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    // le bouton se dessine à sa taille, agrandi à celle de l'aperçu (tracés
+    // vectoriels : net)
+    p.scale(double(taille.width()) / s->width(), double(taille.height()) / s->height());
+    s->render(&p, QPoint(), QRegion(), QWidget::DrawChildren);
+    p.end();
+    if (tm.elapsed() > 50) qDebug().noquote() << "[APERCU] lent" << s->metaObject()->className() << tm.elapsed() << "ms";
+    return px;
 }
 
 void ProxyFixe::paintEvent(QPaintEvent *)

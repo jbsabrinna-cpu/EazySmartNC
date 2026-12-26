@@ -16,6 +16,8 @@
 #include <QFrame>
 #include <QIcon>
 #include <QHash>
+#include <QTimer>
+#include <QStringList>
 #include "disposition.h"
 
 class QListWidget;
@@ -107,7 +109,8 @@ private:
     QList<QPointer<QWidget>> m_caches;
 
     QListWidget *m_palette = nullptr;
-    QHash<QString, QIcon> m_icones;            // dessins de nos boutons dans la liste
+    QStringList m_iconesAFaire;                // dessins de la liste encore à faire
+    QTimer *m_tIcones = nullptr;
     QLineEdit *m_filtre = nullptr, *m_texte = nullptr;
     QLabel *m_lblNom = nullptr, *m_lblAlerte = nullptr;
     QSpinBox *m_sx = nullptr, *m_sy = nullptr, *m_sw = nullptr, *m_sh = nullptr, *m_police = nullptr;

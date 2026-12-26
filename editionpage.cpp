@@ -1,6 +1,9 @@
 #pragma execution_character_set("utf-8")
 #include "editionpage.h"
 #include "blocvcp.h"
+#include <QTimer>
+#include <QElapsedTimer>
+#include <QDebug>
 #include "elementspage.h"
 #include "cataloguevcp.h"
 #include "theme.h"
@@ -568,15 +571,19 @@ EditionPage::EditionPage(HoteDisposition *hote) : QFrame(hote->hoteWidget()), m_
     aide->setStyleSheet("color:#8C9AA7;font-size:8pt;");
     v->addWidget(aide);
 
+    QElapsedTimer tc; tc.start();
     m_calque = new CalqueEdition(this, hote->grille());
     connect(hote->grille(), &GrilleElements::placementsAppliques, this, [this]{ if (m_calque) { m_calque->raise(); m_calque->update(); } });
     hote->grille()->installEventFilter(this);
     m_page->installEventFilter(this);
     placerPanneau();
+    qDebug().noquote() << "[EDITION] calque" << tc.elapsed() << "ms";
     remplirPalette();
+    qDebug().noquote() << "[EDITION] liste" << tc.elapsed() << "ms";
     majProprietes();
     show();
     raise();
+    qDebug().noquote() << "[EDITION] panneau pret" << tc.elapsed() << "ms";
 }
 
 EditionPage::~EditionPage()
@@ -697,13 +704,30 @@ void EditionPage::remplirPalette()
         it->setData(Qt::UserRole, d.id);
         // 26/12/2026 : le dessin de nos boutons dans la liste (image du vrai
         // bouton, faite une fois : la refaire à chaque changement faisait ramer)
-        if (!m_icones.contains(d.id)) {
-            QIcon ic;
-            if (QWidget *src = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(d.id) : nullptr)
-                if (src->width() > 4 && src->height() > 4) ic = QIcon(src->grab());
-            m_icones.insert(d.id, ic);
+        // les dessins manquants sont faits un par un après l'ouverture (avant :
+        // tous d'un coup, jusqu'à 20 s de blocage) et gardés toute la session
+        if (BlocVcpElt::cacheListe().contains(d.id)) {
+            const QPixmap px = BlocVcpElt::cacheListe().value(d.id);
+            if (!px.isNull()) it->setIcon(QIcon(px));
+        } else if (!m_iconesAFaire.contains(d.id)) {
+            m_iconesAFaire << d.id;
+            if (!m_tIcones) {
+                m_tIcones = new QTimer(this);
+                m_tIcones->setInterval(30);
+                connect(m_tIcones, &QTimer::timeout, this, [this]{
+                    if (m_iconesAFaire.isEmpty()) { m_tIcones->stop(); return; }
+                    const QString id = m_iconesAFaire.takeFirst();
+                    QPixmap px;
+                    if (QWidget *src = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(id) : nullptr)
+                        if (src->width() > 4 && src->height() > 4) px = BlocVcpElt::apercu(src, src->size());
+                    BlocVcpElt::cacheListe().insert(id, px);
+                    if (px.isNull()) return;
+                    for (int i = 0; i < m_palette->count(); ++i)
+                        if (m_palette->item(i)->data(Qt::UserRole).toString() == id) m_palette->item(i)->setIcon(QIcon(px));
+                });
+            }
+            m_tIcones->start();
         }
-        if (!m_icones.value(d.id).isNull()) it->setIcon(m_icones.value(d.id));
         if (pose) { it->setFlags(Qt::ItemIsEnabled); it->setForeground(QColor("#6C7D8D")); }
     }
     const QVector<BoutonVcpDef> &vcp = CatalogueVcp::instance().boutons();

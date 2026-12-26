@@ -14,6 +14,7 @@
 #include <QEvent>
 #include <QPixmap>
 #include <functional>
+#include <QHash>
 #include "disposition.h"
 #include "elementspage.h"
 
@@ -36,6 +37,13 @@ public:
     static constexpr double RAPPORT_TOILE = 0.47;
     // vrais boutons EazySmartNC (posé par la fenêtre principale)
     static std::function<QWidget *(const QString &)> sourceFixe;
+    // image d'un vrai bouton à la taille voulue, dessinée par le bouton lui-même
+    // (net, et sans grab() qui prenait 0,6 s par bouton dans la fenêtre 3D)
+    static QPixmap apercu(QWidget *source, const QSize &taille);
+    // empreinte de l'état d'un bouton (textes, coché, actif, couleurs) : on ne
+    // redessine l'aperçu que quand elle change (un dessin coûte jusqu'à 0,5 s)
+    static QString empreinte(QWidget *source);
+    static QHash<QString, QPixmap> &cacheListe();       // dessins de la liste (toute la session)
 
 signals:
     void evenement(int code, bool appui, bool jogAxe);
@@ -71,4 +79,7 @@ private:
     QString m_id, m_nom;
     bool m_actif;
     QPixmap m_image;
+    QString m_empreinte;
+    qint64 m_prochain = 0;              // pas de nouveau dessin avant (dessin lent : on espace)
+    QSize m_tailleImage;
 };
