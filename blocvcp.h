@@ -12,6 +12,7 @@
 #include <QList>
 #include <QRectF>
 #include <QEvent>
+#include <QPixmap>
 #include <functional>
 #include "disposition.h"
 #include "elementspage.h"
@@ -66,6 +67,8 @@ protected:
     void mouseReleaseEvent(QMouseEvent *e) override;
 private:
     void transmettre(QEvent::Type t);
+    void rafraichir();                  // image du vrai bouton (une fois par seconde, pas à chaque dessin)
     QString m_id, m_nom;
     bool m_actif;
+    QPixmap m_image;
 };

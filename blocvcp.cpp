@@ -17,20 +17,28 @@ std::function<QWidget *(const QString &)> BlocVcpElt::sourceFixe;
 ProxyFixe::ProxyFixe(const QString &id, const QString &nom, bool actif, QWidget *parent)
     : QWidget(parent), m_id(id), m_nom(nom), m_actif(actif)
 {
-    auto *t = new QTimer(this);                 // témoins, valeurs : l'image suit le vrai bouton
-    connect(t, &QTimer::timeout, this, [this]{ if (isVisible()) update(); });
-    t->start(300);
+    // témoins, valeurs : l'image suit le vrai bouton. Elle est prise une fois
+    // par seconde (la prendre à chaque dessin faisait ramer l'édition)
+    auto *t = new QTimer(this);
+    connect(t, &QTimer::timeout, this, [this]{ if (isVisible()) rafraichir(); });
+    t->start(m_actif ? 700 : 1500);
+    QTimer::singleShot(0, this, [this]{ rafraichir(); });
+}
+
+void ProxyFixe::rafraichir()
+{
+    QWidget *s = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(m_id) : nullptr;
+    m_image = (s && s->width() > 4 && s->height() > 4) ? s->grab() : QPixmap();
+    update();
 }
 
 void ProxyFixe::paintEvent(QPaintEvent *)
 {
     QPainter p(this);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
-    QWidget *s = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(m_id) : nullptr;
-    if (s && s->width() > 4 && s->height() > 4) {
-        const QPixmap px = s->grab();
-        const QPixmap e = px.scaled(size(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
-        p.drawPixmap((width() - e.width()) / 2, (height() - e.height()) / 2, e);
+    if (!m_image.isNull()) {
+        // l'image remplit la case : le cadre d'édition colle à la forme du bouton
+        p.drawPixmap(rect(), m_image);
         return;
     }
     p.setRenderHint(QPainter::Antialiasing);
@@ -53,7 +61,7 @@ void ProxyFixe::transmettre(QEvent::Type t)
     QMouseEvent ev(t, c, s->mapToGlobal(c), Qt::LeftButton,
                    t == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
     QApplication::sendEvent(s, &ev);
-    update();
+    QTimer::singleShot(80, this, [this]{ rafraichir(); });
 }
 
 void ProxyFixe::mousePressEvent(QMouseEvent *e)

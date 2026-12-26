@@ -98,7 +98,9 @@ void BoutonVcp::majIcone()
     const int c = qMax(8, qMin(width(), height()) - 8);
     QSize s = r.defaultSize();
     if (s.isEmpty()) s = QSize(c, c);
-    if (m_nu) s.scale(qMax(8, width() - 2), qMax(8, height() - 2), Qt::KeepAspectRatio);   // toute la case
+    // sans cadre : l'image remplit toute la case, le cadre d'édition colle à la
+    // forme du bouton (on étire le bouton lui-même)
+    if (m_nu) s = QSize(qMax(8, width() - 2), qMax(8, height() - 2));
     else s.scale(c, c, Qt::KeepAspectRatio);
     m_tailleIcone = s;
     QPixmap px(s * devicePixelRatioF());

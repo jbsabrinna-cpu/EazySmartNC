@@ -30,6 +30,7 @@ public:
     GrilleElements *grille() const override { return m_grille; }
     void appliquerDisposition(const QVector<PlacementElt> &p) override;
     QString nomPageDisposition() const override { return QStringLiteral("monvcp"); }
+    bool tailleAjout(const QString &id, int &w, int &h) override;
 
     // posé par la fenêtre principale : voyants / mémoires PLC (témoins,
     // image MPG filaire ou sans fil)

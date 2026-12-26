@@ -112,6 +112,28 @@ QWidget *AtelierVcp::creerElement(const QString &id)
     return nullptr;
 }
 
+// Bouton ajouté depuis la liste : la taille d'une case du VCP de CNC12 et la
+// forme du vrai bouton (carré pour Centroid, rectangle pour les nôtres)
+bool AtelierVcp::tailleAjout(const QString &id, int &w, int &h)
+{
+    if (id == "cadre" || id.startsWith("cadre:") || id.startsWith("etiquette")) return false;
+    const double cw = double(m_grille->width()) / Disposition::COLS;    // pixels d'une case
+    const double ch = double(m_grille->height()) / Disposition::ROWS;
+    if (cw <= 0 || ch <= 0) return false;
+    double rapport = 1.0;                                   // largeur / hauteur du bouton
+    if (!Disposition::estVcp(id)) {
+        QWidget *s = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(id) : nullptr;
+        if (s && s->width() > 4 && s->height() > 4) rapport = double(s->width()) / s->height();
+    }
+    const double cote = m_grille->height() / 14.0;         // une case du VCP de CNC12 (14 lignes)
+    double pw = cote * rapport, ph = cote;
+    const double maxW = m_grille->width() - 4.0;
+    if (pw > maxW) { ph *= maxW / pw; pw = maxW; }         // très large (barre d'avance…) : toute la largeur
+    w = qBound(2, qRound(pw / cw), Disposition::COLS);
+    h = qBound(1, qRound(ph / ch), Disposition::ROWS);
+    return true;
+}
+
 // témoins, image MPG filaire / sans fil, aperçus des boutons EazySmartNC
 void AtelierVcp::majEtats()
 {

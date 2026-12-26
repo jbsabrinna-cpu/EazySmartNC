@@ -94,6 +94,8 @@ public:
     virtual GrilleElements *grille() const = 0;
     virtual void appliquerDisposition(const QVector<PlacementElt> &p) = 0;
     virtual QString nomPageDisposition() const = 0;
+    // taille (cases) d'un élément ajouté depuis la liste ; rien = taille habituelle
+    virtual bool tailleAjout(const QString &id, int &w, int &h) { Q_UNUSED(id); Q_UNUSED(w); Q_UNUSED(h); return false; }
 };
 
 // ── Conteneur qui place les éléments sur la grille ─────────────

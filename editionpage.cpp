@@ -679,7 +679,7 @@ void EditionPage::modifie()
 void EditionPage::remplirPalette()
 {
     m_palette->clear();
-    m_palette->setIconSize(QSize(40, 32));
+    m_palette->setIconSize(QSize(72, 44));
     QSet<QString> poses;
     for (const PlacementElt &e : m_p) poses.insert(e.id);
     auto entete = [this](const QString &t) {
@@ -695,9 +695,15 @@ void EditionPage::remplirPalette()
         const bool pose = !d.multiple && poses.contains(d.id);
         auto *it = new QListWidgetItem(d.nom + (pose ? QString::fromUtf8("  ✓") : QString()), m_palette);
         it->setData(Qt::UserRole, d.id);
-        // 26/12/2026 : le dessin de nos boutons dans la liste (image du vrai bouton)
-        if (QWidget *src = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(d.id) : nullptr)
-            if (src->width() > 4 && src->height() > 4) it->setIcon(QIcon(src->grab()));
+        // 26/12/2026 : le dessin de nos boutons dans la liste (image du vrai
+        // bouton, faite une fois : la refaire à chaque changement faisait ramer)
+        if (!m_icones.contains(d.id)) {
+            QIcon ic;
+            if (QWidget *src = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(d.id) : nullptr)
+                if (src->width() > 4 && src->height() > 4) ic = QIcon(src->grab());
+            m_icones.insert(d.id, ic);
+        }
+        if (!m_icones.value(d.id).isNull()) it->setIcon(m_icones.value(d.id));
         if (pose) { it->setFlags(Qt::ItemIsEnabled); it->setForeground(QColor("#6C7D8D")); }
     }
     const QVector<BoutonVcpDef> &vcp = CatalogueVcp::instance().boutons();
@@ -728,6 +734,7 @@ void EditionPage::ajouterChoisi()
     n.options = d->optionsDefaut;
     n.w = Disposition::estVcp(id) ? 5 : qMax(d->minW * 2, 4);
     n.h = Disposition::estVcp(id) ? 5 : qMax(d->minH * 2, 2);
+    m_hote->tailleAjout(id, n.w, n.h);              // Mon VCP : la forme du vrai bouton
     // première place libre
     bool trouve = false;
     using namespace Disposition;
