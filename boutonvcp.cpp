@@ -25,6 +25,8 @@ void BoutonVcp::setVoyant(bool allume)
     if (allume == m_allume) return;
     m_allume = allume;
     majStyle();
+    if (!m_def.svgOn.isEmpty()) majIcone();          // RESET : image « déclenché » / normale
+    else update();
 }
 
 void BoutonVcp::setUsinageEnCours(bool enCours)
@@ -71,7 +73,9 @@ void BoutonVcp::majIcone()
         return;
     }
     setText(QString());
-    QSvgRenderer r(m_def.svg);
+    const QString image = (m_allume && !m_def.svgOn.isEmpty()) ? m_def.svgOn
+                        : (!m_allume && !m_def.svgOff.isEmpty()) ? m_def.svgOff : m_def.svg;
+    QSvgRenderer r(image);
     if (!r.isValid()) { setText(m_def.libelle); return; }
     const int c = qMax(8, qMin(width(), height()) - 8);
     QSize s = r.defaultSize();
@@ -92,7 +96,7 @@ void BoutonVcp::majIcone()
 void BoutonVcp::paintEvent(QPaintEvent *e)
 {
     QPushButton::paintEvent(e);
-    if (m_def.voyant < 0) return;
+    if (m_def.voyant < 0 || !m_def.svgOn.isEmpty()) return;   // voyant par image : pas de triangle
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const qreal c = qBound(8.0, qMin(width(), height()) * 0.24, 22.0);

@@ -25,6 +25,7 @@ struct BoutonVcpDef
     QString couleurOn, couleurOff;
     QString macro;            // macro à lancer (G65 "…")
     QString svg;              // icône
+    QString svgOn, svgOff;    // images allumé / éteint (RESET : reset_tripped.svg) au lieu du triangle
     bool estJog() const;      // bouton de jog (grisé pendant l'usinage)
 };
 
@@ -92,18 +93,26 @@ private:
             b.nom = nom;
             b.libelle = libelleFr(nom);
             QXmlStreamReader x(&f);
-            QString dansSortie;
+            // 26/12/2026 : seul le <number> DANS <plc_output> est le voyant (avant, le
+            // <plc_memory><number>690 du bouton MPG l'écrasait : voyant manivelle mort)
+            bool dansSortie = false;
+            QString imgOn, imgOff;
             while (!x.atEnd()) {
                 x.readNext();
+                if (x.isEndElement() && x.name() == QLatin1String("plc_output")) { dansSortie = false; continue; }
                 if (!x.isStartElement()) continue;
                 const QString n = x.name().toString();
-                if (n == "plc_output") { dansSortie = "1"; continue; }
+                if (n == "plc_output") { dansSortie = true; continue; }
                 if (n == "skin_event_num") b.evenement = x.readElementText().trimmed().section(' ', 0, 0).toInt();
-                else if (n == "number" && !dansSortie.isEmpty()) b.voyant = x.readElementText().trimmed().toInt();
-                else if (n == "color_on")  b.couleurOn  = x.readElementText().trimmed();
-                else if (n == "color_off") b.couleurOff = x.readElementText().trimmed();
+                else if (n == "number" && dansSortie && b.voyant < 0) b.voyant = x.readElementText().trimmed().toInt();
+                else if (n == "color_on"  && dansSortie) b.couleurOn  = x.readElementText().trimmed();
+                else if (n == "color_off" && dansSortie) b.couleurOff = x.readElementText().trimmed();
+                else if (n == "image_on"  && dansSortie) imgOn  = x.readElementText().trimmed();
+                else if (n == "image_off" && dansSortie) imgOff = x.readElementText().trimmed();
                 else if (n == "macro")     b.macro      = x.readElementText().trimmed();
             }
+            if (!imgOn.isEmpty() && QFile::exists(d.filePath(nom + "/" + imgOn)))  b.svgOn  = d.filePath(nom + "/" + imgOn);
+            if (!imgOff.isEmpty() && QFile::exists(d.filePath(nom + "/" + imgOff))) b.svgOff = d.filePath(nom + "/" + imgOff);
             if (b.evenement < 0 && b.macro.isEmpty()) continue;      // bouton décoratif (blank…)
             const QString svg = d.filePath(nom + "/" + nom + ".svg");
             if (QFile::exists(svg)) b.svg = svg;
