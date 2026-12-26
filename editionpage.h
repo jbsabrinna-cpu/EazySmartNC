@@ -41,6 +41,9 @@ protected:
     void mouseMoveEvent(QMouseEvent *e) override;
     void mouseReleaseEvent(QMouseEvent *) override;
     void keyPressEvent(QKeyEvent *e) override;
+    void dragEnterEvent(QDragEnterEvent *e) override;
+    void dragMoveEvent(QDragMoveEvent *e) override;
+    void dropEvent(QDropEvent *e) override;
 private:
     int poignee(const QRect &r, const QPoint &p) const;
     int elementSous(const QPoint &pos) const;
@@ -75,6 +78,10 @@ public:
 
     QVector<PlacementElt> &placements() { return m_p; }
     int choisi() const { return m_sel; }
+    // glisser un élément de la liste sur la page (26/12/2026)
+    QWidget *liste() const;
+    QString idListeChoisi() const;
+    void ajouterId(const QString &idListe, const QPoint &caseVoulue = QPoint(-1, -1));
     void choisir(int i);
     void modifie();                          // placements changés : la page se redessine
     void retirerChoisi();

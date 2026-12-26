@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QProgressBar>
 #include <QDateTime>
+#include <QSettings>
 #include <algorithm>
 #include <QElapsedTimer>
 #include <QDebug>
@@ -62,7 +63,7 @@ void ProxyFixe::rafraichir()
 {
     QWidget *s = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(m_id) : nullptr;
     QElapsedTimer tm; tm.start();
-    m_image = (s && s->width() > 4 && s->height() > 4 && width() > 2 && height() > 2)
+    m_image = (s && width() > 2 && height() > 2)
                   ? BlocVcpElt::apercu(s, size()) : QPixmap();
     // un dessin lent (valeur qui change pendant l'usinage…) : espacé, pour ne
     // jamais faire ramer EazySmartNC
@@ -70,6 +71,61 @@ void ProxyFixe::rafraichir()
     m_empreinte = s ? BlocVcpElt::empreinte(s) : QString();
     m_tailleImage = size();
     update();
+}
+
+namespace {
+// Retient la taille d'un bouton affiché (QSettings, d'une séance à l'autre)
+class MemoTaille : public QObject
+{
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if ((e->type() == QEvent::Resize || e->type() == QEvent::Show) && o->isWidgetType()) {
+            auto *w = static_cast<QWidget *>(o);
+            if (w->isVisible() && w->width() >= 30 && w->height() >= 20) {
+                QSettings s("EazyNC", "EazyNC");
+                s.setValue("apercu/" + w->property("idApercu").toString(), w->size());
+            }
+        }
+        return false;
+    }
+};
+}
+
+void BlocVcpElt::suivreTailles(const QStringList &ids)
+{
+    static MemoTaille *memo = new MemoTaille(qApp);
+    for (const QString &id : ids) {
+        QWidget *w = sourceFixe ? sourceFixe(id) : nullptr;
+        if (!w) continue;
+        w->setProperty("idApercu", id);
+        w->installEventFilter(memo);
+        if (w->isVisible() && w->width() >= 30 && w->height() >= 20)
+            QSettings("EazyNC", "EazyNC").setValue("apercu/" + id, w->size());
+    }
+}
+
+QSize BlocVcpElt::tailleNaturelle(QWidget *s)
+{
+    if (s->isVisible() && s->width() >= 30 && s->height() >= 20) return s->size();
+    const QString id = s->property("idApercu").toString();
+    const QSize m = id.isEmpty() ? QSize() : QSettings("EazyNC", "EazyNC").value("apercu/" + id).toSize();
+    if (m.isValid() && m.width() >= 30) return m;          // taille vue la dernière fois
+    QSize base = s->size();
+    if (base.width() < 30 || base.height() < 20)
+        base = s->sizeHint().expandedTo(s->minimumSize()).expandedTo(QSize(90, 40));
+    return base;
+}
+
+QSize BlocVcpElt::tailleCompacte(QWidget *s)
+{
+    // Sur nos pages, les boutons sont souvent étirés en longues barres : pour un
+    // VCP on garde leur hauteur mais une largeur de bouton (au plus 1,8 × haut)
+    const QSize n = tailleNaturelle(s);
+    const int h = qBound(36, n.height(), 90);
+    const int w = qBound(int(h * 0.8), n.width(), int(h * 1.8));
+    return QSize(w, h);
 }
 
 QPixmap BlocVcpElt::apercu(QWidget *s, const QSize &taille)
@@ -82,10 +138,23 @@ QPixmap BlocVcpElt::apercu(QWidget *s, const QSize &taille)
     QPainter p(&px);
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::SmoothPixmapTransform);
-    // le bouton se dessine à sa taille, agrandi à celle de l'aperçu (tracés
-    // vectoriels : net)
-    p.scale(double(taille.width()) / s->width(), double(taille.height()) / s->height());
-    s->render(&p, QPoint(), QRegion(), QWidget::DrawChildren);
+    const QWidget::RenderFlags fl = QWidget::DrawWindowBackground | QWidget::DrawChildren | QWidget::IgnoreMask;
+    // Le bouton se dessine à une taille « naturelle » (la sienne, ou celle qu'il
+    // demande si elle est périmée parce qu'il est caché), agrandie à celle de
+    // l'aperçu : textes et dessins vectoriels nets, proportions du bouton
+    QSize base = tailleNaturelle(s);
+    if (!s->isVisible() && taille.height() > 0) {
+        // caché : on le redessine directement à la forme voulue (le texte se
+        // replace au lieu d'être écrasé), à une hauteur de bouton normale
+        const int hb = qBound(36, base.height(), 90);
+        base = QSize(qMax(20, qRound(hb * double(taille.width()) / taille.height())), hb);
+    }
+    const QSize avant = s->size();
+    const bool changer = !s->isVisible() && base != avant;
+    if (changer) s->resize(base);                 // caché : sans effet à l'écran
+    p.scale(double(taille.width()) / base.width(), double(taille.height()) / base.height());
+    s->render(&p, QPoint(), QRegion(), fl);
+    if (changer) s->resize(avant);
     p.end();
     if (tm.elapsed() > 50) qDebug().noquote() << "[APERCU] lent" << s->metaObject()->className() << tm.elapsed() << "ms";
     return px;

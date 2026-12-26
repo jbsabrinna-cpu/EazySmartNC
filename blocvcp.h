@@ -40,6 +40,10 @@ public:
     // image d'un vrai bouton à la taille voulue, dessinée par le bouton lui-même
     // (net, et sans grab() qui prenait 0,6 s par bouton dans la fenêtre 3D)
     static QPixmap apercu(QWidget *source, const QSize &taille);
+    static QSize tailleNaturelle(QWidget *source);      // taille du bouton quand il était affiché
+    static QSize tailleCompacte(QWidget *source);       // forme « bouton de VCP » (pas une barre étirée)
+    // retient la taille de nos boutons quand ils sont affichés (pour les aperçus)
+    static void suivreTailles(const QStringList &ids);
     // empreinte de l'état d'un bouton (textes, coché, actif, couleurs) : on ne
     // redessine l'aperçu que quand elle change (un dessin coûte jusqu'à 0,5 s)
     static QString empreinte(QWidget *source);

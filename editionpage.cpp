@@ -2,6 +2,9 @@
 #include "editionpage.h"
 #include "blocvcp.h"
 #include <QTimer>
+#include <QDropEvent>
+#include <QDragEnterEvent>
+#include <QDragMoveEvent>
 #include <QElapsedTimer>
 #include <QDebug>
 #include "elementspage.h"
@@ -49,6 +52,7 @@ double contraste(const QColor &a, const QColor &b)
 CalqueEdition::CalqueEdition(EditionPage *ed, GrilleElements *grille)
     : QWidget(grille), m_ed(ed), m_grille(grille)
 {
+    setAcceptDrops(true);
     setMouseTracking(true);
     setFocusPolicy(Qt::StrongFocus);
     setGeometry(grille->rect());
@@ -144,6 +148,26 @@ static int minGroupe(const PlacementElt &av, const QVector<PlacementElt> &enfAv,
         if (te > 0) mn = qMax(mn, int(std::ceil(double(tot) * me / te - 1e-9)));
     }
     return qMin(mn, tot);
+}
+
+// Glisser un élément de la liste du panneau sur la page
+void CalqueEdition::dragEnterEvent(QDragEnterEvent *e)
+{
+    if (e->source() == m_ed->liste() && !m_ed->idListeChoisi().isEmpty()) e->acceptProposedAction();
+}
+
+void CalqueEdition::dragMoveEvent(QDragMoveEvent *e)
+{
+    if (e->source() == m_ed->liste()) e->acceptProposedAction();
+}
+
+void CalqueEdition::dropEvent(QDropEvent *e)
+{
+    if (e->source() != m_ed->liste()) return;
+    const QString id = m_ed->idListeChoisi();
+    if (id.isEmpty()) return;
+    e->acceptProposedAction();
+    m_ed->ajouterId(id, m_grille->caseSous(e->position().toPoint()));
 }
 
 void CalqueEdition::mousePressEvent(QMouseEvent *e)
@@ -437,6 +461,9 @@ EditionPage::EditionPage(HoteDisposition *hote) : QFrame(hote->hoteWidget()), m_
     m_filtre->setClearButtonEnabled(true);
     v->addWidget(m_filtre);
     m_palette = new QListWidget(this);
+    m_palette->setDragEnabled(true);                // glisser un bouton de la liste sur la page
+    m_palette->setDragDropMode(QAbstractItemView::DragOnly);
+    m_palette->setDefaultDropAction(Qt::CopyAction);
     m_palette->setIconSize(QSize(22, 22));
     v->addWidget(m_palette, 1);
     connect(m_filtre, &QLineEdit::textChanged, this, [this]{ remplirPalette(); });
@@ -719,7 +746,14 @@ void EditionPage::remplirPalette()
                     const QString id = m_iconesAFaire.takeFirst();
                     QPixmap px;
                     if (QWidget *src = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(id) : nullptr)
-                        if (src->width() > 4 && src->height() > 4) px = BlocVcpElt::apercu(src, src->size());
+                        {
+                            // dessin à une taille lisible (forme du vrai bouton)
+                            const QSize nat = BlocVcpElt::tailleCompacte(src);
+                            const double r = double(nat.width()) / nat.height();
+                            const QSize t = r >= 1.0 ? QSize(qMin(240, int(80 * r)), 80 * qMin(240, int(80 * r)) / qMax(1, int(80 * r)))
+                                                     : QSize(qMax(20, int(80 * r)), 80);
+                            px = BlocVcpElt::apercu(src, t);
+                        }
                     BlocVcpElt::cacheListe().insert(id, px);
                     if (px.isNull()) return;
                     for (int i = 0; i < m_palette->count(); ++i)
@@ -744,11 +778,24 @@ void EditionPage::remplirPalette()
     }
 }
 
-void EditionPage::ajouterChoisi()
+QWidget *EditionPage::liste() const { return m_palette; }
+
+QString EditionPage::idListeChoisi() const
 {
     QListWidgetItem *it = m_palette->currentItem();
-    if (!it || !(it->flags() & Qt::ItemIsSelectable)) return;
-    QString id = it->data(Qt::UserRole).toString();
+    if (!it || !(it->flags() & Qt::ItemIsSelectable)) return QString();
+    return it->data(Qt::UserRole).toString();
+}
+
+void EditionPage::ajouterChoisi()
+{
+    const QString id = idListeChoisi();
+    if (!id.isEmpty()) ajouterId(id);
+}
+
+void EditionPage::ajouterId(const QString &idListe, const QPoint &caseVoulue)
+{
+    QString id = idListe;
     const DefElement *d = Disposition::definition(id);
     if (!d) return;
     if (d->multiple) id = Disposition::nouvelId(d->id, m_p);
@@ -759,9 +806,14 @@ void EditionPage::ajouterChoisi()
     n.w = Disposition::estVcp(id) ? 5 : qMax(d->minW * 2, 4);
     n.h = Disposition::estVcp(id) ? 5 : qMax(d->minH * 2, 2);
     m_hote->tailleAjout(id, n.w, n.h);              // Mon VCP : la forme du vrai bouton
-    // première place libre
+    // glissé sur la page : centré là où on l'a lâché ; sinon première place libre
     bool trouve = false;
     using namespace Disposition;
+    if (caseVoulue.x() >= 0) {
+        n.x = qBound(0, caseVoulue.x() - n.w / 2, COLS - n.w);
+        n.y = qBound(0, caseVoulue.y() - n.h / 2, ROWS - n.h);
+        trouve = true;
+    }
     for (int y = 0; y + n.h <= ROWS && !trouve; ++y)
         for (int x = 0; x + n.w <= COLS && !trouve; ++x) {
             const QRect r(x, y, n.w, n.h);

@@ -125,7 +125,7 @@ bool AtelierVcp::tailleAjout(const QString &id, int &w, int &h)
     double rapport = 1.0;                                   // largeur / hauteur du bouton
     if (!Disposition::estVcp(id)) {
         QWidget *s = BlocVcpElt::sourceFixe ? BlocVcpElt::sourceFixe(id) : nullptr;
-        if (s && s->width() > 4 && s->height() > 4) rapport = double(s->width()) / s->height();
+        if (s) { const QSize n = BlocVcpElt::tailleCompacte(s); rapport = double(n.width()) / n.height(); }
     }
     const double cote = m_grille->height() / 14.0;         // une case du VCP de CNC12 (14 lignes)
     double pw = cote * rapport, ph = cote;

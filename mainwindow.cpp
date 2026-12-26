@@ -332,6 +332,14 @@ MainWindow::MainWindow(QWidget *parent)
             if (h && h->grille()) if (QWidget *w = h->grille()->element(id)) return w;
         return nullptr;
     };
+    // taille de nos boutons quand ils sont affichés : aperçus de Mon VCP justes
+    QTimer::singleShot(0, this, [] {
+        QStringList ids;
+        for (const DefElement &d : Disposition::elements("monvcp"))
+            if (!Disposition::estVcp(d.id) && d.id != "etiquette" && d.id != "cadre" && d.id != "image" && d.id != "mot")
+                ids << d.id;
+        BlocVcpElt::suivreTailles(ids);
+    });
     AtelierVcp::voyant = [this](int s) {
         if (!bridge || !bridge->isLoaded()) return false;
         return s < 0 ? bridge->memoire(-s) : bridge->voyant(s);
