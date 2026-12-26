@@ -3230,7 +3230,13 @@ void MainWindow::majFeuVert()
     // Oubliée dès qu'un programme démarre ou que la broche s'est arrêtée
     // (M5, Broche arrêt, Stop, arrêt d'urgence : le PLC la coupe).
     int dir = bridge->brocheMdi();
-    if (dir && bridge->programmeEnCours() && !commandeEnCours()) { bridge->setBrocheMdi(0); dir = 0; }
+    // (programme connu et qui n'est pas une commande : entre l'envoi d'une ligne
+    // MDI et le moment où CNC12 dit quel fichier il exécute, le nom est encore
+    // vide -> avant, la demande était oubliée là et la broche coupait en fin de ligne)
+    if (dir && bridge->programmeEnCours() && !m_jobNiveau0.isEmpty() && !commandeEnCours()) {
+        CrashHandler::journal("Broche MDI : programme lance -> demande oubliee");
+        bridge->setBrocheMdi(0); dir = 0;
+    }
     // Nouveau M3 / M4 : la demande retombe un tour (200 ms) pour que le PLC la
     // voie comme neuve (après un Stop, il refuse une demande restée levée)
     bool coupure = false;
