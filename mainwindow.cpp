@@ -918,6 +918,7 @@ MainWindow::~MainWindow()
 {
     if (m_mpgTourne) m_mpgTourne->rendre(QString());   // MpgClient relancé, boucle arrêtée
     if (bridge) bridge->manivelleTourneePlc(false, 0.0);   // manivelle tournée PLC coupée
+    if (bridge && bridge->isLoaded()) bridge->ecrireSkinMot(13, 0);   // feu vert : plus d'avis, CNC12 normal
     delete ui;
 }
 
@@ -2783,6 +2784,17 @@ void MainWindow::setupSoftkeys()
         connect(t, &QTimer::timeout, this, &MainWindow::majReprise);
         t->start();
     }
+    // Feu vert du Départ cycle (PLC EazyNC) : toutes les 200 ms
+    {
+        vcp->avantDepart = [this]{
+            m_passeDroit = QDateTime::currentMSecsSinceEpoch() + 1500;
+            majFeuVert();
+        };
+        auto *t = new QTimer(this);
+        t->setInterval(200);
+        connect(t, &QTimer::timeout, this, &MainWindow::majFeuVert);
+        t->start();
+    }
 
     // Page Programme : un .enc ouvert devient LE programme (Exécution + CNC12),
     // sauf si un programme tourne (on ne touche à rien pendant l'usinage).
@@ -3171,6 +3183,54 @@ bool MainWindow::departApresStop()
     });
     t->start();
     return true;
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Feu vert du Départ cycle (26/12/2026). Le PLC EazyNC refuse tout Départ
+//  cycle (manivelle, bouton, clavier, fenêtre VCP de CNC12) quand EazySmartNC
+//  dit non (SV_SKINNING_DATA_W_13 = 2). EazySmartNC envoie un battement
+//  (W_14) : fermé ou planté, le PLC revient au fonctionnement de CNC12 au
+//  bout de 2 s. Un Départ refusé lève MEM1010 : EazySmartNC fait alors ce
+//  que ferait son propre Départ sur la page en cours.
+// ─────────────────────────────────────────────────────────────
+void MainWindow::majFeuVert()
+{
+    if (!bridge || !bridge->isLoaded()) return;
+    m_vie = (m_vie + 1) % 30000;
+    bridge->ecrireSkinMot(14, m_vie + 1);
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    bool ok;
+    if (now < m_passeDroit) ok = true;                              // Départ envoyé par EazySmartNC
+    else if (m_repriseEtat == 2) ok = false;                        // dégagement : Aborder d'abord
+    else if (m_stopPause) ok = false;                               // notre stop : la broche d'abord
+    else if (!MachineGeo::i().prisOrigine) ok = true;               // POM à faire : CNC12 demande Départ
+    else if (commandeEnCours()) ok = true;                          // ligne MDI, origine, POM en pause
+    else ok = (m_currentPage == 2);                                 // Exécution seulement
+    const int v = ok ? 1 : 2;
+    if (v != m_feuVertEcrit) {
+        bridge->ecrireSkinMot(13, v);
+        m_feuVertEcrit = v;
+    }
+    // Départ refusé par le PLC : on fait ce que ferait notre Départ sur la page en cours
+    const bool refus = bridge->memoire(1010);
+    if (refus && !m_refusVu) {
+        m_refusVu = true;
+        bridge->ecrireSkinMot(15, 1);                               // vu : le PLC efface le drapeau
+        CrashHandler::journal(QString("Depart cycle hors EazySmartNC refuse par le PLC (page %1)").arg(m_currentPage));
+        if (repriseBloqueDepart()) {
+        } else if (m_stopPause) {
+            departApresStop();                                       // la broche d'abord, puis Départ
+        } else if (m_currentPage == 3) {
+            if (m_mdi) m_mdi->executerLigne();                       // page MDI : la ligne MDI, jamais le programme
+        } else {
+            switchPage(2);
+            alerte(QString::fromUtf8("Départ cycle refusé — il appartient à la page Exécution. "
+                                     "Vérifie le programme et appuie sur Départ ici pour le lancer."));
+        }
+    } else if (!refus && m_refusVu) {
+        m_refusVu = false;
+        bridge->ecrireSkinMot(15, 0);
+    }
 }
 
 bool MainWindow::repriseBloqueDepart()

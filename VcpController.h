@@ -1,6 +1,7 @@
 #pragma once
 #include <QObject>
 #include <QElapsedTimer>
+#include <functional>
 #include "centroidbridgewrapper.h"
 
 class VcpController : public QObject
@@ -11,6 +12,9 @@ public:
     explicit VcpController(QObject *parent = nullptr);
 
     void setApi(CentroidBridgeWrapper *a);
+    // 26/12/2026 : appelé juste avant chaque Départ cycle envoyé par EazySmartNC
+    // (feu vert donné au PLC : un Départ d'EazySmartNC n'est jamais refusé)
+    std::function<void()> avantDepart;
 
     // Jog axes
     void jogXPlus(bool pressed);

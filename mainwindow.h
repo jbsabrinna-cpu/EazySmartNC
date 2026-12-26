@@ -161,7 +161,13 @@ private:
     // un programme : pause + broche arrêtée, puis STOP INTERNE ou DÉGAGEMENT MANUEL
     bool m_stopPause = false, m_brocheAvantStop = false;
     bool m_departAttente = false;              // Départ demandé, on attend la broche
-    qint64 m_stopT = 0;                        // heure du stop (le voyant Feed Hold met un peu de temps)
+    qint64 m_stopT = 0;
+    // Feu vert du Départ cycle donné au PLC (SV_SKINNING_DATA_W_13 / 14 / 15) :
+    // le Départ appartient à la page en cours d'EazySmartNC
+    int m_vie = 0, m_feuVertEcrit = -1;
+    qint64 m_passeDroit = 0;                   // Départ envoyé par EazySmartNC : autorisé jusqu'à cette heure
+    bool m_refusVu = false;
+    void majFeuVert();                        // heure du stop (le voyant Feed Hold met un peu de temps)
     void arretProgramme();
     bool departApresStop();                    // Départ cycle après notre stop : broche d'abord
     void placerPupitre(bool mdi);              // le pupitre suit la page Manuel / MDI

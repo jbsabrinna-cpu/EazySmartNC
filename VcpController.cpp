@@ -152,6 +152,7 @@ void VcpController::spindlePreset100()
 //────────────────────────────────────────────
 void VcpController::cycleStart()
 {
+    if (avantDepart) avantDepart();
     CrashHandler::journal(QStringLiteral("Depart cycle envoye par EazyNC"));
     momentary(VcpEvent::CYCLE_START);
 }
