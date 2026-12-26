@@ -421,12 +421,22 @@ static bool lireVcpCnc12(QVector<std::tuple<int, int, QString>> &boutons, QStrin
     const QString vcp = QString::fromUtf8(fs.readAll());
     // les boutons propres à la fenêtre du VCP n'ont pas de sens ici
     static const QSet<QString> fenetre = { "utils", "vcp_options", "push_free" };
-    QRegularExpressionMatchIterator it =
-        QRegularExpression("<button\\s+row=\"(\\d+)\"\\s+column=\"(\\d+)\"\\s*>\\s*([A-Za-z0-9_]+)\\s*</button>").globalMatch(vcp);
+    // 26/12/2026 : boutons de groupe (MPG, réglage d'avance…) : CNC12 cache au
+    // départ les groupes de <hide_group> ; les autres sont affichés -> on les prend
+    QSet<QString> caches;
+    const QRegularExpressionMatch hg = QRegularExpression("<hide_group>(.*?)</hide_group>",
+                                           QRegularExpression::DotMatchesEverythingOption).match(vcp);
+    if (hg.hasMatch()) {
+        QRegularExpressionMatchIterator g = QRegularExpression("<group>\\s*([A-Za-z0-9_]+)\\s*</group>").globalMatch(hg.captured(1));
+        while (g.hasNext()) caches.insert(g.next().captured(1));
+    }
+    QRegularExpressionMatchIterator it = QRegularExpression(
+        "<button\\s+row=\"(\\d+)\"\\s+column=\"(\\d+)\"(?:\\s+group=\"([A-Za-z0-9_]+)\")?\\s*>\\s*([A-Za-z0-9_]+)\\s*</button>").globalMatch(vcp);
     while (it.hasNext()) {
         const QRegularExpressionMatch b = it.next();
-        if (fenetre.contains(b.captured(3))) continue;
-        boutons.append({ b.captured(1).toInt(), b.captured(2).toInt(), b.captured(3) });
+        if (fenetre.contains(b.captured(4))) continue;
+        if (!b.captured(3).isEmpty() && caches.contains(b.captured(3))) continue;
+        boutons.append({ b.captured(1).toInt(), b.captured(2).toInt(), b.captured(4) });
     }
     if (boutons.isEmpty()) { if (raison) *raison = QString::fromUtf8("Aucun bouton dans la peau %1.").arg(peau); return false; }
     return true;

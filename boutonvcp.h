@@ -26,6 +26,7 @@ signals:
     void macro(const QString &chemin);
 protected:
     void resizeEvent(QResizeEvent *e) override;
+    void paintEvent(QPaintEvent *e) override;   // témoin façon CNC12 : triangle dans le coin
 private:
     void majStyle();
     void majIcone();

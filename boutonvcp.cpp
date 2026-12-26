@@ -40,8 +40,7 @@ void BoutonVcp::setCouleurs(const QString &cadre, const QString &fond, const QSt
 
 void BoutonVcp::majStyle()
 {
-    // Voyant : bord épais de la couleur « allumé » de CNC12 ; éteint : bord fin
-    const QString bordOn  = m_def.couleurOn.isEmpty()  ? QStringLiteral("#A6CE39") : m_def.couleurOn;
+    // Voyant : triangle dans le coin, dessiné dans paintEvent (comme le VCP de CNC12)
     const QString cadre   = m_cadre.isEmpty() ? QStringLiteral("#B7C2CC") : m_cadre;
     const QString fond    = m_fond.isEmpty()  ? QStringLiteral("#FFFFFF") : m_fond;
     const QString texte   = m_texte.isEmpty() ? QStringLiteral("#1C232A") : m_texte;
@@ -51,7 +50,7 @@ void BoutonVcp::majStyle()
         "QPushButton{background:%1;color:%2;border:%3;border-radius:6px;font-size:%4px;font-weight:bold;padding:2px;}"
         "QPushButton:pressed{background:#EEF6DC;}"
         "QPushButton:disabled{background:#E4E8EC;color:#9AA5AF;}")
-        .arg(fond, texte, (m_def.voyant >= 0 && m_allume) ? "3px solid " + bordOn : "1px solid " + cadre)
+        .arg(fond, texte, "1px solid " + cadre)
         .arg(px));
 }
 
@@ -86,6 +85,22 @@ void BoutonVcp::majIcone()
     p.end();
     setIcon(QIcon(px));
     setIconSize(s);
+}
+
+// 26/12/2026 : témoin comme sur le VCP de CNC12 : un triangle dans le coin haut
+// gauche, rouge vif allumé, rouge sombre éteint (avant : bord épais, peu visible)
+void BoutonVcp::paintEvent(QPaintEvent *e)
+{
+    QPushButton::paintEvent(e);
+    if (m_def.voyant < 0) return;
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    const qreal c = qBound(8.0, qMin(width(), height()) * 0.24, 22.0);
+    QPolygonF tri;
+    tri << QPointF(2, 2) << QPointF(2 + c, 2) << QPointF(2, 2 + c);
+    p.setPen(Qt::NoPen);
+    p.setBrush(m_allume ? QColor("#FF1E1E") : QColor("#6E1F1F"));
+    p.drawPolygon(tri);
 }
 
 void BoutonVcp::resizeEvent(QResizeEvent *e)
