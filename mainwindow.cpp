@@ -3252,9 +3252,29 @@ void MainWindow::majFeuVert()
             bridge->setBrocheMdi(0); dir = 0; m_brocheOffDepuis = 0;
         }
     } else m_brocheOffDepuis = 0;
-    // W_12 : 1 = refus vu (+) 2 = broche M3 gardée, 4 = broche M4 gardée
+    // Programme lancé (pas une commande MDI) : W_12 + 8 -> le PLC change le Stop
+    // de la manivelle, du clavier ou du pupitre en pause (MEM1016) et EazySmartNC
+    // propose Stop interne / Dégagement manuel, comme avec son propre Stop
+    const bool prog = bridge->programmeEnCours() && !m_jobNiveau0.isEmpty() && !commandeEnCours();
+    if (prog && !bridge->voyant(1104)) m_brocheVue = bridge->memoire(202) || bridge->voyant(1073);
+    if (prog && bridge->memoire(1016) && !m_stopPause && m_repriseEtat == 0) arretExterne();
+    // W_12 : 1 = refus vu (+) 2 = broche M3 gardée, 4 = broche M4 gardée (+) 8 = programme en cours
     if (coupure) dir = 0;
-    bridge->ecrireSkinMot(12, (m_refusVu ? 1 : 0) + (dir == 3 ? 2 : dir == 4 ? 4 : 0));
+    bridge->ecrireSkinMot(12, (m_refusVu ? 1 : 0) + (dir == 3 ? 2 : dir == 4 ? 4 : 0)
+                              + (prog && m_repriseEtat == 0 ? 8 : 0));
+}
+
+void MainWindow::arretExterne()
+{
+    m_brocheAvantStop = m_brocheVue;
+    QTimer::singleShot(300, this, [this]{ if (m_stopPause) vcp->spindleStop(); });
+    m_stopPause = true;
+    m_stopT = QDateTime::currentMSecsSinceEpoch();
+    CrashHandler::journal(QString("Stop hors EazySmartNC (manivelle, clavier...) -> pause + choix (broche avant : %1)")
+                              .arg(m_brocheAvantStop));
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : stop — programme en pause, broche arrêtée. Départ cycle, "
+                                        "Stop interne ou Dégagement manuel (un 2e Stop à la manivelle = stop interne)"));
+    majReprise();
 }
 
 bool MainWindow::repriseBloqueDepart()
