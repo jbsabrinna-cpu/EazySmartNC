@@ -3321,6 +3321,22 @@ void MainWindow::aborderPosition()
         alerte(QString::fromUtf8("CNC12 exécute quelque chose — attends la fin avant d'aborder la position"));
         return;
     }
+    // Broche lancée dès le début de l'abordage : la temporisation n'est plus que
+    // le reste de la montée en vitesse, moins le temps des rapides (compté à
+    // 10 m/min, plus vite que la machine : on attend toujours assez)
+    if (bridge && bridge->isLoaded()) {
+        const double montee = QSettings("EazyNC", "EazyNC").value("broche/montee", 8.0).toDouble();
+        const double d = std::fabs(bridge->getMachineDro(2)) + std::fabs(bridge->getMachineDro(0) - m_aborderCibleMachine[0])
+                       + std::fabs(bridge->getMachineDro(1) - m_aborderCibleMachine[1]);
+        const double reste = qMax(0.0, montee - d / 10000.0 * 60.0);
+        static const QRegularExpression reG4("^G4 P[0-9.]+(.*)$", QRegularExpression::MultilineOption);
+        m_repriseTexte.replace(reG4, reste >= 0.1 ? QString("G4 P%1\\1").arg(reste, 0, 'f', 1)
+                                                   : QString("( montee en vitesse faite pendant l'abordage )"));
+        qDebug().noquote() << QString("[REPRISE] abordage %1 mm -> temporisation broche %2 s").arg(d, 0, 'f', 0).arg(reste, 0, 'f', 1);
+        // notre Stop a posé la pause broche du PLC (SpindlePause_M) : Broche marche
+        // l'efface, sinon le M3 de la reprise ne démarre pas la broche
+        if (bridge->voyant(1058)) vcp->spindleStart();
+    }
     // Fichier à côté du programme d'origine (jamais modifié)
     const QFileInfo fi(m_repriseSource);
     QString base = fi.completeBaseName();

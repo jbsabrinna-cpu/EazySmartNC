@@ -309,17 +309,16 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
         if (ep.g43) p << "G43 H" << (ep.h >= 0 ? ep.h : ep.outil) << nl;
     }
     p << "G0 G53 Z0  ( remontee en haut machine )" << nl;
+    // 26/12/2026 : la broche démarre dès que l'outil est en haut, elle prend sa
+    // vitesse pendant l'abordage X / Y. La temporisation qui suit n'est que le
+    // reste de la montée (EazySmartNC la recalcule au moment d'aborder).
+    const bool broche = (ep.broche == 3 || ep.broche == 4) && ep.S > 0;
+    if (broche) p << "S" << nb(ep.S) << " M" << ep.broche << "  ( broche lancee pendant l'abordage )" << nl;
     p << "G0 G53 X" << nb(a.machine[0]) << "  ( aborder X )" << nl;
     p << "G0 G53 Y" << nb(a.machine[1]) << "  ( aborder Y )" << nl;
-    if ((ep.broche == 3 || ep.broche == 4) && ep.S > 0) {
-        p << "S" << nb(ep.S) << " M" << ep.broche << nl;
-        if (ep.m7) p << "M7" << nl;
-        if (ep.m8) p << "M8" << nl;
-        if (o.tempoBroche > 0) p << "G4 P" << nb(o.tempoBroche) << nl;
-    } else {
-        if (ep.m7) p << "M7" << nl;
-        if (ep.m8) p << "M8" << nl;
-    }
+    if (ep.m7) p << "M7" << nl;
+    if (ep.m8) p << "M8" << nl;
+    if (broche && o.tempoBroche > 0) p << "G4 P" << nb(o.tempoBroche) << "  ( fin de la montee en vitesse )" << nl;
     const double F = ep.F > 0 ? ep.F : 300;
     if (m.type != Mouvement::Cycle) {
         p << "G0 Z" << nb(a.piece[2] + o.degagement) << nl;
