@@ -1110,7 +1110,7 @@ QString styleMoitie(const char *couleur, bool allume, bool gauche)
 
 // Carré coupé en diagonale au centre de la croix X / Y : tortue en haut à gauche
 // (jog lent, allumée en vert), lièvre en bas à droite (jog rapide, allumé en
-// orange). Un clic sur la moitié éteinte change le mode.
+// orange). Un clic sur l'une ou l'autre moitié bascule le mode.
 class BoutonDiagonal : public QWidget
 {
 public:
@@ -1122,7 +1122,7 @@ public:
         setMinimumWidth(66);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
         setCursor(Qt::PointingHandCursor);
-        setToolTip(QString::fromUtf8("Tortue : x1 / x10 (un clic bascule) — Lièvre : x100, vitesse maxi"));
+        setToolTip(QString::fromUtf8("Un clic bascule : tortue (x1, lent) ↔ lièvre (x100, vitesse maxi)"));
     }
     // « allume » : la copie dans Mon VCP voit le changement et se redessine
     void setRapide(bool r) { if (r != m_rapide) { m_rapide = r; setProperty("allume", r); update(); } }
@@ -1159,8 +1159,10 @@ protected:
     }
     void mousePressEvent(QMouseEvent *e) override
     {
-        const bool hautGauche = e->position().x() / width() + e->position().y() / height() < 1.0;
-        if (clic) clic(!hautGauche);
+        // 26/12/2026 : comme CNC12, un clic n'importe où bascule tortue <-> lièvre
+        // (avant il fallait viser la moitié de l'animal voulu)
+        Q_UNUSED(e);
+        if (clic) clic(!m_rapide);
     }
 private:
     bool m_rapide = false;
@@ -1707,25 +1709,21 @@ void MainWindow::construirePageManuel()
         // bascule x10 <-> x1), lièvre = x100 (vitesse maxi). x1 / x10 allument la
         // tortue, x100 le lièvre.
         diag->clic = [this](bool rapide) {
-            if (rapide) {
-                if (jogStep == 100) return;
-                vcp->setX100(); jogStep = 100;
-            } else if (jogStep == 10) {
-                vcp->setX1(); jogStep = 1;
-            } else {
-                vcp->setX10(); jogStep = 10;
-            }
+            // tortue = x1 (lent), lièvre = x100 (vitesse maxi) ; x10 : bouton x10
+            if (rapide) { vcp->setX100(); jogStep = 100; }
+            else        { vcp->setX1();   jogStep = 1; }
             refreshJogSteps();
         };
         m_btnLentRapide = diag;
         pupitre("jog_lent", diag);
-        // Boutons doubles : seul un clic sur la moitié éteinte change le mode
+        // Boutons doubles (INC | CONT) : 26/12/2026, comme CNC12, un clic sur
+        // n'importe quelle moitié bascule le mode (plus besoin de viser)
         auto choisir = [this](QPushButton *b, bool voulu, bool *etat, bool rapide) {
             if (!b) return;
-            connect(b, &QPushButton::clicked, this, [this, voulu, etat, rapide]() {
-                if (*etat == voulu) return;
+            Q_UNUSED(voulu);
+            connect(b, &QPushButton::clicked, this, [this, etat, rapide]() {
                 if (rapide) vcp->toggleRapid(); else vcp->toggleIncCont();
-                *etat = voulu;
+                *etat = !*etat;
                 if (!rapide && vcp) vcp->setIncremental(modeInc);
                 majCouleursPupitre(true);
             });
