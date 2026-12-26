@@ -53,6 +53,7 @@ signals:
     void themeDemande(bool sombre);
     void dispositionChangee();       // disposition changée : la page Exécution se relit
     void modifierPage(const QString &page);   // ouvrir la page (execution, manuel, mdi) en mode édition
+    void ouvrirMonVcp();             // atelier Mon VCP
 
 private:
     // Aperçu 3D qui suit le formulaire avant « Enregistrer » (machine active, modèle simple)

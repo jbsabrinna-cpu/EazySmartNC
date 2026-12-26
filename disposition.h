@@ -19,6 +19,7 @@
 #include <QVector>
 #include <QHash>
 #include <QColor>
+#include <QRect>
 
 struct PlacementElt
 {
@@ -63,6 +64,12 @@ bool obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d);
 QString questionVcpCnc12(const QString &page, const QVector<PlacementElt> &p);
 bool pupitreVcpCnc12(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr);
 bool pupitreEazy(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr);
+// Mon VCP (26/12/2026) : page « monvcp » réglée dans l'atelier de Configuration,
+// puis injectée (copie indépendante) à la place du pupitre d'une page
+QVector<PlacementElt> vcpCnc12Complet(const QRect &zone, QString *raison = nullptr, int *nbBoutons = nullptr);
+int ajouterBloc(QVector<PlacementElt> &p, const QVector<PlacementElt> &bloc, const QString &page = QString());
+QString questionMonVcp(const QString &page, const QVector<PlacementElt> &p);
+bool injecterMonVcp(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr);
 inline const QVector<DefElement> &elementsExecution() { return elements("execution"); }
 inline QVector<PlacementElt> defautExecution() { return defaut("execution"); }
 

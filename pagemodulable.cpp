@@ -73,9 +73,7 @@ void PageModulable::rechargerDisposition()
 
 QWidget *PageModulable::creerElement(const QString &id)
 {
-    const QString b = Disposition::base(id);
-    if (b == "etiquette") return new TexteElt(TexteElt::Titre);
-    if (b == "cadre") return new CadreElt;
+    if (QWidget *c = creerElementCommun(id)) return c;      // étiquette, cadre, image, valeur PLC
     if (Disposition::estVcp(id)) {
         const BoutonVcpDef *d = CatalogueVcp::instance().bouton(Disposition::nomVcp(id));
         if (!d) return nullptr;                              // pas de CNC12 sur ce PC

@@ -36,4 +36,6 @@ private:
     int m_bascule = -1;                       // -1 inconnu, 0 / 1
     QString m_cadre, m_fond, m_texte;
     bool m_texteEazy = false;            // style EazySmartNC : le nom en gros à la place de l'image
+    bool m_nu = false;                   // option « nu=1 » (Mon VCP, VCP importé) : l'image seule, sans notre cadre
+    QSize m_tailleIcone;
 };

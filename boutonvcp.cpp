@@ -55,6 +55,13 @@ void BoutonVcp::majStyle()
     const QString texte   = m_texte.isEmpty() ? QStringLiteral("#1C232A") : m_texte;
     // style EazySmartNC : texte en gros (jogs « X+ »), taille selon le bouton
     const int px = m_texteEazy ? qBound(10, int(qMin(height() * 0.38, width() * 0.9 / qMax(2, int(m_def.libelle.size())))), 40) : 12;
+    if (m_nu && !m_texteEazy) {
+        // comme dans CNC12 : l'image du bouton seule (elle a sa forme et ses couleurs)
+        setStyleSheet(QString("QPushButton{background:transparent;color:%1;border:none;padding:0px;font-size:%2px;font-weight:bold;}"
+                              "QPushButton:pressed{background:rgba(0,0,0,40);border-radius:4px;}"
+                              "QPushButton:disabled{color:#9AA5AF;}").arg(texte).arg(px));
+        return;
+    }
     setStyleSheet(QString(
         "QPushButton{background:%1;color:%2;border:%3;border-radius:6px;font-size:%4px;font-weight:bold;padding:2px;}"
         "QPushButton:pressed{background:#EEF6DC;}"
@@ -66,8 +73,10 @@ void BoutonVcp::majStyle()
 void BoutonVcp::setOptionsElt(const QHash<QString, QString> &o)
 {
     const bool eazy = o.value("style") == "eazy";
-    if (eazy == m_texteEazy) return;
+    const bool nu = o.value("nu") == "1";
+    if (eazy == m_texteEazy && nu == m_nu) return;
     m_texteEazy = eazy;
+    m_nu = nu;
     majStyle();
     majIcone();
 }
@@ -89,7 +98,9 @@ void BoutonVcp::majIcone()
     const int c = qMax(8, qMin(width(), height()) - 8);
     QSize s = r.defaultSize();
     if (s.isEmpty()) s = QSize(c, c);
-    s.scale(c, c, Qt::KeepAspectRatio);
+    if (m_nu) s.scale(qMax(8, width() - 2), qMax(8, height() - 2), Qt::KeepAspectRatio);   // toute la case
+    else s.scale(c, c, Qt::KeepAspectRatio);
+    m_tailleIcone = s;
     QPixmap px(s * devicePixelRatioF());
     px.setDevicePixelRatio(devicePixelRatioF());
     px.fill(Qt::transparent);
@@ -109,8 +120,12 @@ void BoutonVcp::paintEvent(QPaintEvent *e)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     const qreal c = qBound(8.0, qMin(width(), height()) * 0.24, 22.0);
+    // sans cadre : le triangle va dans le coin de l'image (centrée dans la case)
+    QPointF o(2, 2);
+    if (m_nu && !m_texteEazy && m_tailleIcone.isValid())
+        o = QPointF((width() - m_tailleIcone.width()) / 2.0 + 1, (height() - m_tailleIcone.height()) / 2.0 + 1);
     QPolygonF tri;
-    tri << QPointF(2, 2) << QPointF(2 + c, 2) << QPointF(2, 2 + c);
+    tri << o << o + QPointF(c, 0) << o + QPointF(0, c);
     p.setPen(Qt::NoPen);
     p.setBrush(m_allume ? QColor("#FF1E1E") : QColor("#6E1F1F"));
     p.drawPolygon(tri);

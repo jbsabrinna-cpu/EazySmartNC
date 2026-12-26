@@ -228,3 +228,120 @@ void BarreElt::majStyle()
                           "QProgressBar::chunk{background:%2;border-radius:3px;}")
                   .arg(m_fond.isEmpty() ? "#DDE1DD" : m_fond, m_texte.isEmpty() ? "#A6CE39" : m_texte));
 }
+
+// ═══════════════════════════════════════════════════════════════
+#include <QSvgRenderer>
+#include <QPixmap>
+#include <QTimer>
+#include <QPointer>
+#include "disposition.h"
+
+ImageElt::ImageElt(QWidget *parent) : QWidget(parent)
+{
+    setAttribute(Qt::WA_TranslucentBackground);
+    setAutoFillBackground(false);
+    setStyleSheet("background:transparent;");
+}
+
+void ImageElt::setCouleursElt(const QString &cadre, const QString &fond, const QString &texte)
+{
+    Q_UNUSED(texte);
+    m_cadre = cadre; m_fond = fond;
+    update();
+}
+
+void ImageElt::setOptionsElt(const QHash<QString, QString> &o)
+{
+    m_chemin = o.value("chemin");
+    update();
+}
+
+void ImageElt::paintEvent(QPaintEvent *)
+{
+    QPainter p(this);
+    p.setRenderHint(QPainter::Antialiasing);
+    p.setRenderHint(QPainter::SmoothPixmapTransform);
+    if (!m_fond.isEmpty() || !m_cadre.isEmpty()) dessinerFond(p, rect(), m_fond, m_cadre, 4);
+    const QRectF zone = QRectF(rect()).adjusted(2, 2, -2, -2);
+    if (m_chemin.endsWith(".svg", Qt::CaseInsensitive)) {
+        QSvgRenderer r(m_chemin);
+        if (r.isValid()) {
+            QSizeF s = r.defaultSize();
+            if (s.isEmpty()) s = zone.size();
+            s.scale(zone.size(), Qt::KeepAspectRatio);
+            r.render(&p, QRectF(zone.center() - QPointF(s.width() / 2, s.height() / 2), s));
+            return;
+        }
+    } else if (!m_chemin.isEmpty()) {
+        const QPixmap px(m_chemin);
+        if (!px.isNull()) {
+            const QPixmap e = px.scaled(zone.size().toSize(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+            p.drawPixmap(QPointF(zone.center().x() - e.width() / 2.0, zone.center().y() - e.height() / 2.0), e);
+            return;
+        }
+    }
+    p.setPen(QColor("#8C9AA7"));
+    p.drawText(rect(), Qt::AlignCenter, QString::fromUtf8("image"));
+}
+
+std::function<int(int)> MotPlcElt::lecteur;
+
+namespace {
+// un seul minuteur pour tous les mots PLC affichés (3 fois par seconde)
+QList<QPointer<QWidget>> &motsPlc()
+{
+    static QList<QPointer<QWidget>> l;
+    return l;
+}
+void lancerMinuteurMots()
+{
+    static QTimer *t = nullptr;
+    if (t) return;
+    t = new QTimer;
+    QObject::connect(t, &QTimer::timeout, [] {
+        for (const QPointer<QWidget> &w : std::as_const(motsPlc()))
+            if (w && w->isVisible()) static_cast<MotPlcElt *>(w.data())->maj();
+    });
+    t->start(300);
+}
+}
+
+MotPlcElt::MotPlcElt(QWidget *parent) : TexteElt(TexteElt::Valeur, parent)
+{
+    motsPlc() << this;
+    lancerMinuteurMots();
+}
+
+MotPlcElt::~MotPlcElt()
+{
+    motsPlc().removeAll(QPointer<QWidget>(this));
+}
+
+void MotPlcElt::setOptionsElt(const QHash<QString, QString> &o)
+{
+    m_mot = o.value("mot", "-1").toInt();
+    m_pct = o.value("pct") == "1";
+    QHash<QString, QString> o2 = o;
+    if (!o2.contains("align")) o2.insert("align", "c");
+    if (!o2.contains("gras")) o2.insert("gras", "1");
+    o2.remove("texte");
+    TexteElt::setOptionsElt(o2);
+    maj();
+}
+
+void MotPlcElt::maj()
+{
+    const int v = (lecteur && m_mot >= 0) ? lecteur(m_mot) : -1;
+    if (v < 0) { setText(m_pct ? "---%" : "---"); return; }
+    setText(m_pct ? QString("%1%").arg(v) : QString::number(v));
+}
+
+QWidget *creerElementCommun(const QString &id)
+{
+    const QString b = Disposition::base(id);
+    if (b == "etiquette") return new TexteElt(TexteElt::Titre);
+    if (b == "cadre") return new CadreElt;
+    if (b == "image") return new ImageElt;
+    if (b == "mot") return new MotPlcElt;
+    return nullptr;
+}

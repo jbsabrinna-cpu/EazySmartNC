@@ -250,6 +250,8 @@ void ConfigPage::majSoftkeys()
             majDisposition();
             emit dispositionChangee();
         });
+        // 26/12/2026 : atelier « Mon VCP » (VCP de CNC12 complet, modifié, puis injecté dans une page)
+        setSk(4, U("Mon VCP\n(atelier)"), [this]{ emit ouvrirMonVcp(); });
         setSk(5, v ? U("Déverrouiller") : U("Verrouiller"), [this]{
             bool vv = true;
             const QString p = pageDisp();

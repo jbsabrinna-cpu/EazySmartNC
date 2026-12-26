@@ -14,6 +14,8 @@ DEFINES += NOMINMAX WIN32_LEAN_AND_MEAN
 #────────────────────────────────────────────
 SOURCES += \
     disposition.cpp \
+    vcpskin.cpp \
+    ateliervcp.cpp \
     editionpage.cpp \
     pagemodulable.cpp \
     elementspage.cpp \
@@ -87,6 +89,8 @@ HEADERS += \
     reprise.h \
     disposition.h \
     editionpage.h \
+    vcpskin.h \
+    ateliervcp.h \
     pagemodulable.h \
     elementspage.h \
     boutonvcp.h \

@@ -103,3 +103,37 @@ private:
     void majStyle();
     QString m_fond, m_texte;
 };
+
+// ── Image (logo, icône d'une zone du VCP de CNC12) ─────────────
+//    option « chemin=C:/cncm/... » : lue sur le PC, jamais copiée
+class ImageElt : public QWidget, public ElementPage
+{
+public:
+    explicit ImageElt(QWidget *parent = nullptr);
+    void setCouleursElt(const QString &cadre, const QString &fond, const QString &texte) override;
+    void setOptionsElt(const QHash<QString, QString> &o) override;
+protected:
+    void paintEvent(QPaintEvent *) override;
+private:
+    QString m_chemin, m_cadre, m_fond;
+};
+
+// ── Mot PLC affiché (réglage d'avance % du VCP de CNC12) ───────
+//    options « mot=31;pct=1 » ; la valeur est lue par MotPlcElt::lecteur
+#include <functional>
+class MotPlcElt : public TexteElt
+{
+public:
+    explicit MotPlcElt(QWidget *parent = nullptr);
+    ~MotPlcElt() override;
+    void setOptionsElt(const QHash<QString, QString> &o) override;
+    static std::function<int(int)> lecteur;      // posé par la fenêtre principale (CNC12)
+    void maj();
+private:
+    int m_mot = -1;
+    bool m_pct = false;
+};
+
+// Éléments communs à toutes les pages : étiquette, cadre, image, mot PLC
+// (nullptr pour les autres)
+QWidget *creerElementCommun(const QString &id);

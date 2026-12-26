@@ -1,0 +1,51 @@
+#pragma once
+#pragma execution_character_set("utf-8")
+// ═══════════════════════════════════════════════════════════════
+//  Atelier « Mon VCP » (Configuration → Disposition, 26/12/2026)
+//
+//  On part du VCP complet de CNC12 (fond, zones de couleur, logo,
+//  réglage d'avance, RESET, boutons sans petit cadre), on le modifie
+//  avec l'éditeur des pages (liste de tous les boutons à gauche :
+//  Centroid et EazySmartNC), on l'enregistre (« Mon VCP »), puis on
+//  l'injecte à la place du pupitre d'une page (Mode manuel, Exécution,
+//  MDI) : copie indépendante, encore modifiable dans la page.
+// ═══════════════════════════════════════════════════════════════
+#include <QDialog>
+#include <QStringList>
+#include "disposition.h"
+
+class EditionPage;
+class QLabel;
+
+class AtelierVcp : public QDialog, public HoteDisposition
+{
+    Q_OBJECT
+public:
+    explicit AtelierVcp(QWidget *parent = nullptr);
+    ~AtelierVcp() override;
+
+    // HoteDisposition
+    QWidget *hoteWidget() override { return m_corps; }
+    GrilleElements *grille() const override { return m_grille; }
+    void appliquerDisposition(const QVector<PlacementElt> &p) override;
+    QString nomPageDisposition() const override { return QStringLiteral("monvcp"); }
+
+signals:
+    void dispositionChangee();             // une page a reçu Mon VCP
+
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override;
+
+private:
+    QWidget *creerElement(const QString &id);
+    void ouvrirEdition();
+    void placerToile();
+    void importerCnc12();
+    void injecter(const QString &page);
+    QWidget *m_corps = nullptr;
+    QWidget *m_toile = nullptr;            // fond sombre autour de la grille
+    GrilleElements *m_grille = nullptr;
+    QStringList m_dynamiques;
+    EditionPage *m_edition = nullptr;
+    QLabel *m_info = nullptr;
+};

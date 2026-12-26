@@ -1,0 +1,180 @@
+#pragma execution_character_set("utf-8")
+#include "ateliervcp.h"
+#include "editionpage.h"
+#include "elementspage.h"
+#include "boutonvcp.h"
+#include "cataloguevcp.h"
+#include <QVBoxLayout>
+#include <QHBoxLayout>
+#include <QPushButton>
+#include <QLabel>
+#include <QMenu>
+#include <QMessageBox>
+#include <QEvent>
+#include <QSet>
+#include <QTimer>
+
+AtelierVcp::AtelierVcp(QWidget *parent) : QDialog(parent, Qt::Window)
+{
+    setWindowTitle(QString::fromUtf8("Mon VCP — atelier"));
+    setStyleSheet("AtelierVcp{background:#1B2127;}"
+                  "QLabel#titreAt{color:#FF9A2E;font-size:15pt;font-weight:bold;}"
+                  "QLabel#infoAt{color:#C9D2D9;}"
+                  "QPushButton#barre{background:#2E3943;color:#E6EBE6;border:1px solid #4A5763;border-radius:6px;"
+                  "padding:8px 16px;font-size:11pt;font-weight:bold;}"
+                  "QPushButton#barre:hover{border-color:#FF9A2E;}"
+                  "QPushButton#vertAt{background:#A6CE39;color:#1E2A0A;border-radius:6px;padding:8px 16px;font-size:11pt;font-weight:bold;}");
+    auto *v = new QVBoxLayout(this);
+    v->setContentsMargins(10, 8, 10, 10);
+    v->setSpacing(6);
+    auto *h = new QHBoxLayout;
+    auto *t = new QLabel(QString::fromUtf8("MON VCP"), this);
+    t->setObjectName("titreAt");
+    h->addWidget(t);
+    m_info = new QLabel(QString::fromUtf8("Modifie le VCP (liste des boutons à gauche), Enregistrer, puis « Injecter dans la page… »"), this);
+    m_info->setObjectName("infoAt");
+    h->addWidget(m_info, 1);
+    auto *bImp = new QPushButton(QString::fromUtf8("Repartir du VCP de CNC12"), this);
+    bImp->setObjectName("barre");
+    bImp->setToolTip(QString::fromUtf8("Remplace Mon VCP par le VCP complet de CNC12 (peau active)"));
+    auto *bInj = new QPushButton(QString::fromUtf8("Injecter dans la page…"), this);
+    bInj->setObjectName("vertAt");
+    auto *menu = new QMenu(bInj);
+    for (const char *pg : {"manuel", "execution", "mdi"}) {
+        const QString page = QString::fromLatin1(pg);
+        menu->addAction(Disposition::nomPage(page), this, [this, page]{ injecter(page); });
+    }
+    bInj->setMenu(menu);
+    auto *bFermer = new QPushButton(QString::fromUtf8("Fermer"), this);
+    bFermer->setObjectName("barre");
+    for (auto *b : {bImp, bInj, bFermer}) { b->setFocusPolicy(Qt::NoFocus); h->addWidget(b); }
+    connect(bImp, &QPushButton::clicked, this, [this]{ importerCnc12(); });
+    connect(bFermer, &QPushButton::clicked, this, [this]{ close(); });
+    v->addLayout(h);
+
+    m_corps = new QWidget(this);
+    m_corps->setStyleSheet("background:#1B2127;");
+    v->addWidget(m_corps, 1);
+    m_toile = new QWidget(m_corps);
+    m_toile->setStyleSheet("background:#0F1418;border:2px solid #3A4651;border-radius:6px;");
+    m_grille = new GrilleElements(m_corps);
+    m_grille->setStyleSheet("background:transparent;");
+    m_corps->installEventFilter(this);
+
+    appliquerDisposition(Disposition::charger("monvcp"));
+    resize(1500, 950);
+    QTimer::singleShot(0, this, [this]{ placerToile(); ouvrirEdition(); });
+}
+
+AtelierVcp::~AtelierVcp()
+{
+    delete m_edition;
+    m_edition = nullptr;
+}
+
+bool AtelierVcp::eventFilter(QObject *o, QEvent *e)
+{
+    if (o == m_corps && e->type() == QEvent::Resize) placerToile();
+    return QDialog::eventFilter(o, e);
+}
+
+// La grille a les proportions du VCP de CNC12 (6 colonnes × 14 lignes de
+// cases presque carrées), à droite du panneau d'édition
+void AtelierVcp::placerToile()
+{
+    const int gauche = 340;                      // place du panneau d'édition (320 px), à gauche ou à droite
+    const int lib = qMax(100, m_corps->width() - 2 * gauche);
+    const int ht = m_corps->height() - 12;
+    const int la = qMin(lib, int(ht * 0.47));
+    const QRect r(gauche + (lib - la) / 2, 6, la, ht);
+    m_toile->setGeometry(r.adjusted(-6, -6, 6, 6));
+    m_grille->setGeometry(r);
+    m_toile->lower();
+}
+
+QWidget *AtelierVcp::creerElement(const QString &id)
+{
+    if (QWidget *c = creerElementCommun(id)) return c;
+    if (Disposition::estVcp(id)) {
+        const BoutonVcpDef *d = CatalogueVcp::instance().bouton(Disposition::nomVcp(id));
+        if (!d) return nullptr;
+        return new BoutonVcp(*d);                // dans l'atelier : pour voir, rien n'est envoyé à CNC12
+    }
+    // boutons EazySmartNC : un aperçu avec leur nom (les vrais sont sur les pages)
+    if (const DefElement *d = Disposition::definition(id)) {
+        auto *l = new QLabel(d->nom);
+        l->setAlignment(Qt::AlignCenter);
+        l->setWordWrap(true);
+        l->setStyleSheet("QLabel{background:#E8ECEF;color:#1C232A;border:1px solid #8C9AA7;border-radius:6px;"
+                         "font-weight:bold;font-size:9pt;padding:2px;}");
+        return l;
+    }
+    return nullptr;
+}
+
+void AtelierVcp::appliquerDisposition(const QVector<PlacementElt> &p)
+{
+    QSet<QString> voulus;
+    for (const PlacementElt &e : p) voulus.insert(e.id);
+    for (const QString &id : std::as_const(m_dynamiques)) {
+        if (voulus.contains(id)) continue;
+        if (QWidget *w = m_grille->element(id)) { m_grille->retirer(id); w->hide(); w->deleteLater(); }
+    }
+    m_dynamiques.removeIf([&](const QString &id) { return !voulus.contains(id); });
+    for (const PlacementElt &e : p) {
+        if (m_grille->element(e.id)) continue;
+        if (QWidget *w = creerElement(e.id)) { m_grille->ajouter(e.id, w); m_dynamiques << e.id; }
+    }
+    m_grille->appliquer(p);
+}
+
+void AtelierVcp::ouvrirEdition()
+{
+    if (m_edition) return;
+    m_edition = new EditionPage(this);
+    connect(m_edition, &EditionPage::termine, this, [this](bool enregistre) {
+        m_edition->hide();
+        m_edition->deleteLater();
+        m_edition = nullptr;
+        appliquerDisposition(Disposition::charger("monvcp"));
+        m_info->setText(enregistre ? QString::fromUtf8("Mon VCP enregistré — « Injecter dans la page… » pour le poser sur une page")
+                                   : QString::fromUtf8("Modifications annulées"));
+        QTimer::singleShot(0, this, [this]{ ouvrirEdition(); });   // on reste dans l'atelier
+    });
+}
+
+void AtelierVcp::importerCnc12()
+{
+    if (QMessageBox::question(this, QString::fromUtf8("Mon VCP"),
+            QString::fromUtf8("Remplacer Mon VCP par le VCP complet de CNC12 (peau active) ?\n\n"
+                              "Les changements faits dans Mon VCP sont perdus.")) != QMessageBox::Yes) return;
+    QString raison;
+    int nb = 0;
+    const QVector<PlacementElt> p = Disposition::vcpCnc12Complet(QRect(0, 0, Disposition::COLS, Disposition::ROWS), &raison, &nb);
+    if (p.isEmpty()) { QMessageBox::information(this, QString::fromUtf8("Mon VCP"), raison); return; }
+    delete m_edition;                            // l'éditeur garde sa propre copie : on le refait
+    m_edition = nullptr;
+    Disposition::enregistrer("monvcp", p, true);
+    appliquerDisposition(p);
+    m_info->setText(QString::fromUtf8("VCP de CNC12 repris : %1 boutons").arg(nb));
+    ouvrirEdition();
+}
+
+void AtelierVcp::injecter(const QString &page)
+{
+    QVector<PlacementElt> pl = Disposition::charger(page);
+    if (QMessageBox::question(this, QString::fromUtf8("Mon VCP"),
+            Disposition::questionMonVcp(page, pl) +
+            QString::fromUtf8("\n\nC'est le dernier Mon VCP enregistré qui est posé (pense à Enregistrer avant)."))
+        != QMessageBox::Yes) return;
+    QString raison;
+    if (!Disposition::injecterMonVcp(page, pl, &raison)) {
+        QMessageBox::information(this, QString::fromUtf8("Mon VCP"), raison);
+        return;
+    }
+    Disposition::enregistrer(page, pl, false);
+    emit dispositionChangee();
+    m_info->setText(raison);
+    QMessageBox::information(this, QString::fromUtf8("Mon VCP"),
+        raison + QString::fromUtf8("\n\nTu peux encore le régler sur la page (Configuration → Disposition → Modifier la page)."));
+}
