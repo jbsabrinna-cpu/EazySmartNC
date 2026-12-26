@@ -671,7 +671,27 @@ QString MdiEditor::commandeDe(const QString &texte)
     cmd = cmd.simplified();
     static const QRegularExpression plus("([A-Za-z])\\s*\\+");
     cmd.replace(plus, "\\1");                 // X+150 -> X150 pour CNC12
-    return cmd;
+    // Tapé au clavier comme dans CNC12 : minuscules et mots collés acceptés.
+    // « g1x100y-5f200 » part en « G1 X100 Y-5 F200 ». Le texte entre
+    // guillemets (chemin de macro G65 "...") et entre crochets [expression]
+    // n'est pas touché.
+    QString out;
+    out.reserve(cmd.size() + 8);
+    bool guil = false;
+    int crochet = 0;
+    for (int i = 0; i < cmd.size(); ++i) {
+        const QChar c = cmd.at(i);
+        if (c == '"') guil = !guil;
+        else if (!guil && c == '[') ++crochet;
+        else if (!guil && c == ']' && crochet > 0) --crochet;
+        if (guil || crochet > 0 || c == '"' || c == ']') { out += c; continue; }
+        if (c.isLetter() && !out.isEmpty()) {
+            const QChar p = out.at(out.size() - 1);
+            if (p.isDigit() || p == '.' || p == ']') out += ' ';
+        }
+        out += c.toUpper();
+    }
+    return out.simplified();
 }
 
 void MdiEditor::executerLigne()
