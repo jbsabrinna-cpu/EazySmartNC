@@ -1124,7 +1124,8 @@ public:
         setCursor(Qt::PointingHandCursor);
         setToolTip(QString::fromUtf8("Tortue : x1 / x10 (un clic bascule) — Lièvre : x100, vitesse maxi"));
     }
-    void setRapide(bool r) { if (r != m_rapide) { m_rapide = r; update(); } }
+    // « allume » : la copie dans Mon VCP voit le changement et se redessine
+    void setRapide(bool r) { if (r != m_rapide) { m_rapide = r; setProperty("allume", r); update(); } }
 protected:
     void paintEvent(QPaintEvent *) override
     {

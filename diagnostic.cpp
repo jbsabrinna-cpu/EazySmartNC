@@ -77,6 +77,13 @@ void Diagnostic::evenementVcp(int code, bool appui)
     // L'état est écrit à la fin du mouvement, une fois le bouton lâché.
     if (jogs.contains(code)) m_jogTenu = appui;
     note(QString("bouton EazySmartNC -> VCP : %1 %2").arg(nomEvenementVcp(code), appui ? "appui" : "relache"));
+    // 26/12/2026 : touches de mode (INC/CONT, x1, x10, x100, MPG, lent/rapide) :
+    // état des voyants 0,4 s plus tard, pour voir si le PLC les a pris
+    static const QVector<int> modes = {26, 27, 28, 29, 30, 38};
+    if (appui && modes.contains(code))
+        QTimer::singleShot(400, this, [this, code] {
+            if (actif()) note(QString("   -> apres %1 : voyants %2").arg(nomEvenementVcp(code), etatVoyants()));
+        });
 }
 
 // ── Voyants VCP lus dans les sorties PLC (mêmes numéros que MainWindow) ──
