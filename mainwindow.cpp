@@ -330,7 +330,8 @@ MainWindow::MainWindow(QWidget *parent)
         for (HoteDisposition *h : { static_cast<HoteDisposition *>(m_pageManuel), static_cast<HoteDisposition *>(m_pageMdi),
                                     static_cast<HoteDisposition *>(m_executionPage) })
             if (h && h->grille()) if (QWidget *w = h->grille()->element(id)) return w;
-        return nullptr;
+        // pas posé sur nos pages (remplacé par Mon VCP) : le bouton existe quand même
+        return m_pupitre.value(id, nullptr);
     };
     // taille de nos boutons quand ils sont affichés : aperçus de Mon VCP justes
     QTimer::singleShot(0, this, [] {

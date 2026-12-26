@@ -9,6 +9,7 @@
 //  pages qui ont le bloc se mettent à jour.
 // ═══════════════════════════════════════════════════════════════
 #include <QWidget>
+#include <QPointer>
 #include <QList>
 #include <QRectF>
 #include <QEvent>
@@ -78,7 +79,11 @@ protected:
     void mousePressEvent(QMouseEvent *e) override;
     void mouseReleaseEvent(QMouseEvent *e) override;
 private:
-    void transmettre(QEvent::Type t);
+    void transmettre(QEvent::Type t, const QPointF &rel);
+    QPointer<QWidget> m_cible;          // vrai bouton qui a reçu l'appui (le relâché va au même)
+    QPointF m_ptCible;
+    QPointer<QWidget> m_source;         // redimensionné pour l'appui : remis à sa taille après
+    QSize m_tailleAvant;
     void rafraichir();                  // image du vrai bouton (une fois par seconde, pas à chaque dessin)
     QString m_id, m_nom;
     bool m_actif;

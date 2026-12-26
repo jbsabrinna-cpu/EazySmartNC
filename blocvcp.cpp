@@ -15,6 +15,7 @@
 #include <QSettings>
 #include <algorithm>
 #include <QElapsedTimer>
+#include <QLayout>
 #include <QDebug>
 
 int BlocVcpElt::s_version = 1;
@@ -178,28 +179,61 @@ void ProxyFixe::paintEvent(QPaintEvent *)
     p.drawText(rect().adjusted(3, 3, -3, -3), Qt::AlignCenter | Qt::TextWordWrap, m_nom);
 }
 
-void ProxyFixe::transmettre(QEvent::Type t)
+void ProxyFixe::transmettre(QEvent::Type t, const QPointF &rel)
 {
     if (!m_actif || !BlocVcpElt::sourceFixe) return;
-    QWidget *s = BlocVcpElt::sourceFixe(m_id);
-    if (!s || !s->isEnabled()) return;
-    // le vrai bouton peut être caché (pupitre sur une autre page) : on lui
-    // envoie l'appui au centre, comme un clic de souris
-    const QPointF c(s->width() / 2.0, s->height() / 2.0);
-    QMouseEvent ev(t, c, s->mapToGlobal(c), Qt::LeftButton,
+    if (t == QEvent::MouseButtonPress) {
+        QWidget *s = BlocVcpElt::sourceFixe(m_id);
+        if (!s || !s->isEnabled()) return;
+        // 26/12/2026 : le vrai bouton est souvent caché, et rangé dans un conteneur
+        // (avant, l'appui allait au conteneur : x1/x10/x100 et lièvre/tortue ne
+        // réagissaient pas). Caché, on lui donne la forme de l'aperçu, on cherche
+        // l'enfant sous le point cliqué (même endroit relatif : tortue ou lièvre,
+        // INC ou CONT) et c'est lui qui reçoit l'appui puis le relâché.
+        if (!s->isVisible() && height() > 0) {
+            const int hb = qBound(36, BlocVcpElt::tailleNaturelle(s).height(), 90);
+            const QSize base(qMax(20, qRound(hb * double(width()) / height())), hb);
+            if (s->size() != base) {
+                m_source = s; m_tailleAvant = s->size();
+                s->resize(base);
+                if (s->layout()) s->layout()->activate();
+            }
+        }
+        QPointF p(rel.x() * s->width(), rel.y() * s->height());
+        QWidget *c = s;
+        for (QWidget *e = s->childAt(p.toPoint()); e; e = c->childAt(p.toPoint())) {
+            p = e->mapFrom(c, p);
+            c = e;
+            if (qobject_cast<QAbstractButton *>(c)) break;
+        }
+        if (!c->isEnabled()) return;
+        m_cible = c;
+        m_ptCible = p;
+    }
+    if (!m_cible) return;
+    QMouseEvent ev(t, m_ptCible, m_cible->mapToGlobal(m_ptCible), Qt::LeftButton,
                    t == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton, Qt::NoModifier);
-    QApplication::sendEvent(s, &ev);
+    QApplication::sendEvent(m_cible, &ev);
+    if (t == QEvent::MouseButtonRelease) {
+        m_cible = nullptr;
+        if (m_source && !m_source->isVisible()) {
+            m_source->resize(m_tailleAvant);
+            if (m_source->layout()) m_source->layout()->activate();
+        }
+        m_source = nullptr;
+    }
     QTimer::singleShot(80, this, [this]{ rafraichir(); });
 }
 
 void ProxyFixe::mousePressEvent(QMouseEvent *e)
 {
-    if (e->button() == Qt::LeftButton) transmettre(QEvent::MouseButtonPress);
+    if (e->button() == Qt::LeftButton && width() > 0 && height() > 0)
+        transmettre(QEvent::MouseButtonPress, QPointF(e->position().x() / width(), e->position().y() / height()));
 }
 
 void ProxyFixe::mouseReleaseEvent(QMouseEvent *e)
 {
-    if (e->button() == Qt::LeftButton) transmettre(QEvent::MouseButtonRelease);
+    if (e->button() == Qt::LeftButton) transmettre(QEvent::MouseButtonRelease, QPointF());
 }
 
 // ── Bloc Mon VCP ────────────────────────────────────────────────
