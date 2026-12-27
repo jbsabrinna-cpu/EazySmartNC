@@ -89,7 +89,11 @@ bool PlcInstall::aProposer()
     QSettings s = reglages();
     if (s.value(CLE_PLUS, false).toBool() || s.value(CLE_PROPOSE, false).toBool()) return false;
     if (!cnc12Present() || dossierPlc().isEmpty()) return false;
-    if (plcEazyInstalle()) {               // déjà là (installé à la main) : rien à demander
+    if (plcEazyInstalle()) {               // déjà là (installé à la main, ou repris d'un
+        // report CNC12) : rien à demander, mais ses fonctions sont allumées comme
+        // après une installation par la fenêtre (27/12/2026 : sinon le jog par le
+        // PLC restait éteint et la manivelle à x100 bloquait la tortue sur lièvre)
+        MpgTourne::setReglageAuto(true);
         s.setValue(CLE_PROPOSE, true);
         return false;
     }
