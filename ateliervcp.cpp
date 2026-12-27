@@ -56,7 +56,7 @@ AtelierVcp::AtelierVcp(QWidget *parent, const QString &cle) : QDialog(parent, Qt
     m_info = new QLabel(this);
     m_info->setObjectName("infoAt");
     h->addWidget(m_info, 1);
-    auto *bImp = new QPushButton(QString::fromUtf8("Repartir du VCP de CNC12"), this);
+    auto *bImp = m_bImp = new QPushButton(QString::fromUtf8("Repartir du VCP de CNC12"), this);
     bImp->setObjectName("barre");
     bImp->setToolTip(QString::fromUtf8("Remplace ce VCP par le VCP complet de CNC12 (peau active)"));
     auto *bInj = new QPushButton(QString::fromUtf8("Poser dans la page…"), this);
@@ -169,7 +169,13 @@ void AtelierVcp::majTitre()
     m_info->setText(noms.isEmpty()
         ? QString::fromUtf8("Pas encore posé sur une page. Modifie les boutons, Enregistrer, puis « Poser dans la page… »")
         : QString::fromUtf8("Posé sur : %1. Enregistrer met ces pages à jour.").arg(noms.join(", ")));
-    if (m_bSupprimer) m_bSupprimer->setEnabled(m_cle != QLatin1String("monvcp"));
+    const bool origine = Disposition::estVcpOrigine(m_cle);
+    if (m_bSupprimer) m_bSupprimer->setEnabled(m_cle != QLatin1String("monvcp") && !origine);
+    if (m_bRenommer) m_bRenommer->setEnabled(!origine);
+    if (m_bImp) m_bImp->setVisible(!origine);
+    if (origine)
+        m_info->setText(QString::fromUtf8("Le VCP de CNC12 tel qu'il est (lecture seule). « Dupliquer » pour en faire un VCP à modifier")
+                        + (noms.isEmpty() ? QString() : QString::fromUtf8(" — posé sur : %1").arg(noms.join(", "))));
 }
 
 // vignettes de la bibliothèque : dessinées une par une (chacune prend un instant)
@@ -409,6 +415,7 @@ void AtelierVcp::appliquerDisposition(const QVector<PlacementElt> &p)
 void AtelierVcp::ouvrirEdition()
 {
     if (m_edition) return;
+    if (Disposition::estVcpOrigine(m_cle)) return;      // VCP d'origine : lecture seule
     m_edition = new EditionPage(this);
     connect(m_edition, &EditionPage::termine, this, [this](bool enregistre) {
         m_edition->hide();

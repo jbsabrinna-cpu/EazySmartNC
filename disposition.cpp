@@ -194,6 +194,7 @@ QVector<PlacementElt> Disposition::defaut(const QString &page)
     if (page == "manuel") return defautManuelMdi(false);
     if (page == "mdi") return defautManuelMdi(true);
     if (page == "monvcp") return vcpCnc12Complet(QRect(0, 0, COLS, ROWS));
+    if (estVcpOrigine(page)) return vcpCnc12Complet(QRect(0, 0, COLS, ROWS));   // VCP d'origine de CNC12
     if (page.startsWith("monvcp@")) return charger("monvcp");          // copie du VCP commun
     auto p = [](const char *id, int x, int y, int w, int h, const char *opt = "") {
         PlacementElt e; e.id = QString::fromLatin1(id); e.x = x; e.y = y; e.w = w; e.h = h;
@@ -368,6 +369,7 @@ QString Disposition::nomVcpBiblio(const QString &cle)
     const QString n = lireTout().value("_noms_vcp").toObject().value(cle).toString();
     if (!n.isEmpty()) return n;
     if (cle == QLatin1String("monvcp")) return QString::fromUtf8("Mon VCP");
+    if (estVcpOrigine(cle)) return QString::fromUtf8("VCP d'origine CNC12");
     const QString s = cle.mid(7);
     if (s == "manuel" || s == "execution" || s == "mdi") return QString::fromUtf8("VCP ") + nomPage(s);
     return QString::fromUtf8("VCP ") + s;
@@ -378,10 +380,12 @@ QStringList Disposition::bibliothequeVcp()
     const QJsonObject tout = lireTout();
     QStringList l;
     for (auto it = tout.begin(); it != tout.end(); ++it)
-        if (it.key().startsWith("monvcp@") && existe(it.key())) l << it.key();
+        if (it.key().startsWith("monvcp@") && !estVcpOrigine(it.key()) && existe(it.key())) l << it.key();
     std::sort(l.begin(), l.end(), [](const QString &a, const QString &b) {
         return nomVcpBiblio(a).localeAwareCompare(nomVcpBiblio(b)) < 0; });
     l.prepend(QStringLiteral("monvcp"));
+    // le VCP d'origine de CNC12 en dernier, s'il y a une peau VCP sur ce PC
+    if (!vcpCnc12Complet(QRect(0, 0, COLS, ROWS)).isEmpty()) l << QStringLiteral("monvcp@cnc12");
     return l;
 }
 
@@ -398,7 +402,7 @@ QString Disposition::nouvelleCleVcp()
 {
     const QJsonObject tout = lireTout();
     for (int n = 1;; ++n) {
-        const QString c = QString("monvcp@v%1").arg(n);
+        const QString c = QString("monvcp@v%1").arg(n);   // jamais « monvcp@cnc12 »
         if (!tout.contains(c)) return c;
     }
 }

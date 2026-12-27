@@ -67,6 +67,7 @@ private:
     void supprimerVcp();
     QListWidget *m_vignettes = nullptr;
     QLabel *m_titre = nullptr;
+    QPushButton *m_bImp = nullptr;
     QPushButton *m_bDupliquer = nullptr, *m_bRenommer = nullptr, *m_bSupprimer = nullptr;
     QString m_cle;
     QWidget *m_corps = nullptr;

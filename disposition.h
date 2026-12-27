@@ -94,6 +94,8 @@ QStringList bibliothequeVcp();                       // « monvcp » d'abord, pu
 QString nomVcpBiblio(const QString &cle);            // nom affiché sous la vignette
 void renommerVcp(const QString &cle, const QString &nom);
 QString nouvelleCleVcp();                            // « monvcp@v1 », « monvcp@v2 »… libre
+// VCP d'origine de CNC12 (peau active), en lecture seule : toujours à jour de CNC12
+inline bool estVcpOrigine(const QString &cle) { return cle == QLatin1String("monvcp@cnc12"); }
 inline bool estBlocVcp(const QString &id) { return id == QLatin1String("monvcp") || id.startsWith(QLatin1String("monvcp:")); }
 inline QString cleBloc(const QString &id) { return id.startsWith(QLatin1String("monvcp:")) ? id.mid(7) : QStringLiteral("monvcp"); }
 inline QString idBloc(const QString &cle) { return cle == QLatin1String("monvcp") ? cle : QStringLiteral("monvcp:") + cle; }
