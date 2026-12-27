@@ -274,6 +274,16 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
         N = i;
     }
     if (N < 0) {
+        // 27/12/2026 : avec la compensation de rayon (fraisage de trou, contours
+        // G41 / G42), l'outil est décalé du rayon par rapport au trajet écrit :
+        // sa position ne tombe sur aucune ligne. Le dire clairement.
+        for (int i = haut; i >= std::max(bas, a.ligneCnc - 1 - 20); --i)
+            if (avant[i + 1].comp != 40 || avant[i].comp != 40) {
+                res.erreur = "Reprise impossible : compensation de rayon (G41 / G42) active à la ligne "
+                             + std::to_string(a.ligneCnc) + " (fraisage de trou, contour…). L'outil est décalé du rayon, "
+                             "son point d'arrêt ne peut pas être retrouvé. Utilise « Exécuter à partir du bloc ».";
+                return res;
+            }
         res.erreur = "Impossible de retrouver la ligne interrompue (position d'arrêt et reste à parcourir "
                      "ne correspondent à aucun déplacement autour de la ligne " + std::to_string(a.ligneCnc) + ").";
         return res;
