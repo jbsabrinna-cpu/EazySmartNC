@@ -70,7 +70,8 @@ bool pupitreEazy(const QString &page, QVector<PlacementElt> &p, QString *raison 
 QVector<PlacementElt> vcpCnc12Complet(const QRect &zone, QString *raison = nullptr, int *nbBoutons = nullptr);
 int ajouterBloc(QVector<PlacementElt> &p, const QVector<PlacementElt> &bloc, const QString &page = QString());
 QString questionMonVcp(const QString &page, const QVector<PlacementElt> &p);
-bool injecterMonVcp(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr);
+bool injecterMonVcp(const QString &page, QVector<PlacementElt> &p, QString *raison = nullptr,
+                    const QString &cle = QStringLiteral("monvcp"));
 inline const QVector<DefElement> &elementsExecution() { return elements("execution"); }
 inline QVector<PlacementElt> defautExecution() { return defaut("execution"); }
 
@@ -86,6 +87,17 @@ bool existe(const QString &page);                    // enregistrée dans dispos
 QString cleVcp(const QString &page);                 // « monvcp@page » si la page a son VCP, sinon « monvcp »
 void supprimer(const QString &page);                 // retire une disposition du fichier
 QRectF boiteVcp(const QString &cle);                 // boîte occupée par les éléments du VCP (cases)
+// 27/12/2026 : bibliothèque de VCP (atelier, vignettes à gauche). Clés « monvcp »
+// (Mon VCP) et « monvcp@… » ; sur une page, le bloc « monvcp » montre Mon VCP et
+// « monvcp:<clé> » un VCP de la bibliothèque (plusieurs par page possibles)
+QStringList bibliothequeVcp();                       // « monvcp » d'abord, puis les autres (par nom)
+QString nomVcpBiblio(const QString &cle);            // nom affiché sous la vignette
+void renommerVcp(const QString &cle, const QString &nom);
+QString nouvelleCleVcp();                            // « monvcp@v1 », « monvcp@v2 »… libre
+inline bool estBlocVcp(const QString &id) { return id == QLatin1String("monvcp") || id.startsWith(QLatin1String("monvcp:")); }
+inline QString cleBloc(const QString &id) { return id.startsWith(QLatin1String("monvcp:")) ? id.mid(7) : QStringLiteral("monvcp"); }
+inline QString idBloc(const QString &cle) { return cle == QLatin1String("monvcp") ? cle : QStringLiteral("monvcp:") + cle; }
+QStringList pagesAvecVcp(const QString &cle);        // pages (execution, manuel, mdi) où ce VCP est posé
 QString base(const QString &id);                    // « etiquette:3 » -> « etiquette »
 QString nouvelId(const QString &base, const QVector<PlacementElt> &p);   // prochain « base:n » libre
 QString nomVcp(const QString &id);                  // « vcp:park » -> « park »

@@ -228,9 +228,9 @@ void CalqueEdition::mouseMoveEvent(QMouseEvent *e)
         // 27/12/2026 : bloc Mon VCP : il garde les proportions du VCP. Le cadre
         // d'édition suit la forme du VCP (avant, des marges vides apparaissaient
         // autour quand on l'étirait dans un seul sens).
-        if (n.id == "monvcp") {
+        if (Disposition::estBlocVcp(n.id)) {
             static QString cleVue; static QRectF boite;
-            const QString cle = Disposition::cleVcp(m_ed->nomPage());
+            const QString cle = Disposition::cleBloc(n.id);
             if (cle != cleVue || boite.isNull()) { cleVue = cle; boite = Disposition::boiteVcp(cle); }
             const QSizeF tc = m_grille->tailleCase();
             if (!boite.isEmpty() && tc.width() > 0 && tc.height() > 0) {
@@ -597,15 +597,16 @@ EditionPage::EditionPage(HoteDisposition *hote) : QFrame(hote->hoteWidget()), m_
     });
     v->addWidget(m_bDefaut);
     // 27/12/2026 : bloc Mon VCP : ses boutons se règlent pour cette page seule
-    m_bVcpPage = new QPushButton(QString::fromUtf8("🔓 Déverrouiller : VCP de cette page…"), this);
+    m_bVcpPage = new QPushButton(QString::fromUtf8("🔓 Modifier ce VCP dans l'atelier…"), this);
     m_bVcpPage->setFocusPolicy(Qt::NoFocus);
-    m_bVcpPage->setToolTip(QString::fromUtf8("Enregistre la page puis ouvre l'atelier sur un VCP propre à cette page "
-                                             "(déplacer, étirer, ajouter des boutons). Les autres pages ne changent pas."));
+    m_bVcpPage->setToolTip(QString::fromUtf8("Enregistre la page puis ouvre l'atelier sur ce VCP (déplacer, étirer, "
+                                             "ajouter des boutons). Pour une variante propre à cette page : « Dupliquer » dans l'atelier."));
     m_bVcpPage->hide();
     connect(m_bVcpPage, &QPushButton::clicked, this, [this] {
-        const QString page = m_hote->nomPageDisposition();
+        if (m_sel < 0 || m_sel >= m_p.size()) return;
+        const QString cle = Disposition::cleBloc(m_p[m_sel].id);
         finir(true);                                     // le cadre du bloc reste où il est
-        if (ouvrirVcpPage) QTimer::singleShot(0, [page] { ouvrirVcpPage(page); });
+        if (ouvrirVcpPage) QTimer::singleShot(0, [cle] { ouvrirVcpPage(cle); });
     });
     v->addWidget(m_bVcpPage);
     m_lblAlerte = new QLabel(this);
@@ -772,6 +773,7 @@ void EditionPage::remplirPalette()
     entete(QString::fromUtf8("EazySmartNC"));
     for (const DefElement &d : Disposition::elements(m_hote->nomPageDisposition())) {
         if (!filtre.isEmpty() && !d.nom.contains(filtre, Qt::CaseInsensitive)) continue;
+        if (d.id == "monvcp") continue;                   // 27/12/2026 : rubrique « Mes VCP » plus bas
         const bool pose = !d.multiple && poses.contains(d.id);
         auto *it = new QListWidgetItem(d.nom + (pose ? QString::fromUtf8("  ✓") : QString()), m_palette);
         it->setData(Qt::UserRole, d.id);
@@ -809,6 +811,22 @@ void EditionPage::remplirPalette()
             m_tIcones->start();
         }
         if (pose) { it->setFlags(Qt::ItemIsEnabled); it->setForeground(QColor("#6C7D8D")); }
+    }
+    // 27/12/2026 : les VCP de la bibliothèque (atelier), avec leur vignette ; on en pose
+    // autant qu'on veut, où on veut
+    if (!Disposition::estPageVcp(m_hote->nomPageDisposition())) {
+        entete(QString::fromUtf8("Mes VCP (atelier)"));
+        for (const QString &cle : Disposition::bibliothequeVcp()) {
+            const QString nom = Disposition::nomVcpBiblio(cle);
+            if (!filtre.isEmpty() && !nom.contains(filtre, Qt::CaseInsensitive)) continue;
+            const QString id = Disposition::idBloc(cle);
+            const bool pose = poses.contains(id);
+            auto *it = new QListWidgetItem(nom + (pose ? QString::fromUtf8("  ✓") : QString()), m_palette);
+            it->setData(Qt::UserRole, id);
+            const QPixmap px = BlocVcpElt::vignette(cle, QSize(72, 44));
+            if (!px.isNull()) it->setIcon(QIcon(px));
+            if (pose) { it->setFlags(Qt::ItemIsEnabled); it->setForeground(QColor("#6C7D8D")); }
+        }
     }
     const QVector<BoutonVcpDef> &vcp = CatalogueVcp::instance().boutons();
     entete(QString::fromUtf8("Boutons Centroid (%1)").arg(vcp.size()));
@@ -852,6 +870,15 @@ void EditionPage::ajouterId(const QString &idListe, const QPoint &caseVoulue)
     n.w = Disposition::estVcp(id) ? 5 : qMax(d->minW * 2, 4);
     n.h = Disposition::estVcp(id) ? 5 : qMax(d->minH * 2, 2);
     m_hote->tailleAjout(id, n.w, n.h);              // Mon VCP : la forme du vrai bouton
+    if (Disposition::estBlocVcp(id)) {              // bloc VCP : ses proportions, 2/3 de la hauteur
+        const QRectF b = Disposition::boiteVcp(Disposition::cleBloc(id));
+        const QSizeF tc = m_hote->grille()->tailleCase();
+        if (!b.isEmpty() && tc.width() > 0 && tc.height() > 0) {
+            const double R = (b.width() * BlocVcpElt::RAPPORT_TOILE / Disposition::COLS) / (b.height() / double(Disposition::ROWS));
+            n.h = Disposition::ROWS * 2 / 3;
+            n.w = qBound(4, qRound(n.h * tc.height() * R / tc.width()), Disposition::COLS);
+        }
+    }
     // glissé sur la page : centré là où on l'a lâché ; sinon première place libre
     bool trouve = false;
     using namespace Disposition;
@@ -942,7 +969,7 @@ void EditionPage::majProprietes()
     const bool texte = b == "etiquette" || (exec && typesTexte().contains(b));
     const bool police = texte || dro || (exec && b.startsWith("btn_"));
     const bool vcp = ok && Disposition::estVcp(m_p[m_sel].id);
-    m_bVcpPage->setVisible(ok && m_p[m_sel].id == "monvcp" && !Disposition::estPageVcp(m_hote->nomPageDisposition()));
+    m_bVcpPage->setVisible(ok && Disposition::estBlocVcp(m_p[m_sel].id) && !Disposition::estPageVcp(m_hote->nomPageDisposition()));
     m_lTexte->setVisible(b == "etiquette"); m_texte->setVisible(b == "etiquette");
     m_lMode->setVisible(dro);  m_mode->setVisible(dro);
     m_lStyle->setVisible(dro); m_style->setVisible(dro);

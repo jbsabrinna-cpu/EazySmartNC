@@ -44,6 +44,37 @@ QHash<QString, QPixmap> &BlocVcpElt::cacheListe()
     return c;
 }
 
+QPixmap BlocVcpElt::vignette(const QString &cle, const QSize &maxi)
+{
+    // empreinte = contenu enregistré du VCP : la vignette n'est refaite que s'il a changé
+    QString emp;
+    const QVector<PlacementElt> p = Disposition::charger(cle);
+    for (const PlacementElt &e : p) emp += QString("%1,%2,%3,%4,%5,%6;").arg(e.id).arg(e.x).arg(e.y).arg(e.w).arg(e.h).arg(e.options);
+    emp += QString::number(Theme::sombre());
+    static QHash<QString, QPair<QString, QPixmap>> cache;
+    const QString k = cle + QString("|%1x%2").arg(maxi.width()).arg(maxi.height());
+    auto it = cache.find(k);
+    if (it != cache.end() && it->first == emp) return it->second;
+    QRectF b;
+    for (const PlacementElt &e : p) { const QRectF r(e.x, e.y, e.w, e.h); b = b.isNull() ? r : b.united(r); }
+    if (b.isEmpty()) return QPixmap();
+    const double rapport = (b.width() * RAPPORT_TOILE / Disposition::COLS) / (b.height() / double(Disposition::ROWS));
+    const int H = 640, W = qMax(20, qRound(H * rapport));
+    BlocVcpElt bloc(cle);
+    bloc.setAttribute(Qt::WA_DontShowOnScreen);
+    bloc.resize(W, H);
+    bloc.show();
+    bloc.placer();
+    for (QWidget *w : bloc.findChildren<QWidget *>()) if (auto *pf = dynamic_cast<ProxyFixe *>(w)) pf->rafraichir();
+    QPixmap grand(W, H);
+    grand.fill(QColor("#0F1418"));
+    bloc.render(&grand, QPoint(), QRegion(), QWidget::DrawChildren);
+    bloc.hide();
+    const QPixmap px = grand.scaled(maxi, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    cache.insert(k, qMakePair(emp, px));
+    return px;
+}
+
 QString BlocVcpElt::empreinte(QWidget *s)
 {
     QString e = QString::number(s->isEnabled()) + s->styleSheet();

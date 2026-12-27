@@ -106,7 +106,7 @@ static QVector<DefElement> &tousElements()
         DefElement mo = d("mot", "Valeur PLC (réglage d'avance %)", 2, 1, false, "mot=31;pct=1", "");
         mo.multiple = true; mo.superpose = true;
         // le bloc Mon VCP (réglé dans l'atelier de Configuration) : un seul élément
-        DefElement mv = d("monvcp", "Mon VCP (bloc entier)", 20, 44, false, "", "");
+        DefElement mv = d("monvcp", "Mon VCP (bloc entier)", 4, 6, false, "", "");
         l << et << ca << im << mo << mv;
         // l'alerte se pose sur la liste ; on pose librement des boutons sur la vue 3D
         for (DefElement &x : l) if (x.id == "alerte" || x.id == "vue3d") x.superpose = true;
@@ -144,8 +144,7 @@ QString Disposition::nomPage(const QString &page)
 {
     if (page == "manuel") return QString::fromUtf8("Mode manuel");
     if (page == "mdi") return QString::fromUtf8("MDI");
-    if (page == "monvcp") return QString::fromUtf8("Mon VCP");
-    if (page.startsWith("monvcp@")) return QString::fromUtf8("VCP de la page ") + nomPage(page.mid(7));
+    if (estPageVcp(page)) return nomVcpBiblio(page);
     return QString::fromUtf8("Exécution");
 }
 
@@ -349,8 +348,71 @@ void Disposition::supprimer(const QString &page)
     QJsonObject tout = lireTout();
     if (!tout.contains(page)) return;
     tout.remove(page);
+    QJsonObject noms = tout.value("_noms_vcp").toObject();
+    if (noms.contains(page)) { noms.remove(page); tout.insert("_noms_vcp", noms); }
     QFile f(fichier());
     if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(QJsonDocument(tout).toJson());
+}
+
+static bool ecrireTout(const QJsonObject &tout)
+{
+    QDir().mkpath(QFileInfo(Disposition::fichier()).absolutePath());
+    QFile f(Disposition::fichier());
+    if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+    f.write(QJsonDocument(tout).toJson(QJsonDocument::Indented));
+    return true;
+}
+
+QString Disposition::nomVcpBiblio(const QString &cle)
+{
+    const QString n = lireTout().value("_noms_vcp").toObject().value(cle).toString();
+    if (!n.isEmpty()) return n;
+    if (cle == QLatin1String("monvcp")) return QString::fromUtf8("Mon VCP");
+    const QString s = cle.mid(7);
+    if (s == "manuel" || s == "execution" || s == "mdi") return QString::fromUtf8("VCP ") + nomPage(s);
+    return QString::fromUtf8("VCP ") + s;
+}
+
+QStringList Disposition::bibliothequeVcp()
+{
+    const QJsonObject tout = lireTout();
+    QStringList l;
+    for (auto it = tout.begin(); it != tout.end(); ++it)
+        if (it.key().startsWith("monvcp@") && existe(it.key())) l << it.key();
+    std::sort(l.begin(), l.end(), [](const QString &a, const QString &b) {
+        return nomVcpBiblio(a).localeAwareCompare(nomVcpBiblio(b)) < 0; });
+    l.prepend(QStringLiteral("monvcp"));
+    return l;
+}
+
+void Disposition::renommerVcp(const QString &cle, const QString &nom)
+{
+    QJsonObject tout = lireTout();
+    QJsonObject noms = tout.value("_noms_vcp").toObject();
+    noms.insert(cle, nom.trimmed());
+    tout.insert("_noms_vcp", noms);
+    ecrireTout(tout);
+}
+
+QString Disposition::nouvelleCleVcp()
+{
+    const QJsonObject tout = lireTout();
+    for (int n = 1;; ++n) {
+        const QString c = QString("monvcp@v%1").arg(n);
+        if (!tout.contains(c)) return c;
+    }
+}
+
+QStringList Disposition::pagesAvecVcp(const QString &cle)
+{
+    QStringList r;
+    for (const char *pg : {"manuel", "execution", "mdi"}) {
+        const QString page = QString::fromLatin1(pg);
+        if (!existe(page)) continue;
+        for (const PlacementElt &e : charger(page))
+            if (estBlocVcp(e.id) && cleBloc(e.id) == cle) { r << page; break; }
+    }
+    return r;
 }
 
 QRectF Disposition::boiteVcp(const QString &cle)
@@ -380,6 +442,9 @@ QVector<PlacementElt> Disposition::charger(const QString &page, bool *verrou)
         p.w = qBound(1, e.value("w").toInt(1), COLS - p.x);
         p.h = qBound(1, e.value("h").toInt(1), ROWS - p.y);
         p.options = e.value("options").toString();
+        // 27/12/2026 : ancien bloc « monvcp » d'une page qui avait son VCP propre
+        // (« monvcp@page ») : c'est maintenant un VCP de la bibliothèque
+        if (p.id == "monvcp" && !estPageVcp(page) && existe("monvcp@" + page)) p.id = "monvcp:monvcp@" + page;
         for (int m = 0; m < 2; ++m) {
             const QString suf = m ? "_sombre" : "";
             p.cadre[m] = e.value("cadre" + suf).toString();
@@ -423,9 +488,9 @@ bool Disposition::obligatoireRempli(const QVector<PlacementElt> &p, const DefEle
         // 26/12/2026 : le bloc « Mon VCP » posé sur la page compte aussi : s'il
         // contient le Feed Hold / Cycle Cancel de CNC12 (ou les nôtres), nos
         // boutons obligatoires ne sont plus ajoutés de force par-dessus
-        if (e.id == "monvcp" && profondeur == 0) {
+        if (estBlocVcp(e.id) && profondeur == 0) {
             ++profondeur;
-            const QVector<PlacementElt> bloc = charger(page.isEmpty() ? QStringLiteral("monvcp") : cleVcp(page));
+            const QVector<PlacementElt> bloc = charger(cleBloc(e.id));
             --profondeur;
             for (const PlacementElt &b : bloc)
                 if (b.id == d.id || (!eq.isEmpty() && b.id == eq)) return true;
@@ -651,21 +716,22 @@ QString Disposition::questionMonVcp(const QString &page, const QVector<Placement
                                     .replace(QString::fromUtf8("le VCP complet de CNC12"), QString::fromUtf8("Mon VCP"));
 }
 
-bool Disposition::injecterMonVcp(const QString &page, QVector<PlacementElt> &p, QString *raison)
+bool Disposition::injecterMonVcp(const QString &page, QVector<PlacementElt> &p, QString *raison, const QString &cle)
 {
     // 26/12/2026 : Mon VCP est posé en un seul bloc (proportions gardées) à la
     // place du pupitre ; l'utilisateur le place ensuite sur la page
-    const QVector<PlacementElt> mon = charger("monvcp");
-    if (mon.isEmpty()) { if (raison) *raison = QString::fromUtf8("Mon VCP est vide."); return false; }
-    p.erase(std::remove_if(p.begin(), p.end(), [](const PlacementElt &e) { return e.id == "monvcp"; }), p.end());
+    const QVector<PlacementElt> mon = charger(cle);
+    if (mon.isEmpty()) { if (raison) *raison = QString::fromUtf8("%1 est vide.").arg(nomVcpBiblio(cle)); return false; }
+    const QString id = idBloc(cle);
+    p.erase(std::remove_if(p.begin(), p.end(), [&](const PlacementElt &e) { return e.id == id; }), p.end());
     QRect z = zoneRemplacement(page, p, nullptr);
     if (z.isNull()) z = QRect(COLS - 24, 2, 22, ROWS - 4);   // pas de pupitre : à droite
     PlacementElt b;
-    b.id = "monvcp";
+    b.id = id;
     b.x = z.x(); b.y = z.y(); b.w = z.width(); b.h = z.height();
     p << b;
-    if (raison) *raison = QString::fromUtf8("Mon VCP posé sur la page %1 — place-le et donne-lui sa taille, puis Enregistrer.")
-                              .arg(nomPage(page));
+    if (raison) *raison = QString::fromUtf8("%1 posé sur la page %2 — place-le et donne-lui sa taille, puis Enregistrer.")
+                              .arg(nomVcpBiblio(cle), nomPage(page));
     return true;
 }
 

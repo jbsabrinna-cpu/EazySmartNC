@@ -17,6 +17,8 @@
 
 class EditionPage;
 class QLabel;
+class QListWidget;
+class QPushButton;
 
 class AtelierVcp : public QDialog, public HoteDisposition
 {
@@ -53,9 +55,20 @@ private:
     void importerCnc12();
     void injecter(const QString &page);
     void changerVcp(const QString &cle);
-    void copierVers(const QString &cle);
+    // 27/12/2026 : bibliothèque de VCP (vignettes à gauche)
+    void majTitre();
+    void remplirVignettes();
+    void selectionner(const QString &cle);
+    bool abandonnerModifs();
+    void creerVcp(const QVector<PlacementElt> &p, const QString &nomPropose);
+    void nouveauVcp();
+    void dupliquerVcp();
+    void renommerVcp();
+    void supprimerVcp();
+    QListWidget *m_vignettes = nullptr;
+    QLabel *m_titre = nullptr;
+    QPushButton *m_bDupliquer = nullptr, *m_bRenommer = nullptr, *m_bSupprimer = nullptr;
     QString m_cle;
-    bool parPage() const { return m_cle != QLatin1String("monvcp"); }
     QWidget *m_corps = nullptr;
     QWidget *m_toile = nullptr;            // fond sombre autour de la grille
     GrilleElements *m_grille = nullptr;

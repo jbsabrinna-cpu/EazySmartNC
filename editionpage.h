@@ -129,7 +129,7 @@ private:
     QPushButton *m_bDefaut = nullptr, *m_bCote = nullptr, *m_bVcpPage = nullptr;
 public:
     // 27/12/2026 : ouvrir l'atelier sur le VCP propre à une page (posé par la fenêtre principale)
-    static std::function<void(const QString &page)> ouvrirVcpPage;
+    static std::function<void(const QString &cle)> ouvrirVcpPage;   // atelier sur ce VCP
     QString nomPage() const;
 private:
     QComboBox *m_modeCoul = nullptr;

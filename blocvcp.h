@@ -51,6 +51,8 @@ public:
     // redessine l'aperçu que quand elle change (un dessin coûte jusqu'à 0,5 s)
     static QString empreinte(QWidget *source);
     static QHash<QString, QPixmap> &cacheListe();       // dessins de la liste (toute la session)
+    // 27/12/2026 : vignette d'un VCP de la bibliothèque (gardée tant qu'il ne change pas)
+    static QPixmap vignette(const QString &cle, const QSize &maxi);
 
 signals:
     void evenement(int code, bool appui, bool jogAxe);
@@ -77,6 +79,7 @@ class ProxyFixe : public QWidget
 {
 public:
     ProxyFixe(const QString &id, const QString &nom, bool actif, QWidget *parent = nullptr);
+    void rafraichir();                  // image du vrai bouton (une fois par seconde, pas à chaque dessin)
 protected:
     void paintEvent(QPaintEvent *) override;
     void mousePressEvent(QMouseEvent *e) override;
@@ -87,7 +90,6 @@ private:
     QPointF m_ptCible;
     QPointer<QWidget> m_source;         // redimensionné pour l'appui : remis à sa taille après
     QSize m_tailleAvant;
-    void rafraichir();                  // image du vrai bouton (une fois par seconde, pas à chaque dessin)
     QString m_id, m_nom;
     bool m_actif;
     QPixmap m_image;

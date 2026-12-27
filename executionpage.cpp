@@ -892,8 +892,8 @@ void ExecutionPage::rechargerDisposition()
 QWidget *ExecutionPage::creerElement(const QString &id)
 {
     if (QWidget *c = creerElementCommun(id)) return c;      // étiquette, cadre, image, valeur PLC
-    if (id == "monvcp") {                                     // bloc Mon VCP : ses boutons Centroid comme les autres
-        auto *bl = new BlocVcpElt(Disposition::cleVcp("execution"));
+    if (Disposition::estBlocVcp(id)) {                        // bloc VCP : ses boutons Centroid comme les autres
+        auto *bl = new BlocVcpElt(Disposition::cleBloc(id));
         connect(bl, &BlocVcpElt::evenement, this, &ExecutionPage::boutonVcp);
         connect(bl, &BlocVcpElt::macro, this, &ExecutionPage::macroVcp);
         bl->setUsinageEnCours(m_enCours);
@@ -919,8 +919,8 @@ void ExecutionPage::appliquerDisposition(const QVector<PlacementElt> &p)
 {
     QSet<QString> voulus;
     for (const PlacementElt &e : p) voulus.insert(e.id);
-    if (auto *bl = qobject_cast<BlocVcpElt *>(m_grille->element("monvcp")); bl && bl->perime())
-        voulus.remove("monvcp");                              // Mon VCP réenregistré : le bloc est refait
+    for (const QString &id : m_grille->ids())                // un VCP réenregistré : ses blocs sont refaits
+        if (auto *bl = qobject_cast<BlocVcpElt *>(m_grille->element(id)); bl && bl->perime()) voulus.remove(id);
     for (const QString &id : m_dynamiques) {
         if (voulus.contains(id)) continue;
         if (QWidget *w = m_grille->element(id)) {
