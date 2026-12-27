@@ -117,7 +117,7 @@
   <div class="btns">
     <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases">Télécharger la version de test</a>
     <a class="btn ghost" href="https://github.com/jbsabrinna-cpu/EazySmartNC">Voir le projet sur GitHub</a>
-    <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=12525">Discussion sur le forum Centroid</a>
+    <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=13375">Discussion sur le forum Centroid</a>
     <a class="btn ghost" href="https://www.usinages.com/threads/eazysmartnc-fao-facon-tnc-pour-cnc12.185547/">Discussion sur usinages.com</a>
   </div>
   <p class="compteur"><a href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases"><img src="https://img.shields.io/github/downloads/jbsabrinna-cpu/EazySmartNC/total?label=T%C3%A9l%C3%A9chargements&color=4caf50" alt="Nombre de téléchargements" height="20"></a></p>
@@ -144,6 +144,92 @@
 </section>
 
 <section id="nouveautes">
+  <div class="wrap">
+    <h2><small>Nouveautés · 27 décembre 2026</small>Pages modulables, VCP en vignettes et mode pouces</h2>
+    <p class="intro">Chacun place ses écrans comme il veut, compose ses propres pupitres VCP, et EazySmartNC parle aussi en pouces.</p>
+    <div class="grid">
+      <div class="card"><h3>Pages modulables</h3><ul>
+        <li>Mode manuel, Exécution et MDI : chaque morceau se déplace, s'étire et change de couleur</li>
+        <li>On voit la vraie page pendant qu'on la modifie, puis on la verrouille</li>
+        <li>Un bouton seul (Cycle Start…) se pose n'importe où sur la page</li>
+        <li>Stop et Feed hold toujours présents sur chaque page</li></ul></div>
+      <div class="card"><h3>Atelier des VCP en vignettes</h3><ul>
+        <li>Tous vos pupitres VCP en vignettes à gauche ; un clic l'ouvre en grand</li>
+        <li>Nouveau (depuis le VCP de CNC12 ou vide), Dupliquer, Renommer, Supprimer</li>
+        <li>Le VCP d'origine CNC12 en lecture seule, à dupliquer ou à poser tel quel</li>
+        <li>Plusieurs VCP par page, où on veut ; le même VCP sur plusieurs pages se modifie une fois</li></ul></div>
+      <div class="card"><h3>Groupes de boutons</h3><ul>
+        <li>Un cadre est un groupe : on le déplace, tout ce qui est dedans suit</li>
+        <li>Ou un petit VCP réutilisable sur toutes les pages</li></ul></div>
+      <div class="card"><h3>Mode pouces</h3><ul>
+        <li>« Automatique » suit le réglage de CNC12</li>
+        <li>Blocs, BLK FORM, outils, contours, points, DXF et 3D en pouces</li>
+        <li>G-code en G20, avances en in/min ; les programmes restent enregistrés en mm</li></ul></div>
+      <div class="card"><h3>PLC EazySmartNC à la carte</h3><ul>
+        <li>Proposé au premier lancement, avec des cases à cocher par fonction</li>
+        <li>Jog par le PLC et 3D ROT, Départ cycle protégé, Stop de la manivelle en pause, broche gardée en MDI</li>
+        <li>Câblage gardé, PLC d'origine sauvegardé, retour en un clic</li></ul></div>
+      <div class="card"><h3>Et aussi</h3><ul>
+        <li>Texte du MDI doublé, lisible de loin</li>
+        <li>Reprise après Stop interne sur un fraisage de trou compensé (G41)</li>
+        <li>Disposition de l'auteur livrée par défaut</li>
+        <li>Guide PDF « Pages, VCP et Configuration » en français et en anglais</li></ul></div>
+    </div>
+
+    <h3 style="margin:40px 0 20px;color:var(--green);font-size:22px">En images : pages et VCP (27 décembre)</h3>
+    <div class="feature">
+      <div class="txt">
+        <h3>L'atelier des VCP</h3>
+        <p>À gauche, la bibliothèque de vos VCP en vignettes ; au milieu, le VCP choisi en grand ; à droite, tous les boutons de CNC12 et d'EazySmartNC à ajouter.</p>
+      </div>
+      <figure><img src="images/atelier-vcp.jpg" alt="Atelier des VCP d'EazySmartNC avec la bibliothèque en vignettes" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Modifier une page</h3>
+        <p>La page reste visible : on glisse, on étire, on colore. Un clic sur un VCP posé ouvre directement l'atelier sur lui.</p>
+      </div>
+      <figure><img src="images/edition-page-vcp.jpg" alt="Modification de la page Mode manuel avec un VCP sélectionné" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Mes VCP et les boutons seuls</h3>
+        <p>La liste de la page propose vos VCP avec leur vignette, et chaque bouton Centroid un par un : Départ cycle, Stop cycle…</p>
+      </div>
+      <figure><img src="images/liste-mes-vcp-cycle.jpg" alt="Liste des éléments : Mes VCP et boutons Départ cycle / Stop cycle" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Le VCP d'origine CNC12</h3>
+        <p>Toujours là, en lecture seule : on le duplique pour en faire le sien, ou on le pose tel quel.</p>
+      </div>
+      <figure><img src="images/vcp-origine-cnc12.jpg" alt="Le VCP d'origine de CNC12 dans l'atelier" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>En pouces</h3>
+        <p>Le bloc Tenon saisi en pouces, et la simulation du G-code sorti en G20.</p>
+      </div>
+      <figure><img src="images/pouces-tenon.jpg" alt="Bloc Tenon rectangulaire saisi en pouces" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Simulation en pouces</h3>
+        <p>Le G-code en pouces dans la simulation : cotes à 4 décimales, avances en in/min.</p>
+      </div>
+      <figure><img src="images/pouces-simulation.jpg" alt="Simulation d'un G-code en pouces" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Le PLC EazySmartNC</h3>
+        <p>On choisit les fonctions à installer ; le PLC d'origine est sauvegardé avant.</p>
+      </div>
+      <figure><img src="images/plc-installation.jpg" alt="Fenêtre d'installation du PLC EazySmartNC" loading="lazy"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="nouveautes-decembre">
   <div class="wrap">
     <h2><small>Nouveautés · décembre 2026</small>Version anglaise, origines et palpage façon TNC</h2>
     <p class="intro">Une version de test prête à lancer, avec un guide de démarrage, et les réflexes de la TNC en mode manuel.</p>
@@ -424,12 +510,13 @@
       <p>Not yet tried on lower-end PCs: with integrated graphics (Intel, AMD) or little memory, 3D simulation and 3D toolpath computation may be slow. An up-to-date graphics driver (OpenGL) is required.</p>
       <p><strong>Link with CNC12 (Centroid API):</strong> EazyNC starts CNC12, reads the machine state live and loads the program into CNC12, through a new version of the API bridge (CentroidWrapper v2). A first pine stand has been machined with an EazyNC program; the link is still being tested.</p>
     </div>
+    <p><strong>What's new (27 December 2026):</strong> configurable Manual, Execution and MDI pages (move, resize and recolour every piece, place single buttons anywhere); a VCP workshop with a thumbnail library (new, duplicate, rename, delete, the original CNC12 VCP read-only), several VCPs per page; button groups with frames; inch mode following CNC12 (G20 output, programs stored in mm); an optional EazySmartNC PLC with per-function checkboxes; larger MDI text; a new English and French guide “Pages, VCP and Configuration”.</p>
     <p><strong>What's new (December 2026):</strong> English version (interface, G-code, the 39 animated help GIFs); a ready-to-run test version with a getting-started guide (PDF, French and English); work offset table written straight into CNC12; TNC-style probing all in softkeys with icons (ROT, corner with rotation and squareness check, corner without rotation on two slopes, face X/Y/Z±, middle and center, with the Memorize cross), written to the active offset or to any offset of the table; clearance height at machine Z top (G53 G0 Z0); an Insert .nc cycle to run a program from other software (Fusion 360…) between EazySmartNC blocks: its whole toolpath is read back and the removed material recomputed, so the following blocks start from what is really left (STEP or STL); STL files read like STEP files, with loop and face selection in the 3D view; real tool shapes read from an STL in the tool table; profiles taken straight from the 3D model; 3D ROT with jog and handwheel moving along the part axes, three jog feeds (x1 / x10 / x100) through the EazyNC PLC for the Acorn mill; a TNC-style MDI page; and a new 3-axis spiral finishing.</p>
     <p><strong>What's new (November 2026):</strong> a redesigned Manual page with large, smooth DROs (40 readings per second) and a live 3D view; a Run page whose 3D view follows the real machine, even when jogging with the handwheel; the developer's real machine (from its Fusion 360 assembly) moving in the simulation, with the tool drawn from the tool table; a light / dark theme; and CentroidWrapper v2 with an event queue (every CNC12 message handled on arrival), answers to M0 / M1 / M2xx, the whole tool table in one call and burst mode.</p>
     <div class="btns">
       <a class="btn primary" href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases">Download the test version</a>
       <a class="btn ghost" href="https://github.com/jbsabrinna-cpu/EazySmartNC">View on GitHub</a>
-      <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=12525">Centroid forum thread</a>
+      <a class="btn ghost" href="https://www.centroidcncforum.com/viewtopic.php?t=13375">Centroid forum thread</a>
       <a class="btn ghost" href="https://www.usinages.com/threads/eazysmartnc-fao-facon-tnc-pour-cnc12.185547/">usinages.com thread (French)</a>
     </div>
     <p class="compteur"><a href="https://github.com/jbsabrinna-cpu/EazySmartNC/releases"><img src="https://img.shields.io/github/downloads/jbsabrinna-cpu/EazySmartNC/total?label=Downloads&color=4caf50" alt="Download count" height="20"></a></p>
