@@ -150,6 +150,11 @@ private:
     QLabel *m_aborderEtat = nullptr;
     QVector<AxeAborder> m_aborderAxes;
     double m_aborderCible[3] = {0, 0, 0}, m_aborderCibleMachine[3] = {0, 0, 0};
+    // 27/12/2026 : suivi de la reprise dans le journal (point d'arrêt, abordage,
+    // passage de l'outil au point d'arrêt pendant la reprise)
+    double m_repriseArret[3] = {0, 0, 0};
+    QTimer *m_suiviReprise = nullptr;
+    void suivreReprise();
     bool m_aborderSansZ = false;
     int  m_aborderEtape = -1;                  // -1 : cadre fermé ; 0..n : axes ; n : position abordée
     bool m_aborderParti = false;               // le programme de reprise a démarré

@@ -3470,7 +3470,14 @@ void MainWindow::degagementManuel()
     m_repriseSource = nc;
     m_repriseLigne = r.ligne;
     m_repriseResume = QString::fromStdString(r.resume);
-    for (int k = 0; k < 3; ++k) { m_aborderCible[k] = r.cible[k]; m_aborderCibleMachine[k] = r.cibleMachine[k]; }
+    for (int k = 0; k < 3; ++k) { m_aborderCible[k] = r.cible[k]; m_aborderCibleMachine[k] = r.cibleMachine[k]; m_repriseArret[k] = a.piece[k]; }
+    CrashHandler::journal(QString("Reprise : point d'arret piece X%1 Y%2 Z%3 (machine X%4 Y%5), ligne CNC12 %6")
+                              .arg(a.piece[0], 0, 'f', 3).arg(a.piece[1], 0, 'f', 3).arg(a.piece[2], 0, 'f', 3)
+                              .arg(a.machine[0], 0, 'f', 3).arg(a.machine[1], 0, 'f', 3).arg(a.ligneCnc));
+    CrashHandler::journal(QString("Reprise : abordage piece X%1 Y%2 Z%3 (machine X%4 Y%5), reprise ligne %6 : %7 | %8")
+                              .arg(r.cible[0], 0, 'f', 3).arg(r.cible[1], 0, 'f', 3).arg(r.cible[2], 0, 'f', 3)
+                              .arg(r.cibleMachine[0], 0, 'f', 3).arg(r.cibleMachine[1], 0, 'f', 3)
+                              .arg(r.ligne).arg(QString::fromStdString(r.texteLigne).trimmed(), QString::fromStdString(r.resume)));
     m_aborderSansZ = r.sansZ;
     m_repriseEtat = 2;
     m_stopPause = false;
@@ -3526,6 +3533,7 @@ void MainWindow::aborderPosition()
     if (bridge && bridge->isLoaded()) chargerDansCnc12(chemin, nullptr);
     switchPage(2);
     qDebug().noquote() << "[REPRISE] chargé :" << chemin;
+    suivreReprise();
 
     // Cadre des positions à aborder, dans l'ordre du programme de reprise :
     // Z remonte en haut, puis X, puis Y, puis Z descend au point d'arrêt
@@ -3652,6 +3660,73 @@ void MainWindow::majCadreAborder()
     m_cadreAborder->move(width() - w - 24, height() - m_cadreAborder->height() - 150);
     if (!m_cadreAborder->isVisible()) m_cadreAborder->show();
     m_cadreAborder->raise();
+}
+
+// ─────────────────────────────────────────────────────────────
+//  Suivi de la reprise dans le journal (27/12/2026) : position réellement
+//  atteinte à la fin de l'abordage, puis passage de l'outil au point d'arrêt
+//  (distance mini) et trajectoire autour de lui : on voit si l'usinage
+//  (hélice, contour) reprend bien sur le même chemin.
+// ─────────────────────────────────────────────────────────────
+void MainWindow::suivreReprise()
+{
+    if (!m_suiviReprise) {
+        m_suiviReprise = new QTimer(this);
+        m_suiviReprise->setInterval(100);
+        connect(m_suiviReprise, &QTimer::timeout, this, [this] {
+            static bool parti = false, abordeNote = false, passe = false;
+            static double dMini = 1e9, dMiniAvant = 1e9;
+            static int ligneMini = 0, ticks = 0;
+            static qint64 dernierPt = 0;
+            if (m_suiviReprise->property("neuf").toBool()) {
+                m_suiviReprise->setProperty("neuf", false);
+                parti = abordeNote = passe = false; dMini = dMiniAvant = 1e9; ligneMini = 0; ticks = 0; dernierPt = 0;
+            }
+            if (++ticks > 36000) { m_suiviReprise->stop(); return; }            // 1 h maxi
+            const bool enCours = bridge && bridge->isLoaded() && bridge->programmeEnCours();
+            if (enCours) parti = true;
+            double mach[3], piece[3], reste[3];
+            m_executionPage->positionsArret(mach, piece, reste);
+            if (parti && !enCours) {
+                CrashHandler::journal(QString("Reprise suivi : fin du programme, distance mini au point d'arret %1 mm (ligne CNC12 %2)%3")
+                                          .arg(dMini, 0, 'f', 3).arg(ligneMini).arg(passe ? "" : " -- point d'arret JAMAIS repasse"));
+                m_suiviReprise->stop();
+                return;
+            }
+            if (!parti) return;
+            // fin de l'abordage : outil arrivé sur la position à aborder
+            const double dCible = std::sqrt(std::pow(piece[0] - m_aborderCible[0], 2) + std::pow(piece[1] - m_aborderCible[1], 2)
+                                            + (m_aborderSansZ ? 0.0 : std::pow(piece[2] - m_aborderCible[2], 2)));
+            if (!abordeNote && dCible < 0.02) {
+                abordeNote = true;
+                CrashHandler::journal(QString("Reprise suivi : position abordee atteinte piece X%1 Y%2 Z%3 (ecart %4 mm), machine X%5 Y%6 Z%7")
+                                          .arg(piece[0], 0, 'f', 3).arg(piece[1], 0, 'f', 3).arg(piece[2], 0, 'f', 3).arg(dCible, 0, 'f', 3)
+                                          .arg(mach[0], 0, 'f', 3).arg(mach[1], 0, 'f', 3).arg(mach[2], 0, 'f', 3));
+            }
+            if (!abordeNote) return;
+            const double d = std::sqrt(std::pow(piece[0] - m_repriseArret[0], 2) + std::pow(piece[1] - m_repriseArret[1], 2)
+                                       + std::pow(piece[2] - m_repriseArret[2], 2));
+            if (d < dMini) { dMini = d; ligneMini = m_executionPage->ligneCourante(); }
+            // trajectoire près du point d'arrêt (5 mm), un point toutes les 200 ms
+            const qint64 t = QDateTime::currentMSecsSinceEpoch();
+            if (d < 5.0 && t - dernierPt > 200) {
+                dernierPt = t;
+                CrashHandler::journal(QString("Reprise suivi : outil X%1 Y%2 Z%3 a %4 mm du point d'arret (ligne CNC12 %5)")
+                                          .arg(piece[0], 0, 'f', 3).arg(piece[1], 0, 'f', 3).arg(piece[2], 0, 'f', 3)
+                                          .arg(d, 0, 'f', 3).arg(m_executionPage->ligneCourante()));
+            }
+            // passage : l'outil s'est approché puis repart
+            if (!passe && dMini < 5.0 && d > dMini + 1.0) {
+                passe = true;
+                CrashHandler::journal(QString("Reprise suivi : point d'arret repasse, ecart mini %1 mm (ligne CNC12 %2) -> %3")
+                                          .arg(dMini, 0, 'f', 3).arg(ligneMini)
+                                          .arg(dMini < 0.05 ? "meme chemin" : "ATTENTION : chemin different"));
+            }
+            (void)dMiniAvant;
+        });
+    }
+    m_suiviReprise->setProperty("neuf", true);
+    m_suiviReprise->start();
 }
 
 bool MainWindow::commandeEnCours()
