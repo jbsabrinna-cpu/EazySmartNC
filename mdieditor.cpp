@@ -1,5 +1,6 @@
 #pragma execution_character_set("utf-8")
 #include "mdieditor.h"
+#include "unites.h"
 #include "editeurgcode.h"
 #include <QPlainTextEdit>
 #include <QLineEdit>
@@ -305,7 +306,7 @@ void MdiEditor::afficherChamp()
         break;
     case TypeChamp::Avance:
         // Pas de « rapide » ici : pour un déplacement rapide, c'est la touche G0
-        aide = QString::fromUtf8("Avance F ? en mm/min");
+        aide = Unites::texteCnc(QString::fromUtf8("Avance F ? en mm/min"));   // unité de CNC12
         break;
     case TypeChamp::Rayon:
         aide = QString::fromUtf8("Rayon de l'arc R ? (CR) · négatif = arc de plus de 180°");

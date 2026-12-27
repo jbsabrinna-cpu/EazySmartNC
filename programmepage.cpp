@@ -2116,17 +2116,22 @@ protected:
         QFont cf = p.font(); cf.setPointSize(10); cf.setBold(true); p.setFont(cf);
         p.setPen(QColor(48, 48, 48));
         QPointF pX = (S[0] + S[1]) / 2.0 + QPointF(-35, 30);
-        p.drawText(pX, QString("X = %1 mm").arg(lx, 0, 'f', 1));
+        // 27/12/2026 : cotes dans l'unité de saisie (pouces : 3 décimales)
+        const bool po = Unites::pouces();
+        auto cv = [po](double mm) { return po ? mm / Unites::MM_PAR_POUCE : mm; };
+        const int dec = po ? 3 : 1;
+        const QString un = po ? QStringLiteral(" in") : QStringLiteral(" mm");
+        p.drawText(pX, QString("X = %1").arg(cv(lx), 0, 'f', dec) + un);
         QPointF pY = (S[1] + S[2]) / 2.0 + QPointF(16, 6);
-        p.drawText(pY, QString("Y = %1 mm").arg(ly, 0, 'f', 1));
+        p.drawText(pY, QString("Y = %1").arg(cv(ly), 0, 'f', dec) + un);
         QPointF pZ = (S[0] + S[4]) / 2.0 + QPointF(-82, 6);
-        p.drawText(pZ, QString("Z = %1 mm").arg(lz, 0, 'f', 1));
+        p.drawText(pZ, QString("Z = %1").arg(cv(lz), 0, 'f', dec) + un);
 
         QFont vf = p.font(); vf.setPointSize(9); vf.setBold(true); p.setFont(vf);
         auto drawCote = [&](QPointF pt, const QString &lbl, double val, HighlightFace f) {
             bool hi = (m_highlight == f);
             p.setPen(hi ? QColor(26, 127, 238) : QColor(80, 80, 80));
-            p.drawText(pt, QString("%1 = %2").arg(lbl).arg(val, 0, 'f', 1));
+            p.drawText(pt, QString("%1 = %2").arg(lbl).arg(cv(val), 0, 'f', dec));
         };
         drawCote((S[0] + S[3]) / 2.0 + QPointF(-70, 2),  "X-", m_xm, Xmin);
         drawCote((S[1] + S[2]) / 2.0 + QPointF(14, 22),  "X+", m_xp, Xmax);

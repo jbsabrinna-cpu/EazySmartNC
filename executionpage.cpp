@@ -111,7 +111,7 @@ void ExecutionPage::construire()
 
     // ── Outil, avance, broche ──
     m_lblOutil = new TexteElt;  m_lblOutil->setText("T-");
-    m_lblF = new TexteElt;      m_lblF->setText("F 0 mm/min");   m_lblF->setDroite("100 %");
+    m_lblF = new TexteElt;      m_lblF->setText(Unites::texteCnc("F 0 mm/min"));   m_lblF->setDroite("100 %");
     m_lblS = new TexteElt;      m_lblS->setText("S 0 tr/min");   m_lblS->setDroite("100 %");
     m_barF = new BarreElt;      m_barF->setRange(0, 150); m_barF->setValue(100);
     m_barS = new BarreElt;      m_barS->setRange(0, 150); m_barS->setValue(100);
@@ -784,7 +784,7 @@ void ExecutionPage::updateSpindle(int rpm, int spindleOvr)
 void ExecutionPage::updateFeed(double feed, int ovr)
 {
     m_feedOvr = ovr;
-    m_lblF->setText(QString("F %1 mm/min").arg(qRound(feed)));
+    m_lblF->setText(Unites::texteCnc(QString("F %1 mm/min").arg(qRound(feed))));
     m_lblF->setDroite(QString("%1 %").arg(ovr));
     m_barF->setValue(qBound(0, ovr, 150));
 }

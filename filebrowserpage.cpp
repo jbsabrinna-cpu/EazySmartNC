@@ -7,6 +7,7 @@
 #include <QVBoxLayout>
 #include <QFileInfo>
 #include "filebrowserpage.h"
+#include "unites.h"
 #include "cadview3d.h"
 #include "decoupe3d.h"
 #include <QDoubleSpinBox>
@@ -509,6 +510,9 @@ void FileBrowserPage::onFileDoubleClicked(QTreeWidgetItem *item, int col)
             auto *passe = new QDoubleSpinBox;
             passe->setRange(0.1, 50.0); passe->setDecimals(2); passe->setValue(2.0);
             passe->setSuffix(" mm"); passe->setMinimumWidth(110);
+            if (Unites::pouces()) {                       // 27/12/2026 : saisie en pouces
+                passe->setRange(0.004, 2.0); passe->setDecimals(4); passe->setValue(0.08); passe->setSuffix(" in");
+            }
             auto *bCouches = new QPushButton("Couches Z");
             bCouches->setCheckable(true); bCouches->setMinimumWidth(130);
             bl->addWidget(passe); bl->addWidget(bCouches);
@@ -532,7 +536,7 @@ void FileBrowserPage::onFileDoubleClicked(QTreeWidgetItem *item, int col)
                 if (!bCouches->isChecked()) { v3d->setCouches({}); return; }
                 QApplication::setOverrideCursor(Qt::WaitCursor);
                 v3d->setCouches(Decoupe3D::couches(doc3d->mesh, doc3d->bbMax[2],
-                                                   doc3d->bbMin[2], passe->value()));
+                                                   doc3d->bbMin[2], Unites::pouces() ? passe->value() * Unites::MM_PAR_POUCE : passe->value()));
                 QApplication::restoreOverrideCursor();
             };
             connect(bCouches, &QPushButton::toggled, v3d, majCouches);
