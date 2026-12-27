@@ -139,6 +139,10 @@ private:
             }
             if (!imgOn.isEmpty() && QFile::exists(d.filePath(nom + "/" + imgOn)))  b.svgOn  = d.filePath(nom + "/" + imgOn);
             if (!imgOff.isEmpty() && QFile::exists(d.filePath(nom + "/" + imgOff))) b.svgOff = d.filePath(nom + "/" + imgOff);
+            // 27/12/2026 : « Manivelle sans fil » garde toujours son image. Dans CNC12 son
+            // <switch> remet la manivelle filaire tant que MEM690 (UsbMpgOn_M) est à 0, c.-à-d.
+            // MPG sans fil éteinte ou sélecteur d'axe sur OFF : Jb l'a choisie exprès dans la liste.
+            if (nom == "wmpg") { b.memBascule = -1; b.svgBasculeOn.clear(); b.svgBasculeOff.clear(); }
             if (b.evenement < 0 && b.macro.isEmpty()) continue;      // bouton décoratif (blank…)
             const QString svg = d.filePath(nom + "/" + nom + ".svg");
             if (QFile::exists(svg)) b.svg = svg;
