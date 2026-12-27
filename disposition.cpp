@@ -189,8 +189,15 @@ const DefElement *Disposition::definition(const QString &id)
 // Grille 96 × 64 ; les cadres sont posés d'abord (derrière).
 static QVector<PlacementElt> defautManuelMdi(bool mdi);
 
+static QVector<PlacementElt> lireElements(const QJsonObject &o, const QString &page);
+static QJsonObject pageLivree(const QString &page);
+
 QVector<PlacementElt> Disposition::defaut(const QString &page)
 {
+    if (!estVcpOrigine(page)) {                  // disposition livrée (celle de Jb) d'abord
+        const QVector<PlacementElt> l = lireElements(pageLivree(page), page);
+        if (!l.isEmpty()) return l;
+    }
     if (page == "manuel") return defautManuelMdi(false);
     if (page == "mdi") return defautManuelMdi(true);
     if (page == "monvcp") return vcpCnc12Complet(QRect(0, 0, COLS, ROWS));
@@ -328,7 +335,13 @@ QString Disposition::fichier()
 static QJsonObject lireTout()
 {
     QFile f(Disposition::fichier());
-    if (!f.open(QIODevice::ReadOnly)) return {};
+    if (!f.open(QIODevice::ReadOnly)) {
+        // 27/12/2026 : machine sans disposition à elle : celle livrée avec EazySmartNC
+        // (pages et VCP de Jb). Le premier « Enregistrer » la recopie dans la machine.
+        QFile d(QStringLiteral(":/defaut/disposition.json"));
+        if (!d.open(QIODevice::ReadOnly)) return {};
+        return QJsonDocument::fromJson(d.readAll()).object();
+    }
     return QJsonDocument::fromJson(f.readAll()).object();
 }
 
@@ -429,11 +442,10 @@ QRectF Disposition::boiteVcp(const QString &cle)
     return b;
 }
 
-QVector<PlacementElt> Disposition::charger(const QString &page, bool *verrou)
+// éléments d'une page lus dans un objet JSON de disposition.json
+static QVector<PlacementElt> lireElements(const QJsonObject &o, const QString &page)
 {
-    QJsonObject o = lireTout().value(page).toObject();
-    if (o.value("version").toInt() != VERSION) o = QJsonObject();   // ancienne grille : disposition d'origine
-    if (verrou) *verrou = o.value("verrou").toBool(true);
+    using namespace Disposition;
     const QJsonArray a = o.value("elements").toArray();
     QVector<PlacementElt> r;
     for (const QJsonValue &v : a) {
@@ -457,6 +469,26 @@ QVector<PlacementElt> Disposition::charger(const QString &page, bool *verrou)
         }
         r << p;
     }
+    return r;
+}
+
+// 27/12/2026 : disposition livrée avec EazySmartNC (celle de Jb), page par page
+static QJsonObject pageLivree(const QString &page)
+{
+    static QJsonObject tout = [] {
+        QFile d(QStringLiteral(":/defaut/disposition.json"));
+        return d.open(QIODevice::ReadOnly) ? QJsonDocument::fromJson(d.readAll()).object() : QJsonObject();
+    }();
+    const QJsonObject o = tout.value(page).toObject();
+    return o.value("version").toInt() == Disposition::VERSION ? o : QJsonObject();
+}
+
+QVector<PlacementElt> Disposition::charger(const QString &page, bool *verrou)
+{
+    QJsonObject o = lireTout().value(page).toObject();
+    if (o.value("version").toInt() != VERSION) o = QJsonObject();   // ancienne grille : disposition d'origine
+    if (verrou) *verrou = o.value("verrou").toBool(true);
+    QVector<PlacementElt> r = lireElements(o, page);
     if (r.isEmpty()) {
         if (verrou) *verrou = true;
         return defaut(page);

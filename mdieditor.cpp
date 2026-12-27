@@ -32,15 +32,22 @@ MdiEditor::MdiEditor(QWidget *parent) : QWidget(parent)
     v->setSpacing(4);
 
     auto *titre = new QLabel(QString::fromUtf8("Programme MDI"), this);
-    titre->setStyleSheet("QLabel{font-size:11pt;font-weight:bold;color:#202020;background:transparent;border:none;}");
+    titre->setStyleSheet("QLabel{font-size:16pt;font-weight:bold;color:#202020;background:transparent;border:none;}");
     titre->setTextFormat(Qt::RichText);
-    titre->setText(QString::fromUtf8("Programme MDI  <span style='color:#808080;font-weight:normal;font-size:9pt;'>mdi.nc · gardé à la fermeture</span>"));
+    titre->setText(QString::fromUtf8("Programme MDI  <span style='color:#808080;font-weight:normal;font-size:12pt;'>mdi.nc · gardé à la fermeture</span>"));
     v->addWidget(titre);
 
     // Éditeur façon Notepad++ : numéros de ligne, ligne courante, couleurs
     m_edit = new EditeurGCode(this);
     m_edit->setProperty("themeFixe", true);        // fond blanc même en mode sombre (couleurs du G-code)
     m_edit->setPremierNumero(1);           // 26/12/2026 : plus de BEGIN PGM, lignes à partir de 1
+    {   // 27/12/2026 : texte du MDI doublé (14 → 28 pt), lisible de loin à la machine
+        QFont f = m_edit->font();
+        f.setPointSize(28);
+        m_edit->setFont(f);
+        // la feuille de style du thème impose sa taille : on la redonne ici
+        m_edit->setStyleSheet(m_edit->styleSheet() + "QPlainTextEdit{font-family:'Consolas';font-size:28pt;}");
+    }
     m_edit->installEventFilter(this);      // saisie guidée : le clavier écrit dans le bloc
     auto *ve = new QVBoxLayout;            // éditeur + barre d'état collés
     ve->setSpacing(0);
@@ -49,13 +56,13 @@ MdiEditor::MdiEditor(QWidget *parent) : QWidget(parent)
 
     // Barre d'état (Ln / Col / nombre de lignes / état)
     m_lblEtat = new QLabel(this);
-    m_lblEtat->setStyleSheet("QLabel{font-family:'Consolas',monospace;font-size:9pt;color:#404040;background:#E8E8E8;"
+    m_lblEtat->setStyleSheet("QLabel{font-family:'Consolas',monospace;font-size:14pt;color:#404040;background:#E8E8E8;"
                              "border:1px solid #C8C8C8;border-top:none;padding:2px 8px;}");
     ve->addWidget(m_lblEtat);
 
     m_lblAide = new QLabel(this);
     m_lblAide->setWordWrap(true);
-    m_lblAide->setStyleSheet("QLabel{background:#FAEEDA;color:#633806;border-radius:4px;padding:3px 6px;font-size:9pt;}");
+    m_lblAide->setStyleSheet("QLabel{background:#FAEEDA;color:#633806;border-radius:4px;padding:4px 8px;font-size:14pt;}");
     m_lblAide->setText(QString::fromUtf8(
         "Clic ou flèches ↑/↓ pour choisir la ligne · Départ cycle l'exécute, "
         "puis le curseur passe à la commande suivante"));

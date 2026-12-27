@@ -249,7 +249,8 @@ RESOURCES += \
     icons.qrc \
     help_anim.qrc \
     aide3d.qrc \
-    lang.qrc
+    lang.qrc \
+    defauts.qrc
 
 # Ressources volumineuses (animations GIF) : compilées à part par rcc
 CONFIG += resources_big

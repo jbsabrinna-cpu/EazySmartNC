@@ -1,0 +1,5 @@
+<RCC>
+    <qresource prefix="/defaut">
+        <file alias="disposition.json">resources/defaut/disposition.json</file>
+    </qresource>
+</RCC>

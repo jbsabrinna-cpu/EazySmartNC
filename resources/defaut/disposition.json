@@ -1,0 +1,1143 @@
+{
+    "execution": {
+        "elements": [
+            {
+                "h": 26,
+                "id": "cadre:1",
+                "w": 36,
+                "x": 0,
+                "y": 0
+            },
+            {
+                "h": 12,
+                "id": "cadre:2",
+                "w": 16,
+                "x": 0,
+                "y": 26
+            },
+            {
+                "h": 13,
+                "id": "cadre:4",
+                "w": 16,
+                "x": 0,
+                "y": 39
+            },
+            {
+                "h": 12,
+                "id": "cadre:5",
+                "w": 16,
+                "x": 0,
+                "y": 52
+            },
+            {
+                "h": 3,
+                "id": "titre_pos",
+                "w": 32,
+                "x": 2,
+                "y": 2
+            },
+            {
+                "h": 5,
+                "id": "dro_x",
+                "w": 32,
+                "x": 2,
+                "y": 5
+            },
+            {
+                "h": 5,
+                "id": "dro_y",
+                "w": 32,
+                "x": 2,
+                "y": 10
+            },
+            {
+                "h": 5,
+                "id": "dro_z",
+                "w": 32,
+                "x": 2,
+                "y": 15
+            },
+            {
+                "h": 3,
+                "id": "bascule_pos",
+                "w": 32,
+                "x": 2,
+                "y": 21
+            },
+            {
+                "h": 2,
+                "id": "etiquette:1",
+                "options": "texte=OUTIL",
+                "w": 14,
+                "x": 1,
+                "y": 27
+            },
+            {
+                "h": 2,
+                "id": "outil_nom",
+                "w": 14,
+                "x": 1,
+                "y": 29
+            },
+            {
+                "h": 2,
+                "id": "avance",
+                "w": 14,
+                "x": 1,
+                "y": 31
+            },
+            {
+                "h": 1,
+                "id": "barre_f",
+                "w": 14,
+                "x": 1,
+                "y": 33
+            },
+            {
+                "h": 2,
+                "id": "vitesse",
+                "w": 14,
+                "x": 1,
+                "y": 34
+            },
+            {
+                "h": 1,
+                "id": "barre_s",
+                "w": 14,
+                "x": 1,
+                "y": 36
+            },
+            {
+                "h": 1,
+                "id": "etiquette:3",
+                "options": "texte=SOMMAIRE",
+                "w": 14,
+                "x": 1,
+                "y": 41
+            },
+            {
+                "h": 9,
+                "id": "sommaire",
+                "w": 14,
+                "x": 1,
+                "y": 42
+            },
+            {
+                "h": 3,
+                "id": "onglets_prog",
+                "w": 20,
+                "x": 16,
+                "y": 26
+            },
+            {
+                "h": 4,
+                "id": "nom_prog",
+                "w": 20,
+                "x": 16,
+                "y": 29
+            },
+            {
+                "h": 5,
+                "id": "message",
+                "w": 20,
+                "x": 16,
+                "y": 33
+            },
+            {
+                "h": 25,
+                "id": "liste_prog",
+                "w": 20,
+                "x": 16,
+                "y": 39
+            },
+            {
+                "h": 5,
+                "id": "alerte",
+                "w": 20,
+                "x": 16,
+                "y": 33
+            },
+            {
+                "h": 3,
+                "id": "etiquette:4",
+                "options": "texte=PROGRAMME",
+                "w": 11,
+                "x": 1,
+                "y": 53
+            },
+            {
+                "h": 3,
+                "id": "pourcent",
+                "options": "align=d",
+                "w": 3,
+                "x": 12,
+                "y": 53
+            },
+            {
+                "h": 1,
+                "id": "barre_prog",
+                "w": 14,
+                "x": 1,
+                "y": 57
+            },
+            {
+                "h": 3,
+                "id": "temps",
+                "w": 14,
+                "x": 1,
+                "y": 59
+            },
+            {
+                "h": 64,
+                "id": "vue3d",
+                "w": 38,
+                "x": 36,
+                "y": 0
+            },
+            {
+                "h": 64,
+                "id": "monvcp:monvcp@execution",
+                "w": 22,
+                "x": 74,
+                "y": 0
+            }
+        ],
+        "verrou": true,
+        "version": 2
+    },
+    "manuel": {
+        "elements": [
+            {
+                "cadre": "#B7C2CC",
+                "cadre_sombre": "#3A4651",
+                "fond": "#F4F6F8",
+                "fond_sombre": "#232B32",
+                "h": 9,
+                "id": "cadre:1",
+                "w": 38,
+                "x": 0,
+                "y": 27
+            },
+            {
+                "cadre": "#B7C2CC",
+                "cadre_sombre": "#3A4651",
+                "fond": "#F4F6F8",
+                "fond_sombre": "#232B32",
+                "h": 28,
+                "id": "cadre:2",
+                "w": 38,
+                "x": 0,
+                "y": 36
+            },
+            {
+                "cadre": "#B7C2CC",
+                "cadre_sombre": "#3A4651",
+                "fond": "#F4F6F8",
+                "fond_sombre": "#232B32",
+                "h": 17,
+                "id": "cadre:3",
+                "w": 36,
+                "x": 38,
+                "y": 0
+            },
+            {
+                "cadre": "#B7C2CC",
+                "cadre_sombre": "#3A4651",
+                "fond": "#F4F6F8",
+                "fond_sombre": "#232B32",
+                "h": 13,
+                "id": "cadre:4",
+                "w": 36,
+                "x": 38,
+                "y": 17
+            },
+            {
+                "h": 2,
+                "id": "origine_active",
+                "w": 5,
+                "x": 1,
+                "y": 0
+            },
+            {
+                "h": 2,
+                "id": "titre_manuel",
+                "options": "align=d",
+                "w": 31,
+                "x": 6,
+                "y": 0
+            },
+            {
+                "h": 8,
+                "id": "dro_origine_x",
+                "w": 38,
+                "x": 0,
+                "y": 2
+            },
+            {
+                "h": 8,
+                "id": "dro_origine_y",
+                "w": 38,
+                "x": 0,
+                "y": 10
+            },
+            {
+                "h": 8,
+                "id": "dro_origine_z",
+                "w": 38,
+                "x": 0,
+                "y": 18
+            },
+            {
+                "h": 7,
+                "id": "reste",
+                "w": 18,
+                "x": 1,
+                "y": 28
+            },
+            {
+                "h": 7,
+                "id": "machine",
+                "w": 18,
+                "x": 19,
+                "y": 28
+            },
+            {
+                "h": 26,
+                "id": "vue3d",
+                "w": 36,
+                "x": 1,
+                "y": 37
+            },
+            {
+                "h": 2,
+                "id": "info_prog",
+                "w": 34,
+                "x": 39,
+                "y": 1
+            },
+            {
+                "h": 2,
+                "id": "info_outil",
+                "w": 34,
+                "x": 39,
+                "y": 3
+            },
+            {
+                "h": 3,
+                "id": "vitesse",
+                "w": 34,
+                "x": 39,
+                "y": 5
+            },
+            {
+                "h": 1,
+                "id": "barre_s",
+                "w": 34,
+                "x": 39,
+                "y": 8
+            },
+            {
+                "h": 3,
+                "id": "avance",
+                "w": 34,
+                "x": 39,
+                "y": 10
+            },
+            {
+                "h": 1,
+                "id": "barre_f",
+                "w": 34,
+                "x": 39,
+                "y": 13
+            },
+            {
+                "h": 2,
+                "id": "codes_g",
+                "w": 34,
+                "x": 39,
+                "y": 14
+            },
+            {
+                "h": 2,
+                "id": "etiquette:1",
+                "options": "texte=Messages CNC12",
+                "texte": "#5B6B7A",
+                "texte_sombre": "#8C9AA7",
+                "w": 20,
+                "x": 39,
+                "y": 17
+            },
+            {
+                "h": 7,
+                "id": "messages",
+                "w": 34,
+                "x": 39,
+                "y": 19
+            },
+            {
+                "h": 3,
+                "id": "message",
+                "w": 34,
+                "x": 39,
+                "y": 26
+            },
+            {
+                "h": 34,
+                "id": "zone_imd",
+                "w": 36,
+                "x": 38,
+                "y": 30
+            },
+            {
+                "h": 64,
+                "id": "monvcp:monvcp@execution",
+                "w": 22,
+                "x": 74,
+                "y": 0
+            }
+        ],
+        "verrou": true,
+        "version": 2
+    },
+    "mdi": {
+        "elements": [
+            {
+                "cadre": "#B7C2CC",
+                "cadre_sombre": "#3A4651",
+                "fond": "#F4F6F8",
+                "fond_sombre": "#232B32",
+                "h": 22,
+                "id": "cadre:1",
+                "w": 19,
+                "x": 0,
+                "y": 17
+            },
+            {
+                "cadre": "#B7C2CC",
+                "cadre_sombre": "#3A4651",
+                "fond": "#F4F6F8",
+                "fond_sombre": "#232B32",
+                "h": 25,
+                "id": "cadre:2",
+                "w": 29,
+                "x": 0,
+                "y": 39
+            },
+            {
+                "h": 2,
+                "id": "titre_manuel",
+                "w": 30,
+                "x": 0,
+                "y": 0
+            },
+            {
+                "h": 5,
+                "id": "dro_origine_x",
+                "w": 30,
+                "x": 0,
+                "y": 2
+            },
+            {
+                "h": 5,
+                "id": "dro_origine_y",
+                "w": 30,
+                "x": 0,
+                "y": 7
+            },
+            {
+                "h": 5,
+                "id": "dro_origine_z",
+                "w": 30,
+                "x": 0,
+                "y": 12
+            },
+            {
+                "h": 5,
+                "id": "info_outil",
+                "w": 18,
+                "x": 0,
+                "y": 17
+            },
+            {
+                "h": 5,
+                "id": "vitesse",
+                "w": 15,
+                "x": 2,
+                "y": 22
+            },
+            {
+                "h": 2,
+                "id": "barre_s",
+                "w": 15,
+                "x": 2,
+                "y": 27
+            },
+            {
+                "h": 5,
+                "id": "avance",
+                "w": 15,
+                "x": 2,
+                "y": 29
+            },
+            {
+                "h": 3,
+                "id": "barre_f",
+                "w": 15,
+                "x": 2,
+                "y": 34
+            },
+            {
+                "h": 1,
+                "id": "etiquette:1",
+                "options": "texte=Journal (lignes envoyées)",
+                "texte": "#5B6B7A",
+                "texte_sombre": "#8C9AA7",
+                "w": 25,
+                "x": 2,
+                "y": 39
+            },
+            {
+                "h": 23,
+                "id": "journal_mdi",
+                "w": 25,
+                "x": 2,
+                "y": 40
+            },
+            {
+                "h": 59,
+                "id": "editeur_mdi",
+                "w": 44,
+                "x": 30,
+                "y": 0
+            },
+            {
+                "h": 5,
+                "id": "message",
+                "w": 44,
+                "x": 30,
+                "y": 59
+            },
+            {
+                "h": 64,
+                "id": "monvcp:monvcp@execution",
+                "w": 22,
+                "x": 74,
+                "y": 0
+            }
+        ],
+        "verrou": true,
+        "version": 2
+    },
+    "monvcp": {
+        "elements": [
+            {
+                "cadre_sombre": "#a6a5a5",
+                "fond": "#a6ffe9",
+                "fond_sombre": "#a6a5a5",
+                "h": 64,
+                "id": "cadre:1",
+                "options": "vcp_import=1;monvcp=1",
+                "w": 96,
+                "x": 0,
+                "y": 0
+            },
+            {
+                "cadre": "#000000",
+                "cadre_sombre": "#000000",
+                "fond": "#00007F",
+                "fond_sombre": "#00007F",
+                "h": 18,
+                "id": "cadre:2",
+                "options": "vcp_import=1;monvcp=1",
+                "w": 34,
+                "x": 0,
+                "y": 0
+            },
+            {
+                "cadre": "#000000",
+                "cadre_sombre": "#000000",
+                "fond": "#5993c6",
+                "fond_sombre": "#c6c6c6",
+                "h": 16,
+                "id": "cadre:4",
+                "options": "vcp_import=1;monvcp=1",
+                "w": 42,
+                "x": 52,
+                "y": 47
+            },
+            {
+                "h": 5,
+                "id": "mot:1",
+                "options": "mot=31;pct=1;align=c;vcp_import=1;monvcp=1",
+                "texte": "#000000",
+                "texte_sombre": "#000000",
+                "w": 42,
+                "x": 52,
+                "y": 48
+            },
+            {
+                "h": 5,
+                "id": "image:1",
+                "options": "chemin=C:/cncm/resources/vcp/images/acornlogo.svg;vcp_import=1;monvcp=1",
+                "w": 48,
+                "x": 48,
+                "y": 0
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_plus",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 0,
+                "y": 0
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_auto_man",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 17,
+                "y": 0
+            },
+            {
+                "h": 4,
+                "id": "vcp:spindle_100",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 0,
+                "y": 5
+            },
+            {
+                "h": 4,
+                "id": "vcp:spindle_cw",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 17,
+                "y": 5
+            },
+            {
+                "h": 7,
+                "id": "vcp:park",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 22,
+                "x": 38,
+                "y": 6
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_minus",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 0,
+                "y": 9
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_ccw",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 17,
+                "y": 9
+            },
+            {
+                "h": 4,
+                "id": "vcp:spindle_cancel",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 0,
+                "y": 14
+            },
+            {
+                "h": 4,
+                "id": "vcp:spindle_start",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 17,
+                "y": 14
+            },
+            {
+                "h": 7,
+                "id": "vcp:reset_home",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 22,
+                "x": 68,
+                "y": 6
+            },
+            {
+                "h": 5,
+                "id": "vcp:y_positive",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 26,
+                "y": 29
+            },
+            {
+                "h": 5,
+                "id": "vcp:z_positive",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 71,
+                "y": 29
+            },
+            {
+                "h": 5,
+                "id": "vcp:x_negative",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 2,
+                "y": 35
+            },
+            {
+                "h": 5,
+                "id": "vcp:x_positive",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 50,
+                "y": 35
+            },
+            {
+                "h": 5,
+                "id": "vcp:y_negative",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 27,
+                "y": 41
+            },
+            {
+                "h": 5,
+                "id": "vcp:z_negative",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 71,
+                "y": 41
+            },
+            {
+                "h": 6,
+                "id": "vcp:cycle_cancel",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 20,
+                "x": 5,
+                "y": 49
+            },
+            {
+                "h": 6,
+                "id": "vcp:feed_hold",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 20,
+                "x": 31,
+                "y": 56
+            },
+            {
+                "h": 6,
+                "id": "vcp:cycle_start",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 20,
+                "x": 31,
+                "y": 49
+            },
+            {
+                "h": 6,
+                "id": "vcp:reset",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 20,
+                "x": 5,
+                "y": 56
+            },
+            {
+                "h": 4,
+                "id": "vcp:feedrate_negative",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 52,
+                "y": 53
+            },
+            {
+                "h": 4,
+                "id": "vcp:feedrate_100",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 66,
+                "y": 53
+            },
+            {
+                "h": 4,
+                "id": "vcp:feedrate_positive",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 80,
+                "y": 53
+            },
+            {
+                "h": 6,
+                "id": "vcp:feedrate_25",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 13,
+                "x": 53,
+                "y": 57
+            },
+            {
+                "h": 6,
+                "id": "vcp:feedrate_50",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 66,
+                "y": 57
+            },
+            {
+                "h": 6,
+                "id": "vcp:feedrate_75",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 80,
+                "y": 57
+            },
+            {
+                "h": 5,
+                "id": "jog_lent",
+                "w": 17,
+                "x": 26,
+                "y": 35
+            },
+            {
+                "h": 4,
+                "id": "jog_inc",
+                "w": 25,
+                "x": 69,
+                "y": 24
+            },
+            {
+                "h": 4,
+                "id": "jog_x1",
+                "w": 25,
+                "x": 4,
+                "y": 19
+            },
+            {
+                "h": 4,
+                "id": "jog_x10",
+                "w": 25,
+                "x": 36,
+                "y": 19
+            },
+            {
+                "h": 4,
+                "id": "jog_x100",
+                "w": 25,
+                "x": 69,
+                "y": 19
+            },
+            {
+                "h": 4,
+                "id": "vcp:wmpg",
+                "w": 19,
+                "x": 5,
+                "y": 24
+            }
+        ],
+        "verrou": true,
+        "version": 2
+    },
+    "monvcp@execution": {
+        "elements": [
+            {
+                "cadre_sombre": "#a6a5a5",
+                "fond": "#a6ffe9",
+                "fond_sombre": "#a6a5a5",
+                "h": 64,
+                "id": "cadre:1",
+                "options": "vcp_import=1;monvcp=1",
+                "w": 96,
+                "x": 0,
+                "y": 0
+            },
+            {
+                "cadre": "#000000",
+                "cadre_sombre": "#000000",
+                "fond": "#00007F",
+                "fond_sombre": "#00007F",
+                "h": 20,
+                "id": "cadre:2",
+                "options": "vcp_import=1;monvcp=1",
+                "w": 41,
+                "x": 0,
+                "y": 0
+            },
+            {
+                "cadre": "#000000",
+                "cadre_sombre": "#000000",
+                "fond": "#5993c6",
+                "fond_sombre": "#c6c6c6",
+                "h": 15,
+                "id": "cadre:4",
+                "options": "vcp_import=1;monvcp=1",
+                "w": 42,
+                "x": 52,
+                "y": 48
+            },
+            {
+                "h": 4,
+                "id": "mot:1",
+                "options": "mot=31;pct=1;align=c;vcp_import=1;monvcp=1",
+                "texte": "#000000",
+                "texte_sombre": "#000000",
+                "w": 42,
+                "x": 52,
+                "y": 48
+            },
+            {
+                "h": 5,
+                "id": "image:1",
+                "options": "chemin=C:/cncm/resources/vcp/images/acornlogo.svg;vcp_import=1;monvcp=1",
+                "w": 48,
+                "x": 48,
+                "y": 0
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_plus",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 0,
+                "y": 0
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_auto_man",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 24,
+                "y": 0
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_100",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 0,
+                "y": 5
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_cw",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 24,
+                "y": 5
+            },
+            {
+                "h": 6,
+                "id": "vcp:park",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 20,
+                "x": 72,
+                "y": 7
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_minus",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 0,
+                "y": 10
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_ccw",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 24,
+                "y": 10
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_cancel",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 0,
+                "y": 15
+            },
+            {
+                "h": 5,
+                "id": "vcp:spindle_start",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 17,
+                "x": 24,
+                "y": 15
+            },
+            {
+                "h": 6,
+                "id": "vcp:reset_home",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 20,
+                "x": 45,
+                "y": 7
+            },
+            {
+                "h": 7,
+                "id": "vcp:cycle_cancel",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 22,
+                "x": 4,
+                "y": 48
+            },
+            {
+                "h": 6,
+                "id": "vcp:feed_hold",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 20,
+                "x": 31,
+                "y": 56
+            },
+            {
+                "h": 7,
+                "id": "vcp:cycle_start",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 22,
+                "x": 29,
+                "y": 48
+            },
+            {
+                "h": 6,
+                "id": "vcp:reset",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 21,
+                "x": 5,
+                "y": 56
+            },
+            {
+                "h": 5,
+                "id": "vcp:feedrate_negative",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 52,
+                "y": 52
+            },
+            {
+                "h": 5,
+                "id": "vcp:feedrate_100",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 66,
+                "y": 52
+            },
+            {
+                "h": 5,
+                "id": "vcp:feedrate_positive",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 80,
+                "y": 52
+            },
+            {
+                "h": 5,
+                "id": "vcp:feedrate_25",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 13,
+                "x": 53,
+                "y": 58
+            },
+            {
+                "h": 5,
+                "id": "vcp:feedrate_50",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 66,
+                "y": 58
+            },
+            {
+                "h": 5,
+                "id": "vcp:feedrate_75",
+                "options": "nu=1;vcp_import=1;monvcp=1",
+                "w": 14,
+                "x": 80,
+                "y": 58
+            },
+            {
+                "h": 5,
+                "id": "jog_lent",
+                "w": 20,
+                "x": 27,
+                "y": 36
+            },
+            {
+                "h": 3,
+                "id": "jog_inc",
+                "w": 21,
+                "x": 49,
+                "y": 27
+            },
+            {
+                "h": 3,
+                "id": "jog_x1",
+                "w": 20,
+                "x": 2,
+                "y": 21
+            },
+            {
+                "h": 3,
+                "id": "jog_x10",
+                "w": 20,
+                "x": 37,
+                "y": 21
+            },
+            {
+                "h": 3,
+                "id": "jog_x100",
+                "w": 20,
+                "x": 74,
+                "y": 21
+            },
+            {
+                "h": 4,
+                "id": "vcp:wmpg",
+                "w": 19,
+                "x": 3,
+                "y": 26
+            },
+            {
+                "h": 5,
+                "id": "jog_xp",
+                "w": 20,
+                "x": 51,
+                "y": 36
+            },
+            {
+                "h": 5,
+                "id": "jog_xm",
+                "w": 20,
+                "x": 3,
+                "y": 36
+            },
+            {
+                "h": 5,
+                "id": "jog_yp",
+                "w": 20,
+                "x": 27,
+                "y": 30
+            },
+            {
+                "h": 5,
+                "id": "jog_ym",
+                "w": 20,
+                "x": 27,
+                "y": 42
+            },
+            {
+                "h": 5,
+                "id": "jog_zp",
+                "w": 20,
+                "x": 73,
+                "y": 30
+            },
+            {
+                "h": 5,
+                "id": "jog_zm",
+                "w": 20,
+                "x": 73,
+                "y": 42
+            }
+        ],
+        "verrou": true,
+        "version": 2
+    }
+}
