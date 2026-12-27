@@ -225,6 +225,95 @@ std::string nettoyer(const std::string &brut)
 
 } // namespace
 
+namespace {
+// Ligne (0-based) dans [de, a] où la compensation est active, la plus haute ; -1 sinon
+int ligneCompensee(const std::vector<Etat> &avant, int de, int a)
+{
+    for (int i = a; i >= de; --i)
+        if (avant[i + 1].comp != 40 || avant[i].comp != 40) return i;
+    return -1;
+}
+} // namespace
+
+// ─────────────────────────────────────────────────────────────
+//  Reprise d'une passe compensée (27/12/2026). Avec G41 / G42, la fraise
+//  roule à côté du trajet écrit : son point d'arrêt ne tombe sur aucune
+//  ligne, et CNC12 a besoin de l'amorce (la ligne qui allume G41 / G42)
+//  pour recalculer le décalage. On repart donc au DÉBUT de la passe
+//  compensée : abordage du point d'où partait l'amorce, puis le programme
+//  à partir de l'amorce. Ce qui était déjà usiné sur cette passe est
+//  repassé (dans le vide : la matière est déjà enlevée).
+// ─────────────────────────────────────────────────────────────
+static Resultat repriseCompensee(const std::vector<std::string> &lignes, const std::vector<Etat> &avant,
+                                 const std::vector<Mouvement> &mv, const Arret &a,
+                                 const std::string &nomProgramme, const Options &o, int dans)
+{
+    Resultat res;
+    const int n = int(lignes.size());
+    int S = dans;                                  // ligne qui allume la compensation
+    while (S > 0 && !(avant[S].comp == 40 && avant[S + 1].comp != 40)) --S;
+    if (!(avant[S].comp == 40 && avant[S + 1].comp != 40)) {
+        res.erreur = "Reprise impossible : début de la compensation de rayon (G41 / G42) introuvable.";
+        return res;
+    }
+    const Etat &ea = avant[S];
+    const Etat &ep = avant[S + 1];
+    if (!ea.interdit.empty()) { res.erreur = "Reprise impossible : " + ea.interdit + " active à cet endroit."; return res; }
+    if (!ea.absolu || !ep.absolu) { res.erreur = "Reprise impossible : programme en coordonnées relatives (G91) à cet endroit."; return res; }
+    for (int k = 0; k < 3; ++k)
+        if (!ea.connu[k]) {
+            res.erreur = "Reprise impossible : position avant l'amorce de la compensation inconnue (axe "
+                         + std::string(1, "XYZ"[k]) + "). Utilise « Exécuter à partir du bloc ».";
+            return res;
+        }
+    (void)mv;
+    double cible[3], cibleM[3];
+    for (int k = 0; k < 3; ++k) {
+        cible[k] = ea.pos[k];
+        cibleM[k] = ea.pos[k] + (a.machine[k] - a.piece[k]);  // même origine et même outil
+    }
+    res.ligne = S + 1;
+    res.texteLigne = nettoyer(lignes[S]);
+
+    std::ostringstream p;
+    const char *nl = "\n";
+    p << "( ===== REPRISE de " << nomProgramme << " a la ligne " << (S + 1) << " ===== )" << nl;
+    p << "( Programme fabrique par EazySmartNC - le programme d'origine n'est pas modifie )" << nl;
+    p << "( Arret pendant une passe compensee G41 / G42 vers la ligne " << a.ligneCnc
+      << " : reprise au debut de la passe )" << nl;
+    for (int i = 0; i < S; ++i)
+        if (mots(lignes[i]).empty()) p << nettoyer(lignes[i]) << nl;
+    p << "G" << ep.unites << " G90 G17 G40 G80 " << ea.wcs << "  ( reprise : etat du programme )" << nl;
+    if (ep.outil >= 0) {
+        if (ep.outil != o.outilEnBroche) p << "T" << ep.outil << " M6" << nl;
+        else p << "( T" << ep.outil << " deja en broche )" << nl;
+        if (ep.g43) p << "G43 H" << (ep.h >= 0 ? ep.h : ep.outil) << nl;
+    }
+    p << "G0 G53 Z0  ( remontee en haut machine )" << nl;
+    const bool broche = (ep.broche == 3 || ep.broche == 4) && ep.S > 0;
+    if (broche) p << "S" << nb(ep.S) << " M" << ep.broche << "  ( broche lancee pendant l'abordage )" << nl;
+    p << "G0 G53 X" << nb(cibleM[0]) << "  ( aborder X )" << nl;
+    p << "G0 G53 Y" << nb(cibleM[1]) << "  ( aborder Y )" << nl;
+    if (ep.m7) p << "M7" << nl;
+    if (ep.m8) p << "M8" << nl;
+    if (broche && o.tempoBroche > 0) p << "G4 P" << nb(o.tempoBroche) << "  ( fin de la montee en vitesse )" << nl;
+    const double F = ea.F > 0 ? ea.F : (ep.F > 0 ? ep.F : 300);
+    const double zHaut = a.piece[2] - a.machine[2];
+    const double zApp = std::min(cible[2] + o.degagement, zHaut);
+    if (zApp > cible[2] + 0.001 && zApp < zHaut - 0.001) p << "G0 Z" << nb(zApp) << nl;
+    if (cible[2] < zHaut - 0.001)
+        p << "G1 Z" << nb(cible[2]) << " F" << nb(F) << "  ( depart de l'amorce )" << nl;
+    if (ea.F > 0) p << "F" << nb(ea.F) << nl;
+    for (int i = S; i < n; ++i) p << nettoyer(lignes[i]) << nl;
+    res.programme = p.str();
+    res.resume = "compensation de rayon : passe reprise depuis son amorce (ligne " + std::to_string(S + 1)
+                 + "), le début déjà usiné est repassé";
+    for (int k = 0; k < 3; ++k) { res.cible[k] = cible[k]; res.cibleMachine[k] = cibleM[k]; }
+    res.sansZ = false;
+    res.ok = true;
+    return res;
+}
+
 Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
                    const std::string &nomProgramme, const Options &o)
 {
@@ -246,6 +335,13 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
     for (int k = 0; k < 3; ++k) cible[k] = a.piece[k] + a.reste[k];
     const double tol = o.tolerance;
     const int haut = std::min(n - 1, a.ligneCnc - 1 + 3), bas = std::max(0, a.ligneCnc - 1 - 400);
+    // 27/12/2026 : compensation de rayon active à la ligne lue par CNC12 :
+    // l'outil est décalé du rayon, on reprend au début de la passe compensée
+    {
+        const int L = std::min(n - 1, a.ligneCnc - 1);
+        if (avant[L].comp != 40 || avant[L + 1].comp != 40)
+            return repriseCompensee(lignes, avant, mv, a, nomProgramme, o, L);
+    }
     int N = -1;
     for (int i = haut; i >= bas && N < 0; --i) {
         const Mouvement &m = mv[i];
@@ -274,16 +370,9 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
         N = i;
     }
     if (N < 0) {
-        // 27/12/2026 : avec la compensation de rayon (fraisage de trou, contours
-        // G41 / G42), l'outil est décalé du rayon par rapport au trajet écrit :
-        // sa position ne tombe sur aucune ligne. Le dire clairement.
-        for (int i = haut; i >= std::max(bas, a.ligneCnc - 1 - 20); --i)
-            if (avant[i + 1].comp != 40 || avant[i].comp != 40) {
-                res.erreur = "Reprise impossible : compensation de rayon (G41 / G42) active à la ligne "
-                             + std::to_string(a.ligneCnc) + " (fraisage de trou, contour…). L'outil est décalé du rayon, "
-                             "son point d'arrêt ne peut pas être retrouvé. Utilise « Exécuter à partir du bloc ».";
-                return res;
-            }
+        // 27/12/2026 : arrêt pendant / juste après une passe compensée (G41 / G42)
+        const int c = ligneCompensee(avant, std::max(0, a.ligneCnc - 1 - 3), haut);
+        if (c >= 0) return repriseCompensee(lignes, avant, mv, a, nomProgramme, o, c);
         res.erreur = "Impossible de retrouver la ligne interrompue (position d'arrêt et reste à parcourir "
                      "ne correspondent à aucun déplacement autour de la ligne " + std::to_string(a.ligneCnc) + ").";
         return res;
