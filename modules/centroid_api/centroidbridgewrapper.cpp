@@ -89,6 +89,17 @@ void CentroidBridgeWrapper::ramenerDevant(WId fenetre)
     SetForegroundWindow(moi);
     BringWindowToTop(moi);
     AttachThreadInput(tActif, tMoi, FALSE);
+    // 27/12/2026 : CNC12 fait alors clignoter son icône (« regardez-moi ») et
+    // Windows garde la barre des tâches affichée, même en masquage auto.
+    // On arrête ce clignotement : ses messages restent visibles dans EazyNC.
+    for (HWND h : { actif, GetAncestor(actif, GA_ROOTOWNER) }) {
+        if (!h) continue;
+        FLASHWINFO fi{};
+        fi.cbSize = sizeof(fi);
+        fi.hwnd = h;
+        fi.dwFlags = FLASHW_STOP;
+        FlashWindowEx(&fi);
+    }
 }
 
 // Fermeture propre de CNC12 : WM_CLOSE à ses fenêtres principales, comme la croix.
