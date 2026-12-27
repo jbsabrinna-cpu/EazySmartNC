@@ -20,9 +20,9 @@
 
 std::function<bool(int)> AtelierVcp::voyant;
 
-AtelierVcp::AtelierVcp(QWidget *parent) : QDialog(parent, Qt::Window)
+AtelierVcp::AtelierVcp(QWidget *parent, const QString &cle) : QDialog(parent, Qt::Window), m_cle(cle)
 {
-    setWindowTitle(QString::fromUtf8("Mon VCP — atelier"));
+    setWindowTitle(parPage() ? Disposition::nomPage(cle) : QString::fromUtf8("Mon VCP — atelier"));
     setStyleSheet("AtelierVcp{background:#1B2127;}"
                   "QLabel#titreAt{color:#FF9A2E;font-size:15pt;font-weight:bold;}"
                   "QLabel#infoAt{color:#C9D2D9;}"
@@ -53,7 +53,26 @@ AtelierVcp::AtelierVcp(QWidget *parent) : QDialog(parent, Qt::Window)
     bInj->setMenu(menu);
     auto *bFermer = new QPushButton(QString::fromUtf8("Fermer"), this);
     bFermer->setObjectName("barre");
-    for (auto *b : {bImp, bInj, bFermer}) { b->setFocusPolicy(Qt::NoFocus); h->addWidget(b); }
+    // 27/12/2026 : VCP propre à une page : pas de « Poser » ; retour possible au VCP commun
+    auto *bCommun = new QPushButton(QString::fromUtf8("Revenir au VCP commun"), this);
+    bCommun->setObjectName("barre");
+    bCommun->setToolTip(QString::fromUtf8("Supprime le VCP propre à cette page : elle reprend le VCP de toutes les pages"));
+    for (auto *b : {bImp, bInj, bCommun, bFermer}) { b->setFocusPolicy(Qt::NoFocus); h->addWidget(b); }
+    bInj->setVisible(!parPage());
+    bCommun->setVisible(parPage());
+    if (parPage()) {
+        t->setText(Disposition::nomPage(cle).toUpper());
+        m_info->setText(QString::fromUtf8("Ce VCP ne vaut que pour cette page. Modifie les boutons, Enregistrer, puis Fermer"));
+    }
+    connect(bCommun, &QPushButton::clicked, this, [this] {
+        if (QMessageBox::question(this, windowTitle(),
+                QString::fromUtf8("Supprimer le VCP propre à cette page ?\nElle reprendra le VCP commun (celui de l'atelier de Configuration).")) != QMessageBox::Yes)
+            return;
+        Disposition::supprimer(m_cle);
+        BlocVcpElt::nouvelleVersion();
+        emit dispositionChangee();
+        close();
+    });
     connect(bImp, &QPushButton::clicked, this, [this]{ importerCnc12(); });
     connect(bFermer, &QPushButton::clicked, this, [this]{ close(); });
     v->addLayout(h);
@@ -67,7 +86,7 @@ AtelierVcp::AtelierVcp(QWidget *parent) : QDialog(parent, Qt::Window)
     m_grille->setStyleSheet("background:transparent;");
     m_corps->installEventFilter(this);
 
-    appliquerDisposition(Disposition::charger("monvcp"));
+    appliquerDisposition(Disposition::charger(m_cle));
     resize(1500, 950);
     QTimer::singleShot(0, this, [this]{ placerToile(); ouvrirEdition(); });
     auto *tm = new QTimer(this);
@@ -175,12 +194,13 @@ void AtelierVcp::ouvrirEdition()
         m_edition->hide();
         m_edition->deleteLater();
         m_edition = nullptr;
-        appliquerDisposition(Disposition::charger("monvcp"));
+        appliquerDisposition(Disposition::charger(m_cle));
         if (enregistre) {
             BlocVcpElt::nouvelleVersion();          // les pages qui ont le bloc se mettent à jour
             emit dispositionChangee();
         }
-        m_info->setText(enregistre ? QString::fromUtf8("Mon VCP enregistré — les pages qui l'ont sont à jour. « Poser dans la page… » pour l'ajouter ailleurs")
+        m_info->setText(enregistre ? (parPage() ? QString::fromUtf8("VCP de la page enregistré — Fermer pour revenir à la page")
+                                                : QString::fromUtf8("Mon VCP enregistré — les pages qui l'ont sont à jour. « Poser dans la page… » pour l'ajouter ailleurs"))
                                    : QString::fromUtf8("Modifications annulées"));
         QTimer::singleShot(0, this, [this]{ ouvrirEdition(); });   // on reste dans l'atelier
     });
@@ -197,7 +217,7 @@ void AtelierVcp::importerCnc12()
     if (p.isEmpty()) { QMessageBox::information(this, QString::fromUtf8("Mon VCP"), raison); return; }
     delete m_edition;                            // l'éditeur garde sa propre copie : on le refait
     m_edition = nullptr;
-    Disposition::enregistrer("monvcp", p, true);
+    Disposition::enregistrer(m_cle, p, true);
     BlocVcpElt::nouvelleVersion();
     emit dispositionChangee();
     appliquerDisposition(p);

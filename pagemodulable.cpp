@@ -76,7 +76,7 @@ QWidget *PageModulable::creerElement(const QString &id)
 {
     if (QWidget *c = creerElementCommun(id)) return c;      // étiquette, cadre, image, valeur PLC
     if (id == "monvcp") {                                     // bloc Mon VCP : ses boutons Centroid comme les autres
-        auto *bl = new BlocVcpElt;
+        auto *bl = new BlocVcpElt(Disposition::cleVcp(m_nom));
         connect(bl, &BlocVcpElt::evenement, this, &PageModulable::boutonVcp);
         connect(bl, &BlocVcpElt::macro, this, &PageModulable::macroVcp);
         bl->setUsinageEnCours(m_enCours);

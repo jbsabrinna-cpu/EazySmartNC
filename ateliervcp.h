@@ -22,14 +22,15 @@ class AtelierVcp : public QDialog, public HoteDisposition
 {
     Q_OBJECT
 public:
-    explicit AtelierVcp(QWidget *parent = nullptr);
+    // cle « monvcp » : VCP commun ; « monvcp@manuel »… : VCP propre à une page
+    explicit AtelierVcp(QWidget *parent = nullptr, const QString &cle = QStringLiteral("monvcp"));
     ~AtelierVcp() override;
 
     // HoteDisposition
     QWidget *hoteWidget() override { return m_corps; }
     GrilleElements *grille() const override { return m_grille; }
     void appliquerDisposition(const QVector<PlacementElt> &p) override;
-    QString nomPageDisposition() const override { return QStringLiteral("monvcp"); }
+    QString nomPageDisposition() const override { return m_cle; }
     bool tailleAjout(const QString &id, int &w, int &h) override;
 
     // posé par la fenêtre principale : voyants / mémoires PLC (témoins,
@@ -49,6 +50,8 @@ private:
     void placerToile();
     void importerCnc12();
     void injecter(const QString &page);
+    QString m_cle;
+    bool parPage() const { return m_cle != QLatin1String("monvcp"); }
     QWidget *m_corps = nullptr;
     QWidget *m_toile = nullptr;            // fond sombre autour de la grille
     GrilleElements *m_grille = nullptr;

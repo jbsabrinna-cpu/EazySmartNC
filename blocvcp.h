@@ -25,7 +25,9 @@ class BlocVcpElt : public QWidget, public ElementPage
 {
     Q_OBJECT
 public:
-    explicit BlocVcpElt(QWidget *parent = nullptr);
+    // cle : « monvcp » (VCP commun) ou « monvcp@page » (VCP propre à la page)
+    explicit BlocVcpElt(const QString &cle = QStringLiteral("monvcp"), QWidget *parent = nullptr);
+    QString cle() const { return m_cle; }
     QList<BoutonVcp *> boutons() const { return m_boutons; }
     bool perime() const { return m_version != s_version; }     // Mon VCP réenregistré depuis
     void setUsinageEnCours(bool enCours);
@@ -64,6 +66,7 @@ private:
     QList<BoutonVcp *> m_boutons;
     QRectF m_boite;                                      // boîte de Mon VCP (cases)
     int m_version = 0;
+    QString m_cle;
     static int s_version;
 };
 

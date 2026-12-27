@@ -745,7 +745,7 @@ QWidget *ConfigPage::construireCnc12()
         auto maj = [lbl] {
             lbl->setText(PlcInstall::plcEazyInstalle() ? TRF("Installé sur cette machine.")
                          : PlcInstall::cnc12Present() ? TRF("Pas installé : CNC12 garde son PLC d'origine.")
-                                                      : TRF("CNC12 (Acorn fraisage) introuvable dans C:\cncm."));
+                                                      : TRF("CNC12 (Acorn fraisage) introuvable dans C:\\cncm."));
         };
         maj();
         auto *b = new QPushButton(TRF("Fonctions et installation…"), w);

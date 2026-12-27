@@ -71,6 +71,7 @@ static void fenetreNormale(QWidget *w)
 #include "originesdialog.h"
 #include "mpgtourne.h"
 #include "plcinstall.h"
+#include "editionpage.h"
 #include "translator.h"
 #include <QMessageBox>
 #include <QSettings>
@@ -355,6 +356,14 @@ MainWindow::MainWindow(QWidget *parent)
         });
         at->showMaximized();
     });
+    // 27/12/2026 : VCP propre à une page (bouton « Déverrouiller » du bloc en édition)
+    EditionPage::ouvrirVcpPage = [this](const QString &page) {
+        auto *at = new AtelierVcp(this, "monvcp@" + page);
+        at->setAttribute(Qt::WA_DeleteOnClose);
+        connect(at, &AtelierVcp::dispositionChangee, this, [this]{ rechargerDispositions(); });
+        connect(at, &QObject::destroyed, this, [this]{ rechargerDispositions(); });
+        at->showMaximized();
+    };
     connect(m_configPage, &ConfigPage::modifierPage, this, [this](const QString &page){
         if (page == "manuel" && m_pageManuel) { switchPage(0); m_pageManuel->entrerEdition(); }
         else if (page == "mdi" && m_pageMdi) { switchPage(3); m_pageMdi->entrerEdition(); }

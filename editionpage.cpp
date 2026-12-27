@@ -225,6 +225,29 @@ void CalqueEdition::mouseMoveEvent(QMouseEvent *e)
         if (m_mode & 2) x1 = qBound(x0 + mw, x1 + dx, COLS);
         if (m_mode & 4) y0 = qBound(0, y0 + dy, y1 - mh);
         if (m_mode & 8) y1 = qBound(y0 + mh, y1 + dy, ROWS);
+        // 27/12/2026 : bloc Mon VCP : il garde les proportions du VCP. Le cadre
+        // d'édition suit la forme du VCP (avant, des marges vides apparaissaient
+        // autour quand on l'étirait dans un seul sens).
+        if (n.id == "monvcp") {
+            static QString cleVue; static QRectF boite;
+            const QString cle = Disposition::cleVcp(m_ed->nomPage());
+            if (cle != cleVue || boite.isNull()) { cleVue = cle; boite = Disposition::boiteVcp(cle); }
+            const QSizeF tc = m_grille->tailleCase();
+            if (!boite.isEmpty() && tc.width() > 0 && tc.height() > 0) {
+                // largeur / hauteur du VCP en pixels (toile de l'atelier : 0,47 de large pour 1 de haut)
+                const double R = (boite.width() * BlocVcpElt::RAPPORT_TOILE / COLS) / (boite.height() / double(ROWS));
+                const bool horiz = m_mode & 3, vert = m_mode & 12;
+                int w = x1 - x0, h = y1 - y0;
+                if (horiz) h = qMax(mh, qRound(w * tc.width() / R / tc.height()));
+                else if (vert) w = qMax(mw, qRound(h * tc.height() * R / tc.width()));
+                // dans la page : si ça déborde, on réduit les deux en gardant la forme
+                const int maxW = (m_mode & 1) ? x1 : COLS - x0, maxH = (m_mode & 4) ? y1 : ROWS - y0;
+                if (w > maxW) { w = maxW; h = qMax(mh, qRound(w * tc.width() / R / tc.height())); }
+                if (h > maxH) { h = maxH; w = qMax(mw, qRound(h * tc.height() * R / tc.width())); }
+                if (m_mode & 1) x0 = x1 - w; else x1 = x0 + w;
+                if (m_mode & 4) y0 = y1 - h; else y1 = y0 + h;
+            }
+        }
         // limite partagée : bornée pour que chaque voisin garde sa taille mini
         if (m_lienX.actif) {
             int &v = (m_mode & 1) ? x0 : x1;
@@ -573,6 +596,18 @@ EditionPage::EditionPage(HoteDisposition *hote) : QFrame(hote->hoteWidget()), m_
         modifie();
     });
     v->addWidget(m_bDefaut);
+    // 27/12/2026 : bloc Mon VCP : ses boutons se règlent pour cette page seule
+    m_bVcpPage = new QPushButton(QString::fromUtf8("🔓 Déverrouiller : VCP de cette page…"), this);
+    m_bVcpPage->setFocusPolicy(Qt::NoFocus);
+    m_bVcpPage->setToolTip(QString::fromUtf8("Enregistre la page puis ouvre l'atelier sur un VCP propre à cette page "
+                                             "(déplacer, étirer, ajouter des boutons). Les autres pages ne changent pas."));
+    m_bVcpPage->hide();
+    connect(m_bVcpPage, &QPushButton::clicked, this, [this] {
+        const QString page = m_hote->nomPageDisposition();
+        finir(true);                                     // le cadre du bloc reste où il est
+        if (ouvrirVcpPage) QTimer::singleShot(0, [page] { ouvrirVcpPage(page); });
+    });
+    v->addWidget(m_bVcpPage);
     m_lblAlerte = new QLabel(this);
     m_lblAlerte->setWordWrap(true);
     m_lblAlerte->setStyleSheet("color:#FF7070;font-weight:bold;");
@@ -614,6 +649,9 @@ EditionPage::~EditionPage()
     delete m_calque;                 // tout de suite : il ne doit plus se peindre avec une page d'édition détruite
     m_calque = nullptr;
 }
+
+std::function<void(const QString &)> EditionPage::ouvrirVcpPage;
+QString EditionPage::nomPage() const { return m_hote ? m_hote->nomPageDisposition() : QString(); }
 
 bool EditionPage::sombre() const { return m_modeCoul && m_modeCoul->currentIndex() == 1; }
 
@@ -835,9 +873,9 @@ void EditionPage::retirerChoisi()
     sans.remove(m_sel);
     // obligatoire, sauf si son équivalent Centroid est posé (Feed Hold, Cycle Cancel)
     // ou si on retire l'équivalent alors que l'original est là
-    bool interdit = d && d->obligatoire && !Disposition::obligatoireRempli(sans, *d);
+    bool interdit = d && d->obligatoire && !Disposition::obligatoireRempli(sans, *d, m_hote->nomPageDisposition());
     for (const DefElement &o : Disposition::elements(m_hote->nomPageDisposition()))
-        if (o.obligatoire && Disposition::equivalentVcp(o.id) == m_p[m_sel].id && !Disposition::obligatoireRempli(sans, o)) {
+        if (o.obligatoire && Disposition::equivalentVcp(o.id) == m_p[m_sel].id && !Disposition::obligatoireRempli(sans, o, m_hote->nomPageDisposition())) {
             interdit = true; d = &o;
         }
     if (interdit) {
@@ -892,6 +930,7 @@ void EditionPage::majProprietes()
     const bool texte = b == "etiquette" || (exec && typesTexte().contains(b));
     const bool police = texte || dro || (exec && b.startsWith("btn_"));
     const bool vcp = ok && Disposition::estVcp(m_p[m_sel].id);
+    m_bVcpPage->setVisible(ok && m_p[m_sel].id == "monvcp" && !Disposition::estPageVcp(m_hote->nomPageDisposition()));
     m_lTexte->setVisible(b == "etiquette"); m_texte->setVisible(b == "etiquette");
     m_lMode->setVisible(dro);  m_mode->setVisible(dro);
     m_lStyle->setVisible(dro); m_style->setVisible(dro);

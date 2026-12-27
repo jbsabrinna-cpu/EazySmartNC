@@ -121,7 +121,7 @@ const QVector<DefElement> &Disposition::elements(const QString &page)
     if (it != parPage.end()) return *it;
     QVector<DefElement> r;
     for (const DefElement &e : tousElements()) {
-        if (page == "monvcp") {
+        if (estPageVcp(page)) {
             // Mon VCP : boutons du pupitre (Manuel / MDI / Exécution), cadres,
             // étiquettes, images, valeurs PLC ; rien d'obligatoire ici
             static const QSet<QString> pupitre = { "jauge_s", "br_m3", "br_m4", "br_auto", "br_moins", "br_pct", "br_plus",
@@ -145,6 +145,7 @@ QString Disposition::nomPage(const QString &page)
     if (page == "manuel") return QString::fromUtf8("Mode manuel");
     if (page == "mdi") return QString::fromUtf8("MDI");
     if (page == "monvcp") return QString::fromUtf8("Mon VCP");
+    if (page.startsWith("monvcp@")) return QString::fromUtf8("VCP de la page ") + nomPage(page.mid(7));
     return QString::fromUtf8("Exécution");
 }
 
@@ -194,6 +195,7 @@ QVector<PlacementElt> Disposition::defaut(const QString &page)
     if (page == "manuel") return defautManuelMdi(false);
     if (page == "mdi") return defautManuelMdi(true);
     if (page == "monvcp") return vcpCnc12Complet(QRect(0, 0, COLS, ROWS));
+    if (page.startsWith("monvcp@")) return charger("monvcp");          // copie du VCP commun
     auto p = [](const char *id, int x, int y, int w, int h, const char *opt = "") {
         PlacementElt e; e.id = QString::fromLatin1(id); e.x = x; e.y = y; e.w = w; e.h = h;
         e.options = QString::fromUtf8(opt); return e;
@@ -330,6 +332,37 @@ static QJsonObject lireTout()
     return QJsonDocument::fromJson(f.readAll()).object();
 }
 
+bool Disposition::existe(const QString &page)
+{
+    const QJsonObject o = lireTout().value(page).toObject();
+    return o.value("version").toInt() == VERSION && !o.value("elements").toArray().isEmpty();
+}
+
+QString Disposition::cleVcp(const QString &page)
+{
+    const QString c = "monvcp@" + page;
+    return existe(c) ? c : QStringLiteral("monvcp");
+}
+
+void Disposition::supprimer(const QString &page)
+{
+    QJsonObject tout = lireTout();
+    if (!tout.contains(page)) return;
+    tout.remove(page);
+    QFile f(fichier());
+    if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) f.write(QJsonDocument(tout).toJson());
+}
+
+QRectF Disposition::boiteVcp(const QString &cle)
+{
+    QRectF b;
+    for (const PlacementElt &e : charger(cle)) {
+        const QRectF r(e.x, e.y, e.w, e.h);
+        b = b.isNull() ? r : b.united(r);
+    }
+    return b;
+}
+
 QVector<PlacementElt> Disposition::charger(const QString &page, bool *verrou)
 {
     QJsonObject o = lireTout().value(page).toObject();
@@ -363,7 +396,7 @@ QVector<PlacementElt> Disposition::charger(const QString &page, bool *verrou)
     {
         const QVector<PlacementElt> def = defaut(page);
         for (const DefElement &d : elements(page)) {
-            if (!d.obligatoire || obligatoireRempli(r, d)) continue;
+            if (!d.obligatoire || obligatoireRempli(r, d, page)) continue;
             for (const PlacementElt &e : def) if (e.id == d.id) r << e;
         }
     }
@@ -381,7 +414,7 @@ QString Disposition::equivalentVcp(const QString &id)
     return QString();
 }
 
-bool Disposition::obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d)
+bool Disposition::obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d, const QString &page)
 {
     const QString eq = equivalentVcp(d.id);
     static int profondeur = 0;                            // garde-fou (bloc dans le bloc)
@@ -392,7 +425,7 @@ bool Disposition::obligatoireRempli(const QVector<PlacementElt> &p, const DefEle
         // boutons obligatoires ne sont plus ajoutés de force par-dessus
         if (e.id == "monvcp" && profondeur == 0) {
             ++profondeur;
-            const QVector<PlacementElt> bloc = charger("monvcp");
+            const QVector<PlacementElt> bloc = charger(page.isEmpty() ? QStringLiteral("monvcp") : cleVcp(page));
             --profondeur;
             for (const PlacementElt &b : bloc)
                 if (b.id == d.id || (!eq.isEmpty() && b.id == eq)) return true;

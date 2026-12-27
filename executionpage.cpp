@@ -893,7 +893,7 @@ QWidget *ExecutionPage::creerElement(const QString &id)
 {
     if (QWidget *c = creerElementCommun(id)) return c;      // étiquette, cadre, image, valeur PLC
     if (id == "monvcp") {                                     // bloc Mon VCP : ses boutons Centroid comme les autres
-        auto *bl = new BlocVcpElt;
+        auto *bl = new BlocVcpElt(Disposition::cleVcp("execution"));
         connect(bl, &BlocVcpElt::evenement, this, &ExecutionPage::boutonVcp);
         connect(bl, &BlocVcpElt::macro, this, &ExecutionPage::macroVcp);
         bl->setUsinageEnCours(m_enCours);

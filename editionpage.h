@@ -19,6 +19,7 @@
 #include <QTimer>
 #include <QStringList>
 #include "disposition.h"
+#include <functional>
 
 class QListWidget;
 class QLineEdit;
@@ -124,6 +125,11 @@ private:
     QComboBox *m_mode = nullptr, *m_style = nullptr, *m_align = nullptr, *m_styleVcp = nullptr;
     QWidget *m_lTexte = nullptr, *m_lMode = nullptr, *m_lStyle = nullptr, *m_lAlign = nullptr, *m_lPolice = nullptr, *m_lStyleVcp = nullptr;
     QPushButton *m_bCoul[3] = {nullptr, nullptr, nullptr};
-    QPushButton *m_bDefaut = nullptr, *m_bCote = nullptr;
+    QPushButton *m_bDefaut = nullptr, *m_bCote = nullptr, *m_bVcpPage = nullptr;
+public:
+    // 27/12/2026 : ouvrir l'atelier sur le VCP propre à une page (posé par la fenêtre principale)
+    static std::function<void(const QString &page)> ouvrirVcpPage;
+    QString nomPage() const;
+private:
     QComboBox *m_modeCoul = nullptr;
 };

@@ -1,4 +1,5 @@
 #pragma once
+#include <QRectF>
 #pragma execution_character_set("utf-8")
 // ═══════════════════════════════════════════════════════════════
 //  Disposition des pages (éditeur dans Configuration)
@@ -57,7 +58,7 @@ QString nomPage(const QString &page);               // « Exécution », « Mode
 // Équivalent Centroid d'un élément obligatoire (Feed Hold pour l'arrêt avance…) :
 // s'il est posé, l'élément obligatoire n'est plus exigé
 QString equivalentVcp(const QString &id);
-bool obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d);
+bool obligatoireRempli(const QVector<PlacementElt> &p, const DefElement &d, const QString &page = QString());
 // Pupitre : celui du VCP de CNC12 (peau active lue dans C:\cncm) ou le nôtre,
 // posé à la place de l'autre sur la page. Rend false + raison si impossible.
 // question à poser avant l'import (ce qui sera retiré)
@@ -79,6 +80,12 @@ bool enregistrer(const QString &page, const QVector<PlacementElt> &p, bool verro
 void effacer(const QString &page);                  // retour à la disposition d'origine
 
 bool estVcp(const QString &id);
+// 27/12/2026 : VCP propre à une page (« monvcp@manuel »…), copie du VCP commun
+inline bool estPageVcp(const QString &page) { return page == QLatin1String("monvcp") || page.startsWith(QLatin1String("monvcp@")); }
+bool existe(const QString &page);                    // enregistrée dans disposition.json
+QString cleVcp(const QString &page);                 // « monvcp@page » si la page a son VCP, sinon « monvcp »
+void supprimer(const QString &page);                 // retire une disposition du fichier
+QRectF boiteVcp(const QString &cle);                 // boîte occupée par les éléments du VCP (cases)
 QString base(const QString &id);                    // « etiquette:3 » -> « etiquette »
 QString nouvelId(const QString &base, const QVector<PlacementElt> &p);   // prochain « base:n » libre
 QString nomVcp(const QString &id);                  // « vcp:park » -> « park »

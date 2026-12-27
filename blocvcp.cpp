@@ -235,11 +235,11 @@ void ProxyFixe::mouseReleaseEvent(QMouseEvent *e)
 }
 
 // ── Bloc Mon VCP ────────────────────────────────────────────────
-BlocVcpElt::BlocVcpElt(QWidget *parent) : QWidget(parent)
+BlocVcpElt::BlocVcpElt(const QString &cle, QWidget *parent) : QWidget(parent), m_cle(cle)
 {
     setAttribute(Qt::WA_TranslucentBackground);
     m_version = s_version;
-    const QVector<PlacementElt> p = Disposition::charger("monvcp");
+    const QVector<PlacementElt> p = Disposition::charger(cle);
     const int m = Theme::sombre() ? 1 : 0;
     for (const PlacementElt &e : p) {
         const QRectF r(e.x, e.y, e.w, e.h);
