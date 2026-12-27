@@ -85,6 +85,7 @@ public:
     void ajouterId(const QString &idListe, const QPoint &caseVoulue = QPoint(-1, -1));
     void choisir(int i);
     void modifie();                          // placements changés : la page se redessine
+    bool aDesModifs() const;                 // 27/12/2026 : différent de ce qui est enregistré
     void retirerChoisi();
     bool chevauche(int i) const;
     bool sombre() const;

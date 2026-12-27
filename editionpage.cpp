@@ -736,6 +736,18 @@ void EditionPage::choisir(int i)
     if (m_calque) m_calque->update();
 }
 
+bool EditionPage::aDesModifs() const
+{
+    auto txt = [](const QVector<PlacementElt> &v) {
+        QStringList l;
+        for (const PlacementElt &e : v)
+            l << QString("%1|%2,%3,%4,%5|%6|%7|%8|%9|%10|%11|%12").arg(e.id).arg(e.x).arg(e.y).arg(e.w).arg(e.h)
+                     .arg(e.options, e.cadre[0], e.cadre[1], e.fond[0], e.fond[1], e.texte[0], e.texte[1]);
+        return l.join('\n');
+    };
+    return txt(m_p) != txt(Disposition::charger(m_hote->nomPageDisposition()));
+}
+
 void EditionPage::modifie()
 {
     m_hote->appliquerDisposition(m_p);

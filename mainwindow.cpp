@@ -347,23 +347,22 @@ MainWindow::MainWindow(QWidget *parent)
         if (!bridge || !bridge->isLoaded()) return false;
         return s < 0 ? bridge->memoire(-s) : bridge->voyant(s);
     };
-    connect(m_configPage, &ConfigPage::ouvrirMonVcp, this, [this]{
-        auto *at = new AtelierVcp(this);
+    // 27/12/2026 : une seule façon d'ouvrir l'atelier : VCP commun ou VCP d'une page
+    // (le sélecteur de l'atelier passe de l'un à l'autre)
+    AtelierVcp::ouvrir = [this](const QString &cle) {
+        auto *at = new AtelierVcp(this, cle);
         at->setAttribute(Qt::WA_DeleteOnClose);
         connect(at, &AtelierVcp::dispositionChangee, this, [this]{ rechargerDispositions(); });
         connect(at, &AtelierVcp::placerDansPage, this, [this](const QString &page){
             QTimer::singleShot(100, this, [this, page]{ emit m_configPage->modifierPage(page); });
         });
-        at->showMaximized();
-    });
-    // 27/12/2026 : VCP propre à une page (bouton « Déverrouiller » du bloc en édition)
-    EditionPage::ouvrirVcpPage = [this](const QString &page) {
-        auto *at = new AtelierVcp(this, "monvcp@" + page);
-        at->setAttribute(Qt::WA_DeleteOnClose);
-        connect(at, &AtelierVcp::dispositionChangee, this, [this]{ rechargerDispositions(); });
-        connect(at, &QObject::destroyed, this, [this]{ rechargerDispositions(); });
+        if (cle != QLatin1String("monvcp"))
+            connect(at, &QObject::destroyed, this, [this]{ rechargerDispositions(); });
         at->showMaximized();
     };
+    connect(m_configPage, &ConfigPage::ouvrirMonVcp, this, [this]{ AtelierVcp::ouvrir("monvcp"); });
+    // VCP propre à une page (bouton « Déverrouiller » du bloc en édition)
+    EditionPage::ouvrirVcpPage = [](const QString &page) { AtelierVcp::ouvrir("monvcp@" + page); };
     connect(m_configPage, &ConfigPage::modifierPage, this, [this](const QString &page){
         if (page == "manuel" && m_pageManuel) { switchPage(0); m_pageManuel->entrerEdition(); }
         else if (page == "mdi" && m_pageMdi) { switchPage(3); m_pageMdi->entrerEdition(); }

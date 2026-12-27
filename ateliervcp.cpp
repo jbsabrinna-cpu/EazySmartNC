@@ -9,6 +9,7 @@
 #include <QHBoxLayout>
 #include <QPushButton>
 #include <QLabel>
+#include <QComboBox>
 #include <QMenu>
 #include <QMessageBox>
 #include <QEvent>
@@ -19,6 +20,7 @@
 #include <QDebug>
 
 std::function<bool(int)> AtelierVcp::voyant;
+std::function<void(const QString &)> AtelierVcp::ouvrir;
 
 AtelierVcp::AtelierVcp(QWidget *parent, const QString &cle) : QDialog(parent, Qt::Window), m_cle(cle)
 {
@@ -40,6 +42,29 @@ AtelierVcp::AtelierVcp(QWidget *parent, const QString &cle) : QDialog(parent, Qt
     m_info = new QLabel(QString::fromUtf8("Modifie le VCP (liste des boutons), Enregistrer, puis « Poser dans la page… »"), this);
     m_info->setObjectName("infoAt");
     h->addWidget(m_info, 1);
+    // 27/12/2026 : retrouver les VCP de chaque page depuis l'atelier
+    auto *choix = new QComboBox(this);
+    choix->setFocusPolicy(Qt::NoFocus);
+    choix->setStyleSheet("QComboBox{background:#2E3943;color:#E6EBE6;border:1px solid #4A5763;border-radius:6px;"
+                         "padding:7px 12px;font-size:11pt;font-weight:bold;min-width:260px;}"
+                         "QComboBox:hover{border-color:#FF9A2E;}"
+                         "QComboBox QAbstractItemView{background:#2E3943;color:#E6EBE6;selection-background-color:#FF9A2E;}");
+    choix->setToolTip(QString::fromUtf8("Choisir le VCP à modifier : le VCP commun ou celui d'une page"));
+    choix->addItem(QString::fromUtf8("VCP commun (toutes les pages)"), QStringLiteral("monvcp"));
+    for (const char *pg : {"manuel", "execution", "mdi"}) {
+        const QString k = QStringLiteral("monvcp@") + QString::fromLatin1(pg);
+        QString n = Disposition::nomPage(k);
+        if (!Disposition::existe(k)) n += QString::fromUtf8("  (commun pour l'instant)");
+        choix->addItem(n, k);
+    }
+    choix->setCurrentIndex(qMax(0, choix->findData(m_cle)));
+    connect(choix, &QComboBox::activated, this, [this, choix](int i) {
+        const QString k = choix->itemData(i).toString();
+        if (k == m_cle) return;
+        choix->setCurrentIndex(qMax(0, choix->findData(m_cle)));   // revient si on annule
+        changerVcp(k);
+    });
+    h->addWidget(choix);
     auto *bImp = new QPushButton(QString::fromUtf8("Repartir du VCP de CNC12"), this);
     bImp->setObjectName("barre");
     bImp->setToolTip(QString::fromUtf8("Remplace Mon VCP par le VCP complet de CNC12 (peau active)"));
@@ -108,6 +133,21 @@ bool AtelierVcp::eventFilter(QObject *o, QEvent *e)
 
 // La grille a les proportions du VCP de CNC12 (6 colonnes × 14 lignes de
 // cases presque carrées), à droite du panneau d'édition
+// passer au VCP d'une autre page (ou au commun) : nouvelle fenêtre d'atelier sur cette clé
+void AtelierVcp::changerVcp(const QString &cle)
+{
+    if (!ouvrir) return;
+    if (m_edition && m_edition->aDesModifs()) {
+        const auto r = QMessageBox::question(this, windowTitle(),
+            QString::fromUtf8("Des modifications ne sont pas enregistrées.\nLes abandonner et ouvrir %1 ?")
+                .arg(Disposition::nomPage(cle == QLatin1String("monvcp") ? QStringLiteral("monvcp") : cle)));
+        if (r != QMessageBox::Yes) return;
+    }
+    const auto f = ouvrir;
+    QTimer::singleShot(0, parentWidget(), [f, cle]{ f(cle); });
+    close();
+}
+
 void AtelierVcp::placerToile()
 {
     const int gauche = 340;                      // place du panneau d'édition (320 px), à gauche ou à droite

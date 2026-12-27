@@ -36,6 +36,8 @@ public:
     // posé par la fenêtre principale : voyants / mémoires PLC (témoins,
     // image MPG filaire ou sans fil)
     static std::function<bool(int)> voyant;          // n < 0 : mémoire PLC -n
+    // posé par la fenêtre principale : ouvre l'atelier sur une clé (« monvcp » ou « monvcp@page »)
+    static std::function<void(const QString &)> ouvrir;
 
 signals:
     void dispositionChangee();             // une page a reçu Mon VCP
@@ -50,6 +52,7 @@ private:
     void placerToile();
     void importerCnc12();
     void injecter(const QString &page);
+    void changerVcp(const QString &cle);
     QString m_cle;
     bool parPage() const { return m_cle != QLatin1String("monvcp"); }
     QWidget *m_corps = nullptr;
