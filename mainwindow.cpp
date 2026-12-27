@@ -1422,6 +1422,18 @@ void MainWindow::construirePageManuel()
             // 27/12/2026 : PLC d'origine de Centroid (PLC EazySmartNC pas installé) :
             // pas de jog par le PLC, CNC12 garde son jog et sa manivelle
             else if (!PlcInstall::plcEazyInstalle()) raison = "PLC EazySmartNC pas installe";
+            // 27/12/2026 (PC du garage) : cadence du PLC non mesurée (W60 = 1 au lieu
+            // d'environ 50) -> le PLC ne sait pas à quelle vitesse avancer, le jog
+            // tourné ne bouge plus du tout. On laisse alors le jog à CNC12 et on le dit.
+            else if (bridge && bridge->connecte() && bridge->motPlc(60, 0) > 0 && bridge->motPlc(60, 0) < 20) {
+                raison = QString("cadence PLC non mesuree (W60 = %1)").arg(bridge->motPlc(60, 0));
+                static bool dit = false;
+                if (!dit) {
+                    dit = true;
+                    ajouterMessageCnc(TRF("EazyNC : le PLC EazySmartNC ne mesure pas sa cadence : jog par le PLC coupé, "
+                                          "le jog reste celui de CNC12. Coupez la carte Acorn 30 s puis relancez CNC12."));
+                }
+            }
             else if (!bridge || !bridge->connecte()) raison = "CNC12 non connecte";
             else {
                 voulu = true;
