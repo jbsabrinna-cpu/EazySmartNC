@@ -65,6 +65,26 @@ AtelierVcp::AtelierVcp(QWidget *parent, const QString &cle) : QDialog(parent, Qt
         changerVcp(k);
     });
     h->addWidget(choix);
+    // 27/12/2026 : copier ce VCP vers une autre page (ex. Exécution → Mode manuel)
+    auto *bCopie = new QPushButton(QString::fromUtf8("Copier vers…"), this);
+    bCopie->setObjectName("barre");
+    bCopie->setFocusPolicy(Qt::NoFocus);
+    bCopie->setToolTip(QString::fromUtf8("Copie ce VCP (tel qu'il est à l'écran) vers le VCP commun ou celui d'une autre page"));
+    auto *menuCopie = new QMenu(bCopie);
+    for (int i = 0; i < choix->count(); ++i) {
+        const QString k = choix->itemData(i).toString();
+        if (k == m_cle) continue;
+        menuCopie->addAction(k == QLatin1String("monvcp") ? QString::fromUtf8("VCP commun (toutes les pages)")
+                                                          : Disposition::nomPage(k),
+                             this, [this, k, choix]{
+            copierVers(k);
+            const int j = choix->findData(k);         // la page a maintenant son VCP
+            if (j >= 0 && Disposition::existe(k)) choix->setItemText(j, k == QLatin1String("monvcp")
+                    ? QString::fromUtf8("VCP commun (toutes les pages)") : Disposition::nomPage(k));
+        });
+    }
+    bCopie->setMenu(menuCopie);
+    h->addWidget(bCopie);
     auto *bImp = new QPushButton(QString::fromUtf8("Repartir du VCP de CNC12"), this);
     bImp->setObjectName("barre");
     bImp->setToolTip(QString::fromUtf8("Remplace Mon VCP par le VCP complet de CNC12 (peau active)"));
@@ -146,6 +166,26 @@ void AtelierVcp::changerVcp(const QString &cle)
     const auto f = ouvrir;
     QTimer::singleShot(0, parentWidget(), [f, cle]{ f(cle); });
     close();
+}
+
+void AtelierVcp::copierVers(const QString &cle)
+{
+    const QString nom = cle == QLatin1String("monvcp") ? QString::fromUtf8("le VCP commun (toutes les pages)")
+                                                        : QString::fromUtf8("le ") + Disposition::nomPage(cle);
+    const bool existe = cle == QLatin1String("monvcp") || Disposition::existe(cle);
+    QString q = QString::fromUtf8("Copier ce VCP vers %1 ?").arg(nom);
+    if (existe) q += QString::fromUtf8("\n\nCe qui y est déjà sera remplacé.");
+    if (QMessageBox::question(this, windowTitle(), q) != QMessageBox::Yes) return;
+    // ce qui est à l'écran, même pas encore enregistré ici
+    const QVector<PlacementElt> p = m_edition ? m_edition->placements() : Disposition::charger(m_cle);
+    if (!Disposition::enregistrer(cle, p, true)) {
+        QMessageBox::warning(this, windowTitle(), QString::fromUtf8("Copie impossible (disposition.json non écrit)."));
+        return;
+    }
+    BlocVcpElt::nouvelleVersion();
+    emit dispositionChangee();
+    QMessageBox::information(this, windowTitle(),
+        QString::fromUtf8("C'est copié. Choisis-le dans la liste en haut pour le retoucher."));
 }
 
 void AtelierVcp::placerToile()

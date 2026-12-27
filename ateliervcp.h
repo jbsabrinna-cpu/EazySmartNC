@@ -53,6 +53,7 @@ private:
     void importerCnc12();
     void injecter(const QString &page);
     void changerVcp(const QString &cle);
+    void copierVers(const QString &cle);
     QString m_cle;
     bool parPage() const { return m_cle != QLatin1String("monvcp"); }
     QWidget *m_corps = nullptr;
