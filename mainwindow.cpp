@@ -1419,6 +1419,9 @@ void MainWindow::construirePageManuel()
             // 3D ROT quand il est actif, 0° sinon. Toutes les pages.
             static double angleConnu = 0.0;
             if (!MpgTourne::reglageAuto()) raison = "reglage manivelle pas en Automatique";
+            // 27/12/2026 : PLC d'origine de Centroid (PLC EazySmartNC pas installé) :
+            // pas de jog par le PLC, CNC12 garde son jog et sa manivelle
+            else if (!PlcInstall::plcEazyInstalle()) raison = "PLC EazySmartNC pas installe";
             else if (!bridge || !bridge->connecte()) raison = "CNC12 non connecte";
             else {
                 voulu = true;

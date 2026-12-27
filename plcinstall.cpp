@@ -18,6 +18,7 @@
 #include <QDesktopServices>
 #include <QMessageBox>
 #include <QUrl>
+#include <QDateTime>
 
 namespace {
 const char *CLE_FEU = "plc/feuVert";
@@ -67,10 +68,20 @@ bool PlcInstall::cnc12Present()
 
 bool PlcInstall::plcEazyInstalle()
 {
-    QFile f(CNCM + "/plc.map");
-    if (!f.open(QIODevice::ReadOnly)) return false;
-    const QByteArray t = f.readAll();
-    return t.contains("EzRotWant_W") || t.contains("EzVieLu_FW");
+    // lu souvent (jog) : on ne relit plc.map que s'il a changé
+    static QDateTime vu;
+    static bool installe = false;
+    const QFileInfo fi(CNCM + "/plc.map");
+    const QDateTime m = fi.exists() ? fi.lastModified() : QDateTime();
+    if (m == vu && vu.isValid()) return installe;
+    vu = m;
+    installe = false;
+    QFile f(fi.filePath());
+    if (f.open(QIODevice::ReadOnly)) {
+        const QByteArray t = f.readAll();
+        installe = t.contains("EzRotWant_W") || t.contains("EzVieLu_FW");
+    }
+    return installe;
 }
 
 bool PlcInstall::aProposer()
