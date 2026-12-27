@@ -33,6 +33,26 @@ Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://githu
 
 ---
 
+## Nouveautés (27 décembre 2026)
+
+### Pages modulables et atelier des VCP
+
+Configuration → **Disposition** : chaque morceau des pages Mode manuel, Exécution et MDI se déplace, s'étire et change de couleur, sur la vraie page. Un bouton seul (Départ cycle, Stop…) se pose où on veut. Chaque page garde toujours un Stop et un Feed hold.
+
+L'**atelier des VCP** garde une bibliothèque de vos VCP en vignettes : un clic l'ouvre en grand, avec **Nouveau** (depuis le VCP de CNC12 ou vide), **Dupliquer**, **Renommer** et **Supprimer**. Le VCP d'origine CNC12 est toujours là, en lecture seule. Plusieurs VCP peuvent aller sur une page ; le même VCP sur plusieurs pages se modifie une fois. Un cadre sur une page sert de groupe de boutons.
+
+![Atelier des VCP](docs/images/atelier-vcp.jpg)
+
+### Mode pouces
+
+Configuration → **Unités** : *Automatique* suit CNC12. En pouces, blocs, BLK FORM, table d'outils, contours, fichiers de points, DXF et 3D se saisissent en pouces, et le G-code sort en G20 ; les programmes restent enregistrés en mm.
+
+![Bloc Tenon en pouces](docs/images/pouces-tenon.jpg)
+
+### PLC EazySmartNC à la carte
+
+Au premier lancement, EazySmartNC propose d'installer son PLC, avec une case par fonction (jog par le PLC et 3D ROT, Départ cycle protégé, Stop de la manivelle en pause, broche gardée après une ligne MDI). Le câblage est gardé et le PLC d'origine sauvegardé. Aussi : texte du MDI doublé, reprise après Stop interne sur un fraisage de trou compensé (G41), et le guide *Pages, VCP et Configuration* (PDF, français et anglais) dans le zip.
+
 ## Nouveautés (décembre 2026)
 
 ### Jog par le PLC : trois avances et manivelle tournée (Acorn fraisage)

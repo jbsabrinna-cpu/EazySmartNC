@@ -33,6 +33,26 @@ Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/j
 
 ---
 
+## What's new (27 December 2026)
+
+### Configurable pages and a VCP workshop
+
+Settings → **Layout**: every piece of the Manual, Execution and MDI pages can be moved, resized and recoloured, on the real page. Single buttons (Cycle Start, Stop…) can be placed anywhere. Each page always keeps a Stop and a Feed hold.
+
+The **VCP workshop** keeps a library of your own VCPs as thumbnails: one click opens it large, with **New** (from the CNC12 VCP or empty), **Duplicate**, **Rename** and **Delete**. The original CNC12 VCP is always there, read-only. Several VCPs can sit on one page; the same VCP on several pages is edited once. A frame on a page acts as a button group.
+
+![VCP workshop](docs/images/atelier-vcp.jpg)
+
+### Inch mode
+
+Settings → **Units**: *Automatic* follows CNC12. In inches, blocks, BLK FORM, tool table, contours, point files, DXF and 3D are entered in inches and the G-code comes out in G20; programs stay stored in mm.
+
+![Tenon block in inches](docs/images/pouces-tenon.jpg)
+
+### EazySmartNC PLC with checkboxes
+
+On first launch EazySmartNC offers to install its PLC, with one checkbox per function (PLC jog and 3D ROT, protected cycle start, handwheel Stop pauses, spindle kept on after an MDI line). Your wiring is kept and the original PLC is backed up. Also: twice larger MDI text, resume after an internal Stop on a compensated (G41) hole milling, and the guide *Pages, VCP and Configuration* (PDF, English and French) in the zip.
+
 ## What's new (December 2026)
 
 ### Jog through the PLC: three feeds and a rotated handwheel (Acorn mill)
