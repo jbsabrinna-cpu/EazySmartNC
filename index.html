@@ -92,6 +92,12 @@
     .feature:nth-child(even) .txt { order:0; }
     .hero { padding:40px 20px 24px; }
   }
+  /* agrandir les images au clic */
+  .feature figure img, .shot img { cursor:zoom-in; }
+  #zoom { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; z-index:1000; cursor:zoom-out; padding:20px; }
+  #zoom.ouvert { display:flex; }
+  #zoom img { max-width:100%; max-height:100%; border-radius:6px; box-shadow:0 8px 40px rgba(0,0,0,.6); }
+  #zoom span { position:absolute; top:12px; right:20px; color:#fff; font-size:34px; line-height:1; }
 </style>
 </head>
 <body>
@@ -531,5 +537,16 @@
   </div>
 </footer>
 
+<div id="zoom" role="dialog" aria-label="Image en grand"><span aria-hidden="true">×</span><img alt=""></div>
+<script>
+(function(){
+  var z=document.getElementById('zoom'), zi=z.querySelector('img');
+  document.querySelectorAll('.feature figure img, .shot img').forEach(function(im){
+    im.addEventListener('click',function(){ zi.src=im.currentSrc||im.src; zi.alt=im.alt; z.classList.add('ouvert'); });
+  });
+  z.addEventListener('click',function(){ z.classList.remove('ouvert'); zi.src=''; });
+  document.addEventListener('keydown',function(e){ if(e.key==='Escape'){ z.classList.remove('ouvert'); zi.src=''; } });
+})();
+</script>
 </body>
 </html>
