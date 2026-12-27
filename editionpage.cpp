@@ -113,7 +113,8 @@ void CalqueEdition::paintEvent(QPaintEvent *)
         p.setPen(QPen(rouge ? QColor("#E53935") : QColor(0, 120, 255, 140), 1, Qt::DashLine));
         p.drawRect(r.adjusted(0, 0, -1, -1));
         if (i != m_ed->choisi() && i != m_survol) continue;     // le nom : élément choisi ou survolé
-        QString nom = d ? d->nom : pl[i].id;
+        QString nom = Disposition::estBlocVcp(pl[i].id) ? Disposition::nomVcpBiblio(Disposition::cleBloc(pl[i].id))
+                                                        : (d ? d->nom : pl[i].id);
         if (d && d->obligatoire) nom += QString::fromUtf8(" 🔒");
         const QRect rn(r.left() + 2, r.top() + 2, qMin(r.width() - 4, p.fontMetrics().horizontalAdvance(nom) + 8), 14);
         p.fillRect(rn, QColor(0, 90, 200, 170));
@@ -984,7 +985,9 @@ void EditionPage::majProprietes()
     }
     const PlacementElt &e = m_p[m_sel];
     const DefElement *d = Disposition::definition(e.id);
-    m_lblNom->setText((d ? d->nom : e.id) + (d && d->obligatoire ? QString::fromUtf8("  🔒 obligatoire") : QString()));
+    const QString nomElt = Disposition::estBlocVcp(e.id) ? Disposition::nomVcpBiblio(Disposition::cleBloc(e.id))   // nom du VCP
+                                                         : (d ? d->nom : e.id);
+    m_lblNom->setText(nomElt + (d && d->obligatoire ? QString::fromUtf8("  🔒 obligatoire") : QString()));
     m_sx->setValue(e.x); m_sy->setValue(e.y); m_sw->setValue(e.w); m_sh->setValue(e.h);
     m_texte->setText(option("texte").trimmed());
     m_mode->setCurrentIndex(qMax(0, m_mode->findData(option("mode").isEmpty() ? "bascule" : option("mode"))));

@@ -26,6 +26,16 @@ It copies C:\cncm\CentroidAPI.dll next to EazyNC.exe before starting, so
 EazyNC always talks to the API of the CNC12 installed on this PC (a
 CentroidAPI.dll from another CNC12 version shifts the return codes).
 
+Guides (PDF, next to EazyNC.exe)
+--------------------------------
+- EazySmartNC-Guide-Pages-VCP-Configuration-EN.pdf (English) /
+  EazySmartNC-Guide-Pages-VCP-Configuration.pdf (French): the Configuration
+  page, page layout, the VCP workshop (thumbnails, new / duplicate / rename /
+  delete, the original CNC12 VCP), button groups, inch mode, the EazySmartNC
+  PLC and the MDI page.
+- Units: Settings -> Units. "Automatic" follows CNC12; in inches the blocks
+  are entered in inches and the G-code comes out with G20.
+
 Language
 --------
 English by default when Windows is not in French.

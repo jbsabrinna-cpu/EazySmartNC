@@ -1,3 +1,7 @@
+#include <QDebug>
+#include <QDateTime>
+#include <QStandardPaths>
+#include <QKeyEvent>
 #include "plcinstall.h"
 #include "MainWindow.h"
 #include "crashhandler.h"
@@ -99,6 +103,35 @@ private:
     int m_prof = 0;
 };
 
+// 27/12/2026 : Ctrl+Maj+F12 = capture de la fenêtre active (guides, captures du forum)
+// dans D:/EazyNC/captures si ce dossier de dev existe, sinon Images/EazySmartNC
+class CaptureEcran : public QObject
+{
+public:
+    using QObject::QObject;
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() == QEvent::KeyPress) {
+            auto *k = static_cast<QKeyEvent *>(e);
+            if (k->key() == Qt::Key_F12 && (k->modifiers() & Qt::ControlModifier) && (k->modifiers() & Qt::ShiftModifier)
+                && !k->isAutoRepeat()) {
+                QWidget *w = QApplication::activeWindow();
+                if (w) {
+                    QString dir = QDir(QStringLiteral("D:/EazyNC")).exists()
+                        ? QStringLiteral("D:/EazyNC/captures")
+                        : QStandardPaths::writableLocation(QStandardPaths::PicturesLocation) + QStringLiteral("/EazySmartNC");
+                    QDir().mkpath(dir);
+                    const QString f = dir + QDateTime::currentDateTime().toString("/'capture_'yyyy-MM-dd_HH-mm-ss-zzz'.png'");
+                    w->grab().save(f, "PNG");
+                    qInfo().noquote() << "[CAPTURE]" << f;
+                }
+                return true;
+            }
+        }
+        return QObject::eventFilter(o, e);
+    }
+};
+
 int main(int argc, char *argv[])
 {
     CrashHandler::install();
@@ -114,7 +147,8 @@ int main(int argc, char *argv[])
     CrashHandler::log("QApplication creation...");
     AppChrono a(argc, argv);
     installerIconesFleches(a);   // icônes des softkeys « < » / « > »
-    a.installEventFilter(new SelectionChampsNum(&a));   // champs à flèches : valeur sélectionnée à l'entrée
+    a.installEventFilter(new SelectionChampsNum(&a));
+    a.installEventFilter(new CaptureEcran(&a));   // champs à flèches : valeur sélectionnée à l'entrée
     CrashHandler::log("QApplication OK");
 
     // ── Identite de l'application (pour QSettings) ──────────
