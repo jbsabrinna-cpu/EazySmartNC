@@ -1254,7 +1254,9 @@ void MainWindow::construirePageManuel()
     {
         auto *g54 = new QLabel("G54", p); g54->setStyleSheet(styleVert);
         m_lblOrigineActive = g54;
-        g54->setToolTip(QString::fromUtf8("Origine pièce active (Gestion pt origine)"));
+        g54->setTextFormat(Qt::RichText);
+        g54->setToolTip(QString::fromUtf8("Origine pièce active (Gestion pt origine).\n"
+                                          "Icône : origine droite / origine tournée (ROT) / tournée, jog et manivelle suivent la pièce (3D ROT)"));
         auto *tp = new QLabel(Unites::texteCnc(QString::fromUtf8("Position pièce (mm) · clic sur l'axe pour l'origine")), p); tp->setStyleSheet(styleTitre);
         tp->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         fixe("origine_active", g54);
@@ -5051,22 +5053,32 @@ void MainWindow::majOrigineActive()
 {
     if (!m_lblOrigineActive) return;
     const int no = (bridge && bridge->connecte()) ? bridge->wcsActif() : 0;
-    QString t = no >= 1 ? QString::fromUtf8("⊕ %1  %2").arg(no).arg(OriginesStore::instance().libelle(no))
+    QString t = no >= 1 ? QString::fromUtf8("⊕ %1  %2").arg(no).arg(OriginesStore::instance().libelle(no).toHtmlEscaped())
                         : QString("G54");
-    // Témoin de rotation de base (3D ROT), comme l'icône d'angle de CNC12
+    // Témoin de rotation de base (3D ROT), comme l'icône d'angle de CNC12.
+    // 28/12/2026 : icône devant l'origine (droite / tournée / tournée + manivelle)
+    // et angle en orange.
     double angle = 0.0;
     const bool manuel = Rot3DDialog::manuelActif();
     const bool angleLu = no >= 1 && bridge->lireAngleCsr(no, angle);
     m_cacheWcs = no;
     m_cacheAngle = angleLu ? angle : 0.0;
-    if (angleLu && qAbs(angle) > 1e-6)
-        t += QString::fromUtf8("   ∠ ROT %1°").arg(QString::number(angle, 'f', 4).replace('.', ','))
-             + (manuel ? TRF(" · jog tourné") : QString());
-    else if (no >= 1 && OriginesStore::instance().at(no).rotInactive)
-        t += TRF("   ROT inactif")
-             + (manuel ? TRF(" · jog tourné %1°").arg(QString::number(OriginesStore::instance().at(no).spcSuspendu, 'f', 4).replace('.', ','))
+    const bool mpg = m_mpgTourne && m_mpgTourne->actif();
+    const QString orange = QStringLiteral("<span style='color:#E07B00;'>%1</span>");
+    QString icone = QStringLiteral("rot_droite");
+    if (angleLu && qAbs(angle) > 1e-6) {
+        icone = (manuel || mpg) ? QStringLiteral("rot_manivelle") : QStringLiteral("rot_tournee");
+        t += QString::fromUtf8("&nbsp;&nbsp;&nbsp;")
+             + orange.arg(QString::fromUtf8("ROT %1°").arg(QString::number(angle, 'f', 4).replace('.', ',')))
+             + (manuel ? TRF(" · jog tourné").toHtmlEscaped() : QString());
+    } else if (no >= 1 && OriginesStore::instance().at(no).rotInactive) {
+        if (manuel || mpg) icone = QStringLiteral("rot_manivelle");
+        t += QString::fromUtf8("&nbsp;&nbsp;&nbsp;") + TRF("ROT inactif").toHtmlEscaped()
+             + (manuel ? TRF(" · jog tourné %1°").arg(QString::number(OriginesStore::instance().at(no).spcSuspendu, 'f', 4).replace('.', ',')).toHtmlEscaped()
                        : QString());
-    if (m_mpgTourne && m_mpgTourne->actif()) t += TRF(" · manivelle tournée");
+    }
+    if (mpg) t += TRF(" · manivelle tournée").toHtmlEscaped();
+    t = QStringLiteral("<img src=':/icons/rot/%1.png' width='20' height='20' align='middle'>&nbsp;").arg(icone) + t;
     if (m_lblOrigineActive->text() != t) m_lblOrigineActive->setText(t);
 }
 

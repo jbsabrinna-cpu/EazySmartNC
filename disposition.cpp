@@ -286,7 +286,7 @@ static QVector<PlacementElt> defautManuelMdi(bool mdi)
       << p("btn_pom", 75, 60, 20, 3);
     if (!mdi) {
         // ── Position pièce, gros chiffres (x 0 à 37) ──
-        r << p("origine_active", 1, 0, 5, 2) << p("titre_manuel", 6, 0, 31, 2, "align=d")
+        r << p("origine_active", 1, 0, 18, 2) << p("titre_manuel", 19, 0, 18, 2, "align=d")
           << p("dro_origine_x", 0, 2, 38, 8) << p("dro_origine_y", 0, 10, 38, 8) << p("dro_origine_z", 0, 18, 38, 8);
         // reste + machine, vue 3D
         r << cadre("cadre:1", 0, 27, 38, 9)
