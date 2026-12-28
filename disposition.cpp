@@ -314,7 +314,11 @@ static QVector<PlacementElt> defautManuelMdi(bool mdi)
           << titre("etiquette:1", 1, 30, 15, 2, "texte=Journal (lignes envoyées)")
           << p("journal_mdi", 1, 32, 15, 31);
         // ── programme MDI au centre ──
-        r << p("editeur_mdi", 17, 0, 57, 59) << p("message", 17, 59, 57, 5);
+        // 28/12/2026 : messages CNC12 comme sur le Mode manuel (historique + dernier)
+        r << p("editeur_mdi", 17, 0, 57, 49)
+          << cadre("cadre:3", 17, 49, 57, 15)
+          << titre("etiquette:2", 18, 49, 20, 2, "texte=Messages CNC12")
+          << p("messages", 18, 51, 55, 7) << p("message", 18, 58, 55, 5);
     }
     // cadres d'abord (derrière)
     std::stable_sort(r.begin(), r.end(), [](const PlacementElt &a, const PlacementElt &b) {

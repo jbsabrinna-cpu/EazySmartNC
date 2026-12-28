@@ -424,6 +424,17 @@
                 "y": 39
             },
             {
+                "cadre": "#B7C2CC",
+                "cadre_sombre": "#3A4651",
+                "fond": "#F4F6F8",
+                "fond_sombre": "#232B32",
+                "h": 15,
+                "id": "cadre:3",
+                "w": 44,
+                "x": 30,
+                "y": 49
+            },
+            {
                 "h": 2,
                 "id": "titre_manuel",
                 "w": 30,
@@ -504,18 +515,11 @@
                 "y": 40
             },
             {
-                "h": 59,
+                "h": 49,
                 "id": "editeur_mdi",
                 "w": 44,
                 "x": 30,
                 "y": 0
-            },
-            {
-                "h": 5,
-                "id": "message",
-                "w": 44,
-                "x": 30,
-                "y": 59
             },
             {
                 "h": 64,
@@ -523,6 +527,30 @@
                 "w": 22,
                 "x": 74,
                 "y": 0
+            },
+            {
+                "h": 2,
+                "id": "etiquette:2",
+                "options": "texte=Messages CNC12",
+                "texte": "#5B6B7A",
+                "texte_sombre": "#8C9AA7",
+                "w": 20,
+                "x": 31,
+                "y": 49
+            },
+            {
+                "h": 7,
+                "id": "messages",
+                "w": 42,
+                "x": 31,
+                "y": 51
+            },
+            {
+                "h": 5,
+                "id": "message",
+                "w": 42,
+                "x": 31,
+                "y": 58
             }
         ],
         "verrou": true,
