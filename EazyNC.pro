@@ -22,6 +22,7 @@ SOURCES += \
     elementspage.cpp \
     boutonvcp.cpp \
     diagnostic.cpp \
+    cnc12dossier.cpp \
     mdieditor.cpp \
     editeurgcode.cpp \
     zoneimd.cpp \
@@ -100,6 +101,7 @@ HEADERS += \
     cataloguevcp.h \
     diagnostic.h \
     dossiers.h \
+    cnc12dossier.h \
     iconesection.h \
     softkeyfleches.h \
     mdieditor.h \

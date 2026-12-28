@@ -1,4 +1,10 @@
 // configpage.cpp — page Configuration (voir configpage.h)
+#include "cnc12dossier.h"
+#include <QFileInfo>
+#include <QFileDialog>
+#include <QLineEdit>
+#include <QMessageBox>
+#include <QDir>
 #include "diagnostic.h"
 #include "configpage.h"
 #include "machinegeo.h"
@@ -734,6 +740,55 @@ QWidget *ConfigPage::construireCnc12()
     m_lblCnc12->setTextFormat(Qt::RichText);
     v->addWidget(m_lblCnc12);
 
+    // 28/12/2026 : dossier de CNC12 (C:\cncm fraisage, C:\cncr Router…)
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("Dossier de CNC12"),
+                       TRF("Automatique : le CNC12 qui tourne, sinon C:\\cncm (fraisage), C:\\cncr (Router) ou C:\\cnct (tour).")));
+    {
+        auto *h = new QHBoxLayout;
+        auto *ed = new QLineEdit(w);
+        ed->setReadOnly(true);
+        ed->setMinimumHeight(40);
+        auto *bPar = new QPushButton(TRF("Parcourir…"), w);
+        auto *bAuto = new QPushButton(TRF("Automatique"), w);
+        bPar->setMinimumHeight(40); bAuto->setMinimumHeight(40);
+        h->addWidget(ed, 1); h->addWidget(bPar); h->addWidget(bAuto);
+        v->addLayout(h);
+        auto *etat = new QLabel(w);
+        etat->setWordWrap(true);
+        etat->setTextFormat(Qt::RichText);
+        v->addWidget(etat);
+        auto nomDe = [](const QString &p) {
+            return p == "cncm" ? QString::fromUtf8("CNC12 fraisage (cncm.exe)")
+                 : p == "cncr" ? QStringLiteral("CNC12 Router (cncr.exe)")
+                 : p == "cnct" ? QStringLiteral("CNC12 tour (cnct.exe)") : QString();
+        };
+        auto maj = [ed, etat, nomDe] {
+            const QString choisi = Cnc12::dossierChoisi();
+            const QString d = choisi.isEmpty() ? Cnc12::dossier() : choisi;
+            ed->setText(QDir::toNativeSeparators(d) + (choisi.isEmpty() ? TRF("   (automatique)") : QString()));
+            const QString p = Cnc12::prefixeDe(d);
+            QString t = p.isEmpty()
+                ? QString("<span style='color:#C02020'>&#10007; %1</span>").arg(TRF("Aucun CNC12 dans ce dossier."))
+                : QString("<span style='color:#3B8A12'>&#10003; %1</span>").arg(TRF("%1 trouvé.").arg(nomDe(p)));
+            if (QDir::fromNativeSeparators(d) != Cnc12::dossier() || p != Cnc12::prefixe())
+                t += "<br>" + TRF("Prend effet au prochain démarrage d'EazyNC (en cours : %1).").arg(Cnc12::dossierNatif());
+            etat->setText(t);
+        };
+        maj();
+        connect(bPar, &QPushButton::clicked, this, [this, maj] {
+            const QString d = QFileDialog::getExistingDirectory(this, TRF("Dossier de CNC12"), Cnc12::dossierNatif());
+            if (d.isEmpty()) return;
+            if (Cnc12::prefixeDe(d).isEmpty()
+                && QMessageBox::question(this, TRF("Dossier de CNC12"),
+                       TRF("Aucun programme CNC12 (cncm.exe, cncr.exe ou cnct.exe) dans ce dossier.\n\nLe garder quand même ?"))
+                   != QMessageBox::Yes) return;
+            Cnc12::definirDossier(d);
+            maj();
+        });
+        connect(bAuto, &QPushButton::clicked, this, [maj] { Cnc12::definirDossier(QString()); maj(); });
+    }
+
     // 26/12/2026 : PLC EazySmartNC (fonctions à cocher, installation)
     v->addSpacing(12);
     v->addWidget(titre(TRF("PLC EazySmartNC"),
@@ -745,7 +800,9 @@ QWidget *ConfigPage::construireCnc12()
         auto maj = [lbl] {
             lbl->setText(PlcInstall::plcEazyInstalle() ? TRF("Installé sur cette machine.")
                          : PlcInstall::cnc12Present() ? TRF("Pas installé : CNC12 garde son PLC d'origine.")
-                                                      : TRF("CNC12 (Acorn fraisage) introuvable dans C:\\cncm."));
+                         : (Cnc12::present() && !Cnc12::estFraisage())
+                             ? TRF("%1 : le PLC EazySmartNC (fait pour Acorn fraisage) n'est pas proposé.").arg(Cnc12::nomVersion())
+                             : TRF("CNC12 (Acorn fraisage) introuvable dans %1.").arg(Cnc12::dossierNatif()));
         };
         maj();
         auto *b = new QPushButton(TRF("Fonctions et installation…"), w);
@@ -843,7 +900,7 @@ QWidget *ConfigPage::construireUnites()
     auto *etat = note(w, QString());
     auto majEtat = [etat]{
         const int c = Unites::uniteCnc12();
-        const QString cnc = c == 20 ? U("pouces") : c == 21 ? U("millimètres") : U("inconnue (cncmcfg.xml introuvable)");
+        const QString cnc = c == 20 ? U("pouces") : c == 21 ? U("millimètres") : U("inconnue (%1 introuvable)").arg(QFileInfo(Cnc12::fichierCfg()).fileName());
         etat->setText(trf(U("CNC12 est réglé en : %1.  Le G-code sortira en : %2."))
                           .arg(trf(cnc), trf(Unites::pouces() ? U("pouces (G20)") : U("millimètres (G21)"))));
     };
@@ -978,7 +1035,7 @@ QWidget *ConfigPage::construireProgrammes()
     // ── Position repos (softkey du Mode manuel + touche PARK de CNC12) ──
     //  Z remonte toujours en haut (Z0 machine), puis X et Y ensemble, en G0.
     //  X et Y : saisis, ou pris à la position actuelle avec la croix (TNC).
-    //  À chaque changement, EazyNC réécrit C:\cncm\system\park.mac.
+    //  À chaque changement, EazyNC réécrit system\park.mac dans le dossier de CNC12.
     {
         auto *st = new QLabel(U("Position repos"), w); st->setObjectName("sousTitre");
         v->addSpacing(10);
@@ -1025,8 +1082,8 @@ QWidget *ConfigPage::construireProgrammes()
             const double x = spX->value(), y = spY->value();
             QSettings c("EazyNC", "EazyNC");
             c.setValue("repos/X", x); c.setValue("repos/Y", y);
-            const QString dir = "C:/cncm/system";
-            if (!QDir(dir).exists()) { etat->setText(U("CNC12 introuvable (C:\\cncm) : park.mac non écrit.")); return; }
+            const QString dir = Cnc12::chemin("system");
+            if (!QDir(dir).exists()) { etat->setText(U("CNC12 introuvable (%1) : park.mac non écrit.").arg(Cnc12::dossierNatif())); return; }
             const QString chemin = dir + "/park.mac";
             // 1re fois : on garde le park.mac qui était là (Centroid ou celui de l'utilisateur)
             QFile ancien(chemin);

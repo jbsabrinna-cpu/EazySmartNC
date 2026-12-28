@@ -8,6 +8,7 @@
 //    <run><macro>      ou macro lancée (ex. park -> perform_park.cnc)
 //  Rien n'est recopié dans EazySmartNC : sans CNC12, la liste est vide.
 // ═══════════════════════════════════════════════════════════════
+#include "cnc12dossier.h"
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -38,7 +39,7 @@ class CatalogueVcp
 {
 public:
     static CatalogueVcp &instance() { static CatalogueVcp c; return c; }
-    static QString dossier() { return QStringLiteral("C:/cncm/resources/vcp/Buttons"); }
+    static QString dossier() { return Cnc12::chemin(QStringLiteral("resources/vcp/Buttons")); }
 
     const QVector<BoutonVcpDef> &boutons() { charger(); return m_liste; }
     const BoutonVcpDef *bouton(const QString &nom)

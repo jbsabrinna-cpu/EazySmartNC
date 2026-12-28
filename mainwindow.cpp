@@ -1,3 +1,4 @@
+#include "cnc12dossier.h"
 #include "diagnostic.h"
 #include "dossiers.h"
 #include <QStackedWidget>
@@ -313,10 +314,11 @@ MainWindow::MainWindow(QWidget *parent)
             "<p><b>Connexion :</b> <span style='color:%1'>%2</span></p>"
             "<p><b>Version CNC12 :</b> %3<br><b>Version API :</b> %4</p>"
             "<p><b>Prises d'origine machine (POM) :</b> %5</p>"
-            "<p><b>CNC12 :</b> C:/cncm/cncm.exe, lancé automatiquement par EazyNC</p>")
+            "<p><b>CNC12 :</b> %6 (%7), lancé automatiquement par EazyNC</p>")
             .arg(ok ? "#3B8A12" : "#C02020", ok ? QString::fromUtf8("connecté") : QString::fromUtf8("non connecté"),
                  rev(bridge ? bridge->revisionCnc12() : -1), rev(bridge ? bridge->revisionApi() : -1),
-                 g.prisOrigine ? QString::fromUtf8("faites") : QString::fromUtf8("à faire"));
+                 g.prisOrigine ? QString::fromUtf8("faites") : QString::fromUtf8("à faire"),
+                 QDir::toNativeSeparators(Cnc12::exe()), Cnc12::nomVersion());
     };
     m_configPage->dossierProgrammes = []{ return dossierProgrammesDefaut(); };
     m_configPage->fichierOutils = []{ return QApplication::applicationDirPath() + "/tools.json"; };
@@ -569,7 +571,7 @@ MainWindow::MainWindow(QWidget *parent)
             QFile x(f);
             return x.open(QIODevice::ReadOnly) ? QCryptographicHash::hash(x.readAll(), QCryptographicHash::Md5) : QByteArray();
         };
-        const QByteArray cnc = empreinte("C:/cncm/CentroidAPI.dll");
+        const QByteArray cnc = empreinte(Cnc12::chemin("CentroidAPI.dll"));
         const QByteArray nous = empreinte(QCoreApplication::applicationDirPath() + "/CentroidAPI.dll");
         if (!cnc.isEmpty() && cnc != nous)
             QTimer::singleShot(1500, this, [this]{
@@ -1477,7 +1479,7 @@ void MainWindow::construirePageManuel()
                 // (après un redémarrage de CNC12, les mots du PLC repartent à 0).
                 static QDateTime dejaCfg;
                 static bool dejaConnecte = false;
-                const QDateTime cfg = QFileInfo(QStringLiteral("C:/cncm/cncmcfg.xml")).lastModified();
+                const QDateTime cfg = QFileInfo(Cnc12::fichierCfg()).lastModified();
                 const bool connecteMaintenant = bridge && bridge->connecte();
                 bool renvoyer = false;
                 if (cfg != dejaCfg) { renvoyer = dejaCfg.isValid(); dejaCfg = cfg; }
@@ -2496,7 +2498,7 @@ void MainWindow::setupSoftkeys()
                                   "2) puis X et Y ensemble à X %2  Y %3 machine")).arg(n(z), n(x), n(y)),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (r != QMessageBox::Yes) return;
-        const QString chemin = "C:/cncm/system/eazync_repos.cnc";
+        const QString chemin = Cnc12::chemin("system/eazync_repos.cnc");
         QFile f(chemin);
         if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
             ajouterMessageCnc(QString::fromUtf8("⚠ Position repos : impossible d'écrire %1").arg(QDir::toNativeSeparators(chemin)));
@@ -4140,7 +4142,7 @@ void MainWindow::refreshMessages()
     static bool demarrageLu = false;
     if (!demarrageLu) {
         demarrageLu = true;
-        QFile f("C:/cncm/msg_log.txt");
+        QFile f(Cnc12::chemin("msg_log.txt"));
         if (f.open(QIODevice::ReadOnly)) {
             const QStringList lignes = QString::fromLocal8Bit(f.readAll()).split('\n');
             int dep = -1;
@@ -4170,7 +4172,7 @@ void MainWindow::refreshMessages()
         static qint64 taille = -1;
         if (!t.isValid() || t.elapsed() > 2000) {
             t.start();
-            QFile f("C:/cncm/msg_log.txt");
+            QFile f(Cnc12::chemin("msg_log.txt"));
             const qint64 n = f.size();
             if (taille < 0 || n < taille) taille = n;          // 1er passage (lu au-dessus) ou fichier recréé
             else if (n > taille && f.open(QIODevice::ReadOnly)) {

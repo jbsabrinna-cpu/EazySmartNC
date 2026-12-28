@@ -23,8 +23,8 @@ public:
     // réessayer en arrière-plan pendant que CNC12 démarre.
     static bool essayerPipe();            // CNC_Connect seul — appelable depuis un thread
     void finaliserConnexion();            // thread principal, après essayerPipe() == true
-    static bool cnc12Lance();             // cncm.exe tourne ?
-    static bool lancerCnc12();            // lance C:\cncm\cncm.exe (comme start.bat)
+    static bool cnc12Lance();             // cncm.exe / cncr.exe tourne ?
+    static bool lancerCnc12();            // lance cncm.exe ou cncr.exe (comme start.bat)
     // Si la fenêtre active est à CNC12, remet la fenêtre donnée au premier plan
     static void ramenerDevant(WId fenetre);
     static int  fermerCnc12();

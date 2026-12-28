@@ -9,9 +9,10 @@
 //
 //  Réglage (Configuration → Unités) :
 //    Automatique : suit CNC12 (v300_DefaultUnitsOfMeasure de
-//                  C:/cncm/cncmcfg.xml : 20 = pouces, 21 = mm)
+//                  C:/cncm/cncmcfg.xml (ou cncrcfg.xml sur Router) : 20 = pouces, 21 = mm)
 //    Millimètres / Pouces : forcé
 // ═══════════════════════════════════════════════════════════════
+#include "cnc12dossier.h"
 #include <QSettings>
 #include <QFile>
 #include <QRegularExpression>
@@ -51,7 +52,7 @@ inline int uniteCnc12()
 }
 inline int lireUniteCnc12()
 {
-    QFile f(QStringLiteral("C:/cncm/cncmcfg.xml"));
+    QFile f(Cnc12::fichierCfg());
     if (!f.open(QIODevice::ReadOnly)) return 0;
     const QString s = QString::fromUtf8(f.readAll());
     static const QRegularExpression re(R"x(v300_DefaultUnitsOfMeasure\s*=\s*"(\d+)")x");

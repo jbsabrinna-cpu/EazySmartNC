@@ -1,3 +1,4 @@
+#include "cnc12dossier.h"
 #include "plcinstall.h"
 #include "mpgtourne.h"
 #include "translator.h"
@@ -26,7 +27,6 @@ const char *CLE_STOP = "plc/stopManivelle";
 const char *CLE_BROCHE = "plc/brocheMdi";
 const char *CLE_PROPOSE = "plc/propose";          // la fenêtre du premier lancement a été vue
 const char *CLE_PLUS = "plc/neplusDemander";
-const QString CNCM = QStringLiteral("C:/cncm");
 
 QSettings reglages() { return QSettings("EazyNC", "EazyNC"); }
 
@@ -63,7 +63,10 @@ QString PlcInstall::dossierPlc()
 
 bool PlcInstall::cnc12Present()
 {
-    return QFile::exists(CNCM + "/mpucomp.exe") && QFile::exists(CNCM + "/acorn_mill_plc.src");
+    // 28/12/2026 : le PLC EazySmartNC est fait pour le PLC Acorn fraisage.
+    // Sur CNC12 Router (ou tour), on ne propose pas de l'installer.
+    return Cnc12::estFraisage()
+        && QFile::exists(Cnc12::chemin("mpucomp.exe")) && QFile::exists(Cnc12::chemin("acorn_mill_plc.src"));
 }
 
 bool PlcInstall::plcEazyInstalle()
@@ -71,7 +74,7 @@ bool PlcInstall::plcEazyInstalle()
     // lu souvent (jog) : on ne relit plc.map que s'il a changé
     static QDateTime vu;
     static bool installe = false;
-    const QFileInfo fi(CNCM + "/plc.map");
+    const QFileInfo fi(Cnc12::chemin("plc.map"));
     const QDateTime m = fi.exists() ? fi.lastModified() : QDateTime();
     if (m == vu && vu.isValid()) return installe;
     vu = m;
@@ -155,8 +158,12 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent)
     m_etat->setWordWrap(true);
     m_etat->setTextFormat(Qt::RichText);
     QString etat;
-    if (!cnc12Present())
-        etat = TRF("CNC12 (Acorn fraisage) n'est pas trouvé dans C:\\cncm : installation impossible ici.");
+    if (Cnc12::present() && !Cnc12::estFraisage())
+        etat = TRF("%1 détecté (%2) : le PLC EazySmartNC est fait pour le PLC Acorn fraisage, "
+                   "il n'est pas proposé ici. Le jog et la manivelle restent ceux de CNC12.")
+                   .arg(Cnc12::nomVersion(), Cnc12::dossierNatif());
+    else if (!cnc12Present())
+        etat = TRF("CNC12 (Acorn fraisage) n'est pas trouvé dans %1 : installation impossible ici.").arg(Cnc12::dossierNatif());
     else if (dossierPlc().isEmpty())
         etat = TRF("Dossier « plc » introuvable à côté d'EazySmartNC : installation impossible.");
     else if (plcEazyInstalle())

@@ -1,5 +1,6 @@
 #include <cmath>
 #include "../../crashhandler.h"
+#include "../../cnc12dossier.h"
 #include "CentroidBridgeWrapper.h"
 #include <QDebug>
 #include <QThread>
@@ -74,7 +75,7 @@ static bool fenetreDeCnc12(HWND h)
     CloseHandle(p);
     if (!ok) return false;
     const QString exe = QFileInfo(QString::fromWCharArray(chemin)).fileName().toLower();
-    return exe == "cncm.exe" || exe == "virtualcontrolpanel.exe" || exe == "keyboardjogpanel.exe";
+    return Cnc12::estExeCnc12(exe) || exe == "virtualcontrolpanel.exe" || exe == "keyboardjogpanel.exe";
 }
 
 void CentroidBridgeWrapper::ramenerDevant(WId fenetre)
@@ -114,7 +115,7 @@ static BOOL CALLBACK fermerFenetreCnc12(HWND h, LPARAM compteur)
     wchar_t chemin[MAX_PATH] = {0}; DWORD n = MAX_PATH;
     const bool ok = QueryFullProcessImageNameW(p, 0, chemin, &n) != 0;
     CloseHandle(p);
-    if (ok && QFileInfo(QString::fromWCharArray(chemin)).fileName().compare("cncm.exe", Qt::CaseInsensitive) == 0) {
+    if (ok && Cnc12::estExeCnc12(QFileInfo(QString::fromWCharArray(chemin)).fileName())) {
         PostMessageW(h, WM_CLOSE, 0, 0);
         ++*reinterpret_cast<int *>(compteur);
     }
@@ -158,16 +159,16 @@ bool CentroidBridgeWrapper::cnc12Lance()
     PROCESSENTRY32W pe; pe.dwSize = sizeof pe;
     bool trouve = false;
     for (BOOL ok = Process32FirstW(snap, &pe); ok && !trouve; ok = Process32NextW(snap, &pe))
-        trouve = QString::fromWCharArray(pe.szExeFile).compare("cncm.exe", Qt::CaseInsensitive) == 0;
+        trouve = Cnc12::estExeCnc12(QString::fromWCharArray(pe.szExeFile));
     CloseHandle(snap);
     return trouve;
 }
 
 bool CentroidBridgeWrapper::lancerCnc12()
 {
-    const QString exe = "C:/cncm/cncm.exe";
-    if (!QFileInfo::exists(exe)) { qDebug() << "[BRIDGE] cncm.exe introuvable"; return false; }
-    const bool ok = QProcess::startDetached(exe, {"--adjustfortaskbar"}, "C:/cncm");
+    const QString exe = Cnc12::exe();
+    if (!QFileInfo::exists(exe)) { qDebug() << "[BRIDGE]" << exe << "introuvable"; return false; }
+    const bool ok = QProcess::startDetached(exe, {"--adjustfortaskbar"}, Cnc12::dossier());
     qDebug() << "[BRIDGE] lancement CNC12 :" << ok;
     return ok;
 }
@@ -462,7 +463,7 @@ bool CentroidBridgeWrapper::manivelleTourneePlc(bool on, double angleDeg)
         // en mode tourné). Envoi : W7 = x1 X/Y, W8 = x10 X/Y, W9 = x1 Z,
         // W10 = x10 Z (mm/min entiers), FW11 = x100 X/Y, FW1 = x100 Z.
         double lent[3] = {0, 0, 0}, rapide[3] = {0, 0, 0}, maxi[3] = {0, 0, 0};
-        QFile cfg("C:/cncm/cncmcfg.xml");
+        QFile cfg(Cnc12::fichierCfg());
         if (cfg.open(QIODevice::ReadOnly | QIODevice::Text)) {
             const QString t = QString::fromUtf8(cfg.readAll());
             QRegularExpression reAxe("<v300_AxisInfo\\b[^>]*>");

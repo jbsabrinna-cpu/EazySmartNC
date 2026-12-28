@@ -1,4 +1,5 @@
 #pragma execution_character_set("utf-8")
+#include "cnc12dossier.h"
 #include "vcpskin.h"
 #include <QFile>
 #include <QRegularExpression>
@@ -13,10 +14,10 @@ static QString couleur(const QString &s)
 
 bool lirePeauVcp(PeauVcp &peau, QString *raison)
 {
-    const QString base = "C:/cncm/";
+    const QString base = Cnc12::dossier() + "/";
     QFile fo(base + "resources/vcp/options.xml");
     if (!fo.open(QIODevice::ReadOnly)) {
-        if (raison) *raison = QString::fromUtf8("CNC12 introuvable (C:\\cncm\\resources\\vcp\\options.xml).");
+        if (raison) *raison = QString::fromUtf8("CNC12 introuvable (%1\\resources\\vcp\\options.xml).").arg(Cnc12::dossierNatif());
         return false;
     }
     const QString opt = QString::fromUtf8(fo.readAll());

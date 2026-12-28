@@ -2,6 +2,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  diagnostic.cpp — voir diagnostic.h
 // ═══════════════════════════════════════════════════════════════
+#include "cnc12dossier.h"
 #include "diagnostic.h"
 #include "crashhandler.h"
 #include "centroidbridgewrapper.h"
@@ -28,7 +29,6 @@ static const int OK = 30;                 // CNC_SUCCESS de l'API Centroid
 #pragma comment(lib, "setupapi.lib")
 #endif
 
-static const char *DOSSIER_CNC12 = "C:/cncm";
 
 Diagnostic &Diagnostic::instance()
 {
@@ -211,7 +211,7 @@ void Diagnostic::verifierFenetres()
         if (!IsWindowVisible(h)) continue;
         const QString p = processusDe(h);
         if (p.compare("VirtualControlPanel.exe", Qt::CaseInsensitive) == 0
-            || p.compare("cncm.exe", Qt::CaseInsensitive) == 0)
+            || Cnc12::estExeCnc12(p))
             cnc.append({h, rang, p});
     }
     QStringList etat;
@@ -255,7 +255,7 @@ static const char *MOTS_JOG[] = {
 void Diagnostic::chargerSymbolesPlc()
 {
     m_symMem.clear(); m_symMot.clear(); m_plcEazync = false;
-    QFile f(QString(DOSSIER_CNC12) + "/plc.map");
+    QFile f(Cnc12::chemin("plc.map"));
     if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
         while (!f.atEnd()) {
             const QList<QByteArray> c = f.readLine().simplified().split(' ');
@@ -394,9 +394,9 @@ void Diagnostic::surveillerPlc()
 // Fichiers : quel PLC tourne, dates, et copie des réglages dans journaux/
 void Diagnostic::infosFichiers()
 {
-    const QDir d(DOSSIER_CNC12);
+    const QDir d(Cnc12::dossier());
     QStringList l;
-    for (const QFileInfo &fi : d.entryInfoList({"*.plc", "*plc*.src", "plc.map", "cncmcfg.xml", "cncm.prm.xml"}, QDir::Files, QDir::Name)) {
+    for (const QFileInfo &fi : d.entryInfoList({"*.plc", "*plc*.src", "plc.map", QFileInfo(Cnc12::fichierCfg()).fileName(), QFileInfo(Cnc12::fichierPrm()).fileName()}, QDir::Files, QDir::Name)) {
         QString h;
         if (fi.size() < 2 * 1024 * 1024) {
             QFile f(fi.absoluteFilePath());
@@ -410,7 +410,7 @@ void Diagnostic::infosFichiers()
     const QString dest = CrashHandler::dossierJournaux() + "/reglages_" + QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss");
     if (QDir().mkpath(dest)) {
         QStringList copies;
-        for (const char *n : {"cncmcfg.xml", "cncm.prm.xml"})
+        for (const QString &n : {QFileInfo(Cnc12::fichierCfg()).fileName(), QFileInfo(Cnc12::fichierPrm()).fileName()})
             if (QFile::copy(d.filePath(n), dest + "/" + n)) copies << n;
         note("reglages copies dans " + QDir::toNativeSeparators(dest) + " : " + copies.join(", "));
     }
