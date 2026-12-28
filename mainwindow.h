@@ -163,6 +163,7 @@ private:
     qint64 m_brocheAbordT = 0;                 // broche relancée pendant l'abordage (ms)
     bool m_aborderPouces = false;
     bool m_aborderFini = false;                // position abordée, programme de reprise chargé
+    qint64 m_brocheRelaisT = 0;   // départ du programme de reprise : broche MDI gardée jusqu'au M3
     QLabel *m_aborderLignes[4] = {nullptr, nullptr, nullptr, nullptr};
     QToolButton *m_skAxe[3] = {nullptr, nullptr, nullptr};
     void preparerCadreAborder();

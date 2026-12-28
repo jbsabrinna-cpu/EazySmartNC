@@ -3407,9 +3407,22 @@ void MainWindow::majFeuVert()
     // (programme connu et qui n'est pas une commande : entre l'envoi d'une ligne
     // MDI et le moment où CNC12 dit quel fichier il exécute, le nom est encore
     // vide -> avant, la demande était oubliée là et la broche coupait en fin de ligne)
+    // 28/12/2026 : programme de reprise (broche lancée pendant l'abordage) : la
+    // demande est gardée 3 s après le départ, le temps que le M3 du programme
+    // prenne le relais. Avant, la broche coupait un instant au Départ et l'outil
+    // repartait dans la matière broche pas à vitesse (la tempo est retirée).
     if (dir && bridge->programmeEnCours() && !m_jobNiveau0.isEmpty() && !commandeEnCours()) {
-        CrashHandler::journal("Broche MDI : programme lance -> demande oubliee");
-        bridge->setBrocheMdi(0); dir = 0;
+        if (m_aborderFini && !m_brocheRelaisT) {
+            m_brocheRelaisT = now;
+            CrashHandler::journal("Broche MDI : programme de reprise lance -> demande gardee 3 s (relais du M3)");
+        }
+        if (!m_brocheRelaisT || now - m_brocheRelaisT > 3000) {
+            CrashHandler::journal("Broche MDI : programme lance -> demande oubliee");
+            bridge->setBrocheMdi(0); dir = 0;
+            m_brocheRelaisT = 0;
+        }
+    } else if (!dir || !bridge->programmeEnCours()) {
+        m_brocheRelaisT = 0;
     }
     // Nouveau M3 / M4 : la demande retombe un tour (200 ms) pour que le PLC la
     // voie comme neuve (après un Stop, il refuse une demande restée levée)
