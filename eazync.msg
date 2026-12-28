@@ -12624,3 +12624,11 @@
 [*]
  fr: "6/6  Terminé"
  en: "6/6  Done"
+
+[*]
+ fr: "ℹ Pour information : la macro M6 d'EazySmartNC est en place (installée avant, dans Configuration > Programmes). L'installation du PLC n'y touche pas."
+ en: "ℹ For information: the EazySmartNC M6 macro is in place (installed earlier, in Configuration > Programs). The PLC installation does not touch it."
+
+[*]
+ fr: "ℹ Pour information : la Position repos d'EazySmartNC (park.mac) est en place. L'installation du PLC n'y touche pas."
+ en: "ℹ For information: the EazySmartNC Park position (park.mac) is in place. The PLC installation does not touch it."

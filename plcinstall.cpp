@@ -463,10 +463,14 @@ PlcAssistant::PlcAssistant(bool complet, QWidget *parent) : QDialog(parent), m_c
                                "la main en dehors du Wizard seraient perdues."));
         if (PlcInstall::plcEazyInstalle())
             etat << TRF("ℹ Un PLC EazySmartNC est déjà en place : il sera remplacé.");
-        if (fichierContient(Cnc12::chemin("mfunc6.mac"), "EazySmartNC"))
-            etat << TRF("ℹ La macro M6 (mfunc6.mac) est celle d'EazySmartNC.");
-        if (fichierContient(Cnc12::chemin("system/park.mac"), "EazyNC"))
-            etat << TRF("ℹ park.mac est celui d'EazySmartNC (Position repos).");
+        // Marques exactes écrites par Configuration > Programmes (une macro de
+        // l'utilisateur peut parler d'EazySmartNC dans ses commentaires : vu chez Jb)
+        if (fichierContient(Cnc12::chemin("mfunc6.mac"), "; Ecrit par EazySmartNC"))
+            etat << TRF("ℹ Pour information : la macro M6 d'EazySmartNC est en place (installée avant, dans "
+                        "Configuration > Programmes). L'installation du PLC n'y touche pas.");
+        if (fichierContient(Cnc12::chemin("system/park.mac"), "ecrite par EazyNC"))
+            etat << TRF("ℹ Pour information : la Position repos d'EazySmartNC (park.mac) est en place. "
+                        "L'installation du PLC n'y touche pas.");
         if (!PlcInstall::reportFourni())
             etat << TRF("⚠ Pas de report d'origine sauvegardé.");
         auto *le = texte(etat.join("<br>"), w);
