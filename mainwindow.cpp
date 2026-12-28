@@ -3222,10 +3222,26 @@ void MainWindow::majReprise()
             lay->addWidget(vide, 1);
         }
         connect(m_skStopInterne, &QToolButton::clicked, this, [this]{
-            if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) return;
-            qDebug() << "[REPRISE] stop interne -> Cycle Cancel";
+            if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) {
+                CrashHandler::journal(QString("Stop interne (softkey) ignore : programme en cours %1, commande %2")
+                    .arg(bridge && bridge->isLoaded() && bridge->programmeEnCours()).arg(commandeEnCours()));
+                return;
+            }
+            CrashHandler::journal(QString("Stop interne (softkey) -> Cycle Cancel (arret avance %1)").arg(bridge->voyant(1104)));
             m_stopPause = false;
             vcp->cycleStop();
+            // 28/12/2026 : contrôle 1,5 s plus tard ; programme encore en route ->
+            // arrêt avance tout de suite, puis Cycle Cancel encore une fois
+            QTimer::singleShot(1500, this, [this]{
+                if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) {
+                    CrashHandler::journal("Stop interne : programme arrete");
+                    return;
+                }
+                CrashHandler::journal(QString("Stop interne : programme encore en cours (arret avance %1) -> arret avance + Cycle Cancel")
+                                      .arg(bridge->voyant(1104)));
+                if (!bridge->voyant(1104)) vcp->feedHold();
+                QTimer::singleShot(300, this, [this]{ vcp->cycleStop(); });
+            });
             ajouterMessageCnc(QString::fromUtf8("EazyNC : stop interne — programme arrêté"));
             majReprise();
         });
