@@ -1,4 +1,4 @@
-PLC EazyNC pour Centroid Acorn (fraisage)  —  EazySmartNC, 26 decembre 2026
+PLC EazyNC pour Centroid Acorn (fraisage et Router)  —  EazySmartNC, 26 decembre 2026
 ==========================================================================
 (English below)
 
@@ -30,12 +30,13 @@ Sans EazyNC, CNC12 garde son jog d'origine.
 
 AVANT D'INSTALLER — A LIRE
 --------------------------
-- SEULEMENT pour une carte ACORN en FRAISAGE avec CNC12 v5.42.10 et le PLC
-  d'origine (acorn_mill_plc.src non modifie). L'installeur le verifie et
+- SEULEMENT pour une carte ACORN avec CNC12 v5.42.10 fraisage (C:\cncm,
+  acorn_mill_plc.src) ou Router (C:\cncr, acorn_router_plc.src, meme PLC
+  hors Wizard), avec le PLC d'origine non modifie. L'installeur le verifie et
   previent sinon. Ne pas l'utiliser sur AcornSix, Oak, Allin1DC, tour, ni sur
   un PLC deja modifie.
 - Votre cablage est garde : l'installeur reprend les entrees, sorties et
-  reglages du Wizard de VOTRE acorn_mill_plc.src (arret d'urgence, fins de
+  reglages du Wizard de VOTRE acorn_mill_plc.src (ou acorn_router_plc.src) (arret d'urgence, fins de
   course, broche...). Seul le bloc EazyNC est ajoute. Si vous refaites le
   Wizard, relancez l'installeur.
 - Version de test. Faites les premiers essais LOIN de la piece et des
@@ -52,7 +53,7 @@ INSTALLER
 ---------
 1. Fermez CNC12 et EazyNC.
 2. Lancez INSTALLER_PLC_EAZYNC.bat. Il sauvegarde votre PLC dans
-   C:\cncm\sauvegarde_plc_eazync, puis compile le PLC EazyNC. Le PLC en place
+   <dossier CNC12>\sauvegarde_plc_eazync (C:\cncm ou C:\cncr), puis compile le PLC EazyNC. Le PLC en place
    n'est remplace que si la compilation reussit.
 3. Quand c'est vert : coupez la carte Acorn, attendez la fin du compteur
    (30 s), remettez la carte, puis lancez CNC12 et EazyNC.
@@ -69,7 +70,7 @@ signaler le probleme (forum usinages.com ou GitHub) avec la version de CNC12.
 
 
 ==========================================================================
-EazyNC PLC for Centroid Acorn (mill)  —  EazySmartNC, December 26, 2026
+EazyNC PLC for Centroid Acorn (mill and router)  —  EazySmartNC, December 26, 2026
 ==========================================================================
 
 WHAT IT DOES
@@ -100,12 +101,13 @@ Without EazyNC, CNC12 keeps its stock jog.
 
 BEFORE INSTALLING — PLEASE READ
 -------------------------------
-- ONLY for an ACORN MILL board with CNC12 v5.42.10 and the stock PLC
-  (unmodified acorn_mill_plc.src). The installer checks this and warns you
+- ONLY for an ACORN board with CNC12 v5.42.10 mill (C:\cncm,
+  acorn_mill_plc.src) or Router (C:\cncr, acorn_router_plc.src, same PLC
+  outside the Wizard), with the unmodified stock PLC. The installer checks this and warns you
   otherwise. Do not use it on AcornSix, Oak, Allin1DC, lathe, or on a PLC
   that is already modified.
 - Your wiring is kept: the installer takes the Wizard inputs, outputs and
-  settings from YOUR acorn_mill_plc.src (E-stop, limits, spindle...). Only
+  settings from YOUR acorn_mill_plc.src (or acorn_router_plc.src) (E-stop, limits, spindle...). Only
   the EazyNC block is added. If you run the Wizard again, run the installer
   again.
 - Test version. Do the first tests AWAY from the part and the limits, at x1,
@@ -121,7 +123,7 @@ INSTALL
 -------
 1. Close CNC12 and EazyNC.
 2. Run INSTALLER_PLC_EAZYNC.bat. It backs up your PLC to
-   C:\cncm\sauvegarde_plc_eazync, then compiles the EazyNC PLC. The current
+   <CNC12 folder>\sauvegarde_plc_eazync (C:\cncm or C:\cncr), then compiles the EazyNC PLC. The current
    PLC is replaced only if the compilation succeeds.
 3. When it turns green: power the Acorn board off, wait for the countdown
    (30 s), power it back on, then start CNC12 and EazyNC.

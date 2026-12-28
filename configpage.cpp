@@ -820,9 +820,9 @@ QWidget *ConfigPage::construireCnc12()
         auto maj = [lbl] {
             lbl->setText(PlcInstall::plcEazyInstalle() ? TRF("Installé sur cette machine.")
                          : PlcInstall::cnc12Present() ? TRF("Pas installé : CNC12 garde son PLC d'origine.")
-                         : (Cnc12::present() && !Cnc12::estFraisage())
-                             ? TRF("%1 : le PLC EazySmartNC (fait pour Acorn fraisage) n'est pas proposé.").arg(Cnc12::nomVersion())
-                             : TRF("CNC12 (Acorn fraisage) introuvable dans %1.").arg(Cnc12::dossierNatif()));
+                         : (Cnc12::present() && !Cnc12::estFraisage() && !Cnc12::estRouter())
+                             ? TRF("%1 : le PLC EazySmartNC (fait pour Acorn fraisage ou Router) n'est pas proposé.").arg(Cnc12::nomVersion())
+                             : TRF("CNC12 (Acorn fraisage ou Router) introuvable dans %1.").arg(Cnc12::dossierNatif()));
         };
         maj();
         auto *b = new QPushButton(TRF("Fonctions et installation…"), w);

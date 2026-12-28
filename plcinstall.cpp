@@ -19,6 +19,7 @@
 #include <QDesktopServices>
 #include <QMessageBox>
 #include <QUrl>
+#include <QProcess>
 #include <QDateTime>
 
 namespace {
@@ -63,10 +64,13 @@ QString PlcInstall::dossierPlc()
 
 bool PlcInstall::cnc12Present()
 {
-    // 28/12/2026 : le PLC EazySmartNC est fait pour le PLC Acorn fraisage.
-    // Sur CNC12 Router (ou tour), on ne propose pas de l'installer.
-    return Cnc12::estFraisage()
-        && QFile::exists(Cnc12::chemin("mpucomp.exe")) && QFile::exists(Cnc12::chemin("acorn_mill_plc.src"));
+    // 28/12/2026 : le PLC EazySmartNC est fait sur le PLC Acorn fraisage. Celui de
+    // CNC12 Router (acorn_router_plc.src) est le même hors zones du Wizard
+    // (même empreinte v5.42.10) : il est proposé aussi. Pas sur le tour.
+    if (!QFile::exists(Cnc12::chemin("mpucomp.exe"))) return false;
+    if (Cnc12::estFraisage()) return QFile::exists(Cnc12::chemin("acorn_mill_plc.src"));
+    if (Cnc12::estRouter())   return QFile::exists(Cnc12::chemin("acorn_router_plc.src"));
+    return false;
 }
 
 bool PlcInstall::plcEazyInstalle()
@@ -116,7 +120,7 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent)
     v->addWidget(titre);
 
     auto *intro = new QLabel(TRF(
-        "Le PLC EazySmartNC est le PLC d'origine de votre Acorn (fraisage) avec un bloc EazySmartNC en plus. "
+        "Le PLC EazySmartNC est le PLC d'origine de votre Acorn (fraisage ou Router) avec un bloc EazySmartNC en plus. "
         "Votre câblage (Wizard : arrêt d'urgence, fins de course, broche…) est gardé, et votre PLC actuel "
         "est sauvegardé avant. Cochez les fonctions que vous voulez : une fonction décochée reste éteinte, "
         "CNC12 garde alors son fonctionnement d'origine. Les cases se changent plus tard dans "
@@ -158,12 +162,12 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent)
     m_etat->setWordWrap(true);
     m_etat->setTextFormat(Qt::RichText);
     QString etat;
-    if (Cnc12::present() && !Cnc12::estFraisage())
-        etat = TRF("%1 détecté (%2) : le PLC EazySmartNC est fait pour le PLC Acorn fraisage, "
+    if (Cnc12::present() && !Cnc12::estFraisage() && !Cnc12::estRouter())
+        etat = TRF("%1 détecté (%2) : le PLC EazySmartNC est fait pour le PLC Acorn fraisage ou Router, "
                    "il n'est pas proposé ici. Le jog et la manivelle restent ceux de CNC12.")
                    .arg(Cnc12::nomVersion(), Cnc12::dossierNatif());
     else if (!cnc12Present())
-        etat = TRF("CNC12 (Acorn fraisage) n'est pas trouvé dans %1 : installation impossible ici.").arg(Cnc12::dossierNatif());
+        etat = TRF("CNC12 (Acorn fraisage ou Router) n'est pas trouvé dans %1 : installation impossible ici.").arg(Cnc12::dossierNatif());
     else if (dossierPlc().isEmpty())
         etat = TRF("Dossier « plc » introuvable à côté d'EazySmartNC : installation impossible.");
     else if (plcEazyInstalle())
@@ -224,7 +228,13 @@ void PlcInstall::installer()
     }
     const QString bat = QDir(dossierPlc()).filePath("INSTALLER_PLC_EAZYNC.bat");
     CrashHandler::journal("PLC EazySmartNC : installeur lance " + bat);
-    if (!QDesktopServices::openUrl(QUrl::fromLocalFile(bat))) {
+    // 28/12/2026 : le dossier de CNC12 est passé à l'installeur (C:\cncm, C:\cncr…)
+    QProcess p;
+    p.setProgram(QStringLiteral("cmd.exe"));
+    p.setNativeArguments(QStringLiteral("/c start \"PLC EazySmartNC\" \"%1\" \"%2\"")
+                             .arg(QDir::toNativeSeparators(bat), Cnc12::dossierNatif()));
+    CrashHandler::journal("PLC EazySmartNC : dossier CNC12 " + Cnc12::dossierNatif());
+    if (!p.startDetached()) {
         QMessageBox::warning(this, windowTitle(),
             TRF("L'installeur n'a pas pu être lancé :\n%1\nLancez-le à la main (double-clic).")
                 .arg(QDir::toNativeSeparators(bat)));

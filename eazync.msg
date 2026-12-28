@@ -12234,8 +12234,8 @@
  en: "   (automatic)"
 
 [*]
- fr: "%1 : le PLC EazySmartNC (fait pour Acorn fraisage) n'est pas proposé."
- en: "%1: the EazySmartNC PLC (made for the Acorn mill) is not offered."
+ fr: "%1 : le PLC EazySmartNC (fait pour Acorn fraisage ou Router) n'est pas proposé."
+ en: "%1: the EazySmartNC PLC (made for the Acorn mill or router) is not offered."
 
 [*]
  fr: "%1 trouvé."
@@ -12258,12 +12258,12 @@
  en: "Automatic"
 
 [*]
- fr: "CNC12 (Acorn fraisage) introuvable dans %1."
- en: "CNC12 (Acorn mill) not found in %1."
+ fr: "CNC12 (Acorn fraisage ou Router) introuvable dans %1."
+ en: "CNC12 (Acorn mill or router) not found in %1."
 
 [*]
- fr: "CNC12 (Acorn fraisage) n'est pas trouvé dans %1 : installation impossible ici."
- en: "CNC12 (Acorn mill) is not found in %1: cannot install here."
+ fr: "CNC12 (Acorn fraisage ou Router) n'est pas trouvé dans %1 : installation impossible ici."
+ en: "CNC12 (Acorn mill or router) is not found in %1: cannot install here."
 
 [*]
  fr: "Dossier de CNC12"
@@ -12288,3 +12288,11 @@
 [*]
  fr: "inconnue (%1 introuvable)"
  en: "unknown (%1 not found)"
+
+[*]
+ fr: "Le PLC EazySmartNC est le PLC d'origine de votre Acorn (fraisage ou Router) avec un bloc EazySmartNC en plus. Votre câblage (Wizard : arrêt d'urgence, fins de course, broche…) est gardé, et votre PLC actuel est sauvegardé avant. Cochez les fonctions que vous voulez : une fonction décochée reste éteinte, CNC12 garde alors son fonctionnement d'origine. Les cases se changent plus tard dans Configuration > CNC12."
+ en: "The EazySmartNC PLC is the original PLC of your Acorn (mill or router) with an extra EazySmartNC block. Your wiring (Wizard: E-stop, limit switches, spindle…) is kept, and your current PLC is backed up first. Tick the functions you want: an unticked function stays off and CNC12 keeps its original behaviour. The boxes can be changed later in Configuration > CNC12."
+
+[*]
+ fr: "%1 détecté (%2) : le PLC EazySmartNC est fait pour le PLC Acorn fraisage ou Router, il n'est pas proposé ici. Le jog et la manivelle restent ceux de CNC12."
+ en: "%1 detected (%2): the EazySmartNC PLC is made for the Acorn mill or router PLC, it is not offered here. Jog and handwheel stay those of CNC12."
