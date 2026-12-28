@@ -1,3 +1,5 @@
+<p align="center"><img src="icons/logo/eazysmartnc-logo-clair.png" alt="EazySmartNC" width="520"></p>
+
 # EazySmartNC
 
 [![Téléchargements](https://img.shields.io/github/downloads/jbsabrinna-cpu/EazySmartNC/total?label=T%C3%A9l%C3%A9chargements&color=4caf50)](https://github.com/jbsabrinna-cpu/EazySmartNC/releases)
