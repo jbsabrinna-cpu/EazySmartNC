@@ -190,6 +190,10 @@ private:
     void majReprise();
     void degagementManuel();
     void aborderPosition();
+    static bool estFichierReprise(const QString &chemin);
+    static QString programmeOrigine(const QString &reprise);
+    bool repriseInterdite();             // programme de reprise périmé chargé dans CNC12
+    void retourProgrammeOrigine(const QString &raison);
     bool repriseBloqueDepart();                // Départ cycle refusé pendant le dégagement
     // Stop (Cycle Cancel, le nôtre ou celui de Centroid posé sur nos pages) pendant
     // un programme : pause + broche arrêtée, puis STOP INTERNE ou DÉGAGEMENT MANUEL

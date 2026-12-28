@@ -94,6 +94,7 @@ static void fenetreNormale(QWidget *w)
 #include <QMap>
 #include <QRegularExpression>
 #include <QFile>
+#include <QThread>
 #include <QDial>
 #include <QProgressBar>
 #include <QTextEdit>
@@ -946,6 +947,26 @@ void MainWindow::closeEvent(QCloseEvent *e)
             return;
         }
         if (bridge) bridge->manivelleTourneePlc(false, 0.0);
+        // 28/12/2026 : jamais de programme de reprise laissé dans CNC12 (rallumé
+        // seul, CNC12 le garderait chargé et un Départ repartirait dans la matière)
+        if (bridge && bridge->isLoaded() && estFichierReprise(bridge->programmeCharge())) {
+            const QString reprise = bridge->programmeCharge();
+            const QString origine = programmeOrigine(reprise);
+            QString err;
+            bool charge = false;
+            if (QFileInfo::exists(origine) && bridge->envoyerProgramme(origine, &err)) {
+                QElapsedTimer t; t.start();
+                const QString cible = CentroidBridgeWrapper::cheminCnc(origine);
+                while (t.elapsed() < 8000 && !charge) {
+                    QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 100);
+                    QThread::msleep(100);
+                    charge = bridge->programmeCharge().compare(cible, Qt::CaseInsensitive) == 0;
+                }
+            }
+            const bool efface = QFile::remove(reprise);
+            CrashHandler::journal(QString("Quitter : programme de reprise %1 -> origine %2 chargee %3, reprise effacee %4")
+                                  .arg(reprise, origine).arg(charge).arg(efface));
+        }
         if (CentroidBridgeWrapper::lanceParQtCreator()) {
             CrashHandler::journal("Quitter EazyNC : lance depuis Qt Creator, CNC12 reste ouvert");
         } else {
@@ -3384,6 +3405,7 @@ void MainWindow::majFeuVert()
     else if (question) ok = false;                                  // message CNC12 ouvert : Départ = Continuer
     else if (commandeEnCours()) ok = true;                          // déplacement d'abordage en pause : il reprend
     else if (m_repriseEtat == 2) ok = false;                        // dégagement : Départ = aborder (EazySmartNC)
+    else if (repriseInterdite()) ok = false;                        // programme de reprise périmé : jamais relancé
     else if (m_stopPause) ok = false;                               // notre stop : la broche d'abord
     else if (!MachineGeo::i().prisOrigine) ok = true;               // POM à faire : CNC12 demande Départ
     else if (commandeEnCours()) ok = true;                          // ligne MDI, origine, POM en pause
@@ -3490,8 +3512,58 @@ void MainWindow::arretExterne()
     majReprise();
 }
 
+// 28/12/2026 : un programme de reprise (…-REPRISE-Lnn.nc) ne sert qu'une fois,
+// juste après son abordage. Resté chargé dans CNC12 (fin de la reprise, stop
+// interne, EazySmartNC ou CNC12 relancés), un Départ repartirait en pleine
+// matière à l'ancien point d'arrêt.
+bool MainWindow::estFichierReprise(const QString &chemin)
+{
+    static const QRegularExpression re("-REPRISE-L\\d+\\.nc$", QRegularExpression::CaseInsensitiveOption);
+    return re.match(chemin).hasMatch();
+}
+
+bool MainWindow::repriseInterdite()
+{
+    if (!bridge || !bridge->isLoaded() || bridge->programmeEnCours() || commandeEnCours()) return false;
+    if (m_stopPause || bridge->voyant(1104)) return false;           // programme en pause : Départ = il continue
+    if (m_repriseEtat == 2 || m_aborderFini) return false;           // abordage en cours ou tout juste fini
+    return estFichierReprise(bridge->programmeCharge());
+}
+
+QString MainWindow::programmeOrigine(const QString &reprise)
+{
+    const QFileInfo fi(reprise);
+    QString base = fi.completeBaseName();
+    base.remove(QRegularExpression("-REPRISE-L\\d+$", QRegularExpression::CaseInsensitiveOption));
+    return fi.absolutePath() + "/" + base + ".nc";
+}
+
+// Remet le programme d'origine dans CNC12 (et sur la page Exécution), puis
+// efface le fichier de reprise, qui ne doit plus jamais être lancé.
+void MainWindow::retourProgrammeOrigine(const QString &raison)
+{
+    const QString reprise = bridge ? bridge->programmeCharge() : QString();
+    if (!estFichierReprise(reprise)) return;
+    const QString origine = programmeOrigine(reprise);
+    CrashHandler::journal(QString("Reprise perimee (%1) : %2 -> programme d'origine %3").arg(raison, reprise, origine));
+    if (!QFileInfo::exists(origine)) {
+        alerte(QString::fromUtf8("Départ refusé — CNC12 a encore le programme de reprise « %1 ». "
+                                 "Ouvre le programme d'origine avant de relancer.").arg(QFileInfo(reprise).fileName()));
+        return;
+    }
+    alerte(QString::fromUtf8("Départ refusé — « %1 » était un programme de reprise déjà utilisé. "
+                             "Le programme d'origine « %2 » est rechargé : vérifie-le, puis Départ.")
+               .arg(QFileInfo(reprise).fileName(), QFileInfo(origine).fileName()));
+    m_executionPage->loadRawFile(origine);
+    switchPage(2);
+    chargerDansCnc12(origine, [reprise](bool ok){
+        if (ok && QFile::remove(reprise)) CrashHandler::journal("Reprise perimee effacee : " + reprise);
+    });
+}
+
 bool MainWindow::repriseBloqueDepart()
 {
+    if (repriseInterdite()) { retourProgrammeOrigine("Depart"); return true; }
     if (m_repriseEtat != 2) return false;
     // 28/12/2026 : pendant le dégagement, Départ cycle = aborder (axe choisi ou ordre auto)
     if (m_currentPage != 2) {
