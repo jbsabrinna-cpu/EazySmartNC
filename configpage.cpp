@@ -1180,6 +1180,27 @@ QWidget *ConfigPage::construireProgrammes()
                                "paramètres machine, mettez le paramètre 413 sur 1.")));
     }
 
+    // ── Reprise : « Aborder la position » (28/12/2026, Jb) ──
+    //  L'utilisateur approche lui-même l'outil (après un changement de plaquettes),
+    //  puis l'abordage finit lentement : X Y à cette avance, Z au jog lent de CNC12.
+    {
+        auto *st = new QLabel(U("Reprise : aborder la position"), w); st->setObjectName("sousTitre");
+        v->addSpacing(10);
+        v->addWidget(st);
+        auto *fr = new QFormLayout;
+        auto *spA = spin(QSettings("EazyNC", "EazyNC").value("reprise/avanceXY", 1000.0).toDouble());
+        spA->setRange(10.0, 20000.0); spA->setDecimals(0); spA->setSuffix(" mm/min"); spA->setMaximumWidth(320);
+        fr->addRow(U("Avance d'abordage X Y"), spA);
+        v->addLayout(fr);
+        connect(spA, &QDoubleSpinBox::editingFinished, this, [spA] {
+            QSettings("EazyNC", "EazyNC").setValue("reprise/avanceXY", spA->value());
+        });
+        v->addWidget(note(w, U("Après un Dégagement manuel, approchez vous-même l'outil au plus près (jog, manivelle), "
+                               "puis « Aborder la position » finit le trajet lentement : X et Y à cette avance, Z au jog "
+                               "lent de la machine (config CNC12). Si l'outil est plus bas que le point d'arrêt, Z remonte "
+                               "d'abord. Pas de rapide.")));
+    }
+
     // ── Changement d'outil M6 (palpeur d'outil fixe, sans changeur) ──
     //  28/12/2026 : la macro mfunc6.mac de Jb (v4), écrite dans le dossier de
     //  CNC12 avec la position de changement réglée ici. Rien n'est écrit tant

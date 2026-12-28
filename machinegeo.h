@@ -80,6 +80,26 @@ struct MachineGeo
         return cache[0] > 0 || cache[1] > 0 || cache[2] > 0;
     }
 
+    // 28/12/2026 : jog lent de l'axe Z (v300_SlowJog de la config CNC12), mm/min ;
+    // sert à brider la descente Z de « Aborder la position ». 250 si inconnu.
+    static double jogLentZ()
+    {
+        QFile f(Cnc12::fichierCfg());
+        if (!f.open(QIODevice::ReadOnly)) return 250.0;
+        const QString t = QString::fromUtf8(f.readAll());
+        static const QRegularExpression reAxe(R"(<v300_AxisInfo\b[^>]*>)");
+        static const QRegularExpression reLab(R"x(v300_Label="([A-Z])")x");
+        static const QRegularExpression reLent(R"x(v300_SlowJog="([0-9.]+)")x");
+        const double k = Unites::uniteCnc12() == 20 ? 25.4 : 1.0;
+        for (auto it = reAxe.globalMatch(t); it.hasNext(); ) {
+            const QString bal = it.next().captured(0);
+            const auto ml = reLab.match(bal), mv = reLent.match(bal);
+            if (ml.hasMatch() && ml.captured(1) == "Z" && mv.hasMatch() && mv.captured(1).toDouble() > 0)
+                return mv.captured(1).toDouble() * k;
+        }
+        return 250.0;
+    }
+
     double coinX() const { return (tablePosAuto && coursesOk) ? cMin[0] : tableX0; }
     double coinY() const { return (tablePosAuto && coursesOk) ? cMax[1] : tableY0; }
     bool   valide() const { return offOk && prisOrigine; }

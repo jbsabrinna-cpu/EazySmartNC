@@ -12704,3 +12704,15 @@
 [*]
  fr: "Ce report vient de %1, mais EazySmartNC est réglé sur %2 (%3). Donnez le report de %2."
  en: "This report comes from %1, but EazySmartNC is set to %2 (%3). Give the %2 report."
+
+[*]
+ fr: "Reprise : aborder la position"
+ en: "Restart: approach the position"
+
+[*]
+ fr: "Avance d'abordage X Y"
+ en: "X Y approach feed"
+
+[*]
+ fr: "Après un Dégagement manuel, approchez vous-même l'outil au plus près (jog, manivelle), puis « Aborder la position » finit le trajet lentement : X et Y à cette avance, Z au jog lent de la machine (config CNC12). Si l'outil est plus bas que le point d'arrêt, Z remonte d'abord. Pas de rapide."
+ en: "After a Manual retract, bring the tool as close as you can yourself (jog, handwheel), then “Approach the position” finishes the move slowly: X and Y at this feed, Z at the machine's slow jog (CNC12 config). If the tool is lower than the stop point, Z goes up first. No rapid."

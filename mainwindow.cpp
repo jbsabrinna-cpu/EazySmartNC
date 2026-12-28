@@ -3507,21 +3507,67 @@ void MainWindow::aborderPosition()
         alerte(QString::fromUtf8("CNC12 exécute quelque chose — attends la fin avant d'aborder la position"));
         return;
     }
-    // Broche lancée dès le début de l'abordage : la temporisation n'est plus que
-    // le reste de la montée en vitesse, moins le temps des rapides (compté à
-    // 10 m/min, plus vite que la machine : on attend toujours assez)
+    // 28/12/2026 (Jb) : abordage LENT depuis là où l'utilisateur a amené l'outil
+    // (après un changement de plaquettes, il l'approche lui-même au plus près).
+    // Plus de remontée en G53 Z0 ni de rapides : X Y à l'avance d'abordage
+    // (Configuration > Programmes), Z au jog lent de la machine (config CNC12).
+    // Outil plus bas que le point d'arrêt : Z remonte d'abord (lent) au point + 2.
+    double zSur = m_aborderCible[2];
+    bool remonter = false;
     if (bridge && bridge->isLoaded()) {
+        static const QRegularExpression reBloc(R"(\( EAZYNC ABORD DEBUT \)\n(.*?)\( EAZYNC ABORD FIN \)\n)",
+                                               QRegularExpression::DotMatchesEverythingOption);
+        static const QRegularExpression reG20(R"(^G20\b)", QRegularExpression::MultilineOption);
+        const bool pouces = reG20.match(m_repriseTexte).hasMatch();
+        const double k = pouces ? 1.0 / 25.4 : 1.0;
+        const double fXYmm = QSettings("EazyNC", "EazyNC").value("reprise/avanceXY", 1000.0).toDouble();
+        const double fZmm = MachineGeo::jogLentZ();
+        const double zNow = bridge->getWorkDro(2);
+        zSur = m_aborderCible[2] + 2.0 * k;
+        remonter = !m_aborderSansZ && zNow < zSur - 0.001;
+        // temporisation broche : le reste de la montée en vitesse, moins la durée de l'abordage
         const double montee = QSettings("EazyNC", "EazyNC").value("broche/montee", 8.0).toDouble();
-        const double d = std::fabs(bridge->getMachineDro(2)) + std::fabs(bridge->getMachineDro(0) - m_aborderCibleMachine[0])
-                       + std::fabs(bridge->getMachineDro(1) - m_aborderCibleMachine[1]);
-        const double reste = qMax(0.0, montee - d / 10000.0 * 60.0);
+        const double dXY = std::hypot(bridge->getMachineDro(0) - m_aborderCibleMachine[0],
+                                      bridge->getMachineDro(1) - m_aborderCibleMachine[1]);
+        const double dZ = (remonter ? (zSur - zNow) + (zSur - m_aborderCible[2]) : std::fabs(zNow - m_aborderCible[2])) / k;
+        const double duree = dXY / qMax(1.0, fXYmm) * 60.0 + (m_aborderSansZ ? 0.0 : dZ / qMax(1.0, fZmm) * 60.0);
+        const double reste = qMax(0.0, montee - duree);
         static const QRegularExpression reG4("^G4 P[0-9.]+(.*)$", QRegularExpression::MultilineOption);
         m_repriseTexte.replace(reG4, reste >= 0.1 ? QString("G4 P%1\\1").arg(reste, 0, 'f', 1)
                                                    : QString("( montee en vitesse faite pendant l'abordage )"));
-        qDebug().noquote() << QString("[REPRISE] abordage %1 mm -> temporisation broche %2 s").arg(d, 0, 'f', 0).arg(reste, 0, 'f', 1);
+        const auto mb = reBloc.match(m_repriseTexte);
+        if (mb.hasMatch()) {
+            QStringList broche, apres;
+            for (const QString &l : mb.captured(1).split('\n')) {
+                const QString t = l.trimmed();
+                if (t.startsWith('S')) broche << t;
+                else if (t.startsWith("M7") || t.startsWith("M8") || t.startsWith("G4") || t.startsWith("( montee")) apres << t;
+            }
+            auto nb = [](double v) { return QString::number(v, 'f', 4); };
+            QString b = "( EAZYNC ABORD DEBUT )\n";
+            for (const QString &t : broche) b += t + "\n";
+            if (remonter)
+                b += QString("G1 Z%1 F%2  ( outil sous le point d'arret : remontee lente )\n").arg(nb(zSur), nb(fZmm * k));
+            b += QString("G1 X%1 Y%2 F%3  ( aborder X Y, avance d'abordage )\n")
+                     .arg(nb(m_aborderCible[0]), nb(m_aborderCible[1]), nb(fXYmm * k));
+            for (const QString &t : apres) b += t + "\n";
+            if (!m_aborderSansZ)
+                b += QString("G1 Z%1 F%2  ( aborder Z, jog lent )\n").arg(nb(m_aborderCible[2]), nb(fZmm * k));
+            b += "( EAZYNC ABORD FIN )\n";
+            m_repriseTexte.replace(mb.capturedStart(), mb.capturedLength(), b);
+        }
+        qDebug().noquote() << QString("[REPRISE] abordage lent XY %1 mm a F%2, Z a F%3 (remontee %4) -> temporisation broche %5 s")
+                                  .arg(dXY, 0, 'f', 0).arg(fXYmm, 0, 'f', 0).arg(fZmm, 0, 'f', 0).arg(remonter).arg(reste, 0, 'f', 1);
         // notre Stop a posé la pause broche du PLC (SpindlePause_M) : Broche marche
         // l'efface, sinon le M3 de la reprise ne démarre pas la broche
         if (bridge->voyant(1058)) vcp->spindleStart();
+    }
+    // Broche de la reprise (affichée dans le cadre)
+    {
+        static const QRegularExpression reS(R"(^S([0-9.]+)\s+M0?([34]))", QRegularExpression::MultilineOption);
+        const auto ms = reS.match(m_repriseTexte);
+        m_aborderS = ms.hasMatch() ? ms.captured(1).toDouble() : 0.0;
+        m_aborderSens = ms.hasMatch() ? ms.captured(2).toInt() : 0;
     }
     // Fichier à côté du programme d'origine (jamais modifié)
     const QFileInfo fi(m_repriseSource);
@@ -3568,15 +3614,22 @@ void MainWindow::aborderPosition()
         m_aborderEtat->setWordWrap(true);
         m_aborderEtat->setStyleSheet("color:#FFD54F;font-size:12pt;font-weight:bold;");
         v->addWidget(m_aborderEtat);
+        // 28/12/2026 : broche de la reprise (sens, vitesse demandée et réelle)
+        m_aborderBroche = new QLabel(m_cadreAborder);
+        m_aborderBroche->setTextFormat(Qt::RichText);
+        m_aborderBroche->setStyleSheet("font-family:Consolas,monospace;font-size:16pt;font-weight:bold;");
+        v->insertWidget(5, m_aborderBroche);
     }
     const QList<QLabel *> lbls = m_cadreAborder->findChildren<QLabel *>(QString(), Qt::FindDirectChildrenOnly);
     // lbls[0] = titre, 1..4 = axes, 5 = état
+    // 28/12/2026 : dans l'ordre du nouvel abordage lent : (Z remonte), X Y, Z descend
     m_aborderAxes.clear();
-    m_aborderAxes.append({ QString::fromUtf8("Z haut"), 0.0, 3, lbls.value(1), 0 });
-    m_aborderAxes.append({ "X", m_aborderCibleMachine[0], 0, lbls.value(2), 0 });
-    m_aborderAxes.append({ "Y", m_aborderCibleMachine[1], 1, lbls.value(3), 0 });
-    if (!m_aborderSansZ) m_aborderAxes.append({ "Z", m_aborderCible[2], 2, lbls.value(4), 0 });
-    else if (lbls.value(4)) lbls.value(4)->hide();
+    int il = 1;
+    if (remonter) m_aborderAxes.append({ QString::fromUtf8("Z ↑"), zSur, 2, lbls.value(il++), 0 });
+    m_aborderAxes.append({ "X", m_aborderCibleMachine[0], 0, lbls.value(il++), 0 });
+    m_aborderAxes.append({ "Y", m_aborderCibleMachine[1], 1, lbls.value(il++), 0 });
+    if (!m_aborderSansZ) m_aborderAxes.append({ "Z", m_aborderCible[2], 2, lbls.value(il++), 0 });
+    for (; il <= 4; ++il) if (lbls.value(il)) lbls.value(il)->hide();
     {
         double mach[3], piece[3], reste[3];
         m_executionPage->positionsArret(mach, piece, reste);
@@ -3609,6 +3662,45 @@ QString MainWindow::texteAxeAborder(const AxeAborder &ax, const double mach[3], 
     const QString val = ax.type == 3 ? QString("G53 Z0") : QString::number(cible, 'f', 3);
     return QString("<span style='color:%1'>%2&nbsp;&nbsp;%3&nbsp;&nbsp;&nbsp;<span style='font-size:11pt'>reste</span>&nbsp;%4</span>")
         .arg(coul, ax.nom.toHtmlEscaped(), val, QString::number(reste, 'f', 3));
+}
+
+// 28/12/2026 : position du cadre « Aborder la position » qui ne cache ni un VCP
+// ni un bouton machine, quelle que soit la disposition de la page Exécution :
+// coins de la vue 3D d'abord, puis coins de la page.
+QPoint MainWindow::placeCadreLibre(const QSize &t)
+{
+    QList<QRect> interdits;
+    QWidget *page = m_executionPage;
+    if (page) {
+        static const QStringList prefixes = { "elt_vcp_", "elt_monvcp", "elt_br_", "elt_jog_", "elt_av_",
+                                              "elt_btn_", "elt_jauge_" };
+        for (QWidget *e : page->findChildren<QWidget *>()) {
+            if (!e->isVisible()) continue;
+            const QString n = e->objectName();
+            bool bloque = false;
+            for (const QString &p : prefixes) if (n.startsWith(p)) { bloque = true; break; }
+            if (bloque) interdits << QRect(e->mapTo(this, QPoint(0, 0)), e->size());
+        }
+    }
+    auto libre = [&](const QRect &r) {
+        if (!rect().contains(r)) return false;
+        for (const QRect &i : interdits) if (i.intersects(r)) return false;
+        return true;
+    };
+    QList<QRect> zones;
+    if (QWidget *vue = m_executionPage ? m_executionPage->vue3d() : nullptr)
+        if (vue->isVisible()) zones << QRect(vue->mapTo(this, QPoint(0, 0)), vue->size());
+    if (page && page->isVisible()) zones << QRect(page->mapTo(this, QPoint(0, 0)), page->size());
+    for (const QRect &z : zones) {
+        const QRect in = z.adjusted(12, 12, -12, -12);
+        const QPoint coins[4] = { QPoint(in.right() - t.width(), in.bottom() - t.height()),
+                                  QPoint(in.left(), in.bottom() - t.height()),
+                                  QPoint(in.right() - t.width(), in.top()),
+                                  QPoint(in.left(), in.top()) };
+        for (const QPoint &c : coins) if (libre(QRect(c, t))) return c;
+    }
+    // Rien de libre : en bas à gauche de la fenêtre, au-dessus des softkeys
+    return QPoint(24, height() - t.height() - 150);
 }
 
 // Suit l'abordage : DRO « reste » de chaque axe, coche quand il est atteint, puis il disparaît
@@ -3672,17 +3764,25 @@ void MainWindow::majCadreAborder()
     }
     if (enCours) m_aborderArretDepuis = 0;
     if (m_aborderEtape < 0) { m_cadreAborder->hide(); return; }
+    if (m_aborderBroche) {
+        const int reel = qRound(state.getSpindleSpeed());
+        if (m_aborderSens == 3 || m_aborderSens == 4)
+            m_aborderBroche->setText(QString::fromUtf8("<span style='color:#4FC3F7'>Broche&nbsp;&nbsp;M%1 %2&nbsp;&nbsp;S %3</span>"
+                                                       "&nbsp;&nbsp;<span style='font-size:11pt;color:#B0BEC5'>réelle</span>"
+                                                       "&nbsp;<span style='color:%4'>%5</span>")
+                                         .arg(m_aborderSens).arg(m_aborderSens == 3 ? QString::fromUtf8("↻") : QString::fromUtf8("↺"))
+                                         .arg(qRound(m_aborderS))
+                                         .arg(reel >= 0.95 * m_aborderS ? "#66BB6A" : "#FFD54F").arg(reel));
+        else
+            m_aborderBroche->setText(QString::fromUtf8("<span style='color:#B0BEC5'>Broche arrêtée à cet endroit</span>"));
+    }
     m_cadreAborder->adjustSize();
     const int w = qMax(360, m_cadreAborder->sizeHint().width());
     m_cadreAborder->setFixedWidth(w);
     // 28/12/2026 : dans le coin de la vue 3D de l'Exécution, plus par-dessus le VCP
-    QWidget *vue = m_executionPage ? m_executionPage->vue3d() : nullptr;
-    if (vue && vue->isVisible()) {
-        const QPoint p = vue->mapTo(this, QPoint(vue->width() - w - 12, vue->height() - m_cadreAborder->height() - 12));
-        m_cadreAborder->move(p);
-    } else {
-        m_cadreAborder->move(width() - w - 24, height() - m_cadreAborder->height() - 150);
-    }
+    // L'utilisateur arrange sa page (Configuration > Disposition) : on cherche un
+    // coin libre, jamais sur un VCP ni sur un bouton machine (jog, broche, avance…)
+    m_cadreAborder->move(placeCadreLibre(m_cadreAborder->size()));
     if (!m_cadreAborder->isVisible()) m_cadreAborder->show();
     m_cadreAborder->raise();
 }

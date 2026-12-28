@@ -289,6 +289,7 @@ static Resultat repriseCompensee(const std::vector<std::string> &lignes, const s
         else p << "( T" << ep.outil << " deja en broche )" << nl;
         if (ep.g43) p << "G43 H" << (ep.h >= 0 ? ep.h : ep.outil) << nl;
     }
+    p << "( EAZYNC ABORD DEBUT )" << nl;
     p << "G0 G53 Z0  ( remontee en haut machine )" << nl;
     const bool broche = (ep.broche == 3 || ep.broche == 4) && ep.S > 0;
     if (broche) p << "S" << nb(ep.S) << " M" << ep.broche << "  ( broche lancee pendant l'abordage )" << nl;
@@ -303,6 +304,7 @@ static Resultat repriseCompensee(const std::vector<std::string> &lignes, const s
     if (zApp > cible[2] + 0.001 && zApp < zHaut - 0.001) p << "G0 Z" << nb(zApp) << nl;
     if (cible[2] < zHaut - 0.001)
         p << "G1 Z" << nb(cible[2]) << " F" << nb(F) << "  ( depart de l'amorce )" << nl;
+    p << "( EAZYNC ABORD FIN )" << nl;
     if (ea.F > 0) p << "F" << nb(ea.F) << nl;
     for (int i = S; i < n; ++i) p << nettoyer(lignes[i]) << nl;
     res.programme = p.str();
@@ -408,6 +410,7 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
         else p << "( T" << ep.outil << " deja en broche )" << nl;
         if (ep.g43) p << "G43 H" << (ep.h >= 0 ? ep.h : ep.outil) << nl;
     }
+    p << "( EAZYNC ABORD DEBUT )" << nl;
     p << "G0 G53 Z0  ( remontee en haut machine )" << nl;
     // 26/12/2026 : la broche démarre dès que l'outil est en haut, elle prend sa
     // vitesse pendant l'abordage X / Y. La temporisation qui suit n'est que le
@@ -429,6 +432,7 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
         if (a.piece[2] < zHaut - 0.001)
             p << "G1 Z" << nb(a.piece[2]) << " F" << nb(F) << "  ( point d'arret )" << nl;
     }
+    p << "( EAZYNC ABORD FIN )" << nl;
     // 26/12/2026 : plus de M0 ici. Sur l'Acorn, M0 coupe la broche et le Départ
     // suivant repartait broche arrêtée. L'usinage reprend tout de suite, broche à vitesse.
 

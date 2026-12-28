@@ -148,6 +148,10 @@ private:
     int m_skIdxReprise = -1;
     bool m_skRepriseVoulue = false;
     qint64 m_aborderArretDepuis = 0;           // cadre Aborder : programme « pas en cours » depuis (ms)
+    QLabel *m_aborderBroche = nullptr;         // cadre Aborder : broche (sens, S demandé, S réel)
+    double m_aborderS = 0.0;
+    int m_aborderSens = 0;                     // 3 = M3, 4 = M4, 0 = arrêtée
+    QPoint placeCadreLibre(const QSize &taille);
     // Cadre « Aborder la position » : les axes à aborder disparaissent un par un
     struct AxeAborder { QString nom; double cible; int type; QLabel *lbl; qint64 valide = 0; };   // type 0 = machine X, 1 = machine Y, 2 = pièce Z, 3 = Z haut machine
     QString texteAxeAborder(const AxeAborder &ax, const double mach[3], const double piece[3], bool courant) const;
