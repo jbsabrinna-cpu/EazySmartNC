@@ -26,8 +26,6 @@ namespace {
 const char *CLE_FEU = "plc/feuVert";
 const char *CLE_STOP = "plc/stopManivelle";
 const char *CLE_BROCHE = "plc/brocheMdi";
-const char *CLE_PROPOSE = "plc/propose";          // la fenêtre du premier lancement a été vue
-const char *CLE_PLUS = "plc/neplusDemander";
 
 QSettings reglages() { return QSettings("EazyNC", "EazyNC"); }
 
@@ -46,7 +44,8 @@ void ecrire(int &cache, const char *cle, bool on)
 } // namespace
 
 bool PlcInstall::jogPlc()        { return MpgTourne::reglageAuto(); }
-bool PlcInstall::feuVert()       { return lire(s_feu, CLE_FEU); }
+// 28/12/2026 : toujours en marche (sécurité) ; la case est grisée
+bool PlcInstall::feuVert()       { return true; }
 bool PlcInstall::stopManivelle() { return lire(s_stop, CLE_STOP); }
 bool PlcInstall::brocheMdi()     { return lire(s_broche, CLE_BROCHE); }
 
@@ -86,35 +85,37 @@ bool PlcInstall::plcEazyInstalle()
     QFile f(fi.filePath());
     if (f.open(QIODevice::ReadOnly)) {
         const QByteArray t = f.readAll();
-        installe = t.contains("EzRotWant_W") || t.contains("EzVieLu_FW");
+        // 28/12/2026 : il faut le bloc du Départ protégé (battement + refus) ;
+        // un ancien PLC EazyNC sans lui (jog seul) est à réinstaller
+        installe = t.contains("EzVieLu_FW") && t.contains("EzDepartRefuse_M");
     }
     return installe;
 }
 
-bool PlcInstall::aProposer()
+bool PlcInstall::obligatoire()
 {
+    // Tour ou autre CNC12 : pas de PLC EazySmartNC, rien à imposer
+    if (!cnc12Present()) return false;
+    if (!plcEazyInstalle()) return true;
+    // Déjà là (installé à la main, ou repris d'un report CNC12) : ses fonctions
+    // sont allumées comme après une installation par la fenêtre (27/12/2026 :
+    // sinon le jog par le PLC restait éteint)
     QSettings s = reglages();
-    if (s.value(CLE_PLUS, false).toBool() || s.value(CLE_PROPOSE, false).toBool()) return false;
-    if (!cnc12Present() || dossierPlc().isEmpty()) return false;
-    if (plcEazyInstalle()) {               // déjà là (installé à la main, ou repris d'un
-        // report CNC12) : rien à demander, mais ses fonctions sont allumées comme
-        // après une installation par la fenêtre (27/12/2026 : sinon le jog par le
-        // PLC restait éteint et la manivelle à x100 bloquait la tortue sur lièvre)
+    if (!s.value("plc/propose", false).toBool()) {
         MpgTourne::setReglageAuto(true);
-        s.setValue(CLE_PROPOSE, true);
-        return false;
+        s.setValue("plc/propose", true);
     }
-    return true;
+    return false;
 }
 
-PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent)
+PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent), m_obligatoire(premier)
 {
     setWindowTitle(TRF("PLC EazySmartNC"));
     setMinimumWidth(640);
     auto *v = new QVBoxLayout(this);
     v->setSpacing(10);
 
-    auto *titre = new QLabel(premier ? TRF("Voulez-vous installer le PLC EazySmartNC ?")
+    auto *titre = new QLabel(premier ? TRF("Le PLC EazySmartNC est nécessaire pour piloter la machine")
                                      : TRF("PLC EazySmartNC : fonctions et installation"), this);
     QFont f = titre->font(); f.setPointSize(f.pointSize() + 4); f.setBold(true); titre->setFont(f);
     v->addWidget(titre);
@@ -127,6 +128,16 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent)
         "Configuration > CNC12."), this);
     intro->setWordWrap(true);
     v->addWidget(intro);
+    if (premier) {
+        auto *pq = new QLabel(TRF(
+            "Pourquoi : avec le PLC d'origine, un Départ cycle de la manivelle, du pupitre ou du VCP de CNC12 "
+            "lance le programme chargé dans CNC12, même quand EazySmartNC est sur la page MDI ou Manuel. "
+            "Le PLC EazySmartNC le bloque. Sans lui, EazySmartNC ne pilote pas la machine : "
+            "il reste possible de travailler hors ligne (programmation, simulation, G-code)."), this);
+        pq->setWordWrap(true);
+        pq->setStyleSheet("color:#b3261e;font-weight:bold;");
+        v->addWidget(pq);
+    }
 
     auto ajout = [&](const QString &texte, const QString &aide, bool on) {
         auto *cb = new QCheckBox(texte, this);
@@ -143,12 +154,13 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent)
     m_cbJog = ajout(TRF("Jog par le PLC et manivelle en 3D ROT"),
                     TRF("Trois avances ×1 / ×10 / ×100 prises dans la config CNC12 (tortue = ×1, lièvre = ×100). "
                         "Avec une rotation de pièce (3D ROT), le jog et la manivelle suivent les axes de la pièce."),
-                    premier ? true : jogPlc());
+                    jogPlc() || premier);
     m_cbFeu = ajout(TRF("Départ cycle protégé"),
                     TRF("Le Départ cycle (manivelle, clavier, VCP de CNC12) ne lance le programme que depuis la page "
                         "Exécution. Ailleurs, il fait ce que ferait le Départ de la page (ligne MDI, message de "
-                        "changement d'outil…). EazySmartNC fermé : CNC12 redevient normal."),
-                    feuVert());
+                        "changement d'outil…). EazySmartNC fermé : CNC12 redevient normal. Toujours en marche."),
+                    true);
+    m_cbFeu->setEnabled(false);
     m_cbStop = ajout(TRF("Stop de la manivelle pendant un programme : pause et choix"),
                      TRF("Le Stop de la manivelle, du clavier ou du pupitre fait d'abord une pause ; EazySmartNC "
                          "propose Stop interne (reprise possible) ou Dégagement manuel. Un 2e Stop = arrêt."),
@@ -179,35 +191,39 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent)
     m_etat->setText("<i>" + etat.toHtmlEscaped() + "</i>");
     v->addWidget(m_etat);
 
-    if (premier) {
-        m_cbPlusDemander = new QCheckBox(TRF("Ne plus me le demander au démarrage"), this);
-        v->addWidget(m_cbPlusDemander);
-    }
-
     auto *h = new QHBoxLayout;
     h->addStretch(1);
     auto *bInstaller = new QPushButton(plcEazyInstalle() ? TRF("Réinstaller le PLC") : TRF("Installer le PLC"), this);
-    auto *bGarder = new QPushButton(premier ? TRF("Plus tard") : TRF("Enregistrer"), this);
-    for (QPushButton *b : { bInstaller, bGarder }) b->setMinimumSize(170, 44);
+    bInstaller->setMinimumSize(170, 44);
     bInstaller->setEnabled(cnc12Present() && !dossierPlc().isEmpty());
     bInstaller->setDefault(true);
-    h->addWidget(bGarder);
+    if (premier) {
+        // 28/12/2026 : pas de « Plus tard » : Quitter, Hors ligne ou Installer
+        auto *bQuitter = new QPushButton(TRF("Quitter"), this);
+        auto *bHors = new QPushButton(TRF("Hors ligne"), this);
+        for (QPushButton *b : { bQuitter, bHors }) b->setMinimumSize(170, 44);
+        h->addWidget(bQuitter);
+        h->addWidget(bHors);
+        connect(bQuitter, &QPushButton::clicked, this, [this] { m_choix = Quitter; reject(); });
+        connect(bHors, &QPushButton::clicked, this, [this] { enregistrer(); m_choix = HorsLigne; accept(); });
+    } else {
+        auto *bGarder = new QPushButton(TRF("Enregistrer"), this);
+        bGarder->setMinimumSize(170, 44);
+        h->addWidget(bGarder);
+        connect(bGarder, &QPushButton::clicked, this, [this] { enregistrer(); m_choix = Garde; accept(); });
+    }
     h->addWidget(bInstaller);
     v->addLayout(h);
 
-    connect(bGarder, &QPushButton::clicked, this, [this] { enregistrer(); accept(); });
     connect(bInstaller, &QPushButton::clicked, this, [this] { enregistrer(); installer(); });
 }
 
 void PlcInstall::enregistrer()
 {
     MpgTourne::setReglageAuto(m_cbJog->isChecked());
-    ecrire(s_feu, CLE_FEU, m_cbFeu->isChecked());
+    ecrire(s_feu, CLE_FEU, true);
     ecrire(s_stop, CLE_STOP, m_cbStop->isChecked());
     ecrire(s_broche, CLE_BROCHE, m_cbBroche->isChecked());
-    QSettings s = reglages();
-    s.setValue(CLE_PROPOSE, true);
-    if (m_cbPlusDemander && m_cbPlusDemander->isChecked()) s.setValue(CLE_PLUS, true);
     CrashHandler::journal(QString("PLC EazySmartNC : jog %1, feu vert %2, stop manivelle %3, broche MDI %4")
                               .arg(m_cbJog->isChecked()).arg(m_cbFeu->isChecked())
                               .arg(m_cbStop->isChecked()).arg(m_cbBroche->isChecked()));
@@ -221,9 +237,11 @@ void PlcInstall::installer()
 #endif
     if (lance) {
         QMessageBox::information(this, windowTitle(),
-            TRF("CNC12 est ouvert. Fermez CNC12 (EazySmartNC peut rester ouvert), puis revenez ici : "
-                "Configuration > CNC12 > PLC EazySmartNC. Vos choix sont enregistrés."));
-        accept();
+            m_obligatoire
+                ? TRF("CNC12 est ouvert. Fermez CNC12, puis cliquez à nouveau sur « Installer le PLC ».")
+                : TRF("CNC12 est ouvert. Fermez CNC12 (EazySmartNC peut rester ouvert), puis revenez ici : "
+                      "Configuration > CNC12 > PLC EazySmartNC. Vos choix sont enregistrés."));
+        if (!m_obligatoire) { m_choix = Garde; accept(); }
         return;
     }
     const QString bat = QDir(dossierPlc()).filePath("INSTALLER_PLC_EAZYNC.bat");
@@ -238,10 +256,11 @@ void PlcInstall::installer()
         QMessageBox::warning(this, windowTitle(),
             TRF("L'installeur n'a pas pu être lancé :\n%1\nLancez-le à la main (double-clic).")
                 .arg(QDir::toNativeSeparators(bat)));
-        accept();
+        if (!m_obligatoire) { m_choix = Garde; accept(); }
         return;
     }
     m_lance = true;
+    m_choix = Installe;
     QMessageBox::information(this, windowTitle(),
         TRF("L'installeur est lancé dans une fenêtre noire. Suivez-la : quand elle devient verte, coupez "
             "la carte Acorn, attendez la fin du compteur (30 s) et remettez la carte.\n\n"

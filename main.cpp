@@ -199,16 +199,24 @@ int main(int argc, char *argv[])
     a.setWindowIcon(QIcon(QStringLiteral(":/icons/eazysmartnc.png")));   // fenetre + barre des taches
 
 #ifdef WITH_CENTROID_API
-    // 26/12/2026 : premier lancement sur une machine avec CNC12 : proposer le PLC
-    // EazySmartNC (fonctions à cocher). L'installeur lancé, EazySmartNC se ferme
-    // (CNC12 fermé, coupure de la carte, puis on relance).
-    if (PlcInstall::aProposer() && !CentroidBridgeWrapper::cnc12Lance()) {
+    // 28/12/2026 : PLC EazySmartNC OBLIGATOIRE pour piloter la machine (CNC12
+    // fraisage ou Router). Avec le PLC d'origine, un Départ cycle de la
+    // manivelle ou du VCP de CNC12 lance le programme chargé, même sur la page
+    // MDI. Sans le PLC à jour : Installer (EazySmartNC se ferme), Hors ligne
+    // ou Quitter. Aussi quand CNC12 tourne déjà, et après un « Write
+    // Settings » du Wizard (qui remet le PLC d'origine).
+    if (!QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool()
+        && PlcInstall::obligatoire()) {
+        CrashHandler::journal("Demarrage : PLC EazySmartNC absent ou ancien -> installation demandee");
         PlcInstall d(true);
         d.exec();
-        if (d.aLanceInstalleur()) { CrashHandler::fin(); return 0; }
+        if (d.aLanceInstalleur() || d.choix() != PlcInstall::HorsLigne) { CrashHandler::fin(); return 0; }
+        a.setProperty("horsLigneSession", true);
+        CrashHandler::journal("Demarrage : hors ligne (PLC EazySmartNC pas installe)");
     }
     // CNC12 pas encore lancé : on demande avant de le lancer (programmer sans machine)
     if (!QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool()
+        && !a.property("horsLigneSession").toBool()
         && !CentroidBridgeWrapper::cnc12Lance()) {
         QMessageBox q(QMessageBox::Question, QStringLiteral("EazySmartNC"),
                       TRF("CNC12 n'est pas lancé.\n\nLancer CNC12 pour piloter la machine, ou travailler hors ligne "

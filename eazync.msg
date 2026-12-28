@@ -12296,3 +12296,87 @@
 [*]
  fr: "%1 détecté (%2) : le PLC EazySmartNC est fait pour le PLC Acorn fraisage ou Router, il n'est pas proposé ici. Le jog et la manivelle restent ceux de CNC12."
  en: "%1 detected (%2): the EazySmartNC PLC is made for the Acorn mill or router PLC, it is not offered here. Jog and handwheel stay those of CNC12."
+
+[*]
+ fr: "PLC EazySmartNC"
+ en: "EazySmartNC PLC"
+
+[*]
+ fr: "Le PLC EazySmartNC est nécessaire pour piloter la machine"
+ en: "The EazySmartNC PLC is required to drive the machine"
+
+[*]
+ fr: "PLC EazySmartNC : fonctions et installation"
+ en: "EazySmartNC PLC: functions and installation"
+
+[*]
+ fr: "Pourquoi : avec le PLC d'origine, un Départ cycle de la manivelle, du pupitre ou du VCP de CNC12 lance le programme chargé dans CNC12, même quand EazySmartNC est sur la page MDI ou Manuel. Le PLC EazySmartNC le bloque. Sans lui, EazySmartNC ne pilote pas la machine : il reste possible de travailler hors ligne (programmation, simulation, G-code)."
+ en: "Why: with the original PLC, a Cycle Start from the handwheel, the pendant or the CNC12 VCP runs the program loaded in CNC12, even when EazySmartNC is on the MDI or Manual page. The EazySmartNC PLC blocks this. Without it, EazySmartNC does not drive the machine: you can still work offline (programming, simulation, G-code)."
+
+[*]
+ fr: "Jog par le PLC et manivelle en 3D ROT"
+ en: "PLC jog and handwheel in 3D ROT"
+
+[*]
+ fr: "Trois avances ×1 / ×10 / ×100 prises dans la config CNC12 (tortue = ×1, lièvre = ×100). Avec une rotation de pièce (3D ROT), le jog et la manivelle suivent les axes de la pièce."
+ en: "Three rates ×1 / ×10 / ×100 taken from the CNC12 config (turtle = ×1, rabbit = ×100). With a part rotation (3D ROT), jog and handwheel follow the part axes."
+
+[*]
+ fr: "Départ cycle protégé"
+ en: "Protected Cycle Start"
+
+[*]
+ fr: "Le Départ cycle (manivelle, clavier, VCP de CNC12) ne lance le programme que depuis la page Exécution. Ailleurs, il fait ce que ferait le Départ de la page (ligne MDI, message de changement d'outil…). EazySmartNC fermé : CNC12 redevient normal. Toujours en marche."
+ en: "Cycle Start (handwheel, keyboard, CNC12 VCP) runs the program only from the Execution page. Elsewhere it does what the page's Start would do (MDI line, tool change message…). With EazySmartNC closed, CNC12 is back to normal. Always on."
+
+[*]
+ fr: "Stop de la manivelle pendant un programme : pause et choix"
+ en: "Handwheel Stop during a program: pause and choice"
+
+[*]
+ fr: "Le Stop de la manivelle, du clavier ou du pupitre fait d'abord une pause ; EazySmartNC propose Stop interne (reprise possible) ou Dégagement manuel. Un 2e Stop = arrêt."
+ en: "The Stop of the handwheel, keyboard or pendant first pauses; EazySmartNC offers internal Stop (restart possible) or manual retract. A 2nd Stop = stop."
+
+[*]
+ fr: "Broche gardée en route après une ligne MDI"
+ en: "Spindle kept running after an MDI line"
+
+[*]
+ fr: "Un M3 / M4 en MDI garde la broche en route après la ligne (CNC12 la couperait). Coupée par M5, Arrêt broche, Stop ou arrêt d'urgence."
+ en: "An M3 / M4 in MDI keeps the spindle running after the line (CNC12 would stop it). Stopped by M5, Spindle stop, Stop or E-stop."
+
+[*]
+ fr: "Dossier « plc » introuvable à côté d'EazySmartNC : installation impossible."
+ en: "“plc” folder not found next to EazySmartNC: cannot install."
+
+[*]
+ fr: "Le PLC EazySmartNC est déjà installé. Réinstaller seulement après un nouveau Wizard ou une nouvelle version d'EazySmartNC."
+ en: "The EazySmartNC PLC is already installed. Reinstall only after a new Wizard or a new EazySmartNC version."
+
+[*]
+ fr: "Le PLC d'origine est en place. Pour installer : CNC12 fermé, puis coupure de la carte Acorn 30 s quand l'installeur le demande."
+ en: "The original PLC is in place. To install: CNC12 closed, then power the Acorn board off for 30 s when the installer asks."
+
+[*]
+ fr: "Réinstaller le PLC"
+ en: "Reinstall the PLC"
+
+[*]
+ fr: "Installer le PLC"
+ en: "Install the PLC"
+
+[*]
+ fr: "CNC12 est ouvert. Fermez CNC12, puis cliquez à nouveau sur « Installer le PLC »."
+ en: "CNC12 is open. Close CNC12, then click “Install the PLC” again."
+
+[*]
+ fr: "CNC12 est ouvert. Fermez CNC12 (EazySmartNC peut rester ouvert), puis revenez ici : Configuration > CNC12 > PLC EazySmartNC. Vos choix sont enregistrés."
+ en: "CNC12 is open. Close CNC12 (EazySmartNC can stay open), then come back here: Configuration > CNC12 > EazySmartNC PLC. Your choices are saved."
+
+[*]
+ fr: "L'installeur n'a pas pu être lancé :\n%1\nLancez-le à la main (double-clic)."
+ en: "The installer could not be started:\n%1\nRun it by hand (double-click)."
+
+[*]
+ fr: "L'installeur est lancé dans une fenêtre noire. Suivez-la : quand elle devient verte, coupez la carte Acorn, attendez la fin du compteur (30 s) et remettez la carte.\n\nEazySmartNC va se fermer. Relancez-le ensuite : il lancera CNC12."
+ en: "The installer is running in a black window. Follow it: when it turns green, power the Acorn board off, wait for the countdown (30 s) and power it back on.\n\nEazySmartNC will now close. Start it again afterwards: it will start CNC12."
