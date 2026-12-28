@@ -66,6 +66,26 @@ QDoubleSpinBox *spin(QWidget *p, double mn, double mx, int dec = 1, const QStrin
     return s;
 }
 
+// la croix : 4 flèches vers un rond = prendre la position actuelle (Position repos, M6)
+QIcon iconeCroix()
+{
+    QPixmap pm(QSize(40, 40) * 2); pm.setDevicePixelRatio(2); pm.fill(Qt::transparent);
+    QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing);
+    const QColor c(0x2B, 0x6C, 0xD4);
+    p.setPen(QPen(c, 2.2)); p.setBrush(Qt::NoBrush);
+    p.drawEllipse(QPointF(20, 20), 5.5, 5.5);
+    p.setBrush(c);
+    for (int k = 0; k < 4; ++k) {
+        p.save(); p.translate(20, 20); p.rotate(90 * k);
+        p.drawLine(QPointF(0, -18), QPointF(0, -9));
+        QPolygonF fl; fl << QPointF(-4, -11.5) << QPointF(4, -11.5) << QPointF(0, -7.5);
+        p.drawPolygon(fl);
+        p.restore();
+    }
+    p.end();
+    return QIcon(pm);
+}
+
 QLabel *note(QWidget *p, const QString &t)
 {
     auto *l = new QLabel(t, p);
@@ -1053,23 +1073,7 @@ QWidget *ConfigPage::construireProgrammes()
         fr->addRow(U("Y machine (G53)"), spY);
         // la croix : 4 flèches vers un rond = prendre la position actuelle
         auto *croix = new QToolButton(w);
-        {
-            QPixmap pm(QSize(40, 40) * 2); pm.setDevicePixelRatio(2); pm.fill(Qt::transparent);
-            QPainter p(&pm); p.setRenderHint(QPainter::Antialiasing);
-            const QColor c(0x2B, 0x6C, 0xD4);
-            p.setPen(QPen(c, 2.2)); p.setBrush(Qt::NoBrush);
-            p.drawEllipse(QPointF(20, 20), 5.5, 5.5);
-            p.setBrush(c);
-            for (int k = 0; k < 4; ++k) {
-                p.save(); p.translate(20, 20); p.rotate(90 * k);
-                p.drawLine(QPointF(0, -18), QPointF(0, -9));
-                QPolygonF fl; fl << QPointF(-4, -11.5) << QPointF(4, -11.5) << QPointF(0, -7.5);
-                p.drawPolygon(fl);
-                p.restore();
-            }
-            p.end();
-            croix->setIcon(QIcon(pm)); croix->setIconSize(QSize(40, 40));
-        }
+        croix->setIcon(iconeCroix()); croix->setIconSize(QSize(40, 40));
         croix->setText(U("Prendre X Y\nposition actuelle"));
         croix->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
         croix->setMinimumHeight(52);
@@ -1158,8 +1162,11 @@ QWidget *ConfigPage::construireProgrammes()
         fr->addRow(trf(U("X machine (G53)")), spX);
         fr->addRow(trf(U("Y machine (G53)")), spY);
         fr->addRow(trf(U("Z de changement, machine (G53)")), spZ);
-        auto *prendre = new QPushButton(trf(U("Prendre X Y Z : position actuelle")), w);
-        prendre->setMinimumHeight(44);
+        auto *prendre = new QToolButton(w);
+        prendre->setIcon(iconeCroix()); prendre->setIconSize(QSize(40, 40));
+        prendre->setText(trf(U("Prendre X Y Z\nposition actuelle")));
+        prendre->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        prendre->setMinimumHeight(52);
         prendre->setToolTip(trf(U("Amenez la machine à l'endroit où vous changez l'outil, puis appuyez : X, Y et Z machine sont mémorisés")));
         fr->addRow(QString(), prendre);
         auto *cbDemander = new QCheckBox(trf(U("Demander si le même outil a déjà été palpé (garder sa longueur ou palper à nouveau)")), w);
@@ -1288,7 +1295,7 @@ QWidget *ConfigPage::construireProgrammes()
         connect(spY, &QDoubleSpinBox::editingFinished, this, [ecrire] { ecrire(false); });
         connect(spZ, &QDoubleSpinBox::editingFinished, this, [ecrire] { ecrire(false); });
         connect(cbDemander, &QCheckBox::toggled, this, [ecrire] { ecrire(false); });
-        connect(prendre, &QPushButton::clicked, this, [this, spX, spY, spZ, ecrire] {
+        connect(prendre, &QToolButton::clicked, this, [this, spX, spY, spZ, ecrire] {
             double x = 0, y = 0, z = 0;
             if (!positionMachine || !positionMachine(x, y, z)) {
                 QMessageBox::information(this, trf(U("Changement d'outil M6")),

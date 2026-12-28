@@ -12138,8 +12138,8 @@
  en: "Machine Y (G53)"
 
 [*]
- fr: "Prendre X Y Z : position actuelle"
- en: "Take X Y Z: current position"
+ fr: "Prendre X Y Z\nposition actuelle"
+ en: "Take X Y Z\ncurrent position"
 
 [*]
  fr: "Amenez la machine à l'endroit où vous changez l'outil, puis appuyez : X, Y et Z machine sont mémorisés"
