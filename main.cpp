@@ -205,7 +205,20 @@ int main(int argc, char *argv[])
     // MDI. Sans le PLC à jour : Installer (EazySmartNC se ferme), Hors ligne
     // ou Quitter. Aussi quand CNC12 tourne déjà, et après un « Write
     // Settings » du Wizard (qui remet le PLC d'origine).
+    // 28/12/2026 : d'abord le report d'origine de la machine (sauvegarde de départ
+    // avant le PLC EazySmartNC). Sans report : hors ligne seulement.
     if (!QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool()
+        && PlcInstall::cnc12Present() && !PlcInstall::reportFourni()) {
+        CrashHandler::journal("Demarrage : report d'origine demande");
+        bool hors = false;
+        if (!PlcInstall::demanderReport(&hors)) {
+            if (!hors) { CrashHandler::fin(); return 0; }
+            a.setProperty("horsLigneSession", true);
+            CrashHandler::journal("Demarrage : hors ligne (pas de report d'origine)");
+        }
+    }
+    if (!QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool()
+        && !a.property("horsLigneSession").toBool()
         && PlcInstall::obligatoire()) {
         CrashHandler::journal("Demarrage : PLC EazySmartNC absent ou ancien -> installation demandee");
         PlcInstall d(true);

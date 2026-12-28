@@ -46,6 +46,16 @@ public:
     static bool plcRotInstalle();  // PLC complet : en plus, le jog par le PLC et la manivelle 3D ROT
     static bool obligatoire();     // CNC12 fraisage / Router sans le PLC EazySmartNC à jour
 
+    // 28/12/2026 : report d'origine de la machine, demandé avant tout (sauvegarde
+    // dans « Sauvegarde machine » à côté d'EazySmartNC, avec une copie des fichiers
+    // de CNC12). Sans report : EazySmartNC seulement hors ligne.
+    static bool reportFourni();
+    static QString dossierSauvegarde();
+    // Fenêtre « report d'origine » : true = report donné et sauvegardé,
+    // false = Hors ligne (*horsLigne = true) ou Quitter (*horsLigne = false)
+    static bool demanderReport(bool *horsLigne);
+    static bool sauvegarderReport(const QString &zip, QString *erreur);
+
     bool aLanceInstalleur() const { return m_lance; }
 
 private:

@@ -21,6 +21,9 @@
 #include <QUrl>
 #include <QProcess>
 #include <QDateTime>
+#include <QFileDialog>
+#include <QStandardPaths>
+#include <QDirIterator>
 
 namespace {
 const char *CLE_FEU = "plc/feuVert";
@@ -292,4 +295,110 @@ void PlcInstall::installer()
             "la carte Acorn, attendez la fin du compteur (30 s) et remettez la carte.\n\n"
             "EazySmartNC va se fermer. Relancez-le ensuite : il lancera CNC12."));
     accept();
+}
+
+// ─────────────────────────────────────────────────────────────
+//  28/12/2026 : report d'origine de la machine (idée de Jb). Avant le PLC
+//  EazySmartNC, chaque machine garde sa sauvegarde : le report CNC12 donné par
+//  l'utilisateur + une copie des fichiers de CNC12 de ce jour-là.
+// ─────────────────────────────────────────────────────────────
+QString PlcInstall::dossierSauvegarde()
+{
+    return QCoreApplication::applicationDirPath() + QStringLiteral("/Sauvegarde machine");
+}
+
+bool PlcInstall::reportFourni()
+{
+    const QString r = reglages().value("machine/report").toString();
+    return !r.isEmpty() && QFile::exists(r);
+}
+
+bool PlcInstall::sauvegarderReport(const QString &zip, QString *erreur)
+{
+    QFile f(zip);
+    if (!f.open(QIODevice::ReadOnly)) { *erreur = TRF("Le fichier ne s'ouvre pas."); return false; }
+    // Un report CNC12 est un zip qui contient la config et le PLC de la machine
+    // (noms de fichiers en clair dans le zip)
+    const QByteArray t = f.readAll();
+    f.close();
+    if (!t.startsWith("PK") || !t.contains("cncmcfg.xml") || !t.contains("mpu.plc")) {
+        *erreur = TRF("Ce fichier n'est pas un report CNC12 (zip fait par CNC12 : Utility > Create Report).");
+        return false;
+    }
+    const QString date = QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss");
+    QDir d(dossierSauvegarde());
+    const QString sous = QStringLiteral("avant EazySmartNC ") + date;
+    if (!d.mkpath(sous)) { *erreur = TRF("Impossible de créer le dossier %1.").arg(QDir::toNativeSeparators(d.filePath(sous))); return false; }
+    QDir ds(d.filePath(sous));
+    const QString copie = ds.filePath(QFileInfo(zip).fileName());
+    if (!QFile::copy(zip, copie)) { *erreur = TRF("Impossible de copier le report dans %1.").arg(QDir::toNativeSeparators(ds.path())); return false; }
+    // Fichiers de CNC12 tels qu'ils sont aujourd'hui (config, paramètres, PLC,
+    // outils, origines, macros) : une deuxième sauvegarde, sans rien demander
+    int n = 0;
+    if (Cnc12::present()) {
+        ds.mkpath("fichiers CNC12/system");
+        const QStringList filtres = {"*.xml", "*.src", "*.plc", "*.map", "*.sym", "*.txt", "*.dat", "*.mac", "*.tbl", "*.ini", "*.job"};
+        const QStringList dossiers = {Cnc12::dossier(), Cnc12::chemin("system")};
+        for (int k = 0; k < dossiers.size(); ++k) {
+            QDir src(dossiers[k]);
+            for (const QFileInfo &fi : src.entryInfoList(filtres, QDir::Files)) {
+                if (fi.size() > 20 * 1024 * 1024) continue;
+                const QString dest = ds.filePath(QStringLiteral("fichiers CNC12/") + (k ? "system/" : "") + fi.fileName());
+                if (QFile::copy(fi.filePath(), dest)) ++n;
+            }
+        }
+    }
+    QFile lis(ds.filePath(QStringLiteral("LISEZMOI.txt")));
+    if (lis.open(QIODevice::WriteOnly | QIODevice::Text)) {
+        lis.write(QString::fromUtf8(
+            "Sauvegarde de la machine avant EazySmartNC (%1)\n"
+            "- %2 : le report CNC12 donné au premier lancement. Pour revenir en arrière :\n"
+            "  CNC12 > Utility > Restore Report (ou le Wizard), puis choisir ce fichier.\n"
+            "- fichiers CNC12 : copie des fichiers de %3 ce jour-là (%4 fichiers).\n\n"
+            "Machine backup before EazySmartNC (%1)\n"
+            "- %2: the CNC12 report given on first start. To go back: CNC12 > Utility >\n"
+            "  Restore Report (or the Wizard), then choose this file.\n"
+            "- fichiers CNC12: copy of the %3 files on that day (%4 files).\n")
+            .arg(date, QFileInfo(zip).fileName(), Cnc12::dossierNatif()).arg(n).toUtf8());
+        lis.close();
+    }
+    reglages().setValue("machine/report", copie);
+    CrashHandler::journal(QString("Report d'origine sauvegarde : %1 (+ %2 fichiers CNC12)").arg(copie).arg(n));
+    return true;
+}
+
+bool PlcInstall::demanderReport(bool *horsLigne)
+{
+    for (;;) {
+        QMessageBox q(QMessageBox::Warning, QStringLiteral("EazySmartNC"),
+                      TRF("Veuillez fournir le report d'origine de votre machine pour pouvoir utiliser les fonctions "
+                          "machine du logiciel."), QMessageBox::NoButton);
+        q.setInformativeText(TRF(
+            "Avant de toucher à votre machine (PLC EazySmartNC), EazySmartNC garde une sauvegarde de départ : votre "
+            "report CNC12 et une copie des fichiers de CNC12, dans le dossier « Sauvegarde machine ».\n\n"
+            "Pour faire le report : CNC12 > Utility > Create Report. CNC12 en garde aussi un par semaine dans "
+            "son dossier « reportbackup ».\n\n"
+            "Sans report, EazySmartNC marche seulement hors ligne (programmation, simulation, G-code)."));
+        QPushButton *bChoisir = q.addButton(TRF("Choisir le report…"), QMessageBox::AcceptRole);
+        QPushButton *bHors = q.addButton(TRF("Hors ligne"), QMessageBox::NoRole);
+        QPushButton *bQuitter = q.addButton(TRF("Quitter"), QMessageBox::RejectRole);
+        q.setDefaultButton(bChoisir);
+        q.setEscapeButton(bQuitter);
+        q.setStyleSheet("QPushButton{min-width:170px;min-height:44px;font-size:12pt;}");
+        q.exec();
+        if (q.clickedButton() == bHors) { *horsLigne = true; return false; }
+        if (q.clickedButton() != bChoisir) { *horsLigne = false; return false; }
+        QString depart = Cnc12::chemin("reportbackup");
+        if (!QDir(depart).exists()) depart = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
+        const QString zip = QFileDialog::getOpenFileName(nullptr, TRF("Report d'origine de la machine"), depart,
+                                                         TRF("Report CNC12 (*.zip)"));
+        if (zip.isEmpty()) continue;
+        QString err;
+        if (sauvegarderReport(zip, &err)) {
+            QMessageBox::information(nullptr, QStringLiteral("EazySmartNC"),
+                TRF("Report sauvegardé dans :\n%1").arg(QDir::toNativeSeparators(dossierSauvegarde())));
+            return true;
+        }
+        QMessageBox::warning(nullptr, QStringLiteral("EazySmartNC"), err);
+    }
 }

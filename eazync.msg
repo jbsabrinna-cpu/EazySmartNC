@@ -12400,3 +12400,43 @@
 [*]
  fr: "Le PLC EazySmartNC sécurité est installé (sans le jog 3D ROT). Pour le jog 3D ROT : cocher la case, puis Réinstaller."
  en: "The EazySmartNC safety PLC is installed (without 3D ROT jog). For the 3D ROT jog: tick the box, then Reinstall."
+
+[*]
+ fr: "Le fichier ne s'ouvre pas."
+ en: "The file cannot be opened."
+
+[*]
+ fr: "Ce fichier n'est pas un report CNC12 (zip fait par CNC12 : Utility > Create Report)."
+ en: "This file is not a CNC12 report (zip made by CNC12: Utility > Create Report)."
+
+[*]
+ fr: "Impossible de créer le dossier %1."
+ en: "Cannot create the folder %1."
+
+[*]
+ fr: "Impossible de copier le report dans %1."
+ en: "Cannot copy the report into %1."
+
+[*]
+ fr: "Veuillez fournir le report d'origine de votre machine pour pouvoir utiliser les fonctions machine du logiciel."
+ en: "Please provide your machine's original report to use the machine functions of the software."
+
+[*]
+ fr: "Avant de toucher à votre machine (PLC EazySmartNC), EazySmartNC garde une sauvegarde de départ : votre report CNC12 et une copie des fichiers de CNC12, dans le dossier « Sauvegarde machine ».\n\nPour faire le report : CNC12 > Utility > Create Report. CNC12 en garde aussi un par semaine dans son dossier « reportbackup ».\n\nSans report, EazySmartNC marche seulement hors ligne (programmation, simulation, G-code)."
+ en: "Before touching your machine (EazySmartNC PLC), EazySmartNC keeps a starting backup: your CNC12 report and a copy of the CNC12 files, in the “Sauvegarde machine” folder.\n\nTo make the report: CNC12 > Utility > Create Report. CNC12 also keeps one per week in its “reportbackup” folder.\n\nWithout a report, EazySmartNC works offline only (programming, simulation, G-code)."
+
+[*]
+ fr: "Choisir le report…"
+ en: "Choose the report…"
+
+[*]
+ fr: "Report d'origine de la machine"
+ en: "Machine's original report"
+
+[*]
+ fr: "Report CNC12 (*.zip)"
+ en: "CNC12 report (*.zip)"
+
+[*]
+ fr: "Report sauvegardé dans :\n%1"
+ en: "Report saved in:\n%1"
