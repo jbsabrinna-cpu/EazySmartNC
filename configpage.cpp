@@ -1056,7 +1056,7 @@ QWidget *ConfigPage::construireProgrammes()
     // ── Position repos (softkey du Mode manuel + touche PARK de CNC12) ──
     //  Z remonte toujours en haut (Z0 machine), puis X et Y ensemble, en G0.
     //  X et Y : saisis, ou pris à la position actuelle avec la croix (TNC).
-    //  À chaque changement, EazyNC réécrit system\park.mac dans le dossier de CNC12.
+    //  park.mac de CNC12 : écrit seulement par le bouton « Installer pour la touche PARK ».
     {
         auto *st = new QLabel(U("Position repos"), w); st->setObjectName("sousTitre");
         v->addSpacing(10);
@@ -1083,13 +1083,26 @@ QWidget *ConfigPage::construireProgrammes()
         v->addLayout(fr);
         auto *etat = new QLabel(w); etat->setObjectName("note"); etat->setWordWrap(true);
 
-        auto ecrireMacro = [spX, spY, etat]() {
-            const double x = spX->value(), y = spY->value();
-            QSettings c("EazyNC", "EazyNC");
-            c.setValue("repos/X", x); c.setValue("repos/Y", y);
+        // 28/12/2026 (Jb) : park.mac de l'utilisateur jamais touché tout seul. Changer X / Y
+        // enregistre seulement la Position repos d'EazySmartNC (softkey du Mode manuel,
+        // fichier eazync_repos.cnc). park.mac (touche PARK de CNC12) n'est écrit que par le
+        // bouton « Installer… », après confirmation ; l'ancien est gardé et peut être remis.
+        auto cheminPark = [] { return Cnc12::chemin("system") + "/park.mac"; };
+        auto estLeNotre = [cheminPark] {
+            QFile f(cheminPark());
+            return f.open(QIODevice::ReadOnly) && f.read(400).contains("ecrite par EazyNC");
+        };
+        auto majEtatPark = [etat, estLeNotre, spX, spY] {
+            const QString n1 = QString::number(spX->value(), 'f', 4), n2 = QString::number(spY->value(), 'f', 4);
+            etat->setText(estLeNotre()
+                ? U("Touche PARK de CNC12 : park.mac d'EazySmartNC installé (Z0 machine, puis X %1  Y %2 machine).").arg(n1, n2)
+                : U("Touche PARK de CNC12 : le park.mac de CNC12 est gardé (EazySmartNC n'y touche pas). "
+                    "La softkey « Position repos » d'EazySmartNC va en X %1  Y %2 machine.").arg(n1, n2));
+        };
+        auto ecrirePark = [spX, spY, etat, cheminPark, majEtatPark]() {
             const QString dir = Cnc12::chemin("system");
             if (!QDir(dir).exists()) { etat->setText(U("CNC12 introuvable (%1) : park.mac non écrit.").arg(Cnc12::dossierNatif())); return; }
-            const QString chemin = dir + "/park.mac";
+            const QString chemin = cheminPark();
             // 1re fois : on garde le park.mac qui était là (Centroid ou celui de l'utilisateur)
             QFile ancien(chemin);
             if (ancien.exists() && !QFile::exists(dir + "/park_avant_eazync.mac")) {
@@ -1099,7 +1112,7 @@ QWidget *ConfigPage::construireProgrammes()
             }
             QFile f(chemin);
             if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) { etat->setText(U("Impossible d'écrire park.mac.")); return; }
-            const QString n1 = QString::number(x, 'f', 4), n2 = QString::number(y, 'f', 4);
+            const QString n1 = QString::number(spX->value(), 'f', 4), n2 = QString::number(spY->value(), 'f', 4);
             const QByteArray txt =
                 "; park.mac - Position repos ecrite par EazyNC (Configuration > Programmes)\r\n"
                 "; Z remonte en haut (Z0 machine), puis X et Y ensemble, en rapide (G0)\r\n"
@@ -1111,14 +1124,20 @@ QWidget *ConfigPage::construireProgrammes()
                 "G0 G53 X" + n1.toLatin1() + " Y" + n2.toLatin1() + "\r\n"
                 "N1000\r\n";
             f.write(txt); f.close();
-            etat->setText(U("park.mac écrit : Z0 machine, puis X %1  Y %2 machine.").arg(n1, n2));
+            majEtatPark();
+        };
+        // Valeurs : enregistrées pour EazySmartNC ; park.mac réécrit seulement s'il est déjà le nôtre
+        auto valeursChangees = [spX, spY, estLeNotre, ecrirePark, majEtatPark]() {
+            QSettings c("EazyNC", "EazyNC");
+            c.setValue("repos/X", spX->value()); c.setValue("repos/Y", spY->value());
+            if (estLeNotre()) ecrirePark(); else majEtatPark();
         };
         survol(spX, []{ return QString("h_repos"); });
         survol(spY, []{ return QString("h_repos"); });
         survol(croix, []{ return QString("h_repos"); });
-        connect(spX, &QDoubleSpinBox::editingFinished, this, ecrireMacro);
-        connect(spY, &QDoubleSpinBox::editingFinished, this, ecrireMacro);
-        connect(croix, &QToolButton::clicked, this, [this, spX, spY, ecrireMacro] {
+        connect(spX, &QDoubleSpinBox::editingFinished, this, valeursChangees);
+        connect(spY, &QDoubleSpinBox::editingFinished, this, valeursChangees);
+        connect(croix, &QToolButton::clicked, this, [this, spX, spY, valeursChangees] {
             double x = 0, y = 0, z = 0;
             if (!positionMachine || !positionMachine(x, y, z)) {
                 QMessageBox::information(this, U("Position repos"),
@@ -1126,13 +1145,39 @@ QWidget *ConfigPage::construireProgrammes()
                 return;
             }
             spX->setValue(x); spY->setValue(y);
-            ecrireMacro();
+            valeursChangees();
         });
+        auto *hp = new QHBoxLayout;
+        auto *bPark = new QPushButton(U("Installer pour la touche PARK de CNC12"), w);
+        auto *bParkOrig = new QPushButton(U("Remettre le park.mac d'avant"), w);
+        for (QPushButton *b : {bPark, bParkOrig}) { b->setMinimumHeight(40); hp->addWidget(b); }
+        hp->addStretch(1);
+        connect(bPark, &QPushButton::clicked, this, [this, ecrirePark] {
+            if (QMessageBox::question(this, U("Position repos"),
+                    U("Écrire park.mac (touche PARK de CNC12) avec cette Position repos ?\n\n"
+                      "Le park.mac en place est gardé dans park_avant_eazync.mac (la première fois). "
+                      "Pour que la touche PARK l'utilise : paramètre 413 sur 1 dans CNC12.")) != QMessageBox::Yes) return;
+            ecrirePark();
+        });
+        connect(bParkOrig, &QPushButton::clicked, this, [this, cheminPark, majEtatPark] {
+            const QString av = Cnc12::chemin("system") + "/park_avant_eazync.mac";
+            if (!QFile::exists(av)) {
+                QMessageBox::information(this, U("Position repos"), U("Pas de park.mac d'avant EazySmartNC à remettre."));
+                return;
+            }
+            if (QMessageBox::question(this, U("Position repos"), U("Remettre le park.mac d'avant EazySmartNC ?")) != QMessageBox::Yes) return;
+            QFile::remove(cheminPark());
+            QFile::copy(av, cheminPark());
+            majEtatPark();
+        });
+        v->addLayout(hp);
+        majEtatPark();
         v->addWidget(etat);
         v->addWidget(note(w, U("Z remonte toujours en premier, tout en haut (Z0 machine), puis X et Y ensemble, en rapide. "
-                               "La softkey « Position repos » du Mode manuel fait ce mouvement.\n"
-                               "Pour que la touche PARK de CNC12 fasse la même chose : dans CNC12, paramètres machine, "
-                               "mettez le paramètre 413 sur 1 (macro park.mac).")));
+                               "La softkey « Position repos » du Mode manuel fait ce mouvement, sans toucher à CNC12.\n"
+                               "Touche PARK de CNC12 : si vous avez déjà votre park.mac, EazySmartNC n'y touche pas. Pour "
+                               "utiliser celui d'EazySmartNC : bouton « Installer pour la touche PARK de CNC12 », puis dans CNC12, "
+                               "paramètres machine, mettez le paramètre 413 sur 1.")));
     }
 
     // ── Changement d'outil M6 (palpeur d'outil fixe, sans changeur) ──

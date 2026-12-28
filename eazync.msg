@@ -12656,3 +12656,27 @@
 [*]
  fr: "Avec la machine"
  en: "With the machine"
+
+[*]
+ fr: "Installer pour la touche PARK de CNC12"
+ en: "Install for the CNC12 PARK key"
+
+[*]
+ fr: "Remettre le park.mac d'avant"
+ en: "Restore the previous park.mac"
+
+[*]
+ fr: "Pas de park.mac d'avant EazySmartNC à remettre."
+ en: "No park.mac from before EazySmartNC to restore."
+
+[*]
+ fr: "Remettre le park.mac d'avant EazySmartNC ?"
+ en: "Restore the park.mac from before EazySmartNC?"
+
+[*]
+ fr: "Écrire park.mac (touche PARK de CNC12) avec cette Position repos ?\n\nLe park.mac en place est gardé dans park_avant_eazync.mac (la première fois). Pour que la touche PARK l'utilise : paramètre 413 sur 1 dans CNC12."
+ en: "Write park.mac (CNC12 PARK key) with this Park position?\n\nThe current park.mac is kept in park_avant_eazync.mac (the first time). For the PARK key to use it: parameter 413 set to 1 in CNC12."
+
+[*]
+ fr: "Z remonte toujours en premier, tout en haut (Z0 machine), puis X et Y ensemble, en rapide. La softkey « Position repos » du Mode manuel fait ce mouvement, sans toucher à CNC12.\nTouche PARK de CNC12 : si vous avez déjà votre park.mac, EazySmartNC n'y touche pas. Pour utiliser celui d'EazySmartNC : bouton « Installer pour la touche PARK de CNC12 », puis dans CNC12, paramètres machine, mettez le paramètre 413 sur 1."
+ en: "Z always goes up first, to the top (machine Z0), then X and Y together, in rapid. The Manual mode “Park position” softkey makes this move, without touching CNC12.\nCNC12 PARK key: if you already have your own park.mac, EazySmartNC leaves it alone. To use EazySmartNC's: “Install for the CNC12 PARK key” button, then in CNC12, machine parameters, set parameter 413 to 1."
