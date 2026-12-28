@@ -330,4 +330,4 @@ contains(CONFIG, WITH_OCC) {
 }
 
 # Icone du logiciel (exe, explorateur, barre des taches)
-win32: RC_ICONS = icons/eazysmartnc.ico
+win32: RC_ICONS = icons/eazysmartnc-logo.ico   # 28/12/2026 : nouveau nom pour forcer la recompilation de l icone (ancienne icone restee dans le .res)
