@@ -3222,18 +3222,22 @@ void MainWindow::majReprise()
             lay->addWidget(vide, 1);
         }
         connect(m_skStopInterne, &QToolButton::clicked, this, [this]{
-            if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) {
-                CrashHandler::journal(QString("Stop interne (softkey) ignore : programme en cours %1, commande %2")
-                    .arg(bridge && bridge->isLoaded() && bridge->programmeEnCours()).arg(commandeEnCours()));
-                return;
-            }
-            CrashHandler::journal(QString("Stop interne (softkey) -> Cycle Cancel (arret avance %1)").arg(bridge->voyant(1104)));
+            // 28/12/2026 : avant, rien n'était envoyé si CNC12 ne disait pas « programme
+            // en cours » (pause après un Stop hors EazySmartNC) : le Départ suivant
+            // reprenait l'usinage. Maintenant le Cycle Cancel part toujours.
+            if (!bridge || !bridge->isLoaded()) return;
+            CrashHandler::journal(QString("Stop interne (softkey) -> Cycle Cancel (programme en cours %1, commande %2, arret avance %3)")
+                .arg(bridge->programmeEnCours()).arg(commandeEnCours()).arg(bridge->voyant(1104)));
+            m_repriseEtat = 0;
             m_stopPause = false;
             vcp->cycleStop();
             // 28/12/2026 : contrôle 1,5 s plus tard ; programme encore en route ->
             // arrêt avance tout de suite, puis Cycle Cancel encore une fois
             QTimer::singleShot(1500, this, [this]{
-                if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) {
+                // arrêté = plus de programme ET plus d'arrêt avance (voyant 1104) :
+                // un programme en pause peut ne pas se dire « en cours »
+                if (!bridge || !bridge->isLoaded() || commandeEnCours()
+                    || (!bridge->programmeEnCours() && !bridge->voyant(1104))) {
                     CrashHandler::journal("Stop interne : programme arrete");
                     return;
                 }
