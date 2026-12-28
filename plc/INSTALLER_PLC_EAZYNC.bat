@@ -13,6 +13,10 @@ rem ============================================================================
 setlocal
 set "ICI=%~dp0"
 set "C=%~1"
+rem 2e parametre : securite (Depart protege, broche MDI, Stop : defaut) ou complet (+ jog 3D ROT)
+rem 2nd parameter: securite (protected Cycle Start, MDI spindle, Stop: default) or complet (+ 3D ROT jog)
+set "MOD=acorn_mill_plc_eazync_securite.src"
+if /i "%~2"=="complet" set "MOD=acorn_mill_plc_eazync.src"
 if "%C%"=="" if exist "C:\cncm\cncm.exe" set "C=C:\cncm"
 if "%C%"=="" if exist "C:\cncr\cncr.exe" set "C=C:\cncr"
 if "%C%"=="" set "C=C:\cncm"
@@ -39,7 +43,7 @@ if "%P%"=="" (
 )
 set "SRC=acorn_%P%_plc.src"
 set "EZ=acorn_%P%_plc_eazync.src"
-echo CNC12 : %C%  (%SRC%)
+echo CNC12 : %C%  (%SRC%)  -  PLC EazySmartNC : %MOD%
 tasklist /fi "imagename eq %X%" | find /i "%X%" >nul
 if not errorlevel 1 (
   echo Ferme CNC12 d'abord. / Close CNC12 first.
@@ -55,7 +59,7 @@ if not exist "%S%\mpu.plc" (
 rem Le PLC EazyNC garde le cablage de CETTE machine : entrees, sorties et config
 rem du Wizard sont reprises de son acorn_mill_plc.src / acorn_router_plc.src (seul le bloc EazyNC change).
 rem The EazyNC PLC keeps THIS machine's wiring (Wizard inputs, outputs, config).
-powershell -NoProfile -ExecutionPolicy Bypass -File "%ICI%fusion_plc_eazync.ps1" "%C%\%SRC%" "%ICI%acorn_mill_plc_eazync.src" "%C%\%EZ%"
+powershell -NoProfile -ExecutionPolicy Bypass -File "%ICI%fusion_plc_eazync.ps1" "%C%\%SRC%" "%ICI%%MOD%" "%C%\%EZ%"
 if errorlevel 2 goto pasorigine
 if errorlevel 1 goto echec
 goto compiler

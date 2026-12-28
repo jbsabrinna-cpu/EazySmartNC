@@ -48,9 +48,9 @@ copy /Y "%ROOT%\machines\Exemple-routeur\machine.json" "%PKG%\machines\Exemple-r
 rem Pas de tools.json : la table d'outils du developpeur reste chez lui
 rem Table d'outils d'exemple : copiee en tools.json au 1er lancement, seulement sans CNC12
 copy /Y "%ROOT%\tools\distribution\tools-exemple.json" "%PKG%\" >nul
-rem PLC EazySmartNC : installeur (propose au 1er lancement, Configuration > CNC12)
+rem PLC EazySmartNC : installeur (securite impose au 1er lancement ; complet avec 3D ROT dans Configuration > CNC12)
 mkdir "%PKG%\plc"
-for %%f in (INSTALLER_PLC_EAZYNC.bat REMETTRE_PLC_ORIGINE.bat fusion_plc_eazync.ps1 acorn_mill_plc_eazync.src LISEZMOI_PLC.txt) do copy /Y "%ROOT%\plc\%%f" "%PKG%\plc\" >nul || goto erreur
+for %%f in (INSTALLER_PLC_EAZYNC.bat REMETTRE_PLC_ORIGINE.bat fusion_plc_eazync.ps1 acorn_mill_plc_eazync.src acorn_mill_plc_eazync_securite.src LISEZMOI_PLC.txt) do copy /Y "%ROOT%\plc\%%f" "%PKG%\plc\" >nul || goto erreur
 if exist "%ROOT%\dist\fichiers_version\*.*" copy /Y "%ROOT%\dist\fichiers_version\*.*" "%PKG%\" >nul
 rem Guides PDF, lanceur et notice du depot (tenus a jour) : ils remplacent ceux de dist\fichiers_version
 copy /Y "%ROOT%\tools\distribution\fichiers_version\*.*" "%PKG%\" >nul

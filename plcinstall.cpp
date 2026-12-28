@@ -72,24 +72,36 @@ bool PlcInstall::cnc12Present()
     return false;
 }
 
-bool PlcInstall::plcEazyInstalle()
+namespace {
+// plc.map de CNC12, relu seulement s'il a changé (lu souvent : jog)
+const QByteArray &planPlc()
 {
-    // lu souvent (jog) : on ne relit plc.map que s'il a changé
     static QDateTime vu;
-    static bool installe = false;
+    static QByteArray t;
     const QFileInfo fi(Cnc12::chemin("plc.map"));
     const QDateTime m = fi.exists() ? fi.lastModified() : QDateTime();
-    if (m == vu && vu.isValid()) return installe;
+    if (m == vu && vu.isValid()) return t;
     vu = m;
-    installe = false;
+    t.clear();
     QFile f(fi.filePath());
-    if (f.open(QIODevice::ReadOnly)) {
-        const QByteArray t = f.readAll();
-        // 28/12/2026 : il faut le bloc du Départ protégé (battement + refus) ;
-        // un ancien PLC EazyNC sans lui (jog seul) est à réinstaller
-        installe = t.contains("EzVieLu_FW") && t.contains("EzDepartRefuse_M");
-    }
-    return installe;
+    if (f.open(QIODevice::ReadOnly)) t = f.readAll();
+    return t;
+}
+} // namespace
+
+bool PlcInstall::plcEazyInstalle()
+{
+    // 28/12/2026 : il faut le bloc du Départ protégé (battement + refus), présent
+    // dans les deux PLC (sécurité et complet) ; un ancien PLC EazyNC sans lui
+    // (jog seul) est à réinstaller
+    const QByteArray &t = planPlc();
+    return t.contains("EzVieLu_FW") && t.contains("EzDepartRefuse_M");
+}
+
+bool PlcInstall::plcRotInstalle()
+{
+    // PLC complet : jog par le PLC et manivelle en 3D ROT
+    return plcEazyInstalle() && planPlc().contains("EzRotWant_W");
 }
 
 bool PlcInstall::obligatoire()
@@ -102,7 +114,7 @@ bool PlcInstall::obligatoire()
     // sinon le jog par le PLC restait éteint)
     QSettings s = reglages();
     if (!s.value("plc/propose", false).toBool()) {
-        MpgTourne::setReglageAuto(true);
+        MpgTourne::setReglageAuto(plcRotInstalle());
         s.setValue("plc/propose", true);
     }
     return false;
@@ -139,6 +151,7 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent), m_oblig
         v->addWidget(pq);
     }
 
+    QLabel *derniereAide = nullptr;
     auto ajout = [&](const QString &texte, const QString &aide, bool on) {
         auto *cb = new QCheckBox(texte, this);
         QFont fb = cb->font(); fb.setBold(true); cb->setFont(fb);
@@ -149,12 +162,18 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent), m_oblig
         l->setContentsMargins(26, 0, 0, 4);
         l->setStyleSheet("color:#555;");
         v->addWidget(l);
+        derniereAide = l;
         return cb;
     };
     m_cbJog = ajout(TRF("Jog par le PLC et manivelle en 3D ROT"),
                     TRF("Trois avances ×1 / ×10 / ×100 prises dans la config CNC12 (tortue = ×1, lièvre = ×100). "
                         "Avec une rotation de pièce (3D ROT), le jog et la manivelle suivent les axes de la pièce."),
-                    jogPlc() || premier);
+                    !premier && jogPlc());
+    // 28/12/2026 : au démarrage, seulement le PLC « sécurité » ; le jog 3D ROT
+    // (PLC complet) se choisit plus tard dans Configuration > CNC12
+    if (premier) { m_cbJog->hide(); derniereAide->hide(); }
+    else derniereAide->setText(derniereAide->text() + " " +
+        TRF("Coché : « Installer » met le PLC complet ; décoché : le PLC sécurité seul (Départ protégé, broche MDI, Stop)."));
     m_cbFeu = ajout(TRF("Départ cycle protégé"),
                     TRF("Le Départ cycle (manivelle, clavier, VCP de CNC12) ne lance le programme que depuis la page "
                         "Exécution. Ailleurs, il fait ce que ferait le Départ de la page (ligne MDI, message de "
@@ -182,9 +201,12 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent), m_oblig
         etat = TRF("CNC12 (Acorn fraisage ou Router) n'est pas trouvé dans %1 : installation impossible ici.").arg(Cnc12::dossierNatif());
     else if (dossierPlc().isEmpty())
         etat = TRF("Dossier « plc » introuvable à côté d'EazySmartNC : installation impossible.");
+    else if (plcRotInstalle())
+        etat = TRF("Le PLC EazySmartNC complet (avec le jog 3D ROT) est installé. Réinstaller seulement après un "
+                   "nouveau Wizard, une nouvelle version d'EazySmartNC, ou pour changer de PLC.");
     else if (plcEazyInstalle())
-        etat = TRF("Le PLC EazySmartNC est déjà installé. Réinstaller seulement après un nouveau Wizard "
-                   "ou une nouvelle version d'EazySmartNC.");
+        etat = TRF("Le PLC EazySmartNC sécurité est installé (sans le jog 3D ROT). Pour le jog 3D ROT : cocher la case, "
+                   "puis Réinstaller.");
     else
         etat = TRF("Le PLC d'origine est en place. Pour installer : CNC12 fermé, puis coupure de la carte "
                    "Acorn 30 s quand l'installeur le demande.");
@@ -220,7 +242,7 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent), m_oblig
 
 void PlcInstall::enregistrer()
 {
-    MpgTourne::setReglageAuto(m_cbJog->isChecked());
+    if (!m_obligatoire) MpgTourne::setReglageAuto(m_cbJog->isChecked());
     ecrire(s_feu, CLE_FEU, true);
     ecrire(s_stop, CLE_STOP, m_cbStop->isChecked());
     ecrire(s_broche, CLE_BROCHE, m_cbBroche->isChecked());
@@ -249,8 +271,12 @@ void PlcInstall::installer()
     // 28/12/2026 : le dossier de CNC12 est passé à l'installeur (C:\cncm, C:\cncr…)
     QProcess p;
     p.setProgram(QStringLiteral("cmd.exe"));
-    p.setNativeArguments(QStringLiteral("/c start \"PLC EazySmartNC\" \"%1\" \"%2\"")
-                             .arg(QDir::toNativeSeparators(bat), Cnc12::dossierNatif()));
+    // 28/12/2026 : PLC « securite » (démarrage, ou case jog 3D ROT décochée) ou « complet »
+    const QString variante = (!m_obligatoire && m_cbJog->isChecked()) ? QStringLiteral("complet")
+                                                                       : QStringLiteral("securite");
+    p.setNativeArguments(QStringLiteral("/c start \"PLC EazySmartNC\" \"%1\" \"%2\" %3")
+                             .arg(QDir::toNativeSeparators(bat), Cnc12::dossierNatif(), variante));
+    CrashHandler::journal("PLC EazySmartNC : variante " + variante);
     CrashHandler::journal("PLC EazySmartNC : dossier CNC12 " + Cnc12::dossierNatif());
     if (!p.startDetached()) {
         QMessageBox::warning(this, windowTitle(),

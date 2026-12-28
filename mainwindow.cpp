@@ -1435,7 +1435,8 @@ void MainWindow::construirePageManuel()
             if (!MpgTourne::reglageAuto()) raison = "reglage manivelle pas en Automatique";
             // 27/12/2026 : PLC d'origine de Centroid (PLC EazySmartNC pas installé) :
             // pas de jog par le PLC, CNC12 garde son jog et sa manivelle
-            else if (!PlcInstall::plcEazyInstalle()) raison = "PLC EazySmartNC pas installe";
+            // 28/12/2026 : PLC « sécurité » seul (sans le bloc 3D ROT) : idem
+            else if (!PlcInstall::plcRotInstalle()) raison = "PLC EazySmartNC complet (3D ROT) pas installe";
             // 27/12/2026 (PC du garage) : cadence du PLC non mesurée (W60 = 1 au lieu
             // d'environ 50) -> le PLC ne sait pas à quelle vitesse avancer, le jog
             // tourné ne bouge plus du tout. On laisse alors le jog à CNC12 et on le dit.

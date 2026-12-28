@@ -4244,8 +4244,10 @@ IF True_M THEN UsbWheelLast = UsbWheelCurrent
 ; leurs offsets sont multiplies par 4.
 ;------------------------------------------------------------------------------
 IF True_M THEN EzRotWant_W = 0
+; 28/12/2026 : seulement si EazyNC est la (battement recent) : EazyNC plante ou
+; ferme en mode tourne -> au bout de 2 s, jog et manivelle normaux de CNC12
 IF (SV_SKINNING_DATA_W_2 == 1) && !SV_PROGRAM_RUNNING && SV_AXIS_VALID_1 && SV_AXIS_VALID_2 &&
-   !(UsbMpgOn_M && (UsbAxisMonitor_W >= 4))
+   !(UsbMpgOn_M && (UsbAxisMonitor_W >= 4)) && !EzVie_T
   THEN EzRotWant_W = 1
 IF EzRotWant_W != EzRotWas_W
   THEN EzRotHold_W = 100, EzRotAccX_FW = 0.0, EzRotAccY_FW = 0.0, EzRotAccZ_FW = 0.0,
@@ -4476,12 +4478,14 @@ IF OnAtPowerUp_M THEN BITTST DefaultJogging_W 0 ContinuousJog_M,
 ; EazyNC 20/12/2026 : en mode tourne, la manivelle ne force plus INCR / CONT
 ; (jog continu possible en x1, choix par la touche INC/CONT)
 ; EazyNC 21/12/2026 : les touches x1 / x10 / x100 ne forcent plus INCR, dans tous
-; les modes (le choix INC / CONT se fait seulement par la touche INC/CONT)
+; les modes (le choix INC / CONT se fait seulement par la touche INC/CONT).
+; 28/12/2026 : EazyNC absent (pas de battement depuis 2 s) : comme CNC12 d'origine
 ;WMPG Sets Incremental Mode when X1 is Selected
 IF IncrContKey || KbTogIncContJog_M || SkinIncCont_M || ExtUsb_IncrCont_SV
   THEN (IncrContPD)
 IF (IncrContPD && !IncrContLED) || (OnAtPowerUp_M && !ContinuousJog_M) ||
   ShuttleIncJogPlus || ShuttleIncJogMinus ||
+  (EzVie_T && (x1JogPD || x10JogPD || x100JogPD)) ||
   ((EzRotWant_W == 0) && SV_MPG_1_AXIS_SELECT != 0 && UsbScaleMonitor_W == 1)
   THEN SET IncrContLED
 IF (IncrContPD && IncrContLED) || (ShuttleAxisJogContPlus || ShuttleAxisJogContMinus) ||

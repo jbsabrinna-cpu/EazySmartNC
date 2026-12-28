@@ -12380,3 +12380,23 @@
 [*]
  fr: "L'installeur est lancé dans une fenêtre noire. Suivez-la : quand elle devient verte, coupez la carte Acorn, attendez la fin du compteur (30 s) et remettez la carte.\n\nEazySmartNC va se fermer. Relancez-le ensuite : il lancera CNC12."
  en: "The installer is running in a black window. Follow it: when it turns green, power the Acorn board off, wait for the countdown (30 s) and power it back on.\n\nEazySmartNC will now close. Start it again afterwards: it will start CNC12."
+
+[*]
+ fr: "Installé : PLC complet (avec le jog 3D ROT)."
+ en: "Installed: full PLC (with 3D ROT jog)."
+
+[*]
+ fr: "Installé : PLC sécurité (sans le jog 3D ROT)."
+ en: "Installed: safety PLC (without 3D ROT jog)."
+
+[*]
+ fr: "Coché : « Installer » met le PLC complet ; décoché : le PLC sécurité seul (Départ protégé, broche MDI, Stop)."
+ en: "Ticked: “Install” puts the full PLC; unticked: the safety PLC only (protected Cycle Start, MDI spindle, Stop)."
+
+[*]
+ fr: "Le PLC EazySmartNC complet (avec le jog 3D ROT) est installé. Réinstaller seulement après un nouveau Wizard, une nouvelle version d'EazySmartNC, ou pour changer de PLC."
+ en: "The full EazySmartNC PLC (with 3D ROT jog) is installed. Reinstall only after a new Wizard, a new EazySmartNC version, or to change PLC."
+
+[*]
+ fr: "Le PLC EazySmartNC sécurité est installé (sans le jog 3D ROT). Pour le jog 3D ROT : cocher la case, puis Réinstaller."
+ en: "The EazySmartNC safety PLC is installed (without 3D ROT jog). For the 3D ROT jog: tick the box, then Reinstall."

@@ -2,6 +2,18 @@ PLC EazyNC pour Centroid Acorn (fraisage et Router)  —  EazySmartNC, 26 decemb
 ==========================================================================
 (English below)
 
+DEUX PLC (28/12/2026)
+---------------------
+- PLC SECURITE (acorn_mill_plc_eazync_securite.src) : installe au premier
+  lancement d'EazySmartNC, obligatoire pour piloter la machine. Depart cycle
+  protege, broche gardee en MDI, Stop de la manivelle en pause. Le jog reste
+  celui de CNC12.
+- PLC COMPLET (acorn_mill_plc_eazync.src) : le PLC securite + le jog par le PLC
+  et la manivelle en 3D ROT (decrits ci-dessous). Au choix : Configuration >
+  CNC12 > PLC EazySmartNC, cocher le jog 3D ROT, puis Reinstaller.
+Sans EazySmartNC (ferme ou plante, plus de battement depuis 2 s), les deux
+redeviennent comme le PLC d'origine de CNC12.
+
 A QUOI IL SERT
 --------------
 Ce PLC est le PLC d'origine de l'Acorn fraisage (CNC12 v5.42.10) avec un bloc
@@ -72,6 +84,17 @@ signaler le probleme (forum usinages.com ou GitHub) avec la version de CNC12.
 ==========================================================================
 EazyNC PLC for Centroid Acorn (mill and router)  —  EazySmartNC, December 26, 2026
 ==========================================================================
+
+TWO PLCs (December 28, 2026)
+----------------------------
+- SAFETY PLC (acorn_mill_plc_eazync_securite.src): installed on EazySmartNC's
+  first start, required to drive the machine. Protected Cycle Start, spindle
+  kept in MDI, handwheel Stop pauses first. Jog stays CNC12's.
+- FULL PLC (acorn_mill_plc_eazync.src): the safety PLC + PLC jog and 3D ROT
+  handwheel (described below). Optional: Configuration > CNC12 > EazySmartNC
+  PLC, tick the 3D ROT jog, then Reinstall.
+Without EazySmartNC (closed or crashed, no heartbeat for 2 s), both behave
+like the stock CNC12 PLC.
 
 WHAT IT DOES
 ------------

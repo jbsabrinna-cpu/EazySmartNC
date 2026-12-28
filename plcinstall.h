@@ -15,6 +15,10 @@
 //  (vu sur la machine de Jb : changement d'outil d'OP1 parti de la page
 //  MDI). Sans le PLC EazySmartNC à jour : Installer, Hors ligne ou Quitter.
 //  « Départ cycle protégé » est toujours en marche (case grisée).
+//  Deux PLC : « sécurité » (Départ protégé, broche MDI, Stop ; installé au
+//  démarrage) et « complet » (+ jog par le PLC et manivelle 3D ROT ; au
+//  choix dans Configuration). Sans EazySmartNC (plus de battement depuis
+//  2 s), les deux se comportent comme le PLC d'origine de CNC12.
 // ─────────────────────────────────────────────────────────────────────
 #include <QDialog>
 
@@ -39,6 +43,7 @@ public:
     static QString dossierPlc();   // dossier « plc » (installeur), vide si absent
     static bool cnc12Present();    // C:\cncm avec mpucomp.exe et acorn_mill_plc.src
     static bool plcEazyInstalle(); // plc.map de CNC12 contient le bloc EazyNC avec le Départ protégé
+    static bool plcRotInstalle();  // PLC complet : en plus, le jog par le PLC et la manivelle 3D ROT
     static bool obligatoire();     // CNC12 fraisage / Router sans le PLC EazySmartNC à jour
 
     bool aLanceInstalleur() const { return m_lance; }

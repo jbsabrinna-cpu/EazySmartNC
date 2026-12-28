@@ -818,7 +818,8 @@ QWidget *ConfigPage::construireCnc12()
         auto *lbl = new QLabel(w);
         lbl->setWordWrap(true);
         auto maj = [lbl] {
-            lbl->setText(PlcInstall::plcEazyInstalle() ? TRF("Installé sur cette machine.")
+            lbl->setText(PlcInstall::plcRotInstalle() ? TRF("Installé : PLC complet (avec le jog 3D ROT).")
+                         : PlcInstall::plcEazyInstalle() ? TRF("Installé : PLC sécurité (sans le jog 3D ROT).")
                          : PlcInstall::cnc12Present() ? TRF("Pas installé : CNC12 garde son PLC d'origine.")
                          : (Cnc12::present() && !Cnc12::estFraisage() && !Cnc12::estRouter())
                              ? TRF("%1 : le PLC EazySmartNC (fait pour Acorn fraisage ou Router) n'est pas proposé.").arg(Cnc12::nomVersion())
