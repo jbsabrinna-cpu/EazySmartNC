@@ -152,6 +152,24 @@ private:
     double m_aborderS = 0.0;
     int m_aborderSens = 0;                     // 3 = M3, 4 = M4, 0 = arrêtée
     QPoint placeCadreLibre(const QSize &taille);
+    // 28/12/2026 : abordage axe par axe (softkeys X / Y / Z ou Départ cycle = ordre inverse du dégagement)
+    double m_arretMachine[3] = {0, 0, 0};      // position machine au Dégagement manuel
+    QVector<int> m_ordreDepart;                // ordre dans lequel les axes ont quitté le point d'arrêt
+    int m_axeChoisi = -1;                      // axe choisi par softkey (-1 = ordre auto)
+    int m_axeEnCours = -1;                     // axe envoyé (déplacement MDI)
+    bool m_axeParti = false;                   // la commande de cet axe a démarré dans CNC12
+    qint64 m_axeEnvoiT = 0;
+    bool m_abordAuto = false;                  // Départ cycle sans axe choisi : les axes s'enchaînent
+    qint64 m_brocheAbordT = 0;                 // broche relancée pendant l'abordage (ms)
+    bool m_aborderPouces = false;
+    bool m_aborderFini = false;                // position abordée, programme de reprise chargé
+    QLabel *m_aborderLignes[4] = {nullptr, nullptr, nullptr, nullptr};
+    QToolButton *m_skAxe[3] = {nullptr, nullptr, nullptr};
+    void preparerCadreAborder();
+    QVector<int> ordreAbordage() const;
+    bool axeAborde(int k, const double piece[3]) const;
+    void aborderAxe();
+    void finaliserAbordage();
     // Cadre « Aborder la position » : les axes à aborder disparaissent un par un
     struct AxeAborder { QString nom; double cible; int type; QLabel *lbl; qint64 valide = 0; };   // type 0 = machine X, 1 = machine Y, 2 = pièce Z, 3 = Z haut machine
     QString texteAxeAborder(const AxeAborder &ax, const double mach[3], const double piece[3], bool courant) const;
