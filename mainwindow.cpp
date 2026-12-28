@@ -3532,16 +3532,21 @@ void MainWindow::aborderPosition()
         const double dZ = (remonter ? (zSur - zNow) + (zSur - m_aborderCible[2]) : std::fabs(zNow - m_aborderCible[2])) / k;
         const double duree = dXY / qMax(1.0, fXYmm) * 60.0 + (m_aborderSansZ ? 0.0 : dZ / qMax(1.0, fZmm) * 60.0);
         const double reste = qMax(0.0, montee - duree);
-        static const QRegularExpression reG4("^G4 P[0-9.]+(.*)$", QRegularExpression::MultilineOption);
-        m_repriseTexte.replace(reG4, reste >= 0.1 ? QString("G4 P%1\\1").arg(reste, 0, 'f', 1)
-                                                   : QString("( montee en vitesse faite pendant l'abordage )"));
-        const auto mb = reBloc.match(m_repriseTexte);
+        // 28/12/2026 : la temporisation n'est changée que dans le bloc d'abordage
+        // (avant : tous les G4 du programme, même les temporisations de l'usinage)
+        const QString g4 = reste >= 0.1 ? QString("G4 P%1  ( fin de la montee en vitesse )").arg(reste, 0, 'f', 1)
+                                         : QString("( montee en vitesse faite pendant l'abordage )");
+        // 28/12/2026 : le DERNIER bloc d'abordage (celui de ce programme de reprise ;
+        // une reprise d'une reprise pouvait garder les marques de la précédente)
+        const int debut = m_repriseTexte.lastIndexOf(QStringLiteral("( EAZYNC ABORD DEBUT )"));
+        const auto mb = debut >= 0 ? reBloc.match(m_repriseTexte, debut) : QRegularExpressionMatch();
         if (mb.hasMatch()) {
             QStringList broche, apres;
             for (const QString &l : mb.captured(1).split('\n')) {
                 const QString t = l.trimmed();
                 if (t.startsWith('S')) broche << t;
-                else if (t.startsWith("M7") || t.startsWith("M8") || t.startsWith("G4") || t.startsWith("( montee")) apres << t;
+                else if (t.startsWith("M7") || t.startsWith("M8")) apres << t;
+                else if (t.startsWith("G4") || t.startsWith("( montee")) apres << g4;
             }
             auto nb = [](double v) { return QString::number(v, 'f', 4); };
             QString b = "( EAZYNC ABORD DEBUT )\n";

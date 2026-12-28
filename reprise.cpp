@@ -282,7 +282,10 @@ static Resultat repriseCompensee(const std::vector<std::string> &lignes, const s
     p << "( Arret pendant une passe compensee G41 / G42 vers la ligne " << a.ligneCnc
       << " : reprise au debut de la passe )" << nl;
     for (int i = 0; i < S; ++i)
-        if (mots(lignes[i]).empty()) p << nettoyer(lignes[i]) << nl;
+        // 28/12/2026 : reprise d'une reprise : les marques de l'ancien abordage ne sont
+        // pas recopiées (EazySmartNC aurait remplacé le mauvais bloc : abordage sans broche)
+        if (mots(lignes[i]).empty() && lignes[i].find("EAZYNC ABORD") == std::string::npos)
+            p << nettoyer(lignes[i]) << nl;
     p << "G" << ep.unites << " G90 G17 G40 G80 " << ea.wcs << "  ( reprise : etat du programme )" << nl;
     if (ep.outil >= 0) {
         if (ep.outil != o.outilEnBroche) p << "T" << ep.outil << " M6" << nl;
@@ -403,7 +406,10 @@ Resultat fabriquer(const std::vector<std::string> &lignes, const Arret &a,
     // Les commentaires d'avant (chapitres, blocs, brut) sont gardés : la page
     // Exécution retrouve ses blocs et son sommaire. Ils ne font rien bouger.
     for (int i = 0; i < N; ++i)
-        if (mots(lignes[i]).empty()) p << nettoyer(lignes[i]) << nl;
+        // 28/12/2026 : reprise d'une reprise : les marques de l'ancien abordage ne sont
+        // pas recopiées (EazySmartNC aurait remplacé le mauvais bloc : abordage sans broche)
+        if (mots(lignes[i]).empty() && lignes[i].find("EAZYNC ABORD") == std::string::npos)
+            p << nettoyer(lignes[i]) << nl;
     p << "G" << ep.unites << " G90 G17 G40 G80 " << ep.wcs << "  ( reprise : etat du programme )" << nl;
     if (ep.outil >= 0) {
         if (ep.outil != o.outilEnBroche) p << "T" << ep.outil << " M6" << nl;
