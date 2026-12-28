@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="480" viewBox="0 0 1600 480">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#EEF2F4"/></linearGradient>
+ <linearGradient id="acier" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#8A949C"/><stop offset="0.35" stop-color="#E9EDF0"/><stop offset="0.6" stop-color="#C3CAD0"/><stop offset="1" stop-color="#6F7880"/></linearGradient>
+ <linearGradient id="vert" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5BC21A"/><stop offset="1" stop-color="#8BE33A"/></linearGradient>
+ <clipPath id="flutes"><path d="M262 150 L310 150 L310 284 Q310 292 302 292 L270 292 Q262 292 262 284 Z"/></clipPath>
+</defs>
+
+<rect x="40" y="70" width="1520" height="360" rx="56" fill="url(#bg)" stroke="#5BC21A" stroke-width="12"/>
+<!-- écran -->
+<rect x="110" y="135" width="330" height="215" rx="14" fill="#EAF2E4" stroke="#4A555E" stroke-width="12"/>
+<rect x="255" y="350" width="40" height="34" fill="#4A555E"/>
+<rect x="195" y="380" width="160" height="16" rx="8" fill="#4A555E"/>
+<!-- parcours en spirale -->
+<g fill="none" stroke="url(#vert)" stroke-width="9" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M286 290 L150 290 Q140 290 140 280 L140 190 Q140 180 150 180 L395 180 Q405 180 405 190 L405 315 Q405 325 395 325 L140 325"/>
+ <path d="M286 290 L365 290 Q373 290 373 282 L373 218 Q373 210 365 210 L180 210 Q172 210 172 218 L172 256 Q172 263 180 263 L330 263"/>
+</g>
+<!-- fraise (style plat) -->
+<rect x="236" y="30" width="100" height="62" rx="10" fill="url(#acier)" stroke="#4A535A" stroke-width="4"/>
+<rect x="236" y="80" width="100" height="10" fill="#5BC21A"/>
+<path d="M246 92 L326 92 L314 122 L258 122 Z" fill="url(#acier)" stroke="#4A535A" stroke-width="4"/>
+<rect x="264" y="122" width="44" height="30" fill="url(#acier)" stroke="#4A535A" stroke-width="4"/>
+<path d="M262 150 L310 150 L310 284 Q310 292 302 292 L270 292 Q262 292 262 284 Z" fill="#DDE3E7"/>
+<g clip-path="url(#flutes)" fill="#7A848C">
+ <path d="M250 175 Q285 168 320 140 L320 160 Q285 188 250 195 Z"/>
+ <path d="M250 215 Q285 208 320 180 L320 200 Q285 228 250 235 Z"/>
+ <path d="M250 255 Q285 248 320 220 L320 240 Q285 268 250 275 Z"/>
+ <path d="M250 295 Q285 288 320 260 L320 280 Q285 308 250 315 Z"/>
+</g>
+<g clip-path="url(#flutes)" fill="#FFFFFF" opacity="0.55"><rect x="268" y="150" width="8" height="142"/></g>
+<path d="M262 150 L310 150 L310 284 Q310 292 302 292 L270 292 Q262 292 262 284 Z" fill="none" stroke="#4A535A" stroke-width="4" stroke-linejoin="round"/>
+
+<!-- mot : grand E dont la barre du haut coiffe le mot -->
+<g transform="translate(0,322) skewX(-6) translate(0,-322)">
+ <path d="M514.2 171 L541.2 171 L517.0 322 L490.0 322 Z M514.2 171 L1497.0 171 L1493.2 195 L510.3 195 Z M504.1 234.0 L597.1 234.0 L593.2 258.0 L500.2 258.0 Z M493.8 298 L601.8 298 L598.0 322 L490.0 322 Z" fill="#6FD31C"/>
+ <text x="608" y="322" font-family="Poppins" font-weight="700" font-style="italic" font-size="140" letter-spacing="-1"><tspan fill="#2B343B">azy</tspan><tspan fill="#6FD31C">S</tspan><tspan fill="#2B343B">mart</tspan><tspan fill="#6FD31C">NC</tspan></text>
+ <path d="M1305 322 L1328.5 322 L1318.3 386 L480 386 L483.8 362 L1298.6 362 Z" fill="#6FD31C"/>
+</g>
+</svg>
