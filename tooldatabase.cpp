@@ -1,4 +1,5 @@
 #pragma execution_character_set("utf-8")
+#include "cnc12dossier.h"
 #include <QDir>
 #include <QFileInfo>
 #include "tooldatabase.h"
@@ -286,7 +287,7 @@ void ToolDatabase::loadFromJson()
     // essai) : table d'outils de départ copiée depuis tools-exemple.json
     // livré avec EazyNC. Jamais avec CNC12 installé : la table de la
     // machine reste la seule référence.
-    if (!m_jsonPath.isEmpty() && !QFile::exists(m_jsonPath) && !QDir(QStringLiteral("C:/cncm")).exists()) {
+    if (!m_jsonPath.isEmpty() && !QFile::exists(m_jsonPath) && !QDir(Cnc12::dossier()).exists()) {
         const QString ex = QFileInfo(m_jsonPath).absolutePath() + QStringLiteral("/tools-exemple.json");
         if (QFile::exists(ex) && QFile::copy(ex, m_jsonPath)) {
             QFile::setPermissions(m_jsonPath, QFile::permissions(m_jsonPath) | QFileDevice::WriteOwner);

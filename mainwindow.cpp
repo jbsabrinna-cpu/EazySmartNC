@@ -1,3 +1,4 @@
+#include "cnc12dossier.h"
 #include "diagnostic.h"
 #include "dossiers.h"
 #include <QStackedWidget>
@@ -313,10 +314,11 @@ MainWindow::MainWindow(QWidget *parent)
             "<p><b>Connexion :</b> <span style='color:%1'>%2</span></p>"
             "<p><b>Version CNC12 :</b> %3<br><b>Version API :</b> %4</p>"
             "<p><b>Prises d'origine machine (POM) :</b> %5</p>"
-            "<p><b>CNC12 :</b> C:/cncm/cncm.exe, lancé automatiquement par EazyNC</p>")
+            "<p><b>CNC12 :</b> %6 (%7), lancé automatiquement par EazyNC</p>")
             .arg(ok ? "#3B8A12" : "#C02020", ok ? QString::fromUtf8("connecté") : QString::fromUtf8("non connecté"),
                  rev(bridge ? bridge->revisionCnc12() : -1), rev(bridge ? bridge->revisionApi() : -1),
-                 g.prisOrigine ? QString::fromUtf8("faites") : QString::fromUtf8("à faire"));
+                 g.prisOrigine ? QString::fromUtf8("faites") : QString::fromUtf8("à faire"),
+                 QDir::toNativeSeparators(Cnc12::exe()), Cnc12::nomVersion());
     };
     m_configPage->dossierProgrammes = []{ return dossierProgrammesDefaut(); };
     m_configPage->fichierOutils = []{ return QApplication::applicationDirPath() + "/tools.json"; };
@@ -569,7 +571,7 @@ MainWindow::MainWindow(QWidget *parent)
             QFile x(f);
             return x.open(QIODevice::ReadOnly) ? QCryptographicHash::hash(x.readAll(), QCryptographicHash::Md5) : QByteArray();
         };
-        const QByteArray cnc = empreinte("C:/cncm/CentroidAPI.dll");
+        const QByteArray cnc = empreinte(Cnc12::chemin("CentroidAPI.dll"));
         const QByteArray nous = empreinte(QCoreApplication::applicationDirPath() + "/CentroidAPI.dll");
         if (!cnc.isEmpty() && cnc != nous)
             QTimer::singleShot(1500, this, [this]{
@@ -1250,9 +1252,14 @@ void MainWindow::construirePageManuel()
 
     // ── Haut gauche : gros DRO, un cadre par axe ────────────
     {
-        auto *g54 = new QLabel("G54", p); g54->setStyleSheet(styleVert);
+        auto *g54 = new QLabel("G54", p);
+        // 28/12/2026 : plus gros (icône 3D ROT 30 px), on voyait mal
+        g54->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:11pt;background:transparent;border:none;}");
         m_lblOrigineActive = g54;
-        g54->setToolTip(QString::fromUtf8("Origine pièce active (Gestion pt origine)"));
+        g54->setTextFormat(Qt::RichText);
+        g54->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        g54->setToolTip(QString::fromUtf8("Origine pièce active (Gestion pt origine).\n"
+                                          "Icône : origine droite / origine tournée (ROT) / tournée, jog et manivelle suivent la pièce (3D ROT)"));
         auto *tp = new QLabel(Unites::texteCnc(QString::fromUtf8("Position pièce (mm) · clic sur l'axe pour l'origine")), p); tp->setStyleSheet(styleTitre);
         tp->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         fixe("origine_active", g54);
@@ -1477,7 +1484,7 @@ void MainWindow::construirePageManuel()
                 // (après un redémarrage de CNC12, les mots du PLC repartent à 0).
                 static QDateTime dejaCfg;
                 static bool dejaConnecte = false;
-                const QDateTime cfg = QFileInfo(QStringLiteral("C:/cncm/cncmcfg.xml")).lastModified();
+                const QDateTime cfg = QFileInfo(Cnc12::fichierCfg()).lastModified();
                 const bool connecteMaintenant = bridge && bridge->connecte();
                 bool renvoyer = false;
                 if (cfg != dejaCfg) { renvoyer = dejaCfg.isValid(); dejaCfg = cfg; }
@@ -2496,7 +2503,7 @@ void MainWindow::setupSoftkeys()
                                   "2) puis X et Y ensemble à X %2  Y %3 machine")).arg(n(z), n(x), n(y)),
             QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
         if (r != QMessageBox::Yes) return;
-        const QString chemin = "C:/cncm/system/eazync_repos.cnc";
+        const QString chemin = Cnc12::chemin("system/eazync_repos.cnc");
         QFile f(chemin);
         if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate | QIODevice::Text)) {
             ajouterMessageCnc(QString::fromUtf8("⚠ Position repos : impossible d'écrire %1").arg(QDir::toNativeSeparators(chemin)));
@@ -4140,7 +4147,7 @@ void MainWindow::refreshMessages()
     static bool demarrageLu = false;
     if (!demarrageLu) {
         demarrageLu = true;
-        QFile f("C:/cncm/msg_log.txt");
+        QFile f(Cnc12::chemin("msg_log.txt"));
         if (f.open(QIODevice::ReadOnly)) {
             const QStringList lignes = QString::fromLocal8Bit(f.readAll()).split('\n');
             int dep = -1;
@@ -4170,7 +4177,7 @@ void MainWindow::refreshMessages()
         static qint64 taille = -1;
         if (!t.isValid() || t.elapsed() > 2000) {
             t.start();
-            QFile f("C:/cncm/msg_log.txt");
+            QFile f(Cnc12::chemin("msg_log.txt"));
             const qint64 n = f.size();
             if (taille < 0 || n < taille) taille = n;          // 1er passage (lu au-dessus) ou fichier recréé
             else if (n > taille && f.open(QIODevice::ReadOnly)) {
@@ -5049,22 +5056,32 @@ void MainWindow::majOrigineActive()
 {
     if (!m_lblOrigineActive) return;
     const int no = (bridge && bridge->connecte()) ? bridge->wcsActif() : 0;
-    QString t = no >= 1 ? QString::fromUtf8("⊕ %1  %2").arg(no).arg(OriginesStore::instance().libelle(no))
+    QString t = no >= 1 ? QString::fromUtf8("⊕ %1  %2").arg(no).arg(OriginesStore::instance().libelle(no).toHtmlEscaped())
                         : QString("G54");
-    // Témoin de rotation de base (3D ROT), comme l'icône d'angle de CNC12
+    // Témoin de rotation de base (3D ROT), comme l'icône d'angle de CNC12.
+    // 28/12/2026 : icône devant l'origine (droite / tournée / tournée + manivelle)
+    // et angle en orange.
     double angle = 0.0;
     const bool manuel = Rot3DDialog::manuelActif();
     const bool angleLu = no >= 1 && bridge->lireAngleCsr(no, angle);
     m_cacheWcs = no;
     m_cacheAngle = angleLu ? angle : 0.0;
-    if (angleLu && qAbs(angle) > 1e-6)
-        t += QString::fromUtf8("   ∠ ROT %1°").arg(QString::number(angle, 'f', 4).replace('.', ','))
-             + (manuel ? TRF(" · jog tourné") : QString());
-    else if (no >= 1 && OriginesStore::instance().at(no).rotInactive)
-        t += TRF("   ROT inactif")
-             + (manuel ? TRF(" · jog tourné %1°").arg(QString::number(OriginesStore::instance().at(no).spcSuspendu, 'f', 4).replace('.', ','))
+    const bool mpg = m_mpgTourne && m_mpgTourne->actif();
+    const QString orange = QStringLiteral("<span style='color:#E07B00;'>%1</span>");
+    QString icone = QStringLiteral("rot_droite");
+    if (angleLu && qAbs(angle) > 1e-6) {
+        icone = (manuel || mpg) ? QStringLiteral("rot_manivelle") : QStringLiteral("rot_tournee");
+        t += QString::fromUtf8("&nbsp;&nbsp;&nbsp;")
+             + orange.arg(QString::fromUtf8("ROT %1°").arg(QString::number(angle, 'f', 4).replace('.', ',')))
+             + (manuel ? TRF(" · jog tourné").toHtmlEscaped() : QString());
+    } else if (no >= 1 && OriginesStore::instance().at(no).rotInactive) {
+        if (manuel || mpg) icone = QStringLiteral("rot_manivelle");
+        t += QString::fromUtf8("&nbsp;&nbsp;&nbsp;") + TRF("ROT inactif").toHtmlEscaped()
+             + (manuel ? TRF(" · jog tourné %1°").arg(QString::number(OriginesStore::instance().at(no).spcSuspendu, 'f', 4).replace('.', ',')).toHtmlEscaped()
                        : QString());
-    if (m_mpgTourne && m_mpgTourne->actif()) t += TRF(" · manivelle tournée");
+    }
+    if (mpg) t += TRF(" · manivelle tournée").toHtmlEscaped();
+    t = QStringLiteral("<img src=':/icons/rot/%1.png' width='26' height='26' align='middle'>&nbsp;").arg(icone) + t;
     if (m_lblOrigineActive->text() != t) m_lblOrigineActive->setText(t);
 }
 

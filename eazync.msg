@@ -12116,3 +12116,115 @@
 [*]
  fr: "Lecture seule : rien n'est envoyé à CNC12. Le journal est dans le dossier « journaux » à côté d'EazyNC.exe : envoyez-le avec votre rapport."
  en: "Read only: nothing is sent to CNC12. The log is in the « journaux » folder next to EazyNC.exe: send it with your report."
+
+[*]
+ fr: "Changement d'outil M6 (palpeur d'outil, sans changeur)"
+ en: "M6 tool change (tool touch-off probe, no tool changer)"
+
+[*]
+ fr: "Pour les machines avec un palpeur d'outil fixe (entrée et vitesses réglées dans le Wizard de CNC12) et sans changeur d'outil. Au M6 : arrêt broche et arrosage, la machine va à la position de changement, vous mettez l'outil, Cycle Start, l'outil est palpé et sa longueur est enregistrée dans la table d'outils de CNC12. Les fraises sans coupe au centre (cochées dans le Tableau outils) sont palpées décalées, sur une dent."
+ en: "For machines with a fixed tool touch-off probe (input and speeds set up in the CNC12 Wizard) and no tool changer. On M6: spindle and coolant stop, the machine goes to the tool change position, you put the tool in, Cycle Start, the tool is probed and its length is stored in the CNC12 tool table. Cutters that do not cut at the center (ticked in the Tool table) are probed offset, on a tooth."
+
+[*]
+ fr: "Z de changement, machine (G53)"
+ en: "Tool change Z, machine (G53)"
+
+[*]
+ fr: "X machine (G53)"
+ en: "Machine X (G53)"
+
+[*]
+ fr: "Y machine (G53)"
+ en: "Machine Y (G53)"
+
+[*]
+ fr: "Prendre X Y Z\nposition actuelle"
+ en: "Take X Y Z\ncurrent position"
+
+[*]
+ fr: "Amenez la machine à l'endroit où vous changez l'outil, puis appuyez : X, Y et Z machine sont mémorisés"
+ en: "Move the machine to where you change the tool, then press: machine X, Y and Z are stored"
+
+[*]
+ fr: "Demander si le même outil a déjà été palpé (garder sa longueur ou palper à nouveau)"
+ en: "Ask when the same tool was already probed (keep its length or probe again)"
+
+[*]
+ fr: "Installer la macro M6"
+ en: "Install the M6 macro"
+
+[*]
+ fr: "Remettre la macro d'origine"
+ en: "Restore the original macro"
+
+[*]
+ fr: "Z remonte toujours en haut (Z0 machine) avant d'aller en X Y, puis descend au Z de changement (0 = reste en haut). Pour le palpage : Z remonte en haut, X Y vont au palpeur, Z descend au Z de départ (0 = part d'en haut), puis l'outil descend jusqu'au contact. La position du palpeur se règle ici ; l'entrée du palpeur et les vitesses de palpage restent celles du Wizard. Les messages de la macro sont dans la langue d'EazySmartNC au moment de l'installation."
+ en: "Z always goes up to the top (machine Z0) before moving in X Y, then down to the tool change Z (0 = stays at the top). For probing: Z goes up, X Y go to the probe, Z goes down to the start Z (0 = starts from the top), then the tool moves down until contact. The probe position is set here; the probe input and probing speeds stay those of the Wizard. The macro messages are in the EazySmartNC language at installation time."
+
+[*]
+ fr: "CNC12 introuvable (%1)."
+ en: "CNC12 not found (%1)."
+
+[*]
+ fr: "Macro M6 d'EazySmartNC installée dans %1."
+ en: "EazySmartNC M6 macro installed in %1."
+
+[*]
+ fr: "Macro M6 d'EazySmartNC non installée : CNC12 garde son mfunc6.mac."
+ en: "EazySmartNC M6 macro not installed: CNC12 keeps its mfunc6.mac."
+
+[*]
+ fr: "CNC12 introuvable (%1) : macro M6 non écrite."
+ en: "CNC12 not found (%1): M6 macro not written."
+
+[*]
+ fr: "Impossible d'écrire %1."
+ en: "Cannot write %1."
+
+[*]
+ fr: "Changement d'outil M6"
+ en: "M6 tool change"
+
+[*]
+ fr: "Écrire la macro M6 d'EazySmartNC dans %1 ?\n\nLe mfunc6.mac en place est gardé dans mfunc6_avant_eazync.mac (la première fois). Vérifiez que le palpeur d'outil est réglé dans le Wizard de CNC12, et faites le premier essai avec la main sur l'arrêt d'urgence."
+ en: "Write the EazySmartNC M6 macro in %1?\n\nThe current mfunc6.mac is kept in mfunc6_avant_eazync.mac (the first time). Check that the tool probe is set up in the CNC12 Wizard, and do the first test with your hand on the emergency stop."
+
+[*]
+ fr: "Remettre le mfunc6.mac d'avant EazySmartNC ?"
+ en: "Restore the mfunc6.mac from before EazySmartNC?"
+
+[*]
+ fr: "Palpeur d'outil"
+ en: "Tool probe"
+
+[*]
+ fr: "X du palpeur, machine (G53)"
+ en: "Probe X, machine (G53)"
+
+[*]
+ fr: "Y du palpeur, machine (G53)"
+ en: "Probe Y, machine (G53)"
+
+[*]
+ fr: "Z de départ du palpage, machine (G53)"
+ en: "Probing start Z, machine (G53)"
+
+[*]
+ fr: "Amenez la broche (avec un outil) juste au-dessus du centre du palpeur, un peu plus haut que l'outil le plus long, puis appuyez"
+ en: "Bring the spindle (with a tool) just above the center of the probe, a bit higher than the longest tool, then press"
+
+[*]
+ fr: "Réglez d'abord la position du palpeur d'outil (X et Y) : macro M6 non écrite."
+ en: "Set the tool probe position (X and Y) first: M6 macro not written."
+
+[*]
+ fr: "Position de changement"
+ en: "Tool change position"
+
+[*]
+ fr: "Ligne %1 : F%2 plus grand que la vitesse maxi de la machine (%3)"
+ en: "Line %1: F%2 is higher than the machine max rate (%3)"
+
+[*]
+ fr: "… et %1 autre(s) ligne(s) trop rapide(s)"
+ en: "… and %1 other line(s) too fast"

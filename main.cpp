@@ -213,13 +213,17 @@ int main(int argc, char *argv[])
         QMessageBox q(QMessageBox::Question, QStringLiteral("EazySmartNC"),
                       TRF("CNC12 n'est pas lancé.\n\nLancer CNC12 pour piloter la machine, ou travailler hors ligne "
                           "(programmation, simulation et G-code seulement) ?"), QMessageBox::NoButton);
-        QPushButton *bLancer = q.addButton(TRF("Lancer CNC12"), QMessageBox::AcceptRole);
-        QPushButton *bHors   = q.addButton(TRF("Hors ligne"), QMessageBox::RejectRole);
+        QPushButton *bLancer  = q.addButton(TRF("Lancer CNC12"), QMessageBox::AcceptRole);
+        QPushButton *bHors    = q.addButton(TRF("Hors ligne"), QMessageBox::NoRole);
+        QPushButton *bQuitter = q.addButton(TRF("Quitter"), QMessageBox::RejectRole);
         q.setDefaultButton(bLancer);
-        q.setEscapeButton(bLancer);
+        // 28/12/2026 : la croix et Échap quittaient en « Lancer CNC12 » : ils
+        // ferment maintenant EazySmartNC sans rien lancer.
+        q.setEscapeButton(bQuitter);
         q.setStyleSheet("QPushButton{min-width:160px;min-height:44px;font-size:12pt;}");
         q.exec();
         if (q.clickedButton() == bHors) a.setProperty("horsLigneSession", true);
+        else if (q.clickedButton() != bLancer) { CrashHandler::fin(); return 0; }
     }
 #endif
 

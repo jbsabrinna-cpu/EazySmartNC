@@ -10,7 +10,13 @@
 
 #include <QVector3D>
 #include <QSettings>
+#include <QFile>
+#include <QFileInfo>
+#include <QDateTime>
+#include <QRegularExpression>
 #include <cmath>
+#include "cnc12dossier.h"
+#include "unites.h"
 
 struct MachineGeo
 {
@@ -39,6 +45,40 @@ struct MachineGeo
     int version = 0;           // change à chaque mise à jour (les vues recalculent)
 
     static MachineGeo &i() { static MachineGeo g; static bool lu = false; if (!lu) { lu = true; g.charger(); } return g; }
+
+    // 28/12/2026 : vitesse maxi de chaque axe (Max Rate de la config CNC12,
+    // cncmcfg.xml), en mm/min ; 0 = inconnue. Relue si le fichier change.
+    // Sert à prévenir quand un F du programme dépasse ce que la machine peut faire.
+    static bool vitessesMaxi(double v[3])
+    {
+        static double cache[3] = {0, 0, 0};
+        static QDateTime vu;
+        static QString chemin;
+        const QFileInfo fi(Cnc12::fichierCfg());
+        const QDateTime m = fi.exists() ? fi.lastModified() : QDateTime();
+        if (m != vu || chemin != fi.filePath()) {
+            vu = m; chemin = fi.filePath();
+            cache[0] = cache[1] = cache[2] = 0.0;
+            QFile f(fi.filePath());
+            if (f.open(QIODevice::ReadOnly)) {
+                const QString t = QString::fromUtf8(f.readAll());
+                static const QRegularExpression reAxe(R"(<v300_AxisInfo\b[^>]*>)");
+                static const QRegularExpression reLab(R"x(v300_Label="([A-Z])")x");
+                static const QRegularExpression reMax(R"x(v300_MaxRate="([0-9.]+)")x");
+                const double k = Unites::uniteCnc12() == 20 ? 25.4 : 1.0;   // machine en pouces
+                for (auto it = reAxe.globalMatch(t); it.hasNext(); ) {
+                    const QString bal = it.next().captured(0);
+                    const auto ml = reLab.match(bal), mm = reMax.match(bal);
+                    if (!ml.hasMatch() || !mm.hasMatch()) continue;
+                    const QString a = ml.captured(1);
+                    const int i = a == "X" ? 0 : a == "Y" ? 1 : a == "Z" ? 2 : -1;
+                    if (i >= 0 && cache[i] <= 0.0) cache[i] = mm.captured(1).toDouble() * k;
+                }
+            }
+        }
+        for (int i = 0; i < 3; ++i) v[i] = cache[i];
+        return cache[0] > 0 || cache[1] > 0 || cache[2] > 0;
+    }
 
     double coinX() const { return (tablePosAuto && coursesOk) ? cMin[0] : tableX0; }
     double coinY() const { return (tablePosAuto && coursesOk) ? cMax[1] : tableY0; }

@@ -1,3 +1,6 @@
+#include "cnc12dossier.h"
+#include <QDir>
+#include <string>
 #include "mpgtourne.h"
 #include "modules/centroid_api/centroidbridgewrapper.h"
 #include "machinegeo.h"
@@ -162,13 +165,14 @@ bool MpgTourne::lancerMpgClient()
 {
 #ifdef Q_OS_WIN
     if (mpgClientTourne()) return true;
-    wchar_t cmd[] = L"C:\\cncm\\MpgClient.exe";
+    std::wstring cmd = QDir::toNativeSeparators(Cnc12::chemin("MpgClient.exe")).toStdWString();
+    const std::wstring dir = Cnc12::dossierNatif().toStdWString();
     STARTUPINFOW si{ sizeof(si) };
     si.dwFlags = STARTF_USESHOWWINDOW;
     si.wShowWindow = SW_HIDE;
     PROCESS_INFORMATION pi{};
-    const BOOL ok = CreateProcessW(nullptr, cmd, nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
-                                   L"C:\\cncm", &si, &pi);
+    const BOOL ok = CreateProcessW(nullptr, cmd.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW, nullptr,
+                                   dir.c_str(), &si, &pi);
     if (ok) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
     for (int i = 0; i < 20 && !mpgClientTourne(); ++i) QThread::msleep(100);
     const bool tourne = mpgClientTourne();

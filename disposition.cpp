@@ -286,8 +286,8 @@ static QVector<PlacementElt> defautManuelMdi(bool mdi)
       << p("btn_pom", 75, 60, 20, 3);
     if (!mdi) {
         // ── Position pièce, gros chiffres (x 0 à 37) ──
-        r << p("origine_active", 1, 0, 5, 2) << p("titre_manuel", 6, 0, 31, 2, "align=d")
-          << p("dro_origine_x", 0, 2, 38, 8) << p("dro_origine_y", 0, 10, 38, 8) << p("dro_origine_z", 0, 18, 38, 8);
+        r << p("origine_active", 1, 0, 18, 3) << p("titre_manuel", 19, 0, 18, 3, "align=d")
+          << p("dro_origine_x", 0, 3, 38, 8) << p("dro_origine_y", 0, 11, 38, 8) << p("dro_origine_z", 0, 19, 38, 8);
         // reste + machine, vue 3D
         r << cadre("cadre:1", 0, 27, 38, 9)
           << p("reste", 1, 28, 18, 7) << p("machine", 19, 28, 18, 7)
@@ -314,7 +314,11 @@ static QVector<PlacementElt> defautManuelMdi(bool mdi)
           << titre("etiquette:1", 1, 30, 15, 2, "texte=Journal (lignes envoyées)")
           << p("journal_mdi", 1, 32, 15, 31);
         // ── programme MDI au centre ──
-        r << p("editeur_mdi", 17, 0, 57, 59) << p("message", 17, 59, 57, 5);
+        // 28/12/2026 : messages CNC12 comme sur le Mode manuel (historique + dernier)
+        r << p("editeur_mdi", 17, 0, 57, 49)
+          << cadre("cadre:3", 17, 49, 57, 15)
+          << titre("etiquette:2", 18, 49, 20, 2, "texte=Messages CNC12")
+          << p("messages", 18, 51, 55, 7) << p("message", 18, 58, 55, 5);
     }
     // cadres d'abord (derrière)
     std::stable_sort(r.begin(), r.end(), [](const PlacementElt &a, const PlacementElt &b) {
