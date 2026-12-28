@@ -12220,3 +12220,11 @@
 [*]
  fr: "Position de changement"
  en: "Tool change position"
+
+[*]
+ fr: "Ligne %1 : F%2 plus grand que la vitesse maxi de la machine (%3)"
+ en: "Line %1: F%2 is higher than the machine max rate (%3)"
+
+[*]
+ fr: "… et %1 autre(s) ligne(s) trop rapide(s)"
+ en: "… and %1 other line(s) too fast"

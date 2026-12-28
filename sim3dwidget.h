@@ -144,6 +144,7 @@ struct SimMove {
     float     zMid      = 0.f;
     int       toolT     = 0;
     int       lineIdx   = -1;
+    float     feed      = 0.f;   // avance programmée (mm/min, 0 = rapide / inconnue)
     PassColor passColor = PassColor::Normal;
     QVector<QVector3D> pts;     // coordonnées centre outil (compensées CRC)
     QVector<QVector3D> rawPts;  // coordonnées brutes G-code (avant CRC)
@@ -513,9 +514,11 @@ private:
     int                m_geoVersion = -1;
     int                m_movesGen   = 0, m_alertGen = -1;
     float              m_alertZt    = 1e9f;
+    double             m_alertCleV  = -1.0;   // vitesses maxi lues (relecture si la config change)
     QVector<QVector3D> m_alertPts;
     QStringList        m_alertLignes;
     bool               m_alertPalpeur = false;
+    bool               m_alertAvance  = false;   // F plus grand que la vitesse maxi de la machine
     void drawCylinder(float r, float len);
     void drawDisk(float r);
     void drawMeshGPU();          // mesh OCC triangulé → GL_TRIANGLES

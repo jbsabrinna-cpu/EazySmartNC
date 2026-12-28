@@ -306,7 +306,7 @@ public:
             mv.passColor=(li<m_lpc.size())?m_lpc[li]:PassColor::Normal;
             // Avance G93
             if(m_g93&&m_f>1e-9){ double dl=hypot(hypot(m_nx-m_x,m_ny-m_y),m_nz-m_z); mv.f=dl*m_f; }
-            else mv.f=m_f;
+            else mv.f=m_inch?m_f*25.4:m_f;     // mm/min (programme en pouces : in/min)
             // Arc I,J,K,R
             if(isArc){ double ii=0,jj=0,kk=0,rr=0; bool hr=parseParam(code,'R',rr);
                 parseParam(code,'I',ii); parseParam(code,'J',jj); parseParam(code,'K',kk);
@@ -3872,6 +3872,7 @@ Sim3DWidget::Parcours Sim3DWidget::calculerParcours(const QVector<GCodeLine> &li
         SimMove mv;
         mv.kind=(pm.kind==GCodeParserFreeCADCompatible::ParsedMove::Rapid)?SimMove::Rapid:SimMove::Cut;
         mv.zMid=float((z0+pm.z)/2.0); mv.toolT=pm.toolT; mv.lineIdx=pm.lineIdx; mv.passColor=pm.passColor;
+        mv.feed=(mv.kind==SimMove::Rapid)?0.f:float(pm.f);
 
         if(isArc){
             mv.kind=SimMove::Cut;
@@ -5034,10 +5035,40 @@ void Sim3DWidget::majAlertesMachine()
 {
     const MachineGeo &g = MachineGeo::i();
     const float zt = m_stock.valid ? m_stock.zMin : 0.f;
-    if (m_geoVersion == g.version && m_alertGen == m_movesGen && std::fabs(m_alertZt - zt) < 1e-4f) return;
-    m_geoVersion = g.version; m_alertGen = m_movesGen; m_alertZt = zt;
-    m_alertPts.clear(); m_alertLignes.clear(); m_alertPalpeur = false;
-    if (!g.valide() || m_moves.isEmpty()) return;
+    double vMax[3] = {0, 0, 0};
+    MachineGeo::vitessesMaxi(vMax);
+    const double cleV = vMax[0] * 3.0 + vMax[1] * 7.0 + vMax[2] * 11.0;
+    if (m_geoVersion == g.version && m_alertGen == m_movesGen && std::fabs(m_alertZt - zt) < 1e-4f
+        && std::fabs(m_alertCleV - cleV) < 1e-6) return;
+    m_geoVersion = g.version; m_alertGen = m_movesGen; m_alertZt = zt; m_alertCleV = cleV;
+    m_alertPts.clear(); m_alertLignes.clear(); m_alertPalpeur = false; m_alertAvance = false;
+    if (m_moves.isEmpty()) return;
+    // 28/12/2026 : avance plus grande que la vitesse maxi de la machine (config
+    // CNC12). CNC12 la ramènerait à sa vitesse maxi sans rien dire : le programme
+    // tourne alors moins vite que prévu. Vitesse maxi des axes qui bougent.
+    {
+        int nAv = 0;
+        const bool po = Unites::pouces();
+        for (const SimMove &mv : std::as_const(m_moves)) {
+            if (mv.kind == SimMove::Rapid || mv.feed <= 0.f || mv.pts.size() < 2) continue;
+            float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+            for (const QVector3D &q : mv.pts)
+                for (int a = 0; a < 3; ++a) { lo[a] = qMin(lo[a], q[a]); hi[a] = qMax(hi[a], q[a]); }
+            double lim = 0.0;
+            for (int a = 0; a < 3; ++a)
+                if (hi[a] - lo[a] > 0.001f && vMax[a] > 0.0) lim = (lim <= 0.0) ? vMax[a] : qMin(lim, vMax[a]);
+            if (lim <= 0.0 || mv.feed <= lim * 1.001) continue;
+            m_alertAvance = true;
+            if (++nAv <= 3)
+                m_alertLignes << trf(QString::fromUtf8("Ligne %1 : F%2 plus grand que la vitesse maxi de la machine (%3)"))
+                                     .arg(mv.lineIdx + 1)
+                                     .arg(QString::number(po ? mv.feed / 25.4 : mv.feed, 'f', po ? 1 : 0))
+                                     .arg(po ? QString::number(lim / 25.4, 'f', 1) + " in/min"
+                                             : QString::number(lim, 'f', 0) + " mm/min");
+        }
+        if (nAv > 3) m_alertLignes << trf(QString::fromUtf8("… et %1 autre(s) ligne(s) trop rapide(s)")).arg(nAv - 3);
+    }
+    if (!g.valide()) return;
     const float ox = g.off.x(), oy = g.off.y();
     const float xMin = float(g.cMin[0]) + ox, xMax = float(g.cMax[0]) + ox;
     const float yMin = float(g.cMin[1]) + oy, yMax = float(g.cMax[1]) + oy;
@@ -5308,7 +5339,7 @@ void Sim3DWidget::drawModeleMachine(float ox, float oy, float oz, float zt)
 
 void Sim3DWidget::drawAlertesTexte()
 {
-    if (m_alertLignes.isEmpty() || !MachineGeo::i().afficher) return;
+    if (m_alertLignes.isEmpty() || (!MachineGeo::i().afficher && !m_alertAvance)) return;
     QPainter p(this);
     QFont f = p.font(); f.setPointSizeF(10.5); f.setBold(true); p.setFont(f);
     const QFontMetrics fm(f);
