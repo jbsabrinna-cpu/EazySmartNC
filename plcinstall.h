@@ -21,6 +21,11 @@
 //  2 s), les deux se comportent comme le PLC d'origine de CNC12.
 // ─────────────────────────────────────────────────────────────────────
 #include <QDialog>
+#include <QTimer>
+
+class QStackedWidget;
+class QPlainTextEdit;
+class QPushButton;
 
 class QCheckBox;
 class QLabel;
@@ -66,4 +71,28 @@ private:
     bool m_lance = false;
     bool m_obligatoire = false;
     Choix m_choix = Quitter;
+};
+
+// Assistant pas à pas : préparation, fermer CNC12, installation, couper la
+// carte 30 s, la rallumer, terminé (28/12/2026)
+class PlcAssistant : public QDialog
+{
+    Q_OBJECT
+public:
+    PlcAssistant(bool complet, QWidget *parent = nullptr);
+    bool reussi() const { return m_reussi; }
+private:
+    void allerA(int i);
+    void majBoutons();
+    void installerPlc();
+    void journal(const QString &t);
+    bool m_complet;
+    bool m_reussi = false, m_enCours = false;
+    int m_reste = 0;
+    QLabel *m_titre, *m_etatCnc = nullptr, *m_etatInst = nullptr, *m_compte = nullptr;
+    QStackedWidget *m_pages;
+    QPlainTextEdit *m_journal = nullptr;
+    QPushButton *m_bSuivant, *m_bAnnuler, *m_bCoupee = nullptr;
+    QCheckBox *m_cbForcer = nullptr;
+    QTimer m_minuteur, m_veille;
 };

@@ -12440,3 +12440,187 @@
 [*]
  fr: "Report sauvegardé dans :\n%1"
  en: "Report saved in:\n%1"
+
+[*]
+ fr: "Installation du PLC EazySmartNC"
+ en: "EazySmartNC PLC installation"
+
+[*]
+ fr: "<b>Machine à l'arrêt, arrêt d'urgence enfoncé.</b> La carte Acorn reste allumée pour l'instant. Rien ne bougera pendant l'installation."
+ en: "<b>Machine stopped, E-stop pressed.</b> The Acorn board stays powered for now. Nothing will move during the installation."
+
+[*]
+ fr: "Ce que l'installation va faire : garder une copie de votre PLC actuel, fabriquer le PLC EazySmartNC avec le câblage de VOTRE Wizard (arrêt d'urgence, fins de course, broche…), le vérifier, puis le mettre en place. Si quelque chose ne va pas, rien n'est changé."
+ en: "What the installation will do: keep a copy of your current PLC, build the EazySmartNC PLC with YOUR Wizard wiring (E-stop, limit switches, spindle…), check it, then put it in place. If anything goes wrong, nothing is changed."
+
+[*]
+ fr: "✔ PLC d'origine de CNC12 v5.42.10."
+ en: "✔ Stock CNC12 v5.42.10 PLC."
+
+[*]
+ fr: "⚠ Votre PLC n'est pas celui de CNC12 v5.42.10 d'origine (autre version de CNC12, ou PLC déjà modifié). Votre câblage du Wizard est gardé, mais des modifications faites à la main en dehors du Wizard seraient perdues."
+ en: "⚠ Your PLC is not the stock CNC12 v5.42.10 one (another CNC12 version, or PLC already modified). Your Wizard wiring is kept, but changes made by hand outside the Wizard would be lost."
+
+[*]
+ fr: "ℹ Un PLC EazySmartNC est déjà en place : il sera remplacé."
+ en: "ℹ An EazySmartNC PLC is already in place: it will be replaced."
+
+[*]
+ fr: "ℹ La macro M6 (mfunc6.mac) est celle d'EazySmartNC."
+ en: "ℹ The M6 macro (mfunc6.mac) is EazySmartNC's."
+
+[*]
+ fr: "ℹ park.mac est celui d'EazySmartNC (Position repos)."
+ en: "ℹ park.mac is EazySmartNC's (Park position)."
+
+[*]
+ fr: "⚠ Pas de report d'origine sauvegardé."
+ en: "⚠ No original report saved."
+
+[*]
+ fr: "J'ai compris, je continue quand même"
+ en: "I understand, continue anyway"
+
+[*]
+ fr: "<b>Fermez CNC12.</b> La carte Acorn reste allumée."
+ en: "<b>Close CNC12.</b> The Acorn board stays powered."
+
+[*]
+ fr: "Le PLC ne peut pas être changé pendant que CNC12 tourne. EazySmartNC peut rester ouvert."
+ en: "The PLC cannot be changed while CNC12 is running. EazySmartNC can stay open."
+
+[*]
+ fr: "Fermer CNC12"
+ en: "Close CNC12"
+
+[*]
+ fr: "<b>Installation en cours…</b> Ne touchez pas à la carte."
+ en: "<b>Installing…</b> Do not touch the board."
+
+[*]
+ fr: "<b>Coupez l'alimentation de la carte Acorn.</b>"
+ en: "<b>Power off the Acorn board.</b>"
+
+[*]
+ fr: "La carte charge son PLC à la mise sous tension : il faut la couper complètement (pas seulement l'arrêt d'urgence), puis attendre 30 secondes. Appuyez sur le bouton quand la carte est coupée."
+ en: "The board loads its PLC at power-up: power it off completely (not just the E-stop), then wait 30 seconds. Press the button when the board is off."
+
+[*]
+ fr: "La carte est coupée : démarrer les 30 s"
+ en: "The board is off: start the 30 s"
+
+[*]
+ fr: "Attendez : %1 s"
+ en: "Wait: %1 s"
+
+[*]
+ fr: "C'est bon : passez à l'étape suivante."
+ en: "Done: go to the next step."
+
+[*]
+ fr: "<b>Rallumez la carte Acorn.</b>"
+ en: "<b>Power the Acorn board back on.</b>"
+
+[*]
+ fr: "Attendez une dizaine de secondes que ses voyants soient fixes, puis appuyez sur Suivant. Ne lancez pas encore CNC12."
+ en: "Wait about ten seconds for its LEDs to be steady, then press Next. Do not start CNC12 yet."
+
+[*]
+ fr: "<b>Le PLC EazySmartNC complet est installé.</b>"
+ en: "<b>The full EazySmartNC PLC is installed.</b>"
+
+[*]
+ fr: "<b>Le PLC EazySmartNC sécurité est installé.</b>"
+ en: "<b>The EazySmartNC safety PLC is installed.</b>"
+
+[*]
+ fr: "Vous pouvez maintenant lancer CNC12 avec EazySmartNC. Au premier essai, gardez la main sur l'arrêt d'urgence.<br><br>Pour revenir au PLC d'avant : REMETTRE_PLC_ORIGINE.bat dans le dossier plc d'EazySmartNC (CNC12 fermé), puis couper la carte 30 s."
+ en: "You can now start CNC12 with EazySmartNC. On the first try, keep your hand on the E-stop.<br><br>To go back to the previous PLC: REMETTRE_PLC_ORIGINE.bat in EazySmartNC's plc folder (CNC12 closed), then power the board off for 30 s."
+
+[*]
+ fr: "Suivant"
+ en: "Next"
+
+[*]
+ fr: "<span style='color:#b3261e'>CNC12 est encore ouvert.</span>"
+ en: "<span style='color:#b3261e'>CNC12 is still open.</span>"
+
+[*]
+ fr: "<span style='color:#2f6b4f'>✔ CNC12 est fermé.</span>"
+ en: "<span style='color:#2f6b4f'>✔ CNC12 is closed.</span>"
+
+[*]
+ fr: "Terminer"
+ en: "Finish"
+
+[*]
+ fr: "<span style='color:#b3261e'><b>Échec : rien n'a été changé.</b></span> %1"
+ en: "<span style='color:#b3261e'><b>Failed: nothing was changed.</b></span> %1"
+
+[*]
+ fr: "%1 introuvable dans %2."
+ en: "%1 not found in %2."
+
+[*]
+ fr: "Modèle du PLC introuvable : %1"
+ en: "PLC template not found: %1"
+
+[*]
+ fr: "CNC12 est ouvert."
+ en: "CNC12 is open."
+
+[*]
+ fr: "PLC en place sauvegardé dans %1"
+ en: "Current PLC backed up in %1"
+
+[*]
+ fr: "Sauvegarde déjà faite : %1"
+ en: "Backup already done: %1"
+
+[*]
+ fr: "Le câblage de votre Wizard n'a pas pu être repris."
+ en: "Your Wizard wiring could not be taken over."
+
+[*]
+ fr: "La compilation du PLC a échoué (journal : %1)."
+ en: "PLC compilation failed (log: %1)."
+
+[*]
+ fr: "Compilation réussie."
+ en: "Compilation successful."
+
+[*]
+ fr: "mpu.plc n'a pas pu être remplacé (ancien PLC remis)."
+ en: "mpu.plc could not be replaced (previous PLC put back)."
+
+[*]
+ fr: "Le PLC EazySmartNC n'est pas reconnu après la compilation."
+ en: "The EazySmartNC PLC is not recognised after compilation."
+
+[*]
+ fr: "<span style='color:#2f6b4f'><b>✔ PLC installé.</b></span> Passez à l'étape suivante."
+ en: "<span style='color:#2f6b4f'><b>✔ PLC installed.</b></span> Go to the next step."
+
+[*]
+ fr: "1/6  Préparation"
+ en: "1/6  Preparation"
+
+[*]
+ fr: "2/6  Fermer CNC12"
+ en: "2/6  Close CNC12"
+
+[*]
+ fr: "3/6  Installation"
+ en: "3/6  Installation"
+
+[*]
+ fr: "4/6  Couper la carte"
+ en: "4/6  Power the board off"
+
+[*]
+ fr: "5/6  Rallumer la carte"
+ en: "5/6  Power the board on"
+
+[*]
+ fr: "6/6  Terminé"
+ en: "6/6  Done"

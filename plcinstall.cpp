@@ -24,6 +24,10 @@
 #include <QFileDialog>
 #include <QStandardPaths>
 #include <QDirIterator>
+#include <QStackedWidget>
+#include <QPlainTextEdit>
+#include <QCryptographicHash>
+#include <QTimer>
 
 namespace {
 const char *CLE_FEU = "plc/feuVert";
@@ -256,44 +260,15 @@ void PlcInstall::enregistrer()
 
 void PlcInstall::installer()
 {
-    bool lance = false;
-#ifdef WITH_CENTROID_API
-    lance = CentroidBridgeWrapper::cnc12Lance();
-#endif
-    if (lance) {
-        QMessageBox::information(this, windowTitle(),
-            m_obligatoire
-                ? TRF("CNC12 est ouvert. Fermez CNC12, puis cliquez à nouveau sur « Installer le PLC ».")
-                : TRF("CNC12 est ouvert. Fermez CNC12 (EazySmartNC peut rester ouvert), puis revenez ici : "
-                      "Configuration > CNC12 > PLC EazySmartNC. Vos choix sont enregistrés."));
-        if (!m_obligatoire) { m_choix = Garde; accept(); }
-        return;
-    }
-    const QString bat = QDir(dossierPlc()).filePath("INSTALLER_PLC_EAZYNC.bat");
-    CrashHandler::journal("PLC EazySmartNC : installeur lance " + bat);
-    // 28/12/2026 : le dossier de CNC12 est passé à l'installeur (C:\cncm, C:\cncr…)
-    QProcess p;
-    p.setProgram(QStringLiteral("cmd.exe"));
-    // 28/12/2026 : PLC « securite » (démarrage, ou case jog 3D ROT décochée) ou « complet »
-    const QString variante = (!m_obligatoire && m_cbJog->isChecked()) ? QStringLiteral("complet")
-                                                                       : QStringLiteral("securite");
-    p.setNativeArguments(QStringLiteral("/c start \"PLC EazySmartNC\" \"%1\" \"%2\" %3")
-                             .arg(QDir::toNativeSeparators(bat), Cnc12::dossierNatif(), variante));
-    CrashHandler::journal("PLC EazySmartNC : variante " + variante);
-    CrashHandler::journal("PLC EazySmartNC : dossier CNC12 " + Cnc12::dossierNatif());
-    if (!p.startDetached()) {
-        QMessageBox::warning(this, windowTitle(),
-            TRF("L'installeur n'a pas pu être lancé :\n%1\nLancez-le à la main (double-clic).")
-                .arg(QDir::toNativeSeparators(bat)));
-        if (!m_obligatoire) { m_choix = Garde; accept(); }
-        return;
-    }
+    // 28/12/2026 : assistant pas à pas dans EazySmartNC (plus de fenêtre noire) :
+    // préparation, fermer CNC12, installation, couper la carte 30 s, la rallumer
+    const bool complet = !m_obligatoire && m_cbJog->isChecked();
+    CrashHandler::journal(QString("PLC EazySmartNC : assistant, variante %1, dossier %2")
+                              .arg(complet ? "complet" : "securite", Cnc12::dossierNatif()));
+    PlcAssistant as(complet, this);
+    if (as.exec() != QDialog::Accepted || !as.reussi()) return;   // rien n'a changé : on reste ici
     m_lance = true;
     m_choix = Installe;
-    QMessageBox::information(this, windowTitle(),
-        TRF("L'installeur est lancé dans une fenêtre noire. Suivez-la : quand elle devient verte, coupez "
-            "la carte Acorn, attendez la fin du compteur (30 s) et remettez la carte.\n\n"
-            "EazySmartNC va se fermer. Relancez-le ensuite : il lancera CNC12."));
     accept();
 }
 
@@ -401,4 +376,307 @@ bool PlcInstall::demanderReport(bool *horsLigne)
         }
         QMessageBox::warning(nullptr, QStringLiteral("EazySmartNC"), err);
     }
+}
+
+
+// ═════════════════════════════════════════════════════════════
+//  Assistant d'installation du PLC (28/12/2026, demandé par Jb : guider
+//  l'utilisateur pour CNC12 et la carte, comme on l'a fait ensemble)
+// ═════════════════════════════════════════════════════════════
+namespace {
+const char *EMPREINTE_V54210 = "696ae487457fb83f3ac31f794daa1f22b48ff4797eb29198fbf1e874fc990d15";
+
+QString fichierSrcMachine()
+{
+    return Cnc12::chemin(Cnc12::estRouter() ? "acorn_router_plc.src" : "acorn_mill_plc.src");
+}
+
+// Même calcul que fusion_plc_eazync.ps1 : SHA-256 du PLC sans les zones du Wizard
+bool plcDOrigine(const QString &src)
+{
+    QFile f(src);
+    if (!f.open(QIODevice::ReadOnly)) return false;
+    const QString t = QString::fromLatin1(f.readAll()).remove('\r');
+    QStringList res;
+    bool dedans = false;
+    for (const QString &l : t.split('\n')) {
+        if (l.contains("#wizardregion")) { dedans = true; res << l; continue; }
+        if (dedans && l.contains("#endregion")) dedans = false;
+        if (!dedans) res << l;
+    }
+    const QByteArray h = QCryptographicHash::hash(res.join('\n').toLatin1(), QCryptographicHash::Sha256).toHex();
+    return h == EMPREINTE_V54210;
+}
+
+bool fichierContient(const QString &chemin, const char *texte)
+{
+    QFile f(chemin);
+    return f.open(QIODevice::ReadOnly) && f.read(4096).contains(texte);
+}
+
+bool cnc12Ouvert()
+{
+#ifdef WITH_CENTROID_API
+    return CentroidBridgeWrapper::cnc12Lance();
+#else
+    return false;
+#endif
+}
+
+QLabel *texte(const QString &t, QWidget *parent, bool gros = false)
+{
+    auto *l = new QLabel(t, parent);
+    l->setWordWrap(true);
+    l->setTextFormat(Qt::RichText);
+    if (gros) l->setStyleSheet("font-size:13pt;font-weight:bold;");
+    return l;
+}
+} // namespace
+
+PlcAssistant::PlcAssistant(bool complet, QWidget *parent) : QDialog(parent), m_complet(complet)
+{
+    setWindowTitle(TRF("Installation du PLC EazySmartNC"));
+    setMinimumSize(720, 480);
+    auto *v = new QVBoxLayout(this);
+    m_titre = new QLabel(this);
+    QFont f = m_titre->font(); f.setPointSize(f.pointSize() + 5); f.setBold(true); m_titre->setFont(f);
+    v->addWidget(m_titre);
+    m_pages = new QStackedWidget(this);
+    v->addWidget(m_pages, 1);
+
+    // ── 1. Préparation ──────────────────────────────────────
+    {
+        auto *w = new QWidget; auto *l = new QVBoxLayout(w);
+        l->addWidget(texte(TRF("<b>Machine à l'arrêt, arrêt d'urgence enfoncé.</b> La carte Acorn reste allumée "
+                               "pour l'instant. Rien ne bougera pendant l'installation."), w, true));
+        l->addWidget(texte(TRF("Ce que l'installation va faire : garder une copie de votre PLC actuel, fabriquer le "
+                               "PLC EazySmartNC avec le câblage de VOTRE Wizard (arrêt d'urgence, fins de course, "
+                               "broche…), le vérifier, puis le mettre en place. Si quelque chose ne va pas, rien "
+                               "n'est changé."), w));
+        // État de la machine (ce qu'on a vérifié ensemble sur le report de Jb)
+        QStringList etat;
+        const QString src = fichierSrcMachine();
+        const bool origine = plcDOrigine(src);
+        etat << (origine ? TRF("✔ PLC d'origine de CNC12 v5.42.10.")
+                         : TRF("⚠ Votre PLC n'est pas celui de CNC12 v5.42.10 d'origine (autre version de CNC12, ou "
+                               "PLC déjà modifié). Votre câblage du Wizard est gardé, mais des modifications faites à "
+                               "la main en dehors du Wizard seraient perdues."));
+        if (plcEazyInstalle())
+            etat << TRF("ℹ Un PLC EazySmartNC est déjà en place : il sera remplacé.");
+        if (fichierContient(Cnc12::chemin("mfunc6.mac"), "EazySmartNC"))
+            etat << TRF("ℹ La macro M6 (mfunc6.mac) est celle d'EazySmartNC.");
+        if (fichierContient(Cnc12::chemin("system/park.mac"), "EazyNC"))
+            etat << TRF("ℹ park.mac est celui d'EazySmartNC (Position repos).");
+        if (!reportFourni())
+            etat << TRF("⚠ Pas de report d'origine sauvegardé.");
+        auto *le = texte(etat.join("<br>"), w);
+        le->setStyleSheet(origine ? "color:#2f6b4f;" : "color:#b3261e;");
+        l->addWidget(le);
+        if (!origine) {
+            m_cbForcer = new QCheckBox(TRF("J'ai compris, je continue quand même"), w);
+            l->addWidget(m_cbForcer);
+            connect(m_cbForcer, &QCheckBox::toggled, this, [this] { majBoutons(); });
+        }
+        l->addStretch(1);
+        m_pages->addWidget(w);
+    }
+    // ── 2. Fermer CNC12 ─────────────────────────────────────
+    {
+        auto *w = new QWidget; auto *l = new QVBoxLayout(w);
+        l->addWidget(texte(TRF("<b>Fermez CNC12.</b> La carte Acorn reste allumée."), w, true));
+        l->addWidget(texte(TRF("Le PLC ne peut pas être changé pendant que CNC12 tourne. EazySmartNC peut rester "
+                               "ouvert."), w));
+        m_etatCnc = texte(QString(), w, true);
+        l->addWidget(m_etatCnc);
+        auto *b = new QPushButton(TRF("Fermer CNC12"), w);
+        b->setMinimumSize(200, 44);
+        connect(b, &QPushButton::clicked, this, [] {
+#ifdef WITH_CENTROID_API
+            CentroidBridgeWrapper::fermerCnc12();
+#endif
+        });
+        auto *h = new QHBoxLayout; h->addWidget(b); h->addStretch(1); l->addLayout(h);
+        l->addStretch(1);
+        m_pages->addWidget(w);
+    }
+    // ── 3. Installation ─────────────────────────────────────
+    {
+        auto *w = new QWidget; auto *l = new QVBoxLayout(w);
+        m_etatInst = texte(TRF("<b>Installation en cours…</b> Ne touchez pas à la carte."), w, true);
+        l->addWidget(m_etatInst);
+        m_journal = new QPlainTextEdit(w);
+        m_journal->setReadOnly(true);
+        l->addWidget(m_journal, 1);
+        m_pages->addWidget(w);
+    }
+    // ── 4. Couper la carte 30 s ─────────────────────────────
+    {
+        auto *w = new QWidget; auto *l = new QVBoxLayout(w);
+        l->addWidget(texte(TRF("<b>Coupez l'alimentation de la carte Acorn.</b>"), w, true));
+        l->addWidget(texte(TRF("La carte charge son PLC à la mise sous tension : il faut la couper complètement "
+                               "(pas seulement l'arrêt d'urgence), puis attendre 30 secondes. Appuyez sur le bouton "
+                               "quand la carte est coupée."), w));
+        m_compte = texte(QString(), w, true);
+        l->addWidget(m_compte);
+        m_bCoupee = new QPushButton(TRF("La carte est coupée : démarrer les 30 s"), w);
+        m_bCoupee->setMinimumSize(320, 44);
+        connect(m_bCoupee, &QPushButton::clicked, this, [this] {
+            m_bCoupee->setEnabled(false);
+            m_reste = 30;
+            m_compte->setText(TRF("Attendez : %1 s").arg(m_reste));
+            m_minuteur.start(1000);
+        });
+        connect(&m_minuteur, &QTimer::timeout, this, [this] {
+            if (--m_reste > 0) { m_compte->setText(TRF("Attendez : %1 s").arg(m_reste)); return; }
+            m_minuteur.stop();
+            m_compte->setText(TRF("C'est bon : passez à l'étape suivante."));
+            majBoutons();
+        });
+        auto *h = new QHBoxLayout; h->addWidget(m_bCoupee); h->addStretch(1); l->addLayout(h);
+        l->addStretch(1);
+        m_pages->addWidget(w);
+    }
+    // ── 5. Rallumer la carte ────────────────────────────────
+    {
+        auto *w = new QWidget; auto *l = new QVBoxLayout(w);
+        l->addWidget(texte(TRF("<b>Rallumez la carte Acorn.</b>"), w, true));
+        l->addWidget(texte(TRF("Attendez une dizaine de secondes que ses voyants soient fixes, puis appuyez sur "
+                               "Suivant. Ne lancez pas encore CNC12."), w));
+        l->addStretch(1);
+        m_pages->addWidget(w);
+    }
+    // ── 6. Terminé ──────────────────────────────────────────
+    {
+        auto *w = new QWidget; auto *l = new QVBoxLayout(w);
+        l->addWidget(texte(complet ? TRF("<b>Le PLC EazySmartNC complet est installé.</b>")
+                                   : TRF("<b>Le PLC EazySmartNC sécurité est installé.</b>"), w, true));
+        l->addWidget(texte(TRF("Vous pouvez maintenant lancer CNC12 avec EazySmartNC. Au premier essai, gardez "
+                               "la main sur l'arrêt d'urgence.<br><br>Pour revenir au PLC d'avant : "
+                               "REMETTRE_PLC_ORIGINE.bat dans le dossier plc d'EazySmartNC (CNC12 fermé), puis couper la carte 30 s."), w));
+        l->addStretch(1);
+        m_pages->addWidget(w);
+    }
+
+    auto *h = new QHBoxLayout;
+    m_bAnnuler = new QPushButton(TRF("Annuler"), this);
+    m_bSuivant = new QPushButton(TRF("Suivant"), this);
+    for (QPushButton *b : { m_bAnnuler, m_bSuivant }) b->setMinimumSize(170, 44);
+    m_bSuivant->setDefault(true);
+    h->addWidget(m_bAnnuler); h->addStretch(1); h->addWidget(m_bSuivant);
+    v->addLayout(h);
+    connect(m_bAnnuler, &QPushButton::clicked, this, &QDialog::reject);
+    connect(m_bSuivant, &QPushButton::clicked, this, [this] {
+        const int i = m_pages->currentIndex();
+        if (i == m_pages->count() - 1) { accept(); return; }
+        allerA(i + 1);
+    });
+    connect(&m_veille, &QTimer::timeout, this, [this] { majBoutons(); });
+    m_veille.start(500);
+    allerA(0);
+}
+
+void PlcAssistant::allerA(int i)
+{
+    m_pages->setCurrentIndex(i);
+    static const char *titres[] = {"1/6  Préparation", "2/6  Fermer CNC12", "3/6  Installation",
+                                   "4/6  Couper la carte", "5/6  Rallumer la carte", "6/6  Terminé"};
+    m_titre->setText(trf(QString::fromUtf8(titres[i])));
+    if (i == 2) QTimer::singleShot(100, this, [this] { installerPlc(); });
+    majBoutons();
+}
+
+void PlcAssistant::majBoutons()
+{
+    const int i = m_pages->currentIndex();
+    bool ok = true;
+    if (i == 0) ok = !m_cbForcer || m_cbForcer->isChecked();
+    if (i == 1) {
+        const bool ouvert = cnc12Ouvert();
+        m_etatCnc->setText(ouvert ? TRF("<span style='color:#b3261e'>CNC12 est encore ouvert.</span>")
+                                  : TRF("<span style='color:#2f6b4f'>✔ CNC12 est fermé.</span>"));
+        ok = !ouvert;
+    }
+    if (i == 2) ok = m_reussi;
+    if (i == 3) ok = !m_minuteur.isActive() && !m_bCoupee->isEnabled();
+    m_bSuivant->setEnabled(ok);
+    m_bSuivant->setText(i == m_pages->count() - 1 ? TRF("Terminer") : TRF("Suivant"));
+    // Après l'installation, on ne revient plus en arrière : le PLC est en place
+    m_bAnnuler->setEnabled(i < 2 || (i == 2 && !m_enCours && !m_reussi));
+}
+
+void PlcAssistant::journal(const QString &t)
+{
+    m_journal->appendPlainText(t);
+    CrashHandler::journal("PLC assistant : " + t);
+    QCoreApplication::processEvents();
+}
+
+void PlcAssistant::installerPlc()
+{
+    m_enCours = true;
+    majBoutons();
+    auto echec = [this](const QString &pourquoi) {
+        m_enCours = false;
+        m_etatInst->setText(TRF("<span style='color:#b3261e'><b>Échec : rien n'a été changé.</b></span> %1")
+                                .arg(pourquoi.toHtmlEscaped()));
+        journal(pourquoi);
+        majBoutons();
+    };
+    const QString C = Cnc12::dossier();
+    const QString src = QFileInfo(fichierSrcMachine()).fileName();
+    const QString ez = QFileInfo(src).completeBaseName() + "_eazync.src";
+    const QString modele = QDir(dossierPlc()).filePath(m_complet ? "acorn_mill_plc_eazync.src"
+                                                                 : "acorn_mill_plc_eazync_securite.src");
+    if (!QFile::exists(Cnc12::chemin(src))) return echec(TRF("%1 introuvable dans %2.").arg(src, Cnc12::dossierNatif()));
+    if (!QFile::exists(modele)) return echec(TRF("Modèle du PLC introuvable : %1").arg(QDir::toNativeSeparators(modele)));
+    if (cnc12Ouvert()) return echec(TRF("CNC12 est ouvert."));
+
+    // 1. Sauvegarde du PLC en place (la première fois seulement : la vraie origine)
+    QDir sauve(C + "/sauvegarde_plc_eazync");
+    if (!QFile::exists(sauve.filePath("mpu.plc"))) {
+        sauve.mkpath(".");
+        for (const QString &n : {src, QStringLiteral("mpu.plc"), QStringLiteral("mpu.sym"), QStringLiteral("mpu.dbg"),
+                                 QStringLiteral("plc.map"), QStringLiteral("xplc.sym"), QStringLiteral("plcmsg.txt")})
+            if (QFile::exists(Cnc12::chemin(n))) QFile::copy(Cnc12::chemin(n), sauve.filePath(n));
+        journal(TRF("PLC en place sauvegardé dans %1").arg(QDir::toNativeSeparators(sauve.path())));
+    } else {
+        journal(TRF("Sauvegarde déjà faite : %1").arg(QDir::toNativeSeparators(sauve.path())));
+    }
+    // 2. Câblage du Wizard repris dans le PLC EazySmartNC
+    QProcess ps;
+    ps.start("powershell", {"-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                            QDir::toNativeSeparators(QDir(dossierPlc()).filePath("fusion_plc_eazync.ps1")),
+                            QDir::toNativeSeparators(Cnc12::chemin(src)), QDir::toNativeSeparators(modele),
+                            QDir::toNativeSeparators(Cnc12::chemin(ez))});
+    while (!ps.waitForFinished(100)) QCoreApplication::processEvents();
+    journal(QString::fromLocal8Bit(ps.readAll()).trimmed());
+    if (ps.exitStatus() != QProcess::NormalExit || ps.exitCode() == 1)
+        return echec(TRF("Le câblage de votre Wizard n'a pas pu être repris."));
+    // 3. Compilation (le PLC en place n'est remplacé que si elle réussit)
+    QFile::remove(Cnc12::chemin("mpu_eazync.plc"));
+    QProcess mc;
+    mc.setWorkingDirectory(C);
+    mc.start(Cnc12::chemin("mpucomp.exe"), {ez, "mpu_eazync.plc"});
+    while (!mc.waitForFinished(100)) QCoreApplication::processEvents();
+    const QString log = QString::fromLocal8Bit(mc.readAll());
+    QFile lf(sauve.filePath("compile_log.txt"));
+    if (lf.open(QIODevice::WriteOnly)) { lf.write(log.toLocal8Bit()); lf.close(); }
+    if (!log.contains("Compilation successful") || !QFile::exists(Cnc12::chemin("mpu_eazync.plc"))) {
+        journal(log.right(2000));
+        return echec(TRF("La compilation du PLC a échoué (journal : %1).")
+                         .arg(QDir::toNativeSeparators(sauve.filePath("compile_log.txt"))));
+    }
+    journal(TRF("Compilation réussie."));
+    // 4. Mise en place
+    QFile::remove(Cnc12::chemin("mpu.plc"));
+    if (!QFile::copy(Cnc12::chemin("mpu_eazync.plc"), Cnc12::chemin("mpu.plc"))) {
+        // ne doit pas arriver : on remet l'ancien
+        QFile::copy(sauve.filePath("mpu.plc"), Cnc12::chemin("mpu.plc"));
+        return echec(TRF("mpu.plc n'a pas pu être remplacé (ancien PLC remis)."));
+    }
+    m_enCours = false;
+    m_reussi = plcEazyInstalle();
+    if (!m_reussi) return echec(TRF("Le PLC EazySmartNC n'est pas reconnu après la compilation."));
+    m_etatInst->setText(TRF("<span style='color:#2f6b4f'><b>✔ PLC installé.</b></span> Passez à l'étape suivante."));
+    majBoutons();
 }

@@ -223,9 +223,14 @@ int main(int argc, char *argv[])
         CrashHandler::journal("Demarrage : PLC EazySmartNC absent ou ancien -> installation demandee");
         PlcInstall d(true);
         d.exec();
-        if (d.aLanceInstalleur() || d.choix() != PlcInstall::HorsLigne) { CrashHandler::fin(); return 0; }
-        a.setProperty("horsLigneSession", true);
-        CrashHandler::journal("Demarrage : hors ligne (PLC EazySmartNC pas installe)");
+        // 28/12/2026 : l'assistant a installé le PLC (carte coupée puis rallumée) :
+        // on continue le démarrage normalement (question « Lancer CNC12 »)
+        if (d.choix() == PlcInstall::Installe) {
+            CrashHandler::journal("Demarrage : PLC EazySmartNC installe par l'assistant");
+        } else if (d.choix() == PlcInstall::HorsLigne) {
+            a.setProperty("horsLigneSession", true);
+            CrashHandler::journal("Demarrage : hors ligne (PLC EazySmartNC pas installe)");
+        } else { CrashHandler::fin(); return 0; }
     }
     // CNC12 pas encore lancé : on demande avant de le lancer (programmer sans machine)
     if (!QSettings("EazyNC", "EazyNC").value("liaison/horsLigne", false).toBool()
