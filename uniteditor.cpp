@@ -2879,6 +2879,11 @@ void UnitEditor::onPositionPocheClicked(int id)
 {
     // Aide : montre le point de référence coché sur la poche
     emit helpRequested(QString("posref_%1").arg(id));
+    // 28/12/2026 : le numéro de position ne prévenait pas que le bloc avait
+    // changé : schéma, Sommaire, aperçu et G-code gardaient l'ancien point.
+    if (m_tenSchema) m_tenSchema->update();
+    prevoirMajSommaire();
+    if (!m_syncing) emit dataChanged();
 }
 
 void UnitEditor::onSomTChanged(const QString &v)        { if(m_syncing)return; m_syncing=true; ui->editToolT->setText(v); m_syncing=false; }

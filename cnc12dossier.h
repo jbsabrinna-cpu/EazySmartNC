@@ -3,7 +3,7 @@
 // ═══════════════════════════════════════════════════════════════
 //  Dossier de CNC12 : C:\cncm (fraisage), C:\cncr (Router), C:\cnct (tour)
 //  28/12/2026 : avant, EazyNC écrivait C:/cncm en dur partout. Sur CNC12
-//  Router (C:\cncr, cncr.exe, cncrcfg.xml) ni la liaison ni le VCP ne
+//  Router (C:\cncr, cncr.exe) ni la liaison ni le VCP ne
 //  marchaient. Tout passe maintenant par ce module.
 //
 //  Ordre de choix du dossier :
@@ -13,7 +13,8 @@
 //    3. le premier dossier qui existe parmi C:\cncm, C:\cncr, C:\cnct ;
 //    4. C:\cncm par défaut (PC sans CNC12 : rien ne sera trouvé).
 //  Le préfixe (cncm, cncr, cnct) est déduit du programme présent dans le
-//  dossier ; il donne les noms des fichiers (cncmcfg.xml, cncm.prm.xml…).
+//  dossier ; il donne le nom du programme (cncm.exe, cncr.exe…). Les fichiers de
+//  configuration gardent les noms cncmcfg.xml et cncm.prm.xml sur toutes les versions.
 // ═══════════════════════════════════════════════════════════════
 #include <QString>
 #include <QStringList>
@@ -28,8 +29,8 @@ QString chemin(const QString &relatif);   // dossier() + "/" + relatif
 QString prefixe();             // "cncm", "cncr" ou "cnct"
 QString nomExe();              // "cncm.exe"…
 QString exe();                 // chemin complet du programme CNC12
-QString fichierCfg();          // chemin de cncmcfg.xml / cncrcfg.xml…
-QString fichierPrm();          // chemin de cncm.prm.xml / cncr.prm.xml…
+QString fichierCfg();          // chemin de cncmcfg.xml (même nom sur Router)
+QString fichierPrm();          // chemin de cncm.prm.xml (même nom sur Router)
 Version version();
 bool estRouter();
 bool estFraisage();

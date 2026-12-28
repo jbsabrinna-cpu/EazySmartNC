@@ -96,8 +96,10 @@ QString chemin(const QString &relatif) { return dossier() + "/" + relatif; }
 QString prefixe()      { return etat().prefixe; }
 QString nomExe()       { return prefixe() + ".exe"; }
 QString exe()          { return chemin(nomExe()); }
-QString fichierCfg()   { return chemin(prefixe() + "cfg.xml"); }
-QString fichierPrm()   { return chemin(prefixe() + ".prm.xml"); }
+// 28/12/2026 (vérifié sur CNC12 Router 5.42.10) : seul le programme change de
+// nom (cncr.exe) ; la configuration garde les noms cncmcfg.xml et cncm.prm.xml.
+QString fichierCfg()   { return chemin(QStringLiteral("cncmcfg.xml")); }
+QString fichierPrm()   { return chemin(QStringLiteral("cncm.prm.xml")); }
 bool present()         { return QFileInfo::exists(exe()); }
 
 Version version()

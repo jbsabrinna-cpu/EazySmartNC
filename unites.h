@@ -9,7 +9,7 @@
 //
 //  Réglage (Configuration → Unités) :
 //    Automatique : suit CNC12 (v300_DefaultUnitsOfMeasure de
-//                  C:/cncm/cncmcfg.xml (ou cncrcfg.xml sur Router) : 20 = pouces, 21 = mm)
+//                  cncmcfg.xml du dossier de CNC12 (C:/cncm ou C:/cncr) : 20 = pouces, 21 = mm)
 //    Millimètres / Pouces : forcé
 // ═══════════════════════════════════════════════════════════════
 #include "cnc12dossier.h"
