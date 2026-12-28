@@ -461,13 +461,13 @@ PlcAssistant::PlcAssistant(bool complet, QWidget *parent) : QDialog(parent), m_c
                          : TRF("⚠ Votre PLC n'est pas celui de CNC12 v5.42.10 d'origine (autre version de CNC12, ou "
                                "PLC déjà modifié). Votre câblage du Wizard est gardé, mais des modifications faites à "
                                "la main en dehors du Wizard seraient perdues."));
-        if (plcEazyInstalle())
+        if (PlcInstall::plcEazyInstalle())
             etat << TRF("ℹ Un PLC EazySmartNC est déjà en place : il sera remplacé.");
         if (fichierContient(Cnc12::chemin("mfunc6.mac"), "EazySmartNC"))
             etat << TRF("ℹ La macro M6 (mfunc6.mac) est celle d'EazySmartNC.");
         if (fichierContient(Cnc12::chemin("system/park.mac"), "EazyNC"))
             etat << TRF("ℹ park.mac est celui d'EazySmartNC (Position repos).");
-        if (!reportFourni())
+        if (!PlcInstall::reportFourni())
             etat << TRF("⚠ Pas de report d'origine sauvegardé.");
         auto *le = texte(etat.join("<br>"), w);
         le->setStyleSheet(origine ? "color:#2f6b4f;" : "color:#b3261e;");
@@ -625,7 +625,7 @@ void PlcAssistant::installerPlc()
     const QString C = Cnc12::dossier();
     const QString src = QFileInfo(fichierSrcMachine()).fileName();
     const QString ez = QFileInfo(src).completeBaseName() + "_eazync.src";
-    const QString modele = QDir(dossierPlc()).filePath(m_complet ? "acorn_mill_plc_eazync.src"
+    const QString modele = QDir(PlcInstall::dossierPlc()).filePath(m_complet ? "acorn_mill_plc_eazync.src"
                                                                  : "acorn_mill_plc_eazync_securite.src");
     if (!QFile::exists(Cnc12::chemin(src))) return echec(TRF("%1 introuvable dans %2.").arg(src, Cnc12::dossierNatif()));
     if (!QFile::exists(modele)) return echec(TRF("Modèle du PLC introuvable : %1").arg(QDir::toNativeSeparators(modele)));
@@ -645,7 +645,7 @@ void PlcAssistant::installerPlc()
     // 2. Câblage du Wizard repris dans le PLC EazySmartNC
     QProcess ps;
     ps.start("powershell", {"-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
-                            QDir::toNativeSeparators(QDir(dossierPlc()).filePath("fusion_plc_eazync.ps1")),
+                            QDir::toNativeSeparators(QDir(PlcInstall::dossierPlc()).filePath("fusion_plc_eazync.ps1")),
                             QDir::toNativeSeparators(Cnc12::chemin(src)), QDir::toNativeSeparators(modele),
                             QDir::toNativeSeparators(Cnc12::chemin(ez))});
     while (!ps.waitForFinished(100)) QCoreApplication::processEvents();
@@ -675,7 +675,7 @@ void PlcAssistant::installerPlc()
         return echec(TRF("mpu.plc n'a pas pu être remplacé (ancien PLC remis)."));
     }
     m_enCours = false;
-    m_reussi = plcEazyInstalle();
+    m_reussi = PlcInstall::plcEazyInstalle();
     if (!m_reussi) return echec(TRF("Le PLC EazySmartNC n'est pas reconnu après la compilation."));
     m_etatInst->setText(TRF("<span style='color:#2f6b4f'><b>✔ PLC installé.</b></span> Passez à l'étape suivante."));
     majBoutons();
