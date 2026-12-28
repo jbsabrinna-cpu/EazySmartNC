@@ -237,9 +237,9 @@ int main(int argc, char *argv[])
         && !a.property("horsLigneSession").toBool()
         && !CentroidBridgeWrapper::cnc12Lance()) {
         QMessageBox q(QMessageBox::Question, QStringLiteral("EazySmartNC"),
-                      TRF("CNC12 n'est pas lancé.\n\nLancer CNC12 pour piloter la machine, ou travailler hors ligne "
+                      TRF("Travailler avec la machine (EazySmartNC lance CNC12 lui-même), ou hors ligne "
                           "(programmation, simulation et G-code seulement) ?"), QMessageBox::NoButton);
-        QPushButton *bLancer  = q.addButton(TRF("Lancer CNC12"), QMessageBox::AcceptRole);
+        QPushButton *bLancer  = q.addButton(TRF("Avec la machine"), QMessageBox::AcceptRole);
         QPushButton *bHors    = q.addButton(TRF("Hors ligne"), QMessageBox::NoRole);
         QPushButton *bQuitter = q.addButton(TRF("Quitter"), QMessageBox::RejectRole);
         q.setDefaultButton(bLancer);

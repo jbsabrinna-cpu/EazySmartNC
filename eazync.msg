@@ -12648,3 +12648,11 @@
 [*]
  fr: "Au premier essai, gardez la main sur l'arrêt d'urgence.<br><br>Pour revenir au PLC d'avant : REMETTRE_PLC_ORIGINE.bat dans le dossier plc d'EazySmartNC (CNC12 fermé), puis couper la carte 30 s."
  en: "On the first try, keep your hand on the E-stop.<br><br>To go back to the previous PLC: REMETTRE_PLC_ORIGINE.bat in EazySmartNC's plc folder (CNC12 closed), then power the board off for 30 s."
+
+[*]
+ fr: "Travailler avec la machine (EazySmartNC lance CNC12 lui-même), ou hors ligne (programmation, simulation et G-code seulement) ?"
+ en: "Work with the machine (EazySmartNC starts CNC12 itself), or offline (programming, simulation and G-code only)?"
+
+[*]
+ fr: "Avec la machine"
+ en: "With the machine"
