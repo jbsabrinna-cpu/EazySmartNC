@@ -3216,7 +3216,7 @@ void MainWindow::majReprise()
         }
         m_skAborder     = sk(QString(), "#E67E00");
         m_skAbandon     = sk(QString::fromUtf8("ABANDONNER\nLA REPRISE"), "#5B6B7A");
-        for (int k = 0; k < 1; ++k) {                       // case vide, comme la TNC
+        for (int k = 0; k < 4; ++k) {                       // cases vides, comme la TNC
             auto *vide = new QWidget(m_skReprise);
             vide->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
             lay->addWidget(vide, 1);
@@ -3257,11 +3257,13 @@ void MainWindow::majReprise()
     m_skAborder->setVisible(m_repriseEtat == 2);
     m_skAbandon->setVisible(m_repriseEtat == 2);
     for (int k = 0; k < 3; ++k) {
-        m_skAxe[k]->setVisible(m_repriseEtat == 2 && !(k == 2 && m_aborderSansZ));
+        // 28/12/2026 (Jb) : choix des axes mis de côté pour l'instant ; l'abordage
+        // se fait toujours un axe après l'autre, X puis Y puis Z
+        m_skAxe[k]->setVisible(false);
         m_skAxe[k]->setChecked(m_axeChoisi == k);
     }
     if (m_repriseEtat == 2)
-        m_skAborder->setText(QString::fromUtf8("⚑  ABORDER\nTOUT  L%1").arg(m_repriseLigne));
+        m_skAborder->setText(QString::fromUtf8("⚑  ABORDER  L%1\nX → Y → Z").arg(m_repriseLigne));
     // La barre « reprise » remplace celle de l'Exécution tant qu'elle sert
     if (m_skRepriseVoulue) {
         if (m_currentPage == 2 && ui->softkeyStack->currentIndex() != m_skIdxReprise)
@@ -3588,10 +3590,9 @@ void MainWindow::preparerCadreAborder()
 // Z (s'il n'a pas bougé) en dernier.
 QVector<int> MainWindow::ordreAbordage() const
 {
-    QVector<int> o;
-    for (int i = m_ordreDepart.size() - 1; i >= 0; --i) o << m_ordreDepart[i];
-    for (int k : {0, 1}) if (!o.contains(k)) o.prepend(k);
-    if (!o.contains(2)) o << 2;
+    // 28/12/2026 (Jb) : ordre fixe, un axe à la fois : X, puis Y, puis Z
+    // (l'ordre inverse du dégagement reviendra plus tard)
+    QVector<int> o{0, 1, 2};
     if (m_aborderSansZ) o.removeAll(2);
     return o;
 }
