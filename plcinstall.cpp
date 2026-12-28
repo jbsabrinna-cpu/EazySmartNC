@@ -712,12 +712,12 @@ bool PlcInstall::choisirCnc12(bool *horsLigne)
     QMessageBox q(QMessageBox::Question, QStringLiteral("EazySmartNC"),
                   TRF("Deux CNC12 sont installés sur ce PC. Lequel pilote votre machine ?"), QMessageBox::NoButton);
     q.setInformativeText(TRF("Le choix se change plus tard dans Configuration > Liaison CNC12 > Dossier de CNC12."));
-    QPushButton *bMill = q.addButton(TRF("Fraisage (Mill)") + QStringLiteral(" — C:\\cncm"), QMessageBox::AcceptRole);
-    QPushButton *bRouter = q.addButton(QStringLiteral("Router — C:\\cncr"), QMessageBox::AcceptRole);
+    QPushButton *bMill = q.addButton(TRF("Fraisage (Mill)") + QStringLiteral("\nC:\\cncm"), QMessageBox::AcceptRole);
+    QPushButton *bRouter = q.addButton(QStringLiteral("Router\nC:\\cncr"), QMessageBox::AcceptRole);
     QPushButton *bHors = q.addButton(TRF("Hors ligne"), QMessageBox::NoRole);
     QPushButton *bQuitter = q.addButton(TRF("Quitter"), QMessageBox::RejectRole);
     q.setEscapeButton(bQuitter);
-    q.setStyleSheet("QPushButton{min-width:170px;min-height:44px;font-size:12pt;}");
+    q.setStyleSheet("QPushButton{min-width:200px;min-height:60px;font-size:12pt;padding:4px 10px;}");
     q.exec();
     if (q.clickedButton() == bHors) { *horsLigne = true; return false; }
     if (q.clickedButton() != bMill && q.clickedButton() != bRouter) return false;
