@@ -969,3 +969,5 @@ void ExecutionPage::entrerEdition()
         emit editionTerminee(enregistre);
     });
 }
+
+QWidget *ExecutionPage::vue3d() const { return m_sim; }

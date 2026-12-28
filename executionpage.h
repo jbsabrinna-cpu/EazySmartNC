@@ -40,6 +40,7 @@ class ExecutionPage : public QWidget, public HoteDisposition
 {
     Q_OBJECT
 public:
+    QWidget *vue3d() const;   // vue 3D en direct (cadre « Aborder la position » dans son coin)
     explicit ExecutionPage(QWidget *parent = nullptr);
 
     // Chargement : depuis la page Programme (blocs connus) ou un .nc du gestionnaire

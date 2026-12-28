@@ -142,7 +142,12 @@ private:
     int m_repriseEtat = 0;
     QString m_repriseTexte, m_repriseSource, m_repriseResume;
     int m_repriseLigne = 0;
-    QPushButton *m_btnReprise = nullptr, *m_btnRepriseAnnuler = nullptr, *m_btnStopInterne = nullptr;
+    // 28/12/2026 : choix de la pause / reprise dans une barre de softkeys (comme la TNC)
+    QWidget *m_skReprise = nullptr;
+    QToolButton *m_skStopInterne = nullptr, *m_skDegagement = nullptr, *m_skAborder = nullptr, *m_skAbandon = nullptr;
+    int m_skIdxReprise = -1;
+    bool m_skRepriseVoulue = false;
+    qint64 m_aborderArretDepuis = 0;           // cadre Aborder : programme « pas en cours » depuis (ms)
     // Cadre « Aborder la position » : les axes à aborder disparaissent un par un
     struct AxeAborder { QString nom; double cible; int type; QLabel *lbl; qint64 valide = 0; };   // type 0 = machine X, 1 = machine Y, 2 = pièce Z, 3 = Z haut machine
     QString texteAxeAborder(const AxeAborder &ax, const double mach[3], const double piece[3], bool courant) const;

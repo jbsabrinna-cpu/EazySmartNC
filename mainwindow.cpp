@@ -3182,40 +3182,51 @@ void MainWindow::alerte(const QString &texte)
 // ─────────────────────────────────────────────────────────────
 void MainWindow::majReprise()
 {
-    if (!m_btnReprise) {
-        m_btnReprise = new QPushButton(this);
-        m_btnReprise->setFocusPolicy(Qt::NoFocus);
-        m_btnReprise->setCursor(Qt::PointingHandCursor);
-        m_btnReprise->setStyleSheet("QPushButton{background:#E67E00;color:#FFFFFF;font-size:15pt;font-weight:bold;"
-                                    "border:3px solid #FFFFFF;border-radius:10px;padding:12px 18px;}"
-                                    "QPushButton:pressed{background:#B86400;}");
-        connect(m_btnReprise, &QPushButton::clicked, this, [this]{
-            if (m_repriseEtat == 2) aborderPosition(); else degagementManuel();
-        });
-        // Pendant la pause, trois choix : Départ cycle (on repart), STOP INTERNE
-        // (programme arrêté pour de bon) ou DÉGAGEMENT MANUEL (arrêté, puis reprise au point)
-        m_btnStopInterne = new QPushButton(QString::fromUtf8("■  STOP INTERNE"), this);
-        m_btnStopInterne->setFocusPolicy(Qt::NoFocus);
-        m_btnStopInterne->setCursor(Qt::PointingHandCursor);
-        m_btnStopInterne->setStyleSheet("QPushButton{background:#C62828;color:#FFFFFF;font-size:15pt;font-weight:bold;"
-                                        "border:3px solid #FFFFFF;border-radius:10px;padding:12px 18px;}"
-                                        "QPushButton:pressed{background:#8E1C1C;}");
-        connect(m_btnStopInterne, &QPushButton::clicked, this, [this]{
+    // 28/12/2026 (Jb) : plus de boutons par-dessus le VCP : comme sur la TNC,
+    // les choix apparaissent dans la barre de softkeys du bas (page Exécution)
+    if (!m_skReprise) {
+        m_skReprise = new QWidget(this);
+        auto *lay = new QHBoxLayout(m_skReprise);
+        lay->setContentsMargins(2, 2, 2, 2);
+        lay->setSpacing(3);
+        auto sk = [this, lay](const QString &t, const QString &fond) {
+            auto *b = new QToolButton(m_skReprise);
+            b->setText(t);
+            b->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            b->setFocusPolicy(Qt::NoFocus);
+            b->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+            b->setStyleSheet(QString("QToolButton{background:%1;color:#FFFFFF;font-size:11pt;font-weight:bold;"
+                                     "border:1px solid #707070;border-radius:3px;margin:2px;}"
+                                     "QToolButton:pressed{border:3px solid #0000FF;}").arg(fond));
+            lay->addWidget(b, 1);
+            return b;
+        };
+        m_skStopInterne = sk(QString::fromUtf8("■  STOP\nINTERNE"), "#C62828");
+        m_skDegagement  = sk(QString::fromUtf8("⚠  DÉGAGEMENT\nMANUEL"), "#E67E00");
+        m_skAborder     = sk(QString(), "#E67E00");
+        m_skAbandon     = sk(QString::fromUtf8("ABANDONNER\nLA REPRISE"), "#5B6B7A");
+        for (int k = 0; k < 4; ++k) {                       // cases vides, comme la TNC
+            auto *vide = new QWidget(m_skReprise);
+            vide->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
+            lay->addWidget(vide, 1);
+        }
+        connect(m_skStopInterne, &QToolButton::clicked, this, [this]{
             if (!bridge || !bridge->isLoaded() || !bridge->programmeEnCours() || commandeEnCours()) return;
             qDebug() << "[REPRISE] stop interne -> Cycle Cancel";
             m_stopPause = false;
             vcp->cycleStop();
             ajouterMessageCnc(QString::fromUtf8("EazyNC : stop interne — programme arrêté"));
+            majReprise();
         });
-        m_btnRepriseAnnuler = new QPushButton(QString::fromUtf8("Abandonner la reprise"), this);
-        m_btnRepriseAnnuler->setFocusPolicy(Qt::NoFocus);
-        m_btnRepriseAnnuler->setStyleSheet("QPushButton{background:#5B6B7A;color:#FFFFFF;font-size:10pt;"
-                                           "border:1px solid #FFFFFF;border-radius:6px;padding:6px 10px;}");
-        connect(m_btnRepriseAnnuler, &QPushButton::clicked, this, [this]{
+        connect(m_skDegagement, &QToolButton::clicked, this, [this]{ degagementManuel(); });
+        connect(m_skAborder, &QToolButton::clicked, this, [this]{ aborderPosition(); });
+        connect(m_skAbandon, &QToolButton::clicked, this, [this]{
             m_repriseEtat = 0;
             ajouterMessageCnc(QString::fromUtf8("EazyNC : reprise au point d'arrêt abandonnée"));
             majReprise();
         });
+        ui->softkeyStack->addWidget(m_skReprise);
+        m_skIdxReprise = ui->softkeyStack->indexOf(m_skReprise);
     }
     const bool cnc = bridge && bridge->isLoaded();
     // Notre stop fini (programme arrêté, ou reparti par un autre Départ cycle)
@@ -3225,38 +3236,23 @@ void MainWindow::majReprise()
         alerte(QString::fromUtf8("Programme reparti sans passer par EazySmartNC — vérifie que la broche tourne"));
     }
     const bool pause = cnc && m_repriseEtat == 0 && m_stopPause && !commandeEnCours();
-    const bool voir = pause || m_repriseEtat == 2;
-    if (voir) {
-        const QString txt = m_repriseEtat == 2
-            ? QString::fromUtf8("⚑  ABORDER LA POSITION\nligne %1").arg(m_repriseLigne)
-            : QString::fromUtf8("⚠  DÉGAGEMENT MANUEL");
-        if (m_btnReprise->text() != txt) m_btnReprise->setText(txt);
-        m_btnReprise->adjustSize();
-        const int w = qMax(380, m_btnReprise->sizeHint().width());
-        m_btnReprise->setFixedWidth(w);
-        m_btnReprise->move(width() - w - 24, height() - m_btnReprise->height() - 150);
-        if (!m_btnReprise->isVisible()) m_btnReprise->show();
-        m_btnReprise->raise();
-    } else if (m_btnReprise->isVisible()) {
-        m_btnReprise->hide();
-    }
-    if (pause) {
-        m_btnStopInterne->setFixedHeight(m_btnReprise->height());
-        m_btnStopInterne->adjustSize();
-        m_btnStopInterne->move(m_btnReprise->x() - m_btnStopInterne->width() - 12, m_btnReprise->y());
-        if (!m_btnStopInterne->isVisible()) m_btnStopInterne->show();
-        m_btnStopInterne->raise();
-    } else if (m_btnStopInterne->isVisible()) {
-        m_btnStopInterne->hide();
-    }
-    const bool voirAnnuler = m_repriseEtat == 2;
-    if (voirAnnuler) {
-        m_btnRepriseAnnuler->adjustSize();
-        m_btnRepriseAnnuler->move(m_btnReprise->x(), m_btnReprise->y() + m_btnReprise->height() + 6);
-        if (!m_btnRepriseAnnuler->isVisible()) m_btnRepriseAnnuler->show();
-        m_btnRepriseAnnuler->raise();
-    } else if (m_btnRepriseAnnuler->isVisible()) {
-        m_btnRepriseAnnuler->hide();
+    const bool avant = m_skRepriseVoulue;
+    m_skRepriseVoulue = pause || m_repriseEtat == 2;
+    m_skStopInterne->setVisible(pause);
+    m_skDegagement->setVisible(pause);
+    m_skAborder->setVisible(m_repriseEtat == 2);
+    m_skAbandon->setVisible(m_repriseEtat == 2);
+    if (m_repriseEtat == 2)
+        m_skAborder->setText(QString::fromUtf8("⚑  ABORDER LA\nPOSITION  L%1").arg(m_repriseLigne));
+    // La barre « reprise » remplace celle de l'Exécution tant qu'elle sert
+    if (m_skRepriseVoulue) {
+        if (m_currentPage == 2 && ui->softkeyStack->currentIndex() != m_skIdxReprise)
+            ui->softkeyStack->setCurrentIndex(m_skIdxReprise);
+        else if (m_currentPage != 2 && !avant)
+            alerte(QString::fromUtf8("Programme en pause : les choix (Stop interne, Dégagement manuel, Aborder…) "
+                                     "sont dans les softkeys de la page Exécution"));
+    } else if (ui->softkeyStack->currentIndex() == m_skIdxReprise) {
+        ui->softkeyStack->setCurrentIndex(4);                // softkeys normales de l'Exécution
     }
     majCadreAborder();
 }
@@ -3594,6 +3590,7 @@ void MainWindow::aborderPosition()
     }
     m_aborderEtat->setText(QString::fromUtf8("Départ cycle pour aborder la position"));
     m_aborderEtape = 0;
+    m_aborderArretDepuis = 0;
     m_aborderParti = false;
     m_aborderVuAuPoint = false;
     majCadreAborder();
@@ -3666,13 +3663,26 @@ void MainWindow::majCadreAborder()
             m_aborderEtat->setText(QString::fromUtf8("Abordage en cours…"));
         }
     } else if (m_aborderParti && !enCours) {
-        m_aborderEtape = -1;                                // programme fini ou annulé
+        // 28/12/2026 (Jb : le cadre disparaissait dès le Départ cycle) : CNC12 dit
+        // « pas en cours » un court instant au démarrage du programme de reprise.
+        // Fermé seulement si le programme est vraiment fini ou annulé (2 s)
+        const qint64 t = QDateTime::currentMSecsSinceEpoch();
+        if (m_aborderArretDepuis == 0) m_aborderArretDepuis = t;
+        else if (t - m_aborderArretDepuis > 2000) m_aborderEtape = -1;   // programme fini ou annulé
     }
+    if (enCours) m_aborderArretDepuis = 0;
     if (m_aborderEtape < 0) { m_cadreAborder->hide(); return; }
     m_cadreAborder->adjustSize();
     const int w = qMax(360, m_cadreAborder->sizeHint().width());
     m_cadreAborder->setFixedWidth(w);
-    m_cadreAborder->move(width() - w - 24, height() - m_cadreAborder->height() - 150);
+    // 28/12/2026 : dans le coin de la vue 3D de l'Exécution, plus par-dessus le VCP
+    QWidget *vue = m_executionPage ? m_executionPage->vue3d() : nullptr;
+    if (vue && vue->isVisible()) {
+        const QPoint p = vue->mapTo(this, QPoint(vue->width() - w - 12, vue->height() - m_cadreAborder->height() - 12));
+        m_cadreAborder->move(p);
+    } else {
+        m_cadreAborder->move(width() - w - 24, height() - m_cadreAborder->height() - 150);
+    }
     if (!m_cadreAborder->isVisible()) m_cadreAborder->show();
     m_cadreAborder->raise();
 }
@@ -3810,8 +3820,9 @@ void MainWindow::switchPage(int index)
         if (m_programmePage && m_programmePage->unitEditor())
             QTimer::singleShot(0, this, [this]{ m_programmePage->unitEditor()->actualiserSoftkeys(); });
     } else if (index == 2) {
-        // Exécution → skPage_execution (index 4)
-        ui->softkeyStack->setCurrentIndex(4);
+        // Exécution → skPage_execution (index 4), ou la barre de reprise
+        // (Stop interne / Dégagement / Aborder) si un choix est en attente
+        ui->softkeyStack->setCurrentIndex(m_skRepriseVoulue && m_skIdxReprise >= 0 ? m_skIdxReprise : 4);
     } else if (index == m_idxConfig) {
         ui->softkeyStack->setCurrentIndex(m_skIdxConfig);
         if (m_configPage) m_configPage->majInfos();
@@ -4016,6 +4027,9 @@ void MainWindow::refreshDroRapide()
         m_executionPage->updateDro(w[0], w[1], w[2], m[0], m[1], m[2], m_dtg[0], m_dtg[1], m_dtg[2]);
         if (m_aborderEtape >= 0) majCadreAborder();          // DRO « reste » du cadre Aborder, en direct
     }
+    // Barre de reprise affichée : on la retire dès que la pause est finie
+    // (programme reparti ou arrêté par CNC12), sans attendre un autre événement
+    if (m_skRepriseVoulue && m_repriseEtat != 2 && !(m_stopPause && bridge && bridge->programmeEnCours())) majReprise();
     if (m_simManuel && m_currentPage == 0) {
         m_simManuel->setLiveToolPos(QVector3D(float(w[0]), float(w[1]), float(w[2])));
         if ((nTic % 40) == 1 && state.isLoaded()) m_simManuel->setLiveToolNumber(state.getToolNumber());
