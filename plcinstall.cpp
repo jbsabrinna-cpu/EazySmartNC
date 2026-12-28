@@ -265,7 +265,7 @@ void PlcInstall::installer()
     const bool complet = !m_obligatoire && m_cbJog->isChecked();
     CrashHandler::journal(QString("PLC EazySmartNC : assistant, variante %1, dossier %2")
                               .arg(complet ? "complet" : "securite", Cnc12::dossierNatif()));
-    PlcAssistant as(complet, this);
+    PlcAssistant as(complet, m_obligatoire, this);
     if (as.exec() != QDialog::Accepted || !as.reussi()) return;   // rien n'a changé : on reste ici
     m_lance = true;
     m_choix = Installe;
@@ -433,7 +433,7 @@ QLabel *texte(const QString &t, QWidget *parent, bool gros = false)
 }
 } // namespace
 
-PlcAssistant::PlcAssistant(bool complet, QWidget *parent) : QDialog(parent), m_complet(complet)
+PlcAssistant::PlcAssistant(bool complet, bool demarrage, QWidget *parent) : QDialog(parent), m_complet(complet)
 {
     setWindowTitle(TRF("Installation du PLC EazySmartNC"));
     setMinimumSize(720, 480);
@@ -545,7 +545,7 @@ PlcAssistant::PlcAssistant(bool complet, QWidget *parent) : QDialog(parent), m_c
         auto *w = new QWidget; auto *l = new QVBoxLayout(w);
         l->addWidget(texte(TRF("<b>Rallumez la carte Acorn.</b>"), w, true));
         l->addWidget(texte(TRF("Attendez une dizaine de secondes que ses voyants soient fixes, puis appuyez sur "
-                               "Suivant. Ne lancez pas encore CNC12."), w));
+                               "Suivant. Ne lancez pas CNC12 vous-même : c'est EazySmartNC qui le lance."), w));
         l->addStretch(1);
         m_pages->addWidget(w);
     }
@@ -554,8 +554,13 @@ PlcAssistant::PlcAssistant(bool complet, QWidget *parent) : QDialog(parent), m_c
         auto *w = new QWidget; auto *l = new QVBoxLayout(w);
         l->addWidget(texte(complet ? TRF("<b>Le PLC EazySmartNC complet est installé.</b>")
                                    : TRF("<b>Le PLC EazySmartNC sécurité est installé.</b>"), w, true));
-        l->addWidget(texte(TRF("Vous pouvez maintenant lancer CNC12 avec EazySmartNC. Au premier essai, gardez "
-                               "la main sur l'arrêt d'urgence.<br><br>Pour revenir au PLC d'avant : "
+        // 28/12/2026 (Jb) : on lance EazySmartNC, pas CNC12 : c'est EazySmartNC qui lance CNC12
+        l->addWidget(texte((demarrage
+                ? TRF("Appuyez sur Terminer : EazySmartNC continue son démarrage et lance CNC12 (ne lancez pas "
+                      "CNC12 vous-même).")
+                : TRF("Appuyez sur Terminer : EazySmartNC se ferme. Relancez ensuite EazySmartNC : c'est lui qui "
+                      "lance CNC12 (ne lancez pas CNC12 vous-même).")) + "<br><br>" +
+            TRF("Au premier essai, gardez la main sur l'arrêt d'urgence.<br><br>Pour revenir au PLC d'avant : "
                                "REMETTRE_PLC_ORIGINE.bat dans le dossier plc d'EazySmartNC (CNC12 fermé), puis couper la carte 30 s."), w));
         l->addStretch(1);
         m_pages->addWidget(w);

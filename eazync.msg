@@ -12632,3 +12632,19 @@
 [*]
  fr: "ℹ Pour information : la Position repos d'EazySmartNC (park.mac) est en place. L'installation du PLC n'y touche pas."
  en: "ℹ For information: the EazySmartNC Park position (park.mac) is in place. The PLC installation does not touch it."
+
+[*]
+ fr: "Attendez une dizaine de secondes que ses voyants soient fixes, puis appuyez sur Suivant. Ne lancez pas CNC12 vous-même : c'est EazySmartNC qui le lance."
+ en: "Wait about ten seconds for its LEDs to be steady, then press Next. Do not start CNC12 yourself: EazySmartNC starts it."
+
+[*]
+ fr: "Appuyez sur Terminer : EazySmartNC continue son démarrage et lance CNC12 (ne lancez pas CNC12 vous-même)."
+ en: "Press Finish: EazySmartNC carries on starting and starts CNC12 (do not start CNC12 yourself)."
+
+[*]
+ fr: "Appuyez sur Terminer : EazySmartNC se ferme. Relancez ensuite EazySmartNC : c'est lui qui lance CNC12 (ne lancez pas CNC12 vous-même)."
+ en: "Press Finish: EazySmartNC closes. Then start EazySmartNC again: it starts CNC12 (do not start CNC12 yourself)."
+
+[*]
+ fr: "Au premier essai, gardez la main sur l'arrêt d'urgence.<br><br>Pour revenir au PLC d'avant : REMETTRE_PLC_ORIGINE.bat dans le dossier plc d'EazySmartNC (CNC12 fermé), puis couper la carte 30 s."
+ en: "On the first try, keep your hand on the E-stop.<br><br>To go back to the previous PLC: REMETTRE_PLC_ORIGINE.bat in EazySmartNC's plc folder (CNC12 closed), then power the board off for 30 s."

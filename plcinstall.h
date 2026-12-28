@@ -79,7 +79,8 @@ class PlcAssistant : public QDialog
 {
     Q_OBJECT
 public:
-    PlcAssistant(bool complet, QWidget *parent = nullptr);
+    // demarrage = premier lancement (EazySmartNC continue ensuite) ; sinon Configuration (il se ferme)
+    PlcAssistant(bool complet, bool demarrage, QWidget *parent = nullptr);
     bool reussi() const { return m_reussi; }
 private:
     void allerA(int i);
