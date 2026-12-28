@@ -20,6 +20,7 @@
 #include <QGridLayout>
 #include <QFormLayout>
 #include <QStackedWidget>
+#include <QScrollArea>
 #include <QToolButton>
 #include <QListWidget>
 #include <QLabel>
@@ -145,13 +146,26 @@ ConfigPage::ConfigPage(QWidget *parent) : QWidget(parent)
     h->addWidget(menu);
 
     m_pages = new QStackedWidget(this);
-    m_pages->addWidget(construireMachine());
-    m_pages->addWidget(construireLangue());
-    m_pages->addWidget(construireAffichage());
-    m_pages->addWidget(construireCnc12());
-    m_pages->addWidget(construireUnites());
-    m_pages->addWidget(construireDossiers());
-    m_pages->addWidget(construireProgrammes());
+    // 28/12/2026 : pages longues (Liaison, Programmes…) dans une zone qui défile :
+    // leur hauteur ne doit jamais agrandir la fenêtre au-delà de l'écran
+    // (vu chez Jb : fenêtre de 1125 px de haut sur un écran de 1080)
+    auto defile = [](QWidget *page) -> QWidget * {
+        auto *sa = new QScrollArea;
+        sa->setWidget(page);
+        sa->setWidgetResizable(true);
+        sa->setFrameShape(QFrame::NoFrame);
+        sa->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+        sa->viewport()->setAutoFillBackground(false);
+        sa->setStyleSheet("QScrollArea{background:transparent;border:none;}");
+        return sa;
+    };
+    m_pages->addWidget(defile(construireMachine()));
+    m_pages->addWidget(defile(construireLangue()));
+    m_pages->addWidget(defile(construireAffichage()));
+    m_pages->addWidget(defile(construireCnc12()));
+    m_pages->addWidget(defile(construireUnites()));
+    m_pages->addWidget(defile(construireDossiers()));
+    m_pages->addWidget(defile(construireProgrammes()));
     m_pages->addWidget(construireDisposition());
     h->addWidget(m_pages, 1);
 
