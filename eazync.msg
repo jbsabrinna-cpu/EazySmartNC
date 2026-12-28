@@ -12122,8 +12122,8 @@
  en: "M6 tool change (tool touch-off probe, no tool changer)"
 
 [*]
- fr: "Pour les machines avec un palpeur d'outil fixe (réglé dans le Wizard de CNC12) et sans changeur d'outil. Au M6 : arrêt broche et arrosage, la machine va à la position de changement, vous mettez l'outil, Cycle Start, l'outil est palpé et sa longueur est enregistrée dans la table d'outils de CNC12. Les fraises sans coupe au centre (cochées dans le Tableau outils) sont palpées décalées, sur une dent."
- en: "For machines with a fixed tool touch-off probe (set up in the CNC12 Wizard) and no tool changer. On M6: spindle and coolant stop, the machine goes to the tool change position, you put the tool in, Cycle Start, the tool is probed and its length is stored in the CNC12 tool table. Cutters that do not cut at the center (ticked in the Tool table) are probed offset, on a tooth."
+ fr: "Pour les machines avec un palpeur d'outil fixe (entrée et vitesses réglées dans le Wizard de CNC12) et sans changeur d'outil. Au M6 : arrêt broche et arrosage, la machine va à la position de changement, vous mettez l'outil, Cycle Start, l'outil est palpé et sa longueur est enregistrée dans la table d'outils de CNC12. Les fraises sans coupe au centre (cochées dans le Tableau outils) sont palpées décalées, sur une dent."
+ en: "For machines with a fixed tool touch-off probe (input and speeds set up in the CNC12 Wizard) and no tool changer. On M6: spindle and coolant stop, the machine goes to the tool change position, you put the tool in, Cycle Start, the tool is probed and its length is stored in the CNC12 tool table. Cutters that do not cut at the center (ticked in the Tool table) are probed offset, on a tooth."
 
 [*]
  fr: "Z de changement, machine (G53)"
@@ -12158,8 +12158,8 @@
  en: "Restore the original macro"
 
 [*]
- fr: "Z remonte toujours en haut (Z0 machine) avant d'aller en X Y, puis descend au Z de changement (0 = reste en haut). Il remonte en haut avant le palpage. Les messages de la macro sont dans la langue d'EazySmartNC au moment de l'installation."
- en: "Z always goes up to the top (machine Z0) before moving in X Y, then down to the tool change Z (0 = stays at the top). It goes back up before probing. The macro messages are in the EazySmartNC language at installation time."
+ fr: "Z remonte toujours en haut (Z0 machine) avant d'aller en X Y, puis descend au Z de changement (0 = reste en haut). Pour le palpage : Z remonte en haut, X Y vont au palpeur, Z descend au Z de départ (0 = part d'en haut), puis l'outil descend jusqu'au contact. La position du palpeur se règle ici ; l'entrée du palpeur et les vitesses de palpage restent celles du Wizard. Les messages de la macro sont dans la langue d'EazySmartNC au moment de l'installation."
+ en: "Z always goes up to the top (machine Z0) before moving in X Y, then down to the tool change Z (0 = stays at the top). For probing: Z goes up, X Y go to the probe, Z goes down to the start Z (0 = starts from the top), then the tool moves down until contact. The probe position is set here; the probe input and probing speeds stay those of the Wizard. The macro messages are in the EazySmartNC language at installation time."
 
 [*]
  fr: "CNC12 introuvable (%1)."
@@ -12192,3 +12192,31 @@
 [*]
  fr: "Remettre le mfunc6.mac d'avant EazySmartNC ?"
  en: "Restore the mfunc6.mac from before EazySmartNC?"
+
+[*]
+ fr: "Palpeur d'outil"
+ en: "Tool probe"
+
+[*]
+ fr: "X du palpeur, machine (G53)"
+ en: "Probe X, machine (G53)"
+
+[*]
+ fr: "Y du palpeur, machine (G53)"
+ en: "Probe Y, machine (G53)"
+
+[*]
+ fr: "Z de départ du palpage, machine (G53)"
+ en: "Probing start Z, machine (G53)"
+
+[*]
+ fr: "Amenez la broche (avec un outil) juste au-dessus du centre du palpeur, un peu plus haut que l'outil le plus long, puis appuyez"
+ en: "Bring the spindle (with a tool) just above the center of the probe, a bit higher than the longest tool, then press"
+
+[*]
+ fr: "Réglez d'abord la position du palpeur d'outil (X et Y) : macro M6 non écrite."
+ en: "Set the tool probe position (X and Y) first: M6 macro not written."
+
+[*]
+ fr: "Position de changement"
+ en: "Tool change position"

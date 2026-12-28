@@ -1143,7 +1143,7 @@ QWidget *ConfigPage::construireProgrammes()
         auto *st = new QLabel(trf(U("Changement d'outil M6 (palpeur d'outil, sans changeur)")), w); st->setObjectName("sousTitre");
         v->addSpacing(10);
         v->addWidget(st);
-        v->addWidget(note(w, trf(U("Pour les machines avec un palpeur d'outil fixe (réglé dans le Wizard de CNC12) et sans changeur "
+        v->addWidget(note(w, trf(U("Pour les machines avec un palpeur d'outil fixe (entrée et vitesses réglées dans le Wizard de CNC12) et sans changeur "
                                    "d'outil. Au M6 : arrêt broche et arrosage, la machine va à la position de changement, vous "
                                    "mettez l'outil, Cycle Start, l'outil est palpé et sa longueur est enregistrée dans la table "
                                    "d'outils de CNC12. Les fraises sans coupe au centre (cochées dans le Tableau outils) sont "
@@ -1154,7 +1154,7 @@ QWidget *ConfigPage::construireProgrammes()
         auto *spY = spin(cfg.value("m6/Y", 0.0).toDouble());
         auto *spZ = spin(cfg.value("m6/Z", 0.0).toDouble());
         for (QDoubleSpinBox *sp : {spX, spY, spZ}) {
-            sp->setRange(-5000.0, 5000.0); sp->setMaximumWidth(320);
+            sp->setRange(-5000.0, 5000.0); sp->setMaximumWidth(220);
             sp->setSuffix(Unites::pouces() ? " in" : " mm");
             sp->setDecimals(Unites::pouces() ? 4 : 3);
         }
@@ -1169,10 +1169,41 @@ QWidget *ConfigPage::construireProgrammes()
         prendre->setMinimumHeight(52);
         prendre->setToolTip(trf(U("Amenez la machine à l'endroit où vous changez l'outil, puis appuyez : X, Y et Z machine sont mémorisés")));
         fr->addRow(QString(), prendre);
+        // 28/12/2026 : position du palpeur réglée ici (plus de G30 P3 du Wizard),
+        // à droite de la position de changement (deux colonnes : la page tient en hauteur)
+        auto *stC = new QLabel(trf(U("Position de changement")), w);
+        auto *stP = new QLabel(trf(U("Palpeur d'outil")), w);
+        for (QLabel *l : {stC, stP}) { QFont fP = l->font(); fP.setBold(true); l->setFont(fP); }
+        fr->insertRow(0, stC);
+        auto *frP = new QFormLayout;
+        frP->addRow(stP);
+        // pas encore réglé : on part du point de référence 3 de CNC12 (G30 P3, Wizard)
+        const MachineGeo &geo = MachineGeo::i();
+        auto *spTX = spin(cfg.value("m6/TX", geo.palpOk ? geo.palpX : 0.0).toDouble());
+        auto *spTY = spin(cfg.value("m6/TY", geo.palpOk ? geo.palpY : 0.0).toDouble());
+        auto *spTZ = spin(cfg.value("m6/TZ", 0.0).toDouble());
+        for (QDoubleSpinBox *sp : {spTX, spTY, spTZ}) {
+            sp->setRange(-5000.0, 5000.0); sp->setMaximumWidth(220);
+            sp->setSuffix(Unites::pouces() ? " in" : " mm");
+            sp->setDecimals(Unites::pouces() ? 4 : 3);
+        }
+        spTZ->setRange(-5000.0, 0.0);
+        frP->addRow(trf(U("X du palpeur, machine (G53)")), spTX);
+        frP->addRow(trf(U("Y du palpeur, machine (G53)")), spTY);
+        frP->addRow(trf(U("Z de départ du palpage, machine (G53)")), spTZ);
+        auto *prendreP = new QToolButton(w);
+        prendreP->setIcon(iconeCroix()); prendreP->setIconSize(QSize(40, 40));
+        prendreP->setText(trf(U("Prendre X Y Z\nposition actuelle")));
+        prendreP->setToolButtonStyle(Qt::ToolButtonTextBesideIcon);
+        prendreP->setMinimumHeight(52);
+        prendreP->setToolTip(trf(U("Amenez la broche (avec un outil) juste au-dessus du centre du palpeur, un peu plus haut que l'outil le plus long, puis appuyez")));
+        frP->addRow(QString(), prendreP);
         auto *cbDemander = new QCheckBox(trf(U("Demander si le même outil a déjà été palpé (garder sa longueur ou palper à nouveau)")), w);
         cbDemander->setChecked(cfg.value("m6/demander", true).toBool());
-        fr->addRow(QString(), cbDemander);
-        v->addLayout(fr);
+        auto *deuxCol = new QHBoxLayout;
+        deuxCol->addLayout(fr); deuxCol->addSpacing(30); deuxCol->addLayout(frP); deuxCol->addStretch(1);
+        v->addLayout(deuxCol);
+        v->addWidget(cbDemander);
         auto *h = new QHBoxLayout;
         auto *bInstaller = new QPushButton(trf(U("Installer la macro M6")), w);
         auto *bOrigine = new QPushButton(trf(U("Remettre la macro d'origine")), w);
@@ -1182,8 +1213,10 @@ QWidget *ConfigPage::construireProgrammes()
         auto *etat = new QLabel(w); etat->setObjectName("note"); etat->setWordWrap(true);
         v->addWidget(etat);
         v->addWidget(note(w, trf(U("Z remonte toujours en haut (Z0 machine) avant d'aller en X Y, puis descend au Z de changement "
-                                   "(0 = reste en haut). Il remonte en haut avant le palpage. Les messages de la macro sont "
-                                   "dans la langue d'EazySmartNC au moment de l'installation."))));
+                                   "(0 = reste en haut). Pour le palpage : Z remonte en haut, X Y vont au palpeur, Z descend au "
+                                   "Z de départ (0 = part d'en haut), puis l'outil descend jusqu'au contact. La position du palpeur "
+                                   "se règle ici ; l'entrée du palpeur et les vitesses de palpage restent celles du Wizard. "
+                                   "Les messages de la macro sont dans la langue d'EazySmartNC au moment de l'installation."))));
 
         static const char *MARQUE = "; Ecrit par EazySmartNC (Configuration > Programmes)";
         auto fichier = [] { return Cnc12::chemin("mfunc6.mac"); };
@@ -1202,12 +1235,17 @@ QWidget *ConfigPage::construireProgrammes()
             else
                 etat->setText(trf(U("Macro M6 d'EazySmartNC non installée : CNC12 garde son mfunc6.mac.")));
         };
-        auto ecrire = [spX, spY, spZ, cbDemander, etat, fichier, estLaNotre, majEtat](bool installer) {
+        auto ecrire = [spX, spY, spZ, spTX, spTY, spTZ, cbDemander, etat, fichier, estLaNotre, majEtat](bool installer) {
             QSettings c("EazyNC", "EazyNC");
             c.setValue("m6/X", spX->value()); c.setValue("m6/Y", spY->value()); c.setValue("m6/Z", spZ->value());
             c.setValue("m6/demander", cbDemander->isChecked());
+            c.setValue("m6/TX", spTX->value()); c.setValue("m6/TY", spTY->value()); c.setValue("m6/TZ", spTZ->value());
             if (!installer && !estLaNotre()) { majEtat(); return; }      // pas installée : on garde juste les réglages
             const QString dir = Cnc12::dossier();
+            if (qAbs(spTX->value()) < 1e-9 && qAbs(spTY->value()) < 1e-9) {
+                etat->setText(trf(U("Réglez d'abord la position du palpeur d'outil (X et Y) : macro M6 non écrite.")));
+                return;
+            }
             if (!QDir(dir).exists() || !QFile::exists(Cnc12::chemin("system/tt_check_configuration.cnc"))) {
                 etat->setText(trf(U("CNC12 introuvable (%1) : macro M6 non écrite.")).arg(Cnc12::dossierNatif()));
                 return;
@@ -1226,6 +1264,8 @@ QWidget *ConfigPage::construireProgrammes()
             t += QByteArray(MARQUE) + "\r\n";
             t += "; Position de changement / tool change position (G53) : X " + n(spX->value()) + "  Y " + n(spY->value())
                + "  Z " + n(spZ->value()) + "\r\n";
+            t += "; Palpeur d'outil / tool probe (G53) : X " + n(spTX->value()) + "  Y " + n(spTY->value())
+               + "  Z depart / start " + n(spTZ->value()) + "\r\n";
             t += "; Ancien fichier / previous file : mfunc6_avant_eazync.mac\r\n";
             t += "; #29100+T = decalage du palpage de l'outil T (mm), rempli par EazySmartNC / probe offset of tool T\r\n";
             t += "IF #50001                        ; pas de lecture anticipee / no look-ahead\r\n";
@@ -1243,19 +1283,20 @@ QWidget *ConfigPage::construireProgrammes()
             t += "M5\r\nM9\r\n";
             t += "G65 \"" + dirCnc + "\\system\\tt_check_configuration.cnc\"\r\n";
             t += "G90\r\n";
-            t += "G53 Z0\r\n";
-            t += "G53 X" + n(spX->value()) + " Y" + n(spY->value()) + "\r\n";
-            if (spZ->value() < 0.0) t += "G53 Z" + n(spZ->value()) + "\r\n";
+            t += "G0 G53 Z0\r\n";
+            t += "G0 G53 X" + n(spX->value()) + " Y" + n(spY->value()) + "\r\n";
+            if (spZ->value() < 0.0) t += "G0 G53 Z" + n(spZ->value()) + "\r\n";
             t += en ? "M200 \"Put the tool in, then Cycle Start to continue...\"\r\n"
                     : "M200 \"Mettre l'outil en place, puis Cycle Start pour continuer...\"\r\n";
             t += en ? "IF #149002 > 0 THEN M200 \"Offset probing (no center cutting):\\nturn the cutter by hand to put a tooth / insert\\non the X- side (toward the probe).\\nCycle Start to continue...\"\r\n"
                     : "IF #149002 > 0 THEN M200 \"Palpage decale (pas de coupe au centre) :\\ntourner la fraise a la main pour mettre\\nune dent / plaquette cote X- (vers le palpeur).\\nCycle Start pour continuer...\"\r\n";
-            t += "G53 Z0\r\n";
+            t += "G0 G53 Z0\r\n";
             t += "N550\r\n";
-            t += "IF #9432 == 0 THEN G30 P003 G91 X0 Y0 Z0\r\n";
-            t += "IF [#9432 == 0] && [#149002 > 0] THEN G91 G0 X[#149002]\r\n";
-            t += en ? "IF #9432 == 1 THEN M201 \"Moving to the tool probe\\nCycle Start to continue.\"\r\n"
-                    : "IF #9432 == 1 THEN M201 \"Deplacement vers le palpeur\\nCycle Start pour continuer.\"\r\n";
+            t += "G90\r\n";
+            t += "G0 G53 X" + n(spTX->value()) + " Y" + n(spTY->value()) + "\r\n";
+            t += "IF #149002 > 0 THEN G91 G0 X[#149002]\r\n";
+            t += "G90\r\n";
+            if (spTZ->value() < 0.0) t += "G0 G53 Z" + n(spTZ->value()) + "\r\n";
             t += "M115 /Z P[#33001] F[#33002]\r\n";
             t += "M116 /Z P-[#33001] F[#33003]\r\n";
             t += "M115 /Z P[#33001] F[#33003]\r\n";
@@ -1263,7 +1304,7 @@ QWidget *ConfigPage::construireProgrammes()
             t += "G43 H[#12000]\r\n";
             t += "#149001 = #4120\r\n";
             t += "G90\r\n";
-            t += "G53 Z0\r\n";
+            t += "G0 G53 Z0\r\n";
             t += "GOTO 1000\r\n";
             t += "N900\r\n";
             t += "G43 H[#12000]\r\n";
@@ -1295,6 +1336,18 @@ QWidget *ConfigPage::construireProgrammes()
         connect(spY, &QDoubleSpinBox::editingFinished, this, [ecrire] { ecrire(false); });
         connect(spZ, &QDoubleSpinBox::editingFinished, this, [ecrire] { ecrire(false); });
         connect(cbDemander, &QCheckBox::toggled, this, [ecrire] { ecrire(false); });
+        for (QDoubleSpinBox *sp : {spTX, spTY, spTZ})
+            connect(sp, &QDoubleSpinBox::editingFinished, this, [ecrire] { ecrire(false); });
+        connect(prendreP, &QToolButton::clicked, this, [this, spTX, spTY, spTZ, ecrire] {
+            double x = 0, y = 0, z = 0;
+            if (!positionMachine || !positionMachine(x, y, z)) {
+                QMessageBox::information(this, trf(U("Changement d'outil M6")),
+                    trf(U("Position machine inconnue : CNC12 doit être connecté et les prises d'origine machine (POM) faites.")));
+                return;
+            }
+            spTX->setValue(x); spTY->setValue(y); spTZ->setValue(qMin(z, 0.0));
+            ecrire(false);
+        });
         connect(prendre, &QToolButton::clicked, this, [this, spX, spY, spZ, ecrire] {
             double x = 0, y = 0, z = 0;
             if (!positionMachine || !positionMachine(x, y, z)) {
