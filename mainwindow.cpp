@@ -1252,9 +1252,12 @@ void MainWindow::construirePageManuel()
 
     // ── Haut gauche : gros DRO, un cadre par axe ────────────
     {
-        auto *g54 = new QLabel("G54", p); g54->setStyleSheet(styleVert);
+        auto *g54 = new QLabel("G54", p);
+        // 28/12/2026 : plus gros (icône 3D ROT 30 px), on voyait mal
+        g54->setStyleSheet("QLabel{color:#3a8f34;font-weight:bold;font-size:11pt;background:transparent;border:none;}");
         m_lblOrigineActive = g54;
         g54->setTextFormat(Qt::RichText);
+        g54->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
         g54->setToolTip(QString::fromUtf8("Origine pièce active (Gestion pt origine).\n"
                                           "Icône : origine droite / origine tournée (ROT) / tournée, jog et manivelle suivent la pièce (3D ROT)"));
         auto *tp = new QLabel(Unites::texteCnc(QString::fromUtf8("Position pièce (mm) · clic sur l'axe pour l'origine")), p); tp->setStyleSheet(styleTitre);
@@ -5078,7 +5081,7 @@ void MainWindow::majOrigineActive()
                        : QString());
     }
     if (mpg) t += TRF(" · manivelle tournée").toHtmlEscaped();
-    t = QStringLiteral("<img src=':/icons/rot/%1.png' width='20' height='20' align='middle'>&nbsp;").arg(icone) + t;
+    t = QStringLiteral("<img src=':/icons/rot/%1.png' width='26' height='26' align='middle'>&nbsp;").arg(icone) + t;
     if (m_lblOrigineActive->text() != t) m_lblOrigineActive->setText(t);
 }
 

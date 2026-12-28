@@ -1129,6 +1129,177 @@ QWidget *ConfigPage::construireProgrammes()
                                "Pour que la touche PARK de CNC12 fasse la même chose : dans CNC12, paramètres machine, "
                                "mettez le paramètre 413 sur 1 (macro park.mac).")));
     }
+
+    // ── Changement d'outil M6 (palpeur d'outil fixe, sans changeur) ──
+    //  28/12/2026 : la macro mfunc6.mac de Jb (v4), écrite dans le dossier de
+    //  CNC12 avec la position de changement réglée ici. Rien n'est écrit tant
+    //  qu'on n'a pas appuyé sur « Installer la macro M6 ». La 1re fois, le
+    //  mfunc6.mac en place est gardé dans mfunc6_avant_eazync.mac.
+    {
+        auto *st = new QLabel(trf(U("Changement d'outil M6 (palpeur d'outil, sans changeur)")), w); st->setObjectName("sousTitre");
+        v->addSpacing(10);
+        v->addWidget(st);
+        v->addWidget(note(w, trf(U("Pour les machines avec un palpeur d'outil fixe (réglé dans le Wizard de CNC12) et sans changeur "
+                                   "d'outil. Au M6 : arrêt broche et arrosage, la machine va à la position de changement, vous "
+                                   "mettez l'outil, Cycle Start, l'outil est palpé et sa longueur est enregistrée dans la table "
+                                   "d'outils de CNC12. Les fraises sans coupe au centre (cochées dans le Tableau outils) sont "
+                                   "palpées décalées, sur une dent."))));
+        auto *fr = new QFormLayout;
+        QSettings cfg("EazyNC", "EazyNC");
+        auto *spX = spin(cfg.value("m6/X", 0.0).toDouble());
+        auto *spY = spin(cfg.value("m6/Y", 0.0).toDouble());
+        auto *spZ = spin(cfg.value("m6/Z", 0.0).toDouble());
+        for (QDoubleSpinBox *sp : {spX, spY, spZ}) {
+            sp->setRange(-5000.0, 5000.0); sp->setMaximumWidth(320);
+            sp->setSuffix(Unites::pouces() ? " in" : " mm");
+            sp->setDecimals(Unites::pouces() ? 4 : 3);
+        }
+        spZ->setRange(-5000.0, 0.0);
+        fr->addRow(trf(U("X machine (G53)")), spX);
+        fr->addRow(trf(U("Y machine (G53)")), spY);
+        fr->addRow(trf(U("Z de changement, machine (G53)")), spZ);
+        auto *prendre = new QPushButton(trf(U("Prendre X Y Z : position actuelle")), w);
+        prendre->setMinimumHeight(44);
+        prendre->setToolTip(trf(U("Amenez la machine à l'endroit où vous changez l'outil, puis appuyez : X, Y et Z machine sont mémorisés")));
+        fr->addRow(QString(), prendre);
+        auto *cbDemander = new QCheckBox(trf(U("Demander si le même outil a déjà été palpé (garder sa longueur ou palper à nouveau)")), w);
+        cbDemander->setChecked(cfg.value("m6/demander", true).toBool());
+        fr->addRow(QString(), cbDemander);
+        v->addLayout(fr);
+        auto *h = new QHBoxLayout;
+        auto *bInstaller = new QPushButton(trf(U("Installer la macro M6")), w);
+        auto *bOrigine = new QPushButton(trf(U("Remettre la macro d'origine")), w);
+        for (QPushButton *b : {bInstaller, bOrigine}) { b->setMinimumHeight(44); b->setMinimumWidth(240); }
+        h->addWidget(bInstaller); h->addWidget(bOrigine); h->addStretch(1);
+        v->addLayout(h);
+        auto *etat = new QLabel(w); etat->setObjectName("note"); etat->setWordWrap(true);
+        v->addWidget(etat);
+        v->addWidget(note(w, trf(U("Z remonte toujours en haut (Z0 machine) avant d'aller en X Y, puis descend au Z de changement "
+                                   "(0 = reste en haut). Il remonte en haut avant le palpage. Les messages de la macro sont "
+                                   "dans la langue d'EazySmartNC au moment de l'installation."))));
+
+        static const char *MARQUE = "; Ecrit par EazySmartNC (Configuration > Programmes)";
+        auto fichier = [] { return Cnc12::chemin("mfunc6.mac"); };
+        auto estLaNotre = [fichier] {
+            QFile f(fichier());
+            return f.open(QIODevice::ReadOnly) && f.read(600).contains(MARQUE);
+        };
+        auto majEtat = [etat, bOrigine, estLaNotre] {
+            const QString dir = Cnc12::dossier();
+            const bool sauvee = QFile::exists(dir + "/mfunc6_avant_eazync.mac") || QFile::exists(dir + "/mfunc6_avant_eazync.aucun");
+            bOrigine->setEnabled(estLaNotre() && sauvee);
+            if (!QDir(dir).exists())
+                etat->setText(trf(U("CNC12 introuvable (%1).")).arg(Cnc12::dossierNatif()));
+            else if (estLaNotre())
+                etat->setText(trf(U("Macro M6 d'EazySmartNC installée dans %1.")).arg(QDir::toNativeSeparators(dir + "/mfunc6.mac")));
+            else
+                etat->setText(trf(U("Macro M6 d'EazySmartNC non installée : CNC12 garde son mfunc6.mac.")));
+        };
+        auto ecrire = [spX, spY, spZ, cbDemander, etat, fichier, estLaNotre, majEtat](bool installer) {
+            QSettings c("EazyNC", "EazyNC");
+            c.setValue("m6/X", spX->value()); c.setValue("m6/Y", spY->value()); c.setValue("m6/Z", spZ->value());
+            c.setValue("m6/demander", cbDemander->isChecked());
+            if (!installer && !estLaNotre()) { majEtat(); return; }      // pas installée : on garde juste les réglages
+            const QString dir = Cnc12::dossier();
+            if (!QDir(dir).exists() || !QFile::exists(Cnc12::chemin("system/tt_check_configuration.cnc"))) {
+                etat->setText(trf(U("CNC12 introuvable (%1) : macro M6 non écrite.")).arg(Cnc12::dossierNatif()));
+                return;
+            }
+            // 1re fois : on garde ce qui était là (Centroid, ou la macro de l'utilisateur)
+            if (!estLaNotre() && !QFile::exists(dir + "/mfunc6_avant_eazync.mac") && !QFile::exists(dir + "/mfunc6_avant_eazync.aucun")) {
+                if (QFile::exists(fichier())) QFile::copy(fichier(), dir + "/mfunc6_avant_eazync.mac");
+                else { QFile a(dir + "/mfunc6_avant_eazync.aucun"); if (a.open(QIODevice::WriteOnly)) a.write("pas de mfunc6.mac avant EazySmartNC\r\n"); }
+            }
+            const bool en = !Translator::instance().estFrancais();
+            const int dec = 4;
+            auto n = [dec](double x) { return QString::number(x, 'f', dec).toLatin1(); };
+            const QByteArray dirCnc = QDir::toNativeSeparators(dir).toLatin1();
+            QByteArray t;
+            t += "; mfunc6.mac - changement d'outil manuel + palpeur d'outil fixe / manual tool change + fixed tool probe\r\n";
+            t += QByteArray(MARQUE) + "\r\n";
+            t += "; Position de changement / tool change position (G53) : X " + n(spX->value()) + "  Y " + n(spY->value())
+               + "  Z " + n(spZ->value()) + "\r\n";
+            t += "; Ancien fichier / previous file : mfunc6_avant_eazync.mac\r\n";
+            t += "; #29100+T = decalage du palpage de l'outil T (mm), rempli par EazySmartNC / probe offset of tool T\r\n";
+            t += "IF #50001                        ; pas de lecture anticipee / no look-ahead\r\n";
+            t += "IF #4201 || #4202 THEN GOTO 1000 ; rien en graphique ou recherche / nothing in graphics or search\r\n";
+            t += "#149002 = 0\r\n";
+            t += "IF [#4120 > 0] && [#4120 <= 200] THEN #149002 = #[29100 + #4120]\r\n";
+            if (cbDemander->isChecked()) {
+                t += "IF #4120 != #149001 THEN GOTO 400\r\n";
+                t += "#32100 = 0\r\n";
+                t += en ? "M224 #32100 \"This tool was already measured.\\n\\n1 = keep its length (no probing)\\n0 or Cycle Start = probe again\\n\\nChoice:\"\r\n"
+                        : "M224 #32100 \"Cet outil a deja ete palpe.\\n\\n1 = garder sa hauteur (pas de palpage)\\n0 ou Cycle Start = palper a nouveau\\n\\nChoix :\"\r\n";
+                t += "IF #32100 == 1 THEN GOTO 900\r\n";
+                t += "N400\r\n";
+            }
+            t += "M5\r\nM9\r\n";
+            t += "G65 \"" + dirCnc + "\\system\\tt_check_configuration.cnc\"\r\n";
+            t += "G90\r\n";
+            t += "G53 Z0\r\n";
+            t += "G53 X" + n(spX->value()) + " Y" + n(spY->value()) + "\r\n";
+            if (spZ->value() < 0.0) t += "G53 Z" + n(spZ->value()) + "\r\n";
+            t += en ? "M200 \"Put the tool in, then Cycle Start to continue...\"\r\n"
+                    : "M200 \"Mettre l'outil en place, puis Cycle Start pour continuer...\"\r\n";
+            t += en ? "IF #149002 > 0 THEN M200 \"Offset probing (no center cutting):\\nturn the cutter by hand to put a tooth / insert\\non the X- side (toward the probe).\\nCycle Start to continue...\"\r\n"
+                    : "IF #149002 > 0 THEN M200 \"Palpage decale (pas de coupe au centre) :\\ntourner la fraise a la main pour mettre\\nune dent / plaquette cote X- (vers le palpeur).\\nCycle Start pour continuer...\"\r\n";
+            t += "G53 Z0\r\n";
+            t += "N550\r\n";
+            t += "IF #9432 == 0 THEN G30 P003 G91 X0 Y0 Z0\r\n";
+            t += "IF [#9432 == 0] && [#149002 > 0] THEN G91 G0 X[#149002]\r\n";
+            t += en ? "IF #9432 == 1 THEN M201 \"Moving to the tool probe\\nCycle Start to continue.\"\r\n"
+                    : "IF #9432 == 1 THEN M201 \"Deplacement vers le palpeur\\nCycle Start pour continuer.\"\r\n";
+            t += "M115 /Z P[#33001] F[#33002]\r\n";
+            t += "M116 /Z P-[#33001] F[#33003]\r\n";
+            t += "M115 /Z P[#33001] F[#33003]\r\n";
+            t += "G10 H[#12000] R[#5023]\r\n";
+            t += "G43 H[#12000]\r\n";
+            t += "#149001 = #4120\r\n";
+            t += "G90\r\n";
+            t += "G53 Z0\r\n";
+            t += "GOTO 1000\r\n";
+            t += "N900\r\n";
+            t += "G43 H[#12000]\r\n";
+            t += "N1000\r\n";
+            QFile f(fichier());
+            if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+                etat->setText(trf(U("Impossible d'écrire %1.")).arg(QDir::toNativeSeparators(fichier())));
+                return;
+            }
+            f.write(t); f.close();
+            majEtat();
+        };
+        connect(bInstaller, &QPushButton::clicked, this, [this, ecrire] {
+            const auto r = QMessageBox::question(this, trf(U("Changement d'outil M6")),
+                trf(U("Écrire la macro M6 d'EazySmartNC dans %1 ?\n\nLe mfunc6.mac en place est gardé dans "
+                      "mfunc6_avant_eazync.mac (la première fois). Vérifiez que le palpeur d'outil est réglé dans le "
+                      "Wizard de CNC12, et faites le premier essai avec la main sur l'arrêt d'urgence.")).arg(Cnc12::dossierNatif()));
+            if (r == QMessageBox::Yes) ecrire(true);
+        });
+        connect(bOrigine, &QPushButton::clicked, this, [this, fichier, majEtat] {
+            const QString dir = Cnc12::dossier();
+            if (QMessageBox::question(this, trf(U("Changement d'outil M6")),
+                    trf(U("Remettre le mfunc6.mac d'avant EazySmartNC ?"))) != QMessageBox::Yes) return;
+            QFile::remove(fichier());
+            if (QFile::exists(dir + "/mfunc6_avant_eazync.mac")) QFile::copy(dir + "/mfunc6_avant_eazync.mac", fichier());
+            majEtat();
+        });
+        connect(spX, &QDoubleSpinBox::editingFinished, this, [ecrire] { ecrire(false); });
+        connect(spY, &QDoubleSpinBox::editingFinished, this, [ecrire] { ecrire(false); });
+        connect(spZ, &QDoubleSpinBox::editingFinished, this, [ecrire] { ecrire(false); });
+        connect(cbDemander, &QCheckBox::toggled, this, [ecrire] { ecrire(false); });
+        connect(prendre, &QPushButton::clicked, this, [this, spX, spY, spZ, ecrire] {
+            double x = 0, y = 0, z = 0;
+            if (!positionMachine || !positionMachine(x, y, z)) {
+                QMessageBox::information(this, trf(U("Changement d'outil M6")),
+                    trf(U("Position machine inconnue : CNC12 doit être connecté et les prises d'origine machine (POM) faites.")));
+                return;
+            }
+            spX->setValue(x); spY->setValue(y); spZ->setValue(qMin(z, 0.0));
+            ecrire(false);
+        });
+        majEtat();
+    }
     v->addStretch(1);
     return panneau;
 }

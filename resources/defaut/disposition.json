@@ -252,14 +252,14 @@
                 "y": 17
             },
             {
-                "h": 2,
+                "h": 3,
                 "id": "origine_active",
                 "w": 18,
                 "x": 1,
                 "y": 0
             },
             {
-                "h": 2,
+                "h": 3,
                 "id": "titre_manuel",
                 "options": "align=d",
                 "w": 18,
@@ -271,21 +271,21 @@
                 "id": "dro_origine_x",
                 "w": 38,
                 "x": 0,
-                "y": 2
+                "y": 3
             },
             {
                 "h": 8,
                 "id": "dro_origine_y",
                 "w": 38,
                 "x": 0,
-                "y": 10
+                "y": 11
             },
             {
                 "h": 8,
                 "id": "dro_origine_z",
                 "w": 38,
                 "x": 0,
-                "y": 18
+                "y": 19
             },
             {
                 "h": 7,
