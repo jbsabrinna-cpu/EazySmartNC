@@ -13,7 +13,13 @@
 <meta property="og:title" content="EazySmartNC — FAO conversationnelle pour Centroid CNC12">
 <meta property="og:description" content="Programmer une fraiseuse CNC par cycles, sans écrire de G-code. Gratuit et open source.">
 <meta property="og:url" content="https://jbsabrinna-cpu.github.io/EazySmartNC/">
-<meta property="og:image" content="https://jbsabrinna-cpu.github.io/EazySmartNC/images/simulation-telecaster.png">
+<meta property="og:image" content="https://jbsabrinna-cpu.github.io/EazySmartNC/images/logo/eazysmartnc-partage.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<link rel="icon" href="favicon.ico" sizes="48x48">
+<link rel="icon" href="images/logo/eazysmartnc-icone.svg" type="image/svg+xml">
+<link rel="icon" href="images/logo/icone-192.png" type="image/png" sizes="192x192">
+<link rel="apple-touch-icon" href="images/logo/icone-180.png">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
 {
@@ -27,6 +33,7 @@
   "url": "https://jbsabrinna-cpu.github.io/EazySmartNC/",
   "codeRepository": "https://github.com/jbsabrinna-cpu/EazySmartNC",
   "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+  "image": "https://jbsabrinna-cpu.github.io/EazySmartNC/images/logo/eazysmartnc-logo.png",
   "author": { "@type": "Person", "name": "JB" }
 }
 </script>
@@ -39,7 +46,9 @@
   .wrap { max-width:1080px; margin:0 auto; padding:0 20px; }
   header.top { border-bottom:1px solid var(--line); background:#000; position:sticky; top:0; z-index:5; }
   header.top .wrap { display:flex; align-items:center; justify-content:space-between; height:56px; }
-  .logo { font-weight:800; letter-spacing:.5px; color:var(--text); text-decoration:none; }
+  .logo { display:flex; align-items:center; gap:10px; text-decoration:none; }
+  .logo img { display:block; }
+  .hero-logo { display:block; width:min(480px,90%); height:auto; margin:8px 0 18px; }
   .logo span { color:var(--green); }
   nav a { color:var(--muted); text-decoration:none; margin-left:18px; font-size:14px; }
   nav a:hover { color:var(--yellow); }
@@ -104,7 +113,7 @@
 
 <header class="top">
   <div class="wrap">
-    <a class="logo" href="#">Eazy<span>SmartNC</span></a>
+    <a class="logo" href="#"><img src="images/logo/icone-48.png" alt="" width="40" height="40"><img src="images/logo/eazysmartnc-mot-blanc.png" alt="EazySmartNC" width="162" height="36"></a>
     <nav>
       <a href="#apercu">Aperçu</a>
       <a href="#videos">Vidéos</a>
@@ -118,6 +127,7 @@
 
 <main>
 <div class="wrap hero">
+  <img class="hero-logo" src="images/logo/eazysmartnc-logo.png" alt="Logo EazySmartNC" width="480" height="144">
   <h1>Programmer une CNC <em>sans écrire de G&#8209;code</em></h1>
   <p class="lead">EazySmartNC est un logiciel de FAO conversationnelle, gratuit et open source, pour les commandes <strong>Centroid CNC12</strong> (Acorn, AcornSix, Oak). Vous remplissez des blocs (brut, poches, perçages, contours), le logiciel calcule les trajectoires, les simule en 3D et génère un programme <code>.nc</code> prêt à usiner. L'esprit de programmation des commandes Heidenhain, sur n'importe quelle machine qui fraise : fraiseuse ou défonceuse CNC.</p>
   <div class="btns">

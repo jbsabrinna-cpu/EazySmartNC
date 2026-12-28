@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#E9EEF1"/></linearGradient>
+ <linearGradient id="acier" x1="0" y1="0" x2="1" y2="0">
+  <stop offset="0" stop-color="#8A949C"/><stop offset="0.35" stop-color="#E9EDF0"/><stop offset="0.6" stop-color="#C3CAD0"/><stop offset="1" stop-color="#6F7880"/></linearGradient>
+ <linearGradient id="vert" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#5BC21A"/><stop offset="1" stop-color="#8BE33A"/></linearGradient>
+ <clipPath id="flutes"><path d="M232 210 L280 210 L280 344 Q280 352 272 352 L240 352 Q232 352 232 344 Z"/></clipPath>
+</defs>
+<rect x="12" y="12" width="488" height="488" rx="96" fill="url(#bg)" stroke="#5BC21A" stroke-width="22"/>
+<!-- écran -->
+<rect x="76" y="180" width="360" height="236" rx="18" fill="#EAF2E4" stroke="#4A555E" stroke-width="18"/>
+<rect x="234" y="416" width="44" height="34" fill="#4A555E"/>
+<rect x="166" y="444" width="180" height="22" rx="11" fill="#4A555E"/>
+<!-- parcours -->
+<g fill="none" stroke="url(#vert)" stroke-width="13" stroke-linecap="round" stroke-linejoin="round">
+ <path d="M256 352 L122 352 Q112 352 112 342 L112 226 Q112 216 122 216 L390 216 Q400 216 400 226 L400 382 Q400 392 390 392 L118 392"/>
+ <path d="M256 352 L352 352 Q362 352 362 342 L362 262 Q362 252 352 252 L160 252 Q150 252 150 262 L150 306 Q150 316 160 316 L310 316"/>
+</g>
+<!-- fraise -->
+<rect x="204" y="46" width="104" height="66" rx="12" fill="url(#acier)" stroke="#4A535A" stroke-width="6"/>
+<rect x="204" y="98" width="104" height="12" fill="#5BC21A"/>
+<path d="M214 112 L298 112 L285 146 L227 146 Z" fill="url(#acier)" stroke="#4A535A" stroke-width="6" stroke-linejoin="round"/>
+<rect x="234" y="146" width="44" height="66" fill="url(#acier)" stroke="#4A535A" stroke-width="6"/>
+<path d="M232 210 L280 210 L280 344 Q280 352 272 352 L240 352 Q232 352 232 344 Z" fill="#DDE3E7"/>
+<g clip-path="url(#flutes)" fill="#7A848C">
+ <path d="M220 236 Q256 228 292 200 L292 222 Q256 250 220 258 Z"/>
+ <path d="M220 278 Q256 270 292 242 L292 264 Q256 292 220 300 Z"/>
+ <path d="M220 320 Q256 312 292 284 L292 306 Q256 334 220 342 Z"/>
+ <path d="M220 362 Q256 354 292 326 L292 348 Q256 376 220 384 Z"/>
+</g>
+<g clip-path="url(#flutes)" fill="#FFFFFF" opacity="0.55"><rect x="239" y="210" width="9" height="142"/></g>
+<path d="M232 210 L280 210 L280 344 Q280 352 272 352 L240 352 Q232 352 232 344 Z" fill="none" stroke="#4A535A" stroke-width="6" stroke-linejoin="round"/>
+</svg>
