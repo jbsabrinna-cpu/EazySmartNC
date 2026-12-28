@@ -35,6 +35,24 @@ Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://githu
 
 ---
 
+## Nouveautés (28 décembre 2026)
+
+### CNC12 Router
+
+EazySmartNC marche aussi avec **CNC12 Router** (`C:\cncr`, `cncr.exe`). Il trouve tout seul le CNC12 qui tourne, sinon `C:\cncm`, `C:\cncr` ou `C:\cnct`. Si les deux sont installés, choisir le dossier dans Configuration → **Liaison CNC12** → *Dossier de CNC12* (**Parcourir…** ou **Automatique**) ; le choix prend effet au prochain démarrage. Le PLC EazySmartNC reste réservé à l'Acorn fraisage pour l'instant : sur un Router, CNC12 garde son PLC d'origine.
+
+### Changement d'outil M6 avec palpeur d'outil
+
+Configuration → **Programmes** : pour les machines avec un palpeur d'outil fixe et sans changeur d'outil. On règle la position de changement (X, Y, Z) et la position du palpeur (X, Y, Z de départ), en tapant les valeurs ou avec la croix « position actuelle ». **Installer la macro M6** écrit `mfunc6.mac` dans le dossier de CNC12 (l'ancien est gardé) ; **Remettre la macro d'origine** revient en arrière. Messages de la macro en français ou en anglais. L'entrée du palpeur et les vitesses de palpage restent réglées dans le Wizard.
+
+### Et aussi
+
+- **Alerte d'avance** : dans la vue 3D, « ⚠ ALERTE MACHINE » signale chaque ligne dont le F dépasse la vitesse maxi des axes qui bougent (lue dans la config CNC12).
+- **3D ROT** : en haut du DRO du Mode manuel, une icône montre si l'origine est droite, tournée, ou tournée avec jog et manivelle qui suivent la pièce, avec l'angle en orange.
+- **MDI** : les messages CNC12 (historique et dernier message) comme sur le Mode manuel.
+- **Démarrage** : la croix de la fenêtre « CNC12 n'est pas lancé » ferme EazySmartNC (bouton **Quitter**), au lieu de lancer CNC12.
+- **Tenon et poches** : le numéro de position (point de référence) met bien à jour le dessin, le Sommaire et le G-code.
+
 ## Nouveautés (27 décembre 2026)
 
 ### Pages modulables et atelier des VCP

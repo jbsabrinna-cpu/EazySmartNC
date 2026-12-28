@@ -35,6 +35,24 @@ Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/j
 
 ---
 
+## What's new (28 December 2026)
+
+### CNC12 Router
+
+EazySmartNC now also works with **CNC12 Router** (`C:\cncr`, `cncr.exe`). It finds the running CNC12 by itself, otherwise `C:\cncm`, `C:\cncr` or `C:\cnct`. If both are installed, pick the folder in Configuration → **CNC12 link** → *CNC12 folder* (**Browse…** or **Automatic**); the choice takes effect at the next start. The EazySmartNC PLC is still for the Acorn mill only: on a Router, CNC12 keeps its original PLC.
+
+### M6 tool change with a tool touch-off probe
+
+Configuration → **Programs**: for machines with a fixed tool touch-off probe and no tool changer. Set the tool change position (X, Y, Z) and the probe position (X, Y, start Z), by typing or with the "current position" cross. **Install the M6 macro** writes `mfunc6.mac` in the CNC12 folder (the old one is kept); **Restore the original macro** goes back. Macro messages in English or French. The probe input and probing speeds stay set in the Wizard.
+
+### Also
+
+- **Feed alert**: in the 3D view, "⚠ MACHINE ALERT" flags each line whose F is higher than the max rate of the moving axes (read from the CNC12 config).
+- **3D ROT**: at the top of the Manual mode DRO, an icon shows whether the origin is straight, rotated, or rotated with jog and handwheel following the part, with the angle in orange.
+- **MDI**: CNC12 messages (history and last message) as in Manual mode.
+- **Startup**: the close cross of the "CNC12 is not running" window now quits EazySmartNC (**Quit** button) instead of starting CNC12.
+- **Tenon and pockets**: the position number (reference point) now updates the drawing, the Summary and the G-code.
+
 ## What's new (27 December 2026)
 
 ### Configurable pages and a VCP workshop

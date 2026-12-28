@@ -12228,3 +12228,63 @@
 [*]
  fr: "… et %1 autre(s) ligne(s) trop rapide(s)"
  en: "… and %1 other line(s) too fast"
+
+[*]
+ fr: "   (automatique)"
+ en: "   (automatic)"
+
+[*]
+ fr: "%1 : le PLC EazySmartNC (fait pour Acorn fraisage) n'est pas proposé."
+ en: "%1: the EazySmartNC PLC (made for the Acorn mill) is not offered."
+
+[*]
+ fr: "%1 trouvé."
+ en: "%1 found."
+
+[*]
+ fr: "Aucun CNC12 dans ce dossier."
+ en: "No CNC12 in this folder."
+
+[*]
+ fr: "Aucun programme CNC12 (cncm.exe, cncr.exe ou cnct.exe) dans ce dossier.\n\nLe garder quand même ?"
+ en: "No CNC12 program (cncm.exe, cncr.exe or cnct.exe) in this folder.\n\nKeep it anyway?"
+
+[*]
+ fr: "Automatique : le CNC12 qui tourne, sinon C:\\cncm (fraisage), C:\\cncr (Router) ou C:\\cnct (tour)."
+ en: "Automatic: the running CNC12, otherwise C:\\cncm (mill), C:\\cncr (Router) or C:\\cnct (lathe)."
+
+[*]
+ fr: "Automatique"
+ en: "Automatic"
+
+[*]
+ fr: "CNC12 (Acorn fraisage) introuvable dans %1."
+ en: "CNC12 (Acorn mill) not found in %1."
+
+[*]
+ fr: "CNC12 (Acorn fraisage) n'est pas trouvé dans %1 : installation impossible ici."
+ en: "CNC12 (Acorn mill) is not found in %1: cannot install here."
+
+[*]
+ fr: "Dossier de CNC12"
+ en: "CNC12 folder"
+
+[*]
+ fr: "Parcourir…"
+ en: "Browse…"
+
+[*]
+ fr: "Prend effet au prochain démarrage d'EazyNC (en cours : %1)."
+ en: "Takes effect at the next EazyNC start (current: %1)."
+
+[*]
+ fr: "Quitter"
+ en: "Quit"
+
+[*]
+ fr: "CNC12 introuvable (%1) : park.mac non écrit."
+ en: "CNC12 not found (%1): park.mac not written."
+
+[*]
+ fr: "inconnue (%1 introuvable)"
+ en: "unknown (%1 not found)"
