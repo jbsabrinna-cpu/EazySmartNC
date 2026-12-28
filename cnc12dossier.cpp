@@ -134,4 +134,22 @@ void definirDossier(const QString &d)
     // démarrage ; le nouveau dossier sert au prochain démarrage d'EazyNC.
 }
 
+// 28/12/2026 : au démarrage seulement (avant la liaison) : le choix de
+// l'utilisateur (fraisage ou Router) est pris tout de suite
+void recalculer()
+{
+    QMutexLocker l(&g_mutex);
+    g_etat.calcule = false;
+}
+
+QStringList dossiersInstalles()
+{
+    QStringList r;
+    for (const char *x : PREFIXES) {
+        const QString c = QStringLiteral("C:/") + QString::fromLatin1(x);
+        if (prefixeDe(c) == QString::fromLatin1(x)) r << c;
+    }
+    return r;
+}
+
 } // namespace Cnc12

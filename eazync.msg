@@ -12680,3 +12680,27 @@
 [*]
  fr: "Z remonte toujours en premier, tout en haut (Z0 machine), puis X et Y ensemble, en rapide. La softkey « Position repos » du Mode manuel fait ce mouvement, sans toucher à CNC12.\nTouche PARK de CNC12 : si vous avez déjà votre park.mac, EazySmartNC n'y touche pas. Pour utiliser celui d'EazySmartNC : bouton « Installer pour la touche PARK de CNC12 », puis dans CNC12, paramètres machine, mettez le paramètre 413 sur 1."
  en: "Z always goes up first, to the top (machine Z0), then X and Y together, in rapid. The Manual mode “Park position” softkey makes this move, without touching CNC12.\nCNC12 PARK key: if you already have your own park.mac, EazySmartNC leaves it alone. To use EazySmartNC's: “Install for the CNC12 PARK key” button, then in CNC12, machine parameters, set parameter 413 to 1."
+
+[*]
+ fr: "Fraisage (Mill)"
+ en: "Mill"
+
+[*]
+ fr: "Deux CNC12 sont installés sur ce PC. Lequel pilote votre machine ?"
+ en: "Two CNC12 are installed on this PC. Which one drives your machine?"
+
+[*]
+ fr: "Le choix se change plus tard dans Configuration > Liaison CNC12 > Dossier de CNC12."
+ en: "The choice can be changed later in Configuration > CNC12 link > CNC12 folder."
+
+[*]
+ fr: "✔ CNC12 : %1 (%2)."
+ en: "✔ CNC12: %1 (%2)."
+
+[*]
+ fr: "CNC12 fraisage"
+ en: "CNC12 Mill"
+
+[*]
+ fr: "Ce report vient de %1, mais EazySmartNC est réglé sur %2 (%3). Donnez le report de %2."
+ en: "This report comes from %1, but EazySmartNC is set to %2 (%3). Give the %2 report."

@@ -55,6 +55,8 @@ public:
     // dans « Sauvegarde machine » à côté d'EazySmartNC, avec une copie des fichiers
     // de CNC12). Sans report : EazySmartNC seulement hors ligne.
     static bool reportFourni();
+    // Fraisage ou Router : demandé seulement si les deux sont installés (false = Hors ligne / Quitter)
+    static bool choisirCnc12(bool *horsLigne);
     static QString dossierSauvegarde();
     // Fenêtre « report d'origine » : true = report donné et sauvegardé,
     // false = Hors ligne (*horsLigne = true) ou Quitter (*horsLigne = false)

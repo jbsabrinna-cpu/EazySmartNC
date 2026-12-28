@@ -300,6 +300,15 @@ bool PlcInstall::sauvegarderReport(const QString &zip, QString *erreur)
         *erreur = TRF("Ce fichier n'est pas un report CNC12 (zip fait par CNC12 : Utility > Create Report).");
         return false;
     }
+    // 28/12/2026 : le report doit venir du même CNC12 (fraisage ou Router)
+    const bool repRouter = t.contains("acorn_router_plc.src");
+    const bool repMill = t.contains("acorn_mill_plc.src");
+    if ((Cnc12::estRouter() && !repRouter && repMill) || (Cnc12::estFraisage() && !repMill && repRouter)) {
+        *erreur = TRF("Ce report vient de %1, mais EazySmartNC est réglé sur %2 (%3). Donnez le report de %2.")
+                      .arg(repRouter ? QStringLiteral("CNC12 Router") : TRF("CNC12 fraisage"),
+                           Cnc12::nomVersion(), Cnc12::dossierNatif());
+        return false;
+    }
     const QString date = QDateTime::currentDateTime().toString("yyyy-MM-dd_HH-mm-ss");
     QDir d(dossierSauvegarde());
     const QString sous = QStringLiteral("avant EazySmartNC ") + date;
@@ -455,6 +464,7 @@ PlcAssistant::PlcAssistant(bool complet, bool demarrage, QWidget *parent) : QDia
                                "n'est changé."), w));
         // État de la machine (ce qu'on a vérifié ensemble sur le report de Jb)
         QStringList etat;
+        etat << TRF("✔ CNC12 : %1 (%2).").arg(Cnc12::nomVersion(), Cnc12::dossierNatif());
         const QString src = fichierSrcMachine();
         const bool origine = plcDOrigine(src);
         etat << (origine ? TRF("✔ PLC d'origine de CNC12 v5.42.10.")
@@ -688,4 +698,31 @@ void PlcAssistant::installerPlc()
     if (!m_reussi) return echec(TRF("Le PLC EazySmartNC n'est pas reconnu après la compilation."));
     m_etatInst->setText(TRF("<span style='color:#2f6b4f'><b>✔ PLC installé.</b></span> Passez à l'étape suivante."));
     majBoutons();
+}
+
+// 28/12/2026 (Jb) : fraisage ou Router ? Détecté tout seul ; si les deux sont
+// installés sur le PC (et aucun lancé ni choisi), on demande.
+bool PlcInstall::choisirCnc12(bool *horsLigne)
+{
+    *horsLigne = false;
+    if (!Cnc12::dossierChoisi().isEmpty() || cnc12Ouvert()) return true;
+    QStringList ds = Cnc12::dossiersInstalles();
+    ds.removeAll(QStringLiteral("C:/cnct"));
+    if (ds.size() < 2) return true;
+    QMessageBox q(QMessageBox::Question, QStringLiteral("EazySmartNC"),
+                  TRF("Deux CNC12 sont installés sur ce PC. Lequel pilote votre machine ?"), QMessageBox::NoButton);
+    q.setInformativeText(TRF("Le choix se change plus tard dans Configuration > Liaison CNC12 > Dossier de CNC12."));
+    QPushButton *bMill = q.addButton(TRF("Fraisage (Mill)") + QStringLiteral(" — C:\\cncm"), QMessageBox::AcceptRole);
+    QPushButton *bRouter = q.addButton(QStringLiteral("Router — C:\\cncr"), QMessageBox::AcceptRole);
+    QPushButton *bHors = q.addButton(TRF("Hors ligne"), QMessageBox::NoRole);
+    QPushButton *bQuitter = q.addButton(TRF("Quitter"), QMessageBox::RejectRole);
+    q.setEscapeButton(bQuitter);
+    q.setStyleSheet("QPushButton{min-width:170px;min-height:44px;font-size:12pt;}");
+    q.exec();
+    if (q.clickedButton() == bHors) { *horsLigne = true; return false; }
+    if (q.clickedButton() != bMill && q.clickedButton() != bRouter) return false;
+    Cnc12::definirDossier(q.clickedButton() == bRouter ? QStringLiteral("C:/cncr") : QStringLiteral("C:/cncm"));
+    Cnc12::recalculer();
+    CrashHandler::journal("Demarrage : CNC12 choisi " + Cnc12::dossierNatif());
+    return true;
 }

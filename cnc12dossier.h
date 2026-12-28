@@ -44,5 +44,9 @@ void definirDossier(const QString &d);   // pris au prochain démarrage
 QString prefixeDe(const QString &d);
 // Le nom de programme est-il celui d'un CNC12 (cncm.exe, cncr.exe, cnct.exe) ?
 bool estExeCnc12(const QString &nomFichier);
+// 28/12/2026 : recalcul du dossier (au démarrage seulement, avant la liaison)
+void recalculer();
+// CNC12 installés aux emplacements habituels (C:/cncm, C:/cncr, C:/cnct)
+QStringList dossiersInstalles();
 
 } // namespace Cnc12
