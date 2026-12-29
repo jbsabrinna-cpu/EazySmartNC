@@ -175,7 +175,9 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent), m_oblig
     m_cbJog = ajout(TRF("Jog par le PLC et manivelle en 3D ROT"),
                     TRF("Trois avances ×1 / ×10 / ×100 prises dans la config CNC12 (tortue = ×1, lièvre = ×100). "
                         "Avec une rotation de pièce (3D ROT), le jog et la manivelle suivent les axes de la pièce."),
-                    !premier && jogPlc());
+                    // 29/12/2026 : cochée seulement si le PLC complet est VRAIMENT installé
+                    // (avant : le réglage enregistré, cochée alors que le PLC sécurité était en place)
+                    !premier && jogPlc() && plcRotInstalle());
     // 28/12/2026 : au démarrage, seulement le PLC « sécurité » ; le jog 3D ROT
     // (PLC complet) se choisit plus tard dans Configuration > CNC12
     if (premier) { m_cbJog->hide(); derniereAide->hide(); }
