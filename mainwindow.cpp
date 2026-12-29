@@ -3458,7 +3458,7 @@ bool MainWindow::departApresStop()
     // qu'elle prenne sa vitesse, et seulement après : Départ cycle.
     const bool auto_ = bridge->voyant(1058);
     if (auto_ || m_brocheAvantStop) vcp->spindleStart();
-    ajouterMessageCnc(QString::fromUtf8("EazyNC : broche remise en route — départ quand elle est à vitesse"));
+    ajouterMessageCnc(TRF("EazyNC : broche remise en route — départ quand elle est à vitesse"));
     qDebug() << "[REPRISE] depart apres stop : broche marche (auto" << auto_ << ", avant" << m_brocheAvantStop << ")";
     auto *t = new QTimer(this);
     auto *depuis = new QElapsedTimer;
@@ -4131,7 +4131,7 @@ void MainWindow::majCadreAborder()
     double mach[3], piece[3], reste[3];
     m_executionPage->positionsArret(mach, piece, reste);
     if (m_aborderTitre)
-        m_aborderTitre->setText(m_repriseCnc ? TRF("REPRENDRE LE CYCLE (CNC12)")
+        m_aborderTitre->setText((m_repriseCnc || retour) ? TRF("REPRENDRE LE CYCLE (CNC12)")
                                              : TRF("ABORDER LA POSITION"));
     if (m_repriseCnc || retour) {
         // 29/12/2026 : reprise de CNC12 : il revient au début de la ligne notée

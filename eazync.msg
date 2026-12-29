@@ -12806,3 +12806,7 @@
 [*]
  fr: "CNC12 revient au début de la ligne : X et Y ensemble, puis Z. Main sur l'arrêt avance"
  en: "CNC12 returns to the start of the line: X and Y together, then Z. Hand on feed hold"
+
+[*]
+ fr: "EazyNC : broche remise en route — départ quand elle est à vitesse"
+ en: "EazyNC: spindle restarted — Cycle Start once it is up to speed"
