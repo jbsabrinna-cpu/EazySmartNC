@@ -161,6 +161,64 @@
 
 <section id="nouveautes">
   <div class="wrap">
+    <h2><small>Nouveautés · 29 décembre 2026</small>Stop et reprise avec le TOOL CHECK de Centroid</h2>
+    <p class="intro">⚠ La reprise de la version précédente pouvait être dangereuse : son programme de reprise pouvait rester chargé dans CNC12. Passez à cette version.</p>
+    <div class="grid">
+      <div class="card"><h3>Stop façon TNC</h3><ul>
+        <li>Le Stop met le programme en pause : arrêt avance, broche arrêtée</li>
+        <li><b>Continuer l'usinage</b> : la broche reprend sa vitesse, le programme repart où il était</li>
+        <li><b>Stop interne</b> : annule le programme</li></ul></div>
+      <div class="card"><h3>Dégagement manuel</h3><ul>
+        <li>Fait un TOOL CHECK de CNC12 : Z remonte tout droit</li>
+        <li>Jog et manivelle libres : on amène l'outil vers soi pour changer une plaquette, nettoyer, contrôler</li>
+        <li>Bandeau rouge : attention aux rainures en T, gorges, filetages</li></ul></div>
+      <div class="card"><h3>Reprendre le cycle</h3><ul>
+        <li>Deux départs : CNC12 cherche la ligne, puis revient au début de la ligne</li>
+        <li>X et Y ensemble, puis Z ; la broche repart et l'usinage continue</li>
+        <li>Un cadre montre la ligne et le point de retour, avec ce qui reste</li></ul></div>
+      <div class="card"><h3>Deux PLC</h3><ul>
+        <li>Au premier démarrage : report CNC12 de la machine gardé, puis PLC sécurité</li>
+        <li>Départ cycle protégé, Stop manivelle, broche en MDI</li>
+        <li>PLC complet (jog par le PLC, manivelle en 3D ROT) au choix dans Configuration</li></ul></div>
+      <div class="card"><h3>Et aussi</h3><ul>
+        <li>Prévu aussi pour CNC12 Router</li>
+        <li>Page Exécution : longueur d'outil (H · L), icône 3D ROT, messages CNC12 en gros et en couleur</li>
+        <li>Guide complet d'une soixantaine de pages, en français et en anglais</li></ul></div>
+    </div>
+    <h3 style="margin:40px 0 20px;color:var(--green);font-size:22px">En images : la reprise (29 décembre)</h3>
+    <div class="feature">
+      <div class="txt">
+        <h3>Après un Stop</h3>
+        <p>Trois softkeys en bas, comme sur la TNC : continuer, dégager à la main, ou arrêter.</p>
+      </div>
+      <figure><img src="images/reprise-softkeys.jpg" alt="Softkeys Continuer l'usinage, Dégagement manuel et Stop interne" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Le rappel au dégagement</h3>
+        <p>Z remonte tout droit : dans une rainure en T, une gorge ou un filetage, ne pas dégager au milieu de la passe.</p>
+      </div>
+      <figure><img src="images/reprise-alerte-tool-check.jpg" alt="Bandeau rouge TOOL CHECK" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Reprendre le cycle</h3>
+        <p>Le cadre donne la ligne où CNC12 reprend et le point où il revient, avec ce qui reste à parcourir.</p>
+      </div>
+      <figure><img src="images/reprise-cadre.jpg" alt="Cadre Reprendre le cycle (CNC12)" loading="lazy"></figure>
+    </div>
+    <div class="feature">
+      <div class="txt">
+        <h3>Le retour</h3>
+        <p>Broche à vitesse, l'outil revient au début de la ligne et l'usinage reprend.</p>
+      </div>
+      <figure><img src="images/reprise-retour-usinage.jpg" alt="Retour au point et reprise de l'usinage" loading="lazy"></figure>
+    </div>
+  </div>
+</section>
+
+<section id="nouveautes-27">
+  <div class="wrap">
     <h2><small>Nouveautés · 27 décembre 2026</small>Pages modulables, VCP en vignettes et mode pouces</h2>
     <p class="intro">Chacun place ses écrans comme il veut, compose ses propres pupitres VCP, et EazySmartNC parle aussi en pouces.</p>
     <div class="grid">
@@ -526,6 +584,7 @@
       <p><strong>Recommended PC:</strong> at least Centroid's requirements for CNC12 (multi-core CPU with a PassMark single-thread score of at least 1500, 8 GB RAM minimum, 16 GB recommended, SSD, built-in Ethernet port, Windows 10 or 11, 1920 × 1080 screen). On a small PC below these requirements (AMD 3020e, 4 GB RAM), the handwheel stuck and sometimes reversed direction. A more modest PC is still fine for trying the programming side offline (programming, simulation and G-code, without CNC12). An up-to-date graphics driver (OpenGL) is also required.</p>
       <p><strong>Link with CNC12 (Centroid API):</strong> EazyNC starts CNC12, reads the machine state live and loads the program into CNC12, through a new version of the API bridge (CentroidWrapper v2). A first pine stand has been machined with an EazyNC program; the link is still being tested.</p>
     </div>
+    <p><strong>What's new (29 December 2026):</strong> the restart in the previous version could be dangerous (its restart program could stay loaded in CNC12): please move to this one. Stop now pauses the program with three TNC-style softkeys: CONTINUE MACHINING (spindle back up to speed, the program goes on where it was), MANUAL RETRACT (a CNC12 TOOL CHECK: Z goes straight up, bring the tool towards you to change an insert or clean) and INTERNAL STOP; then RESTART THE CYCLE twice and CNC12 returns to the start of the line and carries on, with a frame showing the return point. Also: prepared for CNC12 Router; a safety PLC installed on first start (after a CNC12 report of the machine is kept), the complete PLC (3D ROT jog and handwheel) optional in Configuration; tool length and 3D ROT on the Execution page; a complete 60-page guide in English and French.</p>
     <p><strong>What's new (27 December 2026):</strong> configurable Manual, Execution and MDI pages (move, resize and recolour every piece, place single buttons anywhere); a VCP workshop with a thumbnail library (new, duplicate, rename, delete, the original CNC12 VCP read-only), several VCPs per page; button groups with frames; inch mode following CNC12 (G20 output, programs stored in mm); an optional EazySmartNC PLC with per-function checkboxes; larger MDI text; a new English and French guide “Pages, VCP and Configuration”.</p>
     <p><strong>What's new (December 2026):</strong> English version (interface, G-code, the 39 animated help GIFs); a ready-to-run test version with a getting-started guide (PDF, French and English); work offset table written straight into CNC12; TNC-style probing all in softkeys with icons (ROT, corner with rotation and squareness check, corner without rotation on two slopes, face X/Y/Z±, middle and center, with the Memorize cross), written to the active offset or to any offset of the table; clearance height at machine Z top (G53 G0 Z0); an Insert .nc cycle to run a program from other software (Fusion 360…) between EazySmartNC blocks: its whole toolpath is read back and the removed material recomputed, so the following blocks start from what is really left (STEP or STL); STL files read like STEP files, with loop and face selection in the 3D view; real tool shapes read from an STL in the tool table; profiles taken straight from the 3D model; 3D ROT with jog and handwheel moving along the part axes, three jog feeds (x1 / x10 / x100) through the EazyNC PLC for the Acorn mill; a TNC-style MDI page; and a new 3-axis spiral finishing.</p>
     <p><strong>What's new (November 2026):</strong> a redesigned Manual page with large, smooth DROs (40 readings per second) and a live 3D view; a Run page whose 3D view follows the real machine, even when jogging with the handwheel; the developer's real machine (from its Fusion 360 assembly) moving in the simulation, with the tool drawn from the tool table; a light / dark theme; and CentroidWrapper v2 with an event queue (every CNC12 message handled on arrival), answers to M0 / M1 / M2xx, the whole tool table in one call and burst mode.</p>
