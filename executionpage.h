@@ -56,6 +56,7 @@ public:
     void updateTool(int tNum, int hNum, const QString &nom = QString(), double longueurH = qQNaN());
     void setOrigineRot(const QString &icone, const QString &texte);   // 29/12/2026 : icône 3D ROT + origine active
     void updateMessages(const QString &msg);
+    void setCouleursMessage(const QString &fond, const QString &texte);   // 29/12/2026 : couleurs CNC12
     void setLigneCourante(int ligne, bool enCours);      // ligne du .nc exécutée (1 = première)
     const QVector<GCodeLine> &lignes() const { return m_lignes; }
     int  ligneCourante() const { return m_ligne; }

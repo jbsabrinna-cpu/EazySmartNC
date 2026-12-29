@@ -1218,6 +1218,66 @@ void bouton(QWidget *b, int h = 34)
 // Couleurs des messages, comme CNC12 : 9xxx défaut (rouge), 7xxx/8xxx alerte
 // (orange), 4xxx-6xxx info (vert) ; messages CNC à 3 chiffres selon le texte.
 // Retour : {fond, texte}
+// 29/12/2026 (Jb) : couleurs des messages prises chez CNC12 : thème choisi
+// dans son Color Picker (C:\cncm\ColorPicker.txt -> resources\colors\*.xml),
+// un fond et un texte par famille de numéro (100, 200… 1100, 2000… 9000).
+// Sans thème : les couleurs d'origine de CNC12 (bleu nuit, texte blanc ;
+// 4000 vert, 8000 jaune, 9000 rouge).
+QPair<QString, QString> couleurMessageCnc12(const QString &msg, bool demande)
+{
+    static QHash<QString, QPair<QString, QString>> familles;
+    static QPair<QString, QString> defaut;
+    static qint64 lu = 0;
+    const qint64 t = QDateTime::currentMSecsSinceEpoch();
+    if (lu == 0 || t - lu > 10000) {                        // relu toutes les 10 s au plus
+        lu = t;
+        familles.clear();
+        defaut = { "#040447", "#F0F4FF" };
+        familles.insert("4000s", { "#007600", "#FFFFFF" });
+        familles.insert("8000s", { "#FEE000", "#000000" });
+        familles.insert("9000s", { "#D00000", "#FFFFFF" });
+        QFile fc(Cnc12::chemin("ColorPicker.txt"));
+        QString theme;
+        if (fc.open(QIODevice::ReadOnly | QIODevice::Text)) theme = QString::fromLocal8Bit(fc.readAll()).trimmed();
+        QFile ft(theme);
+        if (!theme.isEmpty() && ft.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            const QString x = QString::fromUtf8(ft.readAll());
+            auto val = [&x](const QString &balise) {
+                const auto m = QRegularExpression(QString("<%1>\\s*([0-9a-fA-F]{6})\\s*</%1>").arg(balise)).match(x);
+                return m.hasMatch() ? "#" + m.captured(1).toUpper() : QString();
+            };
+            const QString mb = val("messageBackgroundColor"), mt = val("messageTextColor");
+            if (!mb.isEmpty() && !mt.isEmpty()) defaut = { mb, mt };
+            familles.clear();
+            for (const char *f : {"100s", "200s", "300s", "400s", "500s", "600s", "700s", "800s", "900s", "1000s",
+                                  "1100s", "2000s", "3000s", "4000s", "5000s", "6000s", "7000s", "8000s", "9000s"}) {
+                const QString b = val(QString("background%1Color").arg(f)), c = val(QString("font%1Color").arg(f));
+                if (!b.isEmpty() && !c.isEmpty()) familles.insert(f, { b, c });
+            }
+        }
+    }
+    static const QRegularExpression reNum(R"(^(?:\d\d:\d\d:\d\d\s+)?(\d{3,4})\b)");
+    const auto m = reNum.match(msg.trimmed());
+    if (m.hasMatch()) {
+        const int n = m.captured(1).toInt();
+        const QString f = n < 1000 ? QString("%1s").arg(n / 100 * 100)
+                        : n < 1100 ? QString("1000s") : n < 2000 ? QString("1100s")
+                        : QString("%1s").arg(n / 1000 * 1000);
+        if (familles.contains(f)) return familles.value(f);
+        return defaut;
+    }
+    // message d'EazySmartNC (sans numéro) : une action demandée = couleur des avertissements
+    if (demande) return familles.value("8000s", { "#FEE000", "#000000" });
+    return defaut;
+}
+
+// Style des zones de message (pages Manuel / MDI) : gros, gras, couleurs CNC12
+static QString styleMessageCnc12(const QPair<QString, QString> &c)
+{
+    return QString("QLabel{background:%1;color:%2;border-radius:4px;padding:6px 10px;font-size:14pt;font-weight:bold;}")
+        .arg(c.first, c.second);
+}
+
 QPair<QString, QString> couleurMessage(const QString &msg)
 {
     static const QRegularExpression reNum(R"(^(?:\d\d:\d\d:\d\d\s+)?(\d{3,4})\b)");
@@ -1350,7 +1410,7 @@ void MainWindow::construirePageManuel()
         m_lblMsgDernier = new QLabel(p);
         m_lblMsgDernier->setWordWrap(true);
         m_lblMsgDernier->setText(QString::fromUtf8("Aucun message"));
-        Theme::poser(m_lblMsgDernier, "QLabel{background:#E8E8E8;color:#606060;border-radius:4px;padding:4px 8px;font-size:10pt;}");
+        Theme::poser(m_lblMsgDernier, styleMessageCnc12(couleurMessageCnc12(QString(), false)));
         ui->txtMessages->setReadOnly(true);
         ui->txtMessages->setStyleSheet(QString("QTextEdit{background:#FFFFFF;border:1px solid #B0B0B0;border-radius:4px;"
                                                "font-family:%1;font-size:9pt;color:#404040;}").arg(mono));
@@ -1852,7 +1912,11 @@ void MainWindow::ajouterMessageCnc(const QString &brut)
     const QString msg = brut.trimmed();
     if (msg.isEmpty() || msg == m_dernierMsg) return;
     // 25/12/2026 : les messages vont sur les trois pages (Manuel, MDI, Exécution)
-    if (m_executionPage) m_executionPage->updateMessages(msg);
+    if (m_executionPage) {
+        m_executionPage->updateMessages(msg);
+        const auto c = couleurMessageCnc12(msg, !demandeDepuisMessage(msg).isEmpty());
+        m_executionPage->setCouleursMessage(c.first, c.second);
+    }
     if (!m_dernierMsg.isEmpty()) {
         m_histMsg.prepend(m_dernierMsg);
         while (m_histMsg.size() > 100) m_histMsg.removeLast();
@@ -1869,13 +1933,10 @@ void MainWindow::ajouterMessageCnc(const QString &brut)
             { "reset", "RESET" }, { "start", QString::fromUtf8("DÉPART CYCLE") }, { "hold", "STOP" } };
         if (afficherDemande) {
             m_lblMsgDernier->setText(QString::fromUtf8("⚠  %1      → appuyer sur %2").arg(msg.toHtmlEscaped(), nom.value(dem)));
-            Theme::poser(m_lblMsgDernier, "QLabel{background:#FAEEDA;color:#633806;border:1px solid #EF9F27;"
-                                           "border-radius:4px;padding:5px 8px;font-size:10pt;font-weight:bold;}");
+            Theme::poser(m_lblMsgDernier, styleMessageCnc12(couleurMessageCnc12(msg, true)));
         } else {
-            const auto col = couleurMessage(msg);
             m_lblMsgDernier->setText(msg.toHtmlEscaped());
-            Theme::poser(m_lblMsgDernier, QString("QLabel{background:%1;color:%2;border-radius:4px;padding:5px 8px;font-size:10pt;}")
-                                           .arg(col.first, col.second));
+            Theme::poser(m_lblMsgDernier, styleMessageCnc12(couleurMessageCnc12(msg, false)));
         }
     }
     if (ui->txtMessages) {
@@ -1929,10 +1990,8 @@ void MainWindow::majCouleursPupitre(bool forcer)
                 m_demande.clear();
                 if (m_lblMsgDernier && m_lblMsgDernier->text().contains(QString::fromUtf8("→ appuyer sur RESET"))) {
                     const QString t = m_dernierMsg.mid(m_dernierMsg.indexOf("  ") + 2);
-                    const auto col = couleurMessage(t);
                     m_lblMsgDernier->setText(t.toHtmlEscaped());
-                    Theme::poser(m_lblMsgDernier, QString("QLabel{background:%1;color:%2;border-radius:4px;padding:5px 8px;font-size:10pt;}")
-                                                   .arg(col.first, col.second));
+                    Theme::poser(m_lblMsgDernier, styleMessageCnc12(couleurMessageCnc12(t, false)));
                 }
             }
             m_cncEnStop = enStop;
