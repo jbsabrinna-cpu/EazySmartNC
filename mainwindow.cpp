@@ -558,7 +558,7 @@ MainWindow::MainWindow(QWidget *parent)
         if (p.trimmed().compare("NO_JOB_RUNNING", Qt::CaseInsensitive) == 0)
             m_abandonT = QDateTime::currentMSecsSinceEpoch();
         if (QFileInfo(p).fileName().startsWith("command_file", Qt::CaseInsensitive)) return;   // fin d'une commande MDI
-        ajouterMessageCnc(QString::fromUtf8("Programme terminé : ") + QFileInfo(p).fileName());
+        ajouterMessageCnc(TRF("Programme terminé : %1").arg(QFileInfo(p).fileName()));
     });
     connect(bridge, &CentroidBridgeWrapper::connexionPerdue, this, [this] {
         m_cncPerdu = true;
@@ -3331,6 +3331,7 @@ void MainWindow::majReprise()
             m_repriseEtat = 0;
             m_stopPause = false;
             m_repriseCnc = false;
+            m_repriseCncRetourT = 0;
             vcp->cycleStop();
             // 28/12/2026 : contrôle 1,5 s plus tard ; programme encore en route ->
             // arrêt avance tout de suite, puis Cycle Cancel encore une fois
@@ -3418,6 +3419,7 @@ void MainWindow::majReprise()
 void MainWindow::arretProgramme()
 {
     const bool prog = bridge && bridge->isLoaded() && bridge->programmeEnCours() && !commandeEnCours();
+    m_repriseCncRetourT = 0;                                 // Stop : le cadre du retour s'efface
     if (m_repriseCnc) {                                      // reprise CNC12 en attente : Stop = on l'abandonne
         m_repriseCnc = false;
         CrashHandler::journal("Stop pendant la reprise CNC12 -> reprise abandonnee");
@@ -3659,6 +3661,9 @@ void MainWindow::reprendreCycleCnc()
                               "encore une fois pour revenir au point et usiner").arg(m_repriseCncLigne));
     } else {
         m_repriseCnc = false;
+        // 29/12/2026 (Jb) : le cadre reste pendant le retour, pour suivre le « reste »
+        m_repriseCncRetourT = QDateTime::currentMSecsSinceEpoch();
+        m_repriseCncArriveT = 0;
         ajouterMessageCnc(TRF("EazyNC : CNC12 revient au début de la ligne %1 et reprend l'usinage")
                               .arg(m_repriseCncLigne));
     }
@@ -4114,13 +4119,21 @@ QPoint MainWindow::placeCadreLibre(const QSize &t)
 void MainWindow::majCadreAborder()
 {
     if (!m_cadreAborder) return;
-    if (m_repriseEtat != 2 && !m_aborderFini && !m_repriseCnc) { m_cadreAborder->hide(); return; }
+    // Retour de CNC12 (après le 2e Départ) : le cadre reste jusqu'à l'arrivée au
+    // point (+2 s), 3 min au plus, ou jusqu'à un Stop
+    if (m_repriseCncRetourT) {
+        const qint64 t = QDateTime::currentMSecsSinceEpoch();
+        if (t - m_repriseCncRetourT > 180000 || (m_repriseCncArriveT && t - m_repriseCncArriveT > 2000))
+            m_repriseCncRetourT = 0;
+    }
+    const bool retour = m_repriseCncRetourT != 0;
+    if (m_repriseEtat != 2 && !m_aborderFini && !m_repriseCnc && !retour) { m_cadreAborder->hide(); return; }
     double mach[3], piece[3], reste[3];
     m_executionPage->positionsArret(mach, piece, reste);
     if (m_aborderTitre)
         m_aborderTitre->setText(m_repriseCnc ? TRF("REPRENDRE LE CYCLE (CNC12)")
                                              : TRF("ABORDER LA POSITION"));
-    if (m_repriseCnc) {
+    if (m_repriseCnc || retour) {
         // 29/12/2026 : reprise de CNC12 : il revient au début de la ligne notée
         // (fin de la ligne d'avant), X et Y ensemble, puis il repart
         for (QLabel *l : m_aborderLignes) if (l) l->hide();
@@ -4130,19 +4143,27 @@ void MainWindow::majCadreAborder()
                         .arg(m_repriseCncApprox ? TRF(" (position approximative)") : QString()));
         l0->show();
         if (m_repriseCncCibleOk) {
+            bool tous = true;
             for (int a = 0; a < 3; ++a) {
                 QLabel *l = m_aborderLignes[a + 1];
                 const double d = m_repriseCncCible[a] - piece[a];
                 const bool ok = std::fabs(d) < (a == 2 ? 0.02 : 0.01);
+                tous = tous && ok;
                 l->setText(ok ? QString::fromUtf8("<span style='color:#66BB6A'>✓ %1&nbsp;&nbsp;%2</span>")
                                     .arg(QChar("XYZ"[a])).arg(m_repriseCncCible[a], 0, 'f', 3)
                               : QString("<span style='color:#FFFFFF'>%1&nbsp;&nbsp;%2&nbsp;&nbsp;&nbsp;<span style='font-size:11pt'>%4</span>&nbsp;%3</span>")
                                     .arg(QChar("XYZ"[a])).arg(m_repriseCncCible[a], 0, 'f', 3).arg(d, 0, 'f', 3).arg(TRF("reste")));
                 l->show();
             }
+            if (retour && tous && !m_repriseCncArriveT) m_repriseCncArriveT = QDateTime::currentMSecsSinceEpoch();
+        } else if (retour && QDateTime::currentMSecsSinceEpoch() - m_repriseCncRetourT > 8000) {
+            m_repriseCncRetourT = 0;                       // point inconnu : pas de suivi
         }
         if (m_aborderBroche) m_aborderBroche->setText(QString());
-        m_aborderEtat->setText(m_repriseCncAppuis == 0
+        if (retour) m_aborderEtat->setText(m_repriseCncArriveT
+            ? TRF("Point atteint : l'usinage reprend")
+            : TRF("CNC12 revient au début de la ligne : X et Y ensemble, puis Z. Main sur l'arrêt avance"));
+        else m_aborderEtat->setText(m_repriseCncAppuis == 0
             ? TRF("Dégage à la main (jog, manivelle), puis REPRENDRE LE CYCLE ou Départ : CNC12 cherche la ligne")
             : TRF("REPRENDRE LE CYCLE ou Départ : CNC12 revient (X et Y ensemble), remet la broche et repart"));
         m_cadreAborder->adjustSize();
@@ -4590,7 +4611,7 @@ void MainWindow::refreshDroRapide()
                 m_ordreDepart << k;
                 CrashHandler::journal(QString("Reprise : l'axe %1 quitte le point d'arret").arg(QChar("XYZ"[k])));
             }
-    if (m_repriseEtat == 2 || m_aborderFini || m_repriseCnc) majCadreAborder();     // cadre Aborder, en direct
+    if (m_repriseEtat == 2 || m_aborderFini || m_repriseCnc || m_repriseCncRetourT) majCadreAborder();     // cadre Aborder, en direct
     // 29/12/2026 : TOOL CHECK appuyé ailleurs (VCP de CNC12, Ctrl+T, manivelle) :
     // le programme s'arrête (NO_JOB_RUNNING) et Z monte seul à son origine, X et
     // Y sans bouger -> même suivi que la softkey DÉGAGEMENT MANUEL

@@ -12794,3 +12794,15 @@
 [*]
  fr: "EazyNC : dégagement manuel (TOOL CHECK) — CNC12 monte Z et passe en reprise. Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"
  en: "EazyNC: manual retract (TOOL CHECK) — CNC12 lifts Z and goes into restart. Move the tool away by hand, then RESTART THE CYCLE (or Cycle Start)"
+
+[*]
+ fr: "Programme terminé : %1"
+ en: "Program finished: %1"
+
+[*]
+ fr: "Point atteint : l'usinage reprend"
+ en: "Point reached: machining resumes"
+
+[*]
+ fr: "CNC12 revient au début de la ligne : X et Y ensemble, puis Z. Main sur l'arrêt avance"
+ en: "CNC12 returns to the start of the line: X and Y together, then Z. Hand on feed hold"
