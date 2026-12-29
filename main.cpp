@@ -132,6 +132,46 @@ public:
     }
 };
 
+// 29/12/2026 : au démarrage, les questions (CNC12, report, PLC, « Avec la
+// machine / Hors ligne ») s'ouvraient parfois DERRIÈRE Qt Creator ou CNC12 :
+// EazySmartNC semblait bloqué. Tant que la fenêtre principale n'est pas
+// affichée, chaque fenêtre modale qui apparaît est mise au premier plan
+// (posée au-dessus de tout un instant, puis rendue normale) et clignote dans
+// la barre des tâches. Pas d'AttachThreadInput (gel si CNC12 ne répond pas).
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#endif
+static void questionsDevant(QApplication &a, QTimer *&t)
+{
+    t = new QTimer(&a);
+    t->setInterval(300);
+    QObject::connect(t, &QTimer::timeout, &a, [] {
+        QWidget *m = QApplication::activeModalWidget();
+        if (!m || !m->isVisible()) return;
+        if (m->property("eazyDevant").toBool()) return;
+        m->setProperty("eazyDevant", true);
+        CrashHandler::log(QStringLiteral("Demarrage : question au premier plan : %1").arg(m->windowTitle()));
+        m->raise();
+        m->activateWindow();
+#ifdef Q_OS_WIN
+        HWND h = reinterpret_cast<HWND>(m->winId());
+        SetWindowPos(h, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+        SetForegroundWindow(h);
+        BringWindowToTop(h);
+        FLASHWINFO fi{ sizeof(FLASHWINFO), h, FLASHW_ALL | FLASHW_TIMERNOFG, 3, 0 };
+        FlashWindowEx(&fi);
+        // rendue normale 1,5 s plus tard : elle reste devant sans gêner ensuite
+        QTimer::singleShot(1500, m, [h] {
+            SetWindowPos(h, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        });
+#endif
+    });
+    t->start();
+}
+
 int main(int argc, char *argv[])
 {
     CrashHandler::install();
@@ -197,6 +237,8 @@ int main(int argc, char *argv[])
     // Police: TNC640Global (placer TNC640Global.ttf a cote de EazyNC.exe)
     applyTnc620Theme(a);
     a.setWindowIcon(QIcon(QStringLiteral(":/icons/eazysmartnc.png")));   // fenetre + barre des taches
+    QTimer *tDevant = nullptr;
+    questionsDevant(a, tDevant);          // questions du démarrage au premier plan
 
 #ifdef WITH_CENTROID_API
     // 28/12/2026 : PLC EazySmartNC OBLIGATOIRE pour piloter la machine (CNC12
@@ -266,6 +308,7 @@ int main(int argc, char *argv[])
     MainWindow w;
     CrashHandler::log("MainWindow OK");
 
+    if (tDevant) tDevant->stop();         // la fenêtre principale est là
     w.show();
     CrashHandler::log("show() OK - entree boucle evenements");
 #ifndef QT_DEBUG
