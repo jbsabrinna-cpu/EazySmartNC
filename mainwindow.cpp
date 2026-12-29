@@ -3295,7 +3295,7 @@ void MainWindow::majReprise()
         // (TOOL CHECK de CNC12), STOP INTERNE ; après le dégagement : REPRENDRE LE
         // CYCLE (reprise de CNC12 : début de la ligne interrompue)
         m_skContinuer   = sk(QString::fromUtf8("▶  CONTINUER\nL'USINAGE"), "#2E7D32");
-        m_skDegagement  = sk(QString::fromUtf8("⚠  DÉGAGEMENT\nMANUEL"), "#E67E00");
+        m_skDegagement  = sk(QString::fromUtf8("⚠  DÉGAGEMENT MANUEL\nTOOL CHECK · Z monte tout droit"), "#E67E00");
         m_skReprendre   = sk(QString(), "#2E7D32");
         m_skStopInterne = sk(QString::fromUtf8("■  STOP\nINTERNE"), "#C62828");
         // 28/12/2026 : abordage axe par axe : X / Y / Z choisit l'axe (Départ cycle le fait
@@ -3630,8 +3630,9 @@ void MainWindow::degagementCnc12(bool envoyer)
     m_repriseCncJobMtime = 0;
     m_abandonT = 0;
     if (envoyer) vcp->toolCheck();
-    ajouterMessageCnc(QString::fromUtf8("EazyNC : dégagement manuel (TOOL CHECK) — CNC12 monte Z et passe en reprise. "
-                                        "Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"));
+    // 29/12/2026 (Jb) : rappel, sans rien bloquer : Z sort tout droit
+    alerte(QString::fromUtf8("TOOL CHECK : Z remonte tout droit — attention rainure en T, gorge, filetage. "
+                             "Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"));
     if (m_currentPage != 2) switchPage(2);
     preparerCadreAborder();
     majReprise();
