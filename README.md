@@ -35,6 +35,21 @@ Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/j
 
 ---
 
+## What's new (29 December 2026)
+
+### Stop and restart with CNC12's own Resume
+- **Stop** (softkey or panel Stop while running) pauses the program: feed hold, spindle stopped. Three softkeys at the bottom, like on a TNC: **CONTINUE MACHINING** (spindle back up to speed, then the program goes on exactly where it was), **MANUAL RETRACT** and **INTERNAL STOP** (cancels the program).
+- **MANUAL RETRACT** does a CNC12 **TOOL CHECK**: Z goes straight up to machine home, jog and handwheel are free. Bring the tool towards you to change an insert, clean, inspect. A red banner reminds you that Z lifts straight up (T-slot, groove, thread).
+- **RESTART THE CYCLE** (or Cycle Start), twice: 1/2 CNC12 finds the line, 2/2 it returns to the start of the line (X and Y together, then Z), restarts the spindle and carries on. A frame shows the line and the return point with the distance to go, until the point is reached.
+- A TOOL CHECK pressed outside EazySmartNC (CNC12 VCP, Ctrl+T, handwheel) is recognised too.
+
+### Also
+- **Two PLCs**: the first start installs the **safety PLC** (protected Cycle Start, handwheel Stop, MDI spindle). The **complete PLC** (PLC jog, handwheel following a 3D ROT) is installed from Configuration → CNC12 link → *Functions and installation…*. A machine report is asked first and kept in `Sauvegarde machine`.
+- **Execution page**: active length offset (H25 · L …), 3D ROT icon and active datum at the top, CNC12 messages large and bold in the CNC12 colours (Color Picker theme).
+- **CNC12 question (M200 / M224)**: the CNC12 VCP Cycle Start and EazySmartNC's Start now validate it.
+- **Startup**: the start-up questions always come to the front (they could hide behind CNC12 or Qt Creator).
+- **Complete guide** (FR + EN, about 60 pages) in the zip: `EazySmartNC-Guide-complet-FR.pdf`, `EazySmartNC-Complete-guide-EN.pdf`.
+
 ## What's new (28 December 2026)
 
 ### CNC12 Router

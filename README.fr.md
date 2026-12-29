@@ -35,6 +35,21 @@ Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://githu
 
 ---
 
+## Nouveautés (29 décembre 2026)
+
+### Stop et reprise avec la reprise de CNC12
+- **Stop** (softkey, ou Stop du pupitre pendant l'usinage) met le programme en pause : arrêt avance, broche arrêtée. Trois softkeys en bas, comme sur la TNC : **CONTINUER L'USINAGE** (la broche reprend sa vitesse, puis le programme repart exactement où il était), **DÉGAGEMENT MANUEL** et **STOP INTERNE** (annule le programme).
+- **DÉGAGEMENT MANUEL** fait un **TOOL CHECK** de CNC12 : Z remonte tout droit à l'origine machine, jog et manivelle sont libres. Amenez l'outil vers vous pour changer une plaquette, nettoyer, contrôler. Un bandeau rouge rappelle que Z monte tout droit (rainure en T, gorge, filetage).
+- **REPRENDRE LE CYCLE** (ou Départ cycle), deux fois : 1/2 CNC12 cherche la ligne, 2/2 il revient au début de la ligne (X et Y ensemble, puis Z), remet la broche et repart. Un cadre montre la ligne et le point de retour avec ce qui reste, jusqu'au point atteint.
+- Un TOOL CHECK appuyé hors d'EazySmartNC (VCP de CNC12, Ctrl+T, manivelle) est reconnu aussi.
+
+### Et aussi
+- **Deux PLC** : le premier démarrage installe le **PLC sécurité** (Départ protégé, Stop manivelle, broche MDI). Le **PLC complet** (jog par le PLC, manivelle qui suit le 3D ROT) s'installe dans Configuration → Liaison CNC12 → *Fonctions et installation…*. Un report de la machine est demandé avant et gardé dans `Sauvegarde machine`.
+- **Page Exécution** : correcteur de longueur actif (H25 · L …), icône 3D ROT et origine active en haut, messages de CNC12 en gros et gras, aux couleurs de CNC12 (thème du Color Picker).
+- **Question de CNC12 (M200 / M224)** : le Cycle Start du VCP de CNC12 et le Départ d'EazySmartNC la valident.
+- **Démarrage** : les questions du démarrage passent toujours devant (elles pouvaient rester cachées derrière CNC12 ou Qt Creator).
+- **Guide complet** (FR + EN, une soixantaine de pages) dans le zip : `EazySmartNC-Guide-complet-FR.pdf`, `EazySmartNC-Complete-guide-EN.pdf`.
+
 ## Nouveautés (28 décembre 2026)
 
 ### CNC12 Router
