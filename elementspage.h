@@ -37,6 +37,9 @@ public:
     void setText(const QString &t) { const QString x = trf(t); if (x != m_g) { m_g = x; update(); } }
     void setDroite(const QString &t) { const QString x = trf(t); if (x != m_d) { m_d = x; update(); } }
     // 29/12/2026 : petite image devant le texte (icône 3D ROT de l'origine)
+    // 29/12/2026 : couleurs imposées (messages aux couleurs de CNC12) : la
+    // disposition de la page ne les écrase plus
+    void setCouleursForcees(const QString &fond, const QString &texte) { m_fondF = fond; m_texteF = texte; update(); }
     void setIcone(const QString &res) { if (res != m_iconeRes) { m_iconeRes = res; m_icone = res.isEmpty() ? QPixmap() : QPixmap(res); update(); } }
     QString text() const { return m_g; }
     void setCouleursElt(const QString &cadre, const QString &fond, const QString &texte) override;
@@ -45,7 +48,7 @@ protected:
     void paintEvent(QPaintEvent *) override;
 private:
     Genre m_genre;
-    QString m_g, m_d, m_cadre, m_fond, m_texte, m_iconeRes;
+    QString m_g, m_d, m_cadre, m_fond, m_texte, m_iconeRes, m_fondF, m_texteF;
     QPixmap m_icone;
     int m_police = 0;                     // 0 = auto
     Qt::Alignment m_align = Qt::AlignLeft;

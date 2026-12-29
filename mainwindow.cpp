@@ -791,6 +791,7 @@ MainWindow::MainWindow(QWidget *parent)
             }
             // 25/12/2026 : Départ cycle posé sur Manuel / MDI ne lance rien : on va
             // sur la page Exécution, qui montre le programme chargé ; on le lance là
+            if (code == VcpEvent::CYCLE_START && appui && validerQuestionM2xx("CYCLE START du VCP")) return;
             if (code == VcpEvent::CYCLE_START && m_currentPage == 3) {
                 // 25/12/2026 : sur la page MDI, Départ cycle = « Exécuter ligne » du
                 // programme MDI (comme le ▶ départ de la page MDI) : il ne lance
@@ -2987,6 +2988,10 @@ void MainWindow::setupSoftkeys()
 
     // CYCLE START depuis bouton interne ExecutionPage (avec loadFile)
     connect(m_executionPage, &ExecutionPage::cycleStartRequested, this, [this](){
+        // 29/12/2026 : question de CNC12 ouverte (M200 / M224 de la macro M6…) :
+        // le Départ (bouton d'EazySmartNC ou CYCLE START du VCP posé sur la page)
+        // valide la fenêtre, comme le Départ de la manivelle
+        if (validerQuestionM2xx("bouton Depart / VCP")) return;
         // Départ cycle : le programme doit être chargé ET confirmé par CNC12
         // (avant : chargement puis départ cycle 200 ms après, à l'aveugle).
         if (repriseBloqueDepart()) return;
@@ -5440,6 +5445,14 @@ void MainWindow::fermerQuestionM2xx()
 {
     m_dlgM2xxOk = nullptr;
     if (m_dlgM2xx) { m_dlgM2xx->close(); m_dlgM2xx->deleteLater(); m_dlgM2xx = nullptr; }
+}
+
+bool MainWindow::validerQuestionM2xx(const char *source)
+{
+    if (!(m_dlgM2xx && m_dlgM2xx->isVisible() && m_dlgM2xxOk)) return false;
+    CrashHandler::journal(QString("Depart (%1) -> valide le message CNC12").arg(source));
+    QTimer::singleShot(0, m_dlgM2xxOk, &QPushButton::click);
+    return true;
 }
 
 void MainWindow::afficherQuestionM2xx(int codeM, const QString &texte0, bool attend)

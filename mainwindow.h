@@ -153,7 +153,8 @@ private:
     double m_repriseCncCible[3] = {0, 0, 0};
     bool m_repriseCncCibleOk = false, m_repriseCncApprox = false;
     qint64 m_repriseCncJobMtime = 0;
-    void degagementCnc12(bool envoyer = true);   // false : TOOL CHECK déjà fait ailleurs
+    void degagementCnc12(bool envoyer = true);
+    bool validerQuestionM2xx(const char *source);   // question CNC12 ouverte : Départ = Continuer / Valider   // false : TOOL CHECK déjà fait ailleurs
     qint64 m_abandonT = 0;              // programme interrompu (NO_JOB_RUNNING) : TOOL CHECK ?
     void reprendreCycleCnc();
     void lireRepriseCnc();

@@ -73,9 +73,9 @@ void TexteElt::paintEvent(QPaintEvent *)
     QPainter p(this);
     p.setRenderHint(QPainter::Antialiasing);
     p.setRenderHint(QPainter::TextAntialiasing);
-    dessinerFond(p, rect(), m_fond, m_cadre, 4);
+    dessinerFond(p, rect(), m_fondF.isEmpty() ? m_fond : m_fondF, m_fondF.isEmpty() ? m_cadre : m_fondF, 4);
     const QString defaut = m_genre == Titre ? "#6B746B" : m_genre == Message ? "#B07000" : "#1E241E";
-    p.setPen(QColor(m_texte.isEmpty() ? defaut : m_texte));
+    p.setPen(QColor(!m_texteF.isEmpty() ? m_texteF : m_texte.isEmpty() ? defaut : m_texte));
     QFont f = font();
     f.setBold(m_gras || m_genre != Valeur);
     if (m_genre == Titre) f.setLetterSpacing(QFont::AbsoluteSpacing, 1.5);

@@ -811,7 +811,7 @@ void ExecutionPage::setOrigineRot(const QString &icone, const QString &texte)
 
 void ExecutionPage::setCouleursMessage(const QString &fond, const QString &texte)
 {
-    m_lblMsg->setCouleursElt(fond, fond, texte);
+    m_lblMsg->setCouleursForcees(fond, texte);
 }
 
 void ExecutionPage::updateMessages(const QString &msg)
