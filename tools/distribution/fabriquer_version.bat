@@ -54,6 +54,8 @@ for %%f in (INSTALLER_PLC_EAZYNC.bat REMETTRE_PLC_ORIGINE.bat fusion_plc_eazync.
 if exist "%ROOT%\dist\fichiers_version\*.*" copy /Y "%ROOT%\dist\fichiers_version\*.*" "%PKG%\" >nul
 rem Guides PDF, lanceur et notice du depot (tenus a jour) : ils remplacent ceux de dist\fichiers_version
 copy /Y "%ROOT%\tools\distribution\fichiers_version\*.*" "%PKG%\" >nul
+rem 29/12/2026 : guide complet FR + EN (fabrique dans dist)
+for %%f in (EazySmartNC-Guide-complet-FR.pdf EazySmartNC-Complete-guide-EN.pdf) do if exist "%ROOT%\dist\%%f" copy /Y "%ROOT%\dist\%%f" "%PKG%\" >nul
 rem Securite : jamais la police Heidenhain ni les reglages perso dans le paquet
 for %%f in (TNC640Global.ttf tools.json origines.json) do if exist "%PKG%\%%f" del /q "%PKG%\%%f"
 
