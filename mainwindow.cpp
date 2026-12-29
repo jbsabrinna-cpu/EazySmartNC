@@ -552,6 +552,10 @@ MainWindow::MainWindow(QWidget *parent)
     });
     connect(bridge, &CentroidBridgeWrapper::programmeTermine, this, [this](const QString &p) {
         m_jobNiveau0.clear();
+        // 29/12/2026 : programme interrompu (Stop, TOOL CHECK…) : CNC12 dit
+        // NO_JOB_RUNNING au lieu du nom du programme -> on regarde si Z monte
+        if (p.trimmed().compare("NO_JOB_RUNNING", Qt::CaseInsensitive) == 0)
+            m_abandonT = QDateTime::currentMSecsSinceEpoch();
         if (QFileInfo(p).fileName().startsWith("command_file", Qt::CaseInsensitive)) return;   // fin d'une commande MDI
         ajouterMessageCnc(QString::fromUtf8("Programme terminé : ") + QFileInfo(p).fileName());
     });
@@ -3544,11 +3548,14 @@ void MainWindow::arretExterne()
 //  jogger. REPRENDRE LE CYCLE (ou Départ) : 1er appui, CNC12 cherche la ligne ;
 //  2e appui, il revient au début de la ligne, remet la broche et repart.
 // ─────────────────────────────────────────────────────────────
-void MainWindow::degagementCnc12()
+void MainWindow::degagementCnc12(bool envoyer)
 {
     if (!bridge || !bridge->isLoaded()) return;
-    CrashHandler::journal(QString("Degagement manuel -> TOOL CHECK de CNC12 (programme en cours %1, arret avance %2)")
-                          .arg(bridge->programmeEnCours()).arg(bridge->voyant(1104)));
+    if (envoyer)
+        CrashHandler::journal(QString("Degagement manuel -> TOOL CHECK de CNC12 (programme en cours %1, arret avance %2)")
+                              .arg(bridge->programmeEnCours()).arg(bridge->voyant(1104)));
+    else
+        CrashHandler::journal("TOOL CHECK fait hors EazySmartNC (VCP, Ctrl+T, manivelle) -> reprise CNC12 suivie");
     m_stopPause = false;
     m_repriseCnc = true;
     m_repriseCncAppuis = 0;
@@ -3556,9 +3563,11 @@ void MainWindow::degagementCnc12()
     m_repriseCncCibleOk = false;
     m_repriseCncApprox = false;
     m_repriseCncJobMtime = 0;
-    vcp->toolCheck();
-    ajouterMessageCnc(QString::fromUtf8("EazyNC : dégagement manuel — CNC12 monte Z et passe en reprise. "
+    m_abandonT = 0;
+    if (envoyer) vcp->toolCheck();
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : dégagement manuel (TOOL CHECK) — CNC12 monte Z et passe en reprise. "
                                         "Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"));
+    if (m_currentPage != 2) switchPage(2);
     preparerCadreAborder();
     majReprise();
     QTimer::singleShot(1500, this, [this]{ if (m_repriseCnc) majReprise(); });   // ligne notée par CNC12
@@ -4508,6 +4517,25 @@ void MainWindow::refreshDroRapide()
                 CrashHandler::journal(QString("Reprise : l'axe %1 quitte le point d'arret").arg(QChar("XYZ"[k])));
             }
     if (m_repriseEtat == 2 || m_aborderFini || m_repriseCnc) majCadreAborder();     // cadre Aborder, en direct
+    // 29/12/2026 : TOOL CHECK appuyé ailleurs (VCP de CNC12, Ctrl+T, manivelle) :
+    // le programme s'arrête (NO_JOB_RUNNING) et Z monte seul à son origine, X et
+    // Y sans bouger -> même suivi que la softkey DÉGAGEMENT MANUEL
+    {
+        static qint64 basT = 0;
+        static double basXY[2] = {0, 0};
+        const qint64 t = QDateTime::currentMSecsSinceEpoch();
+        const double u = Unites::cncPouces() ? 1.0 / 25.4 : 1.0;      // seuils en mm, machine en pouces
+        if (bridge->programmeEnCours() && !commandeEnCours() && m[2] < -5.0 * u) {
+            basT = t; basXY[0] = m[0]; basXY[1] = m[1];
+        }
+        if (m_abandonT && t - m_abandonT > 6000) m_abandonT = 0;
+        if (m_abandonT && !m_repriseCnc && m_repriseEtat == 0 && basT && t - basT < 10000
+            && !bridge->programmeEnCours() && m[2] > -2.0 * u
+            && std::hypot(m[0] - basXY[0], m[1] - basXY[1]) < 0.05 * u && !state.getJogState()) {
+            m_abandonT = 0;
+            degagementCnc12(false);
+        }
+    }
     // Barre de reprise affichée : on la retire dès que la pause est finie
     // (programme reparti ou arrêté par CNC12), sans attendre un autre événement
     if (m_skRepriseVoulue && m_repriseEtat != 2 && !(m_stopPause && bridge && bridge->programmeEnCours())) majReprise();
