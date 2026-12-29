@@ -12716,3 +12716,81 @@
 [*]
  fr: "Après un Dégagement manuel, approchez vous-même l'outil au plus près (jog, manivelle), puis « Aborder la position » finit le trajet lentement : X et Y à cette avance, Z au jog lent de la machine (config CNC12). Si l'outil est plus bas que le point d'arrêt, Z remonte d'abord. Pas de rapide."
  en: "After a Manual retract, bring the tool as close as you can yourself (jog, handwheel), then “Approach the position” finishes the move slowly: X and Y at this feed, Z at the machine's slow jog (CNC12 config). If the tool is lower than the stop point, Z goes up first. No rapid."
+
+# ═══ Reprise par CNC12 (29/12/2026) ═══
+
+[*]
+ fr: "▶  CONTINUER\nL'USINAGE"
+ en: "▶  CONTINUE\nMACHINING"
+
+[*]
+ fr: "⚠  DÉGAGEMENT MANUEL\nTOOL CHECK · Z monte tout droit"
+ en: "⚠  MANUAL RETRACT\nTOOL CHECK · Z goes straight up"
+
+[*]
+ fr: "■  STOP\nINTERNE"
+ en: "■  INTERNAL\nSTOP"
+
+[*]
+ fr: "▶  REPRENDRE LE CYCLE%1\n1/2 : chercher la ligne"
+ en: "▶  RESTART THE CYCLE%1\n1/2: find the line"
+
+[*]
+ fr: "▶  REPRENDRE LE CYCLE%1\n2/2 : revenir et usiner"
+ en: "▶  RESTART THE CYCLE%1\n2/2: return and machine"
+
+[*]
+ fr: "Programme en pause : les choix (Continuer, Dégagement manuel, Reprendre le cycle, Stop interne) sont dans les softkeys de la page Exécution"
+ en: "Program paused: the choices (Continue, Manual retract, Restart the cycle, Internal stop) are in the softkeys of the Execution page"
+
+[*]
+ fr: "TOOL CHECK : Z remonte tout droit — attention rainure en T, gorge, filetage. Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"
+ en: "TOOL CHECK: Z goes straight up — watch out for T-slots, grooves, threads. Move the tool away by hand, then RESTART THE CYCLE (or Cycle Start)"
+
+[*]
+ fr: "EazyNC : CNC12 cherche la ligne %1 — REPRENDRE LE CYCLE (ou Départ) encore une fois pour revenir au point et usiner"
+ en: "EazyNC: CNC12 is finding line %1 — RESTART THE CYCLE (or Cycle Start) once more to return to the point and machine"
+
+[*]
+ fr: "EazyNC : CNC12 revient au début de la ligne %1 et reprend l'usinage"
+ en: "EazyNC: CNC12 returns to the start of line %1 and resumes machining"
+
+[*]
+ fr: "EazyNC : stop interne — programme arrêté"
+ en: "EazyNC: internal stop — program stopped"
+
+[*]
+ fr: "EazyNC : stop — programme en pause, broche arrêtée. Continuer l'usinage (ou Départ cycle), Dégagement manuel ou Stop interne"
+ en: "EazyNC: stop — program paused, spindle stopped. Continue machining (or Cycle Start), Manual retract or Internal stop"
+
+[*]
+ fr: "REPRENDRE LE CYCLE (CNC12)"
+ en: "RESTART THE CYCLE (CNC12)"
+
+[*]
+ fr: "ABORDER LA POSITION"
+ en: "APPROACH THE POSITION"
+
+[*]
+ fr: "Retour au début de la ligne %1%2"
+ en: "Return to the start of line %1%2"
+
+[*]
+ fr: " (position approximative)"
+ en: " (approximate position)"
+
+[*]
+ fr: "reste"
+ en: "to go"
+
+[*]
+ fr: "Dégage à la main (jog, manivelle), puis REPRENDRE LE CYCLE ou Départ : CNC12 cherche la ligne"
+ en: "Move the tool away by hand (jog, handwheel), then RESTART THE CYCLE or Cycle Start: CNC12 finds the line"
+
+[*]
+ fr: "REPRENDRE LE CYCLE ou Départ : CNC12 revient (X et Y ensemble), remet la broche et repart"
+ en: "RESTART THE CYCLE or Cycle Start: CNC12 returns (X and Y together), restarts the spindle and carries on"
+
+[*]
+ fr: "EazyNC : dégagement manuel (TOOL CHECK) — CNC12 monte Z et passe en reprise. Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"
+ en: "EazyNC: manual retract (TOOL CHECK) — CNC12 lifts Z and goes into restart. Move the tool away by hand, then RESTART THE CYCLE (or Cycle Start)"

@@ -3294,10 +3294,10 @@ void MainWindow::majReprise()
         // 29/12/2026 (Jb) : après un Stop : CONTINUER L'USINAGE, DÉGAGEMENT MANUEL
         // (TOOL CHECK de CNC12), STOP INTERNE ; après le dégagement : REPRENDRE LE
         // CYCLE (reprise de CNC12 : début de la ligne interrompue)
-        m_skContinuer   = sk(QString::fromUtf8("▶  CONTINUER\nL'USINAGE"), "#2E7D32");
-        m_skDegagement  = sk(QString::fromUtf8("⚠  DÉGAGEMENT MANUEL\nTOOL CHECK · Z monte tout droit"), "#E67E00");
+        m_skContinuer   = sk(TRF("▶  CONTINUER\nL'USINAGE"), "#2E7D32");
+        m_skDegagement  = sk(TRF("⚠  DÉGAGEMENT MANUEL\nTOOL CHECK · Z monte tout droit"), "#E67E00");
         m_skReprendre   = sk(QString(), "#2E7D32");
-        m_skStopInterne = sk(QString::fromUtf8("■  STOP\nINTERNE"), "#C62828");
+        m_skStopInterne = sk(TRF("■  STOP\nINTERNE"), "#C62828");
         // 28/12/2026 : abordage axe par axe : X / Y / Z choisit l'axe (Départ cycle le fait
         // partir), ABORDER = tous les axes dans l'ordre inverse du dégagement
         for (int k = 0; k < 3; ++k) {
@@ -3342,7 +3342,7 @@ void MainWindow::majReprise()
                 if (!bridge->voyant(1104)) vcp->feedHold();
                 QTimer::singleShot(300, this, [this]{ vcp->cycleStop(); });
             });
-            ajouterMessageCnc(QString::fromUtf8("EazyNC : stop interne — programme arrêté"));
+            ajouterMessageCnc(TRF("EazyNC : stop interne — programme arrêté"));
             majReprise();
         });
         // 29/12/2026 : notre dégagement (abordage X → Y → Z, programme de reprise au
@@ -3381,8 +3381,8 @@ void MainWindow::majReprise()
         lireRepriseCnc();
         const QString l = m_repriseCncLigne > 0 ? QString("  L%1").arg(m_repriseCncLigne) : QString();
         m_skReprendre->setText(m_repriseCncAppuis == 0
-            ? QString::fromUtf8("▶  REPRENDRE LE CYCLE%1\n1/2 : chercher la ligne").arg(l)
-            : QString::fromUtf8("▶  REPRENDRE LE CYCLE%1\n2/2 : revenir et usiner").arg(l));
+            ? TRF("▶  REPRENDRE LE CYCLE%1\n1/2 : chercher la ligne").arg(l)
+            : TRF("▶  REPRENDRE LE CYCLE%1\n2/2 : revenir et usiner").arg(l));
     }
     m_skAborder->setVisible(m_repriseEtat == 2);
     m_skAbandon->setVisible(m_repriseEtat == 2);
@@ -3399,8 +3399,8 @@ void MainWindow::majReprise()
         if (m_currentPage == 2 && ui->softkeyStack->currentIndex() != m_skIdxReprise)
             ui->softkeyStack->setCurrentIndex(m_skIdxReprise);
         else if (m_currentPage != 2 && !avant)
-            alerte(QString::fromUtf8("Programme en pause : les choix (Continuer, Dégagement manuel, Reprendre le cycle, Stop interne) "
-                                     "sont dans les softkeys de la page Exécution"));
+            alerte(TRF("Programme en pause : les choix (Continuer, Dégagement manuel, Reprendre le cycle, Stop interne) "
+                       "sont dans les softkeys de la page Exécution"));
     } else if (ui->softkeyStack->currentIndex() == m_skIdxReprise) {
         ui->softkeyStack->setCurrentIndex(4);                // softkeys normales de l'Exécution
     }
@@ -3423,7 +3423,7 @@ void MainWindow::arretProgramme()
         qDebug() << "[REPRISE] stop une 2e fois -> stop interne (Cycle Cancel)";
         m_stopPause = false;
         vcp->cycleStop();
-        ajouterMessageCnc(QString::fromUtf8("EazyNC : stop interne — programme arrêté"));
+        ajouterMessageCnc(TRF("EazyNC : stop interne — programme arrêté"));
         majReprise();
         return;
     }
@@ -3433,8 +3433,8 @@ void MainWindow::arretProgramme()
     m_stopPause = true;
     m_stopT = QDateTime::currentMSecsSinceEpoch();
     qDebug() << "[REPRISE] stop -> arret avance + broche arretee (broche avant :" << m_brocheAvantStop << ")";
-    ajouterMessageCnc(QString::fromUtf8("EazyNC : stop — programme en pause, broche arrêtée. Départ cycle, "
-                                        "Stop interne ou Dégagement manuel"));
+    ajouterMessageCnc(TRF("EazyNC : stop — programme en pause, broche arrêtée. Continuer l'usinage (ou Départ cycle), "
+                          "Dégagement manuel ou Stop interne"));
     majReprise();
 }
 
@@ -3631,8 +3631,8 @@ void MainWindow::degagementCnc12(bool envoyer)
     m_abandonT = 0;
     if (envoyer) vcp->toolCheck();
     // 29/12/2026 (Jb) : rappel, sans rien bloquer : Z sort tout droit
-    alerte(QString::fromUtf8("TOOL CHECK : Z remonte tout droit — attention rainure en T, gorge, filetage. "
-                             "Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"));
+    alerte(TRF("TOOL CHECK : Z remonte tout droit — attention rainure en T, gorge, filetage. "
+               "Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"));
     if (m_currentPage != 2) switchPage(2);
     preparerCadreAborder();
     majReprise();
@@ -3650,11 +3650,11 @@ void MainWindow::reprendreCycleCnc()
                           .arg(m_repriseCncCibleOk ? (m_repriseCncApprox ? " (approx.)" : "") : " (inconnu)"));
     vcp->cycleStart();
     if (m_repriseCncAppuis == 1) {
-        ajouterMessageCnc(QString::fromUtf8("EazyNC : CNC12 cherche la ligne %1 — REPRENDRE LE CYCLE (ou Départ) "
-                                            "encore une fois pour revenir au point et usiner").arg(m_repriseCncLigne));
+        ajouterMessageCnc(TRF("EazyNC : CNC12 cherche la ligne %1 — REPRENDRE LE CYCLE (ou Départ) "
+                              "encore une fois pour revenir au point et usiner").arg(m_repriseCncLigne));
     } else {
         m_repriseCnc = false;
-        ajouterMessageCnc(QString::fromUtf8("EazyNC : CNC12 revient au début de la ligne %1 et reprend l'usinage")
+        ajouterMessageCnc(TRF("EazyNC : CNC12 revient au début de la ligne %1 et reprend l'usinage")
                               .arg(m_repriseCncLigne));
     }
     majReprise();
@@ -4113,16 +4113,16 @@ void MainWindow::majCadreAborder()
     double mach[3], piece[3], reste[3];
     m_executionPage->positionsArret(mach, piece, reste);
     if (m_aborderTitre)
-        m_aborderTitre->setText(m_repriseCnc ? QString::fromUtf8("REPRENDRE LE CYCLE (CNC12)")
-                                             : QString::fromUtf8("ABORDER LA POSITION"));
+        m_aborderTitre->setText(m_repriseCnc ? TRF("REPRENDRE LE CYCLE (CNC12)")
+                                             : TRF("ABORDER LA POSITION"));
     if (m_repriseCnc) {
         // 29/12/2026 : reprise de CNC12 : il revient au début de la ligne notée
         // (fin de la ligne d'avant), X et Y ensemble, puis il repart
         for (QLabel *l : m_aborderLignes) if (l) l->hide();
         QLabel *l0 = m_aborderLignes[0];
-        l0->setText(QString::fromUtf8("<span style='color:#B0BEC5;font-size:13pt'>Retour au début de la ligne %1%2</span>")
+        l0->setText(QString("<span style='color:#B0BEC5;font-size:13pt'>%1</span>").arg(TRF("Retour au début de la ligne %1%2"))
                         .arg(m_repriseCncLigne > 0 ? QString::number(m_repriseCncLigne) : QString("?"))
-                        .arg(m_repriseCncApprox ? QString::fromUtf8(" (position approximative)") : QString()));
+                        .arg(m_repriseCncApprox ? TRF(" (position approximative)") : QString()));
         l0->show();
         if (m_repriseCncCibleOk) {
             for (int a = 0; a < 3; ++a) {
@@ -4131,15 +4131,15 @@ void MainWindow::majCadreAborder()
                 const bool ok = std::fabs(d) < (a == 2 ? 0.02 : 0.01);
                 l->setText(ok ? QString::fromUtf8("<span style='color:#66BB6A'>✓ %1&nbsp;&nbsp;%2</span>")
                                     .arg(QChar("XYZ"[a])).arg(m_repriseCncCible[a], 0, 'f', 3)
-                              : QString("<span style='color:#FFFFFF'>%1&nbsp;&nbsp;%2&nbsp;&nbsp;&nbsp;<span style='font-size:11pt'>reste</span>&nbsp;%3</span>")
-                                    .arg(QChar("XYZ"[a])).arg(m_repriseCncCible[a], 0, 'f', 3).arg(d, 0, 'f', 3));
+                              : QString("<span style='color:#FFFFFF'>%1&nbsp;&nbsp;%2&nbsp;&nbsp;&nbsp;<span style='font-size:11pt'>%4</span>&nbsp;%3</span>")
+                                    .arg(QChar("XYZ"[a])).arg(m_repriseCncCible[a], 0, 'f', 3).arg(d, 0, 'f', 3).arg(TRF("reste")));
                 l->show();
             }
         }
         if (m_aborderBroche) m_aborderBroche->setText(QString());
         m_aborderEtat->setText(m_repriseCncAppuis == 0
-            ? QString::fromUtf8("Dégage à la main (jog, manivelle), puis REPRENDRE LE CYCLE ou Départ : CNC12 cherche la ligne")
-            : QString::fromUtf8("REPRENDRE LE CYCLE ou Départ : CNC12 revient (X et Y ensemble), remet la broche et repart"));
+            ? TRF("Dégage à la main (jog, manivelle), puis REPRENDRE LE CYCLE ou Départ : CNC12 cherche la ligne")
+            : TRF("REPRENDRE LE CYCLE ou Départ : CNC12 revient (X et Y ensemble), remet la broche et repart"));
         m_cadreAborder->adjustSize();
         const int w = qMax(360, m_cadreAborder->sizeHint().width());
         m_cadreAborder->setFixedWidth(w);
