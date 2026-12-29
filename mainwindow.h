@@ -145,6 +145,17 @@ private:
     // 28/12/2026 : choix de la pause / reprise dans une barre de softkeys (comme la TNC)
     QWidget *m_skReprise = nullptr;
     QToolButton *m_skStopInterne = nullptr, *m_skDegagement = nullptr, *m_skAborder = nullptr, *m_skAbandon = nullptr;
+    // 29/12/2026 (Jb) : reprise par CNC12 (TOOL CHECK puis « Reprendre le cycle »)
+    QToolButton *m_skContinuer = nullptr, *m_skReprendre = nullptr;
+    bool m_repriseCnc = false;          // TOOL CHECK fait : CNC12 attend Départ pour reprendre
+    int m_repriseCncAppuis = 0;         // 1er Départ : CNC12 cherche la ligne ; 2e : il revient et repart
+    int m_repriseCncLigne = 0;          // ligne notée par CNC12 (cncm.job.xml)
+    double m_repriseCncCible[3] = {0, 0, 0};
+    bool m_repriseCncCibleOk = false, m_repriseCncApprox = false;
+    qint64 m_repriseCncJobMtime = 0;
+    void degagementCnc12();
+    void reprendreCycleCnc();
+    void lireRepriseCnc();
     int m_skIdxReprise = -1;
     bool m_skRepriseVoulue = false;
     qint64 m_aborderArretDepuis = 0;           // cadre Aborder : programme « pas en cours » depuis (ms)
@@ -175,6 +186,7 @@ private:
     struct AxeAborder { QString nom; double cible; int type; QLabel *lbl; qint64 valide = 0; };   // type 0 = machine X, 1 = machine Y, 2 = pièce Z, 3 = Z haut machine
     QString texteAxeAborder(const AxeAborder &ax, const double mach[3], const double piece[3], bool courant) const;
     QFrame *m_cadreAborder = nullptr;
+    QLabel *m_aborderTitre = nullptr;
     QLabel *m_aborderEtat = nullptr;
     QVector<AxeAborder> m_aborderAxes;
     double m_aborderCible[3] = {0, 0, 0}, m_aborderCibleMachine[3] = {0, 0, 0};

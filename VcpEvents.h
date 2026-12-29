@@ -25,6 +25,7 @@ constexpr int JOG_RAPID       = 38;
 constexpr int CYCLE_START    = 50;
 constexpr int CYCLE_STOP     = 46;
 constexpr int FEED_HOLD      = 49;
+constexpr int TOOL_CHECK     = 48;   // TOOL CHECK de CNC12 : Z en haut + écran « Reprendre le cycle »
 constexpr int RESET          = 56;
 
 // Spindle

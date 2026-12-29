@@ -3222,8 +3222,13 @@ void MainWindow::majReprise()
             lay->addWidget(b, 1);
             return b;
         };
-        m_skStopInterne = sk(QString::fromUtf8("■  STOP\nINTERNE"), "#C62828");
+        // 29/12/2026 (Jb) : après un Stop : CONTINUER L'USINAGE, DÉGAGEMENT MANUEL
+        // (TOOL CHECK de CNC12), STOP INTERNE ; après le dégagement : REPRENDRE LE
+        // CYCLE (reprise de CNC12 : début de la ligne interrompue)
+        m_skContinuer   = sk(QString::fromUtf8("▶  CONTINUER\nL'USINAGE"), "#2E7D32");
         m_skDegagement  = sk(QString::fromUtf8("⚠  DÉGAGEMENT\nMANUEL"), "#E67E00");
+        m_skReprendre   = sk(QString(), "#2E7D32");
+        m_skStopInterne = sk(QString::fromUtf8("■  STOP\nINTERNE"), "#C62828");
         // 28/12/2026 : abordage axe par axe : X / Y / Z choisit l'axe (Départ cycle le fait
         // partir), ABORDER = tous les axes dans l'ordre inverse du dégagement
         for (int k = 0; k < 3; ++k) {
@@ -3251,6 +3256,7 @@ void MainWindow::majReprise()
                 .arg(bridge->programmeEnCours()).arg(commandeEnCours()).arg(bridge->voyant(1104)));
             m_repriseEtat = 0;
             m_stopPause = false;
+            m_repriseCnc = false;
             vcp->cycleStop();
             // 28/12/2026 : contrôle 1,5 s plus tard ; programme encore en route ->
             // arrêt avance tout de suite, puis Cycle Cancel encore une fois
@@ -3270,7 +3276,11 @@ void MainWindow::majReprise()
             ajouterMessageCnc(QString::fromUtf8("EazyNC : stop interne — programme arrêté"));
             majReprise();
         });
-        connect(m_skDegagement, &QToolButton::clicked, this, [this]{ degagementManuel(); });
+        // 29/12/2026 : notre dégagement (abordage X → Y → Z, programme de reprise au
+        // point exact) est mis de côté : degagementManuel() reste dans le code
+        connect(m_skDegagement, &QToolButton::clicked, this, [this]{ degagementCnc12(); });
+        connect(m_skContinuer, &QToolButton::clicked, this, [this]{ departApresStop(); });
+        connect(m_skReprendre, &QToolButton::clicked, this, [this]{ reprendreCycleCnc(); });
         connect(m_skAborder, &QToolButton::clicked, this, [this]{ m_axeChoisi = -1; aborderAxe(); });
         connect(m_skAbandon, &QToolButton::clicked, this, [this]{
             if (commandeEnCours()) vcp->cycleStop();         // un axe en route : on l'arrête
@@ -3291,10 +3301,20 @@ void MainWindow::majReprise()
         alerte(QString::fromUtf8("Programme reparti sans passer par EazySmartNC — vérifie que la broche tourne"));
     }
     const bool pause = cnc && m_repriseEtat == 0 && m_stopPause && !commandeEnCours();
+    if (m_repriseCnc && !cnc) m_repriseCnc = false;
     const bool avant = m_skRepriseVoulue;
-    m_skRepriseVoulue = pause || m_repriseEtat == 2;
-    m_skStopInterne->setVisible(pause);
+    m_skRepriseVoulue = pause || m_repriseEtat == 2 || m_repriseCnc;
+    m_skContinuer->setVisible(pause);
+    m_skStopInterne->setVisible(pause || m_repriseCnc);
     m_skDegagement->setVisible(pause);
+    m_skReprendre->setVisible(m_repriseCnc);
+    if (m_repriseCnc) {
+        lireRepriseCnc();
+        const QString l = m_repriseCncLigne > 0 ? QString("  L%1").arg(m_repriseCncLigne) : QString();
+        m_skReprendre->setText(m_repriseCncAppuis == 0
+            ? QString::fromUtf8("▶  REPRENDRE LE CYCLE%1\n1/2 : chercher la ligne").arg(l)
+            : QString::fromUtf8("▶  REPRENDRE LE CYCLE%1\n2/2 : revenir et usiner").arg(l));
+    }
     m_skAborder->setVisible(m_repriseEtat == 2);
     m_skAbandon->setVisible(m_repriseEtat == 2);
     for (int k = 0; k < 3; ++k) {
@@ -3310,7 +3330,7 @@ void MainWindow::majReprise()
         if (m_currentPage == 2 && ui->softkeyStack->currentIndex() != m_skIdxReprise)
             ui->softkeyStack->setCurrentIndex(m_skIdxReprise);
         else if (m_currentPage != 2 && !avant)
-            alerte(QString::fromUtf8("Programme en pause : les choix (Stop interne, Dégagement manuel, Aborder…) "
+            alerte(QString::fromUtf8("Programme en pause : les choix (Continuer, Dégagement manuel, Reprendre le cycle, Stop interne) "
                                      "sont dans les softkeys de la page Exécution"));
     } else if (ui->softkeyStack->currentIndex() == m_skIdxReprise) {
         ui->softkeyStack->setCurrentIndex(4);                // softkeys normales de l'Exécution
@@ -3324,6 +3344,11 @@ void MainWindow::majReprise()
 void MainWindow::arretProgramme()
 {
     const bool prog = bridge && bridge->isLoaded() && bridge->programmeEnCours() && !commandeEnCours();
+    if (m_repriseCnc) {                                      // reprise CNC12 en attente : Stop = on l'abandonne
+        m_repriseCnc = false;
+        CrashHandler::journal("Stop pendant la reprise CNC12 -> reprise abandonnee");
+        if (!prog) { vcp->cycleStop(); majReprise(); return; }
+    }
     if (!prog) { vcp->cycleStop(); return; }
     if (m_stopPause) {                                       // deuxième appui : stop interne
         qDebug() << "[REPRISE] stop une 2e fois -> stop interne (Cycle Cancel)";
@@ -3404,6 +3429,7 @@ void MainWindow::majFeuVert()
     if (now < m_passeDroit) ok = true;                              // Départ envoyé par EazySmartNC
     else if (question) ok = false;                                  // message CNC12 ouvert : Départ = Continuer
     else if (commandeEnCours()) ok = true;                          // déplacement d'abordage en pause : il reprend
+    else if (m_repriseCnc) ok = false;                              // reprise CNC12 : Départ = REPRENDRE LE CYCLE
     else if (m_repriseEtat == 2) ok = false;                        // dégagement : Départ = aborder (EazySmartNC)
     else if (repriseInterdite()) ok = false;                        // programme de reprise périmé : jamais relancé
     else if (m_stopPause) ok = false;                               // notre stop : la broche d'abord
@@ -3512,6 +3538,130 @@ void MainWindow::arretExterne()
     majReprise();
 }
 
+// ─────────────────────────────────────────────────────────────
+//  Reprise par CNC12 (29/12/2026, Jb). DÉGAGEMENT MANUEL = TOOL CHECK de CNC12 :
+//  le programme s'arrête, Z monte, CNC12 ouvre « Reprendre le cycle » et laisse
+//  jogger. REPRENDRE LE CYCLE (ou Départ) : 1er appui, CNC12 cherche la ligne ;
+//  2e appui, il revient au début de la ligne, remet la broche et repart.
+// ─────────────────────────────────────────────────────────────
+void MainWindow::degagementCnc12()
+{
+    if (!bridge || !bridge->isLoaded()) return;
+    CrashHandler::journal(QString("Degagement manuel -> TOOL CHECK de CNC12 (programme en cours %1, arret avance %2)")
+                          .arg(bridge->programmeEnCours()).arg(bridge->voyant(1104)));
+    m_stopPause = false;
+    m_repriseCnc = true;
+    m_repriseCncAppuis = 0;
+    m_repriseCncLigne = 0;
+    m_repriseCncCibleOk = false;
+    m_repriseCncApprox = false;
+    m_repriseCncJobMtime = 0;
+    vcp->toolCheck();
+    ajouterMessageCnc(QString::fromUtf8("EazyNC : dégagement manuel — CNC12 monte Z et passe en reprise. "
+                                        "Dégage à la main, puis REPRENDRE LE CYCLE (ou Départ)"));
+    preparerCadreAborder();
+    majReprise();
+    QTimer::singleShot(1500, this, [this]{ if (m_repriseCnc) majReprise(); });   // ligne notée par CNC12
+}
+
+void MainWindow::reprendreCycleCnc()
+{
+    if (!m_repriseCnc || !bridge || !bridge->isLoaded()) return;
+    lireRepriseCnc();
+    ++m_repriseCncAppuis;
+    CrashHandler::journal(QString("Reprendre le cycle (CNC12) : depart %1, ligne %2, retour X%3 Y%4 Z%5%6")
+                          .arg(m_repriseCncAppuis).arg(m_repriseCncLigne)
+                          .arg(m_repriseCncCible[0]).arg(m_repriseCncCible[1]).arg(m_repriseCncCible[2])
+                          .arg(m_repriseCncCibleOk ? (m_repriseCncApprox ? " (approx.)" : "") : " (inconnu)"));
+    vcp->cycleStart();
+    if (m_repriseCncAppuis == 1) {
+        ajouterMessageCnc(QString::fromUtf8("EazyNC : CNC12 cherche la ligne %1 — REPRENDRE LE CYCLE (ou Départ) "
+                                            "encore une fois pour revenir au point et usiner").arg(m_repriseCncLigne));
+    } else {
+        m_repriseCnc = false;
+        ajouterMessageCnc(QString::fromUtf8("EazyNC : CNC12 revient au début de la ligne %1 et reprend l'usinage")
+                              .arg(m_repriseCncLigne));
+    }
+    majReprise();
+    majCadreAborder();
+}
+
+// Ligne notée par CNC12 dans cncm.job.xml et point de retour : la fin du
+// dernier mouvement avant cette ligne, dans le programme de la page Exécution
+void MainWindow::lireRepriseCnc()
+{
+    const QString xml = Cnc12::chemin("cncm.job.xml");
+    const QFileInfo fx(xml);
+    if (!fx.exists()) return;
+    const qint64 mt = fx.lastModified().toMSecsSinceEpoch();
+    if (mt == m_repriseCncJobMtime) return;
+    m_repriseCncJobMtime = mt;
+    QFile f(xml);
+    if (!f.open(QIODevice::ReadOnly | QIODevice::Text)) return;
+    const QString t = QString::fromLocal8Bit(f.readAll());
+    const auto mLigne = QRegularExpression("<line_number stack_level=\"0\">(\\d+)</line_number>").match(t);
+    const auto mNiv = QRegularExpression("<program_stack_level>(\\d+)</program_stack_level>").match(t);
+    const auto mFic = QRegularExpression("<job_file_path stack_level=\"0\">([^<]*)</job_file_path>").match(t);
+    if (!mLigne.hasMatch()) return;
+    m_repriseCncLigne = mLigne.captured(1).toInt();
+    m_repriseCncCibleOk = false;
+    m_repriseCncApprox = mNiv.hasMatch() && mNiv.captured(1).toInt() > 0;   // arrêt dans un sous-programme
+    const QString nc = m_executionPage->currentNcPath();
+    if (nc.isEmpty() || !mFic.hasMatch()
+        || QFileInfo(mFic.captured(1).trimmed()).fileName().compare(QFileInfo(nc).fileName(), Qt::CaseInsensitive) != 0)
+        return;
+    QFile g(nc);
+    if (!g.open(QIODevice::ReadOnly | QIODevice::Text)) return;
+    double pos[3] = {0, 0, 0};
+    bool connu[3] = {false, false, false};
+    bool inc = false;
+    static const QRegularExpression reMot("([GXYZM])\\s*([-+]?\\d*\\.?\\d+)");
+    static const QRegularExpression reCom("\\([^)]*\\)");
+    int n = 0;
+    while (!g.atEnd() && ++n < m_repriseCncLigne) {
+        QString l = QString::fromLatin1(g.readLine()).toUpper();
+        l.remove(reCom);
+        const int pv = l.indexOf(';');
+        if (pv >= 0) l.truncate(pv);
+        bool g53 = false, ignore = false;
+        double v[3]; bool a[3] = {false, false, false};
+        for (auto it = reMot.globalMatch(l); it.hasNext(); ) {
+            const auto m = it.next();
+            const QChar c = m.captured(1)[0];
+            const double x = m.captured(2).toDouble();
+            if (c == 'G') {
+                const int gi = qRound(x * 10);
+                if (gi == 900) inc = false;
+                else if (gi == 910) inc = true;
+                else if (gi == 530) g53 = true;
+                else if (gi == 280 || gi == 300 || gi == 100 || gi == 920) ignore = true;
+                else if (gi == 410 || gi == 420 || (gi >= 730 && gi <= 890 && gi != 800) || gi == 650 || gi == 920)
+                    m_repriseCncApprox = true;                    // correction de rayon, cycle, macro
+            } else if (c == 'M') {
+                if (qRound(x) == 98) m_repriseCncApprox = true;   // sous-programme
+            } else {
+                const int k = c == 'X' ? 0 : c == 'Y' ? 1 : 2;
+                v[k] = x; a[k] = true;
+            }
+        }
+        if (g53 || ignore) { if (g53) m_repriseCncApprox = true; continue; }
+        for (int k = 0; k < 3; ++k) {
+            if (!a[k]) continue;
+            if (inc) { pos[k] += v[k]; m_repriseCncApprox = m_repriseCncApprox || !connu[k]; }
+            else pos[k] = v[k];
+            connu[k] = true;
+        }
+    }
+    if (connu[0] && connu[1]) {
+        for (int k = 0; k < 3; ++k) m_repriseCncCible[k] = pos[k];
+        if (!connu[2]) m_repriseCncApprox = true;
+        m_repriseCncCibleOk = true;
+    }
+    CrashHandler::journal(QString("Reprise CNC12 : ligne %1, retour X%2 Y%3 Z%4%5")
+                          .arg(m_repriseCncLigne).arg(pos[0]).arg(pos[1]).arg(pos[2])
+                          .arg(m_repriseCncCibleOk ? (m_repriseCncApprox ? " (approx.)" : "") : " (inconnu)"));
+}
+
 // 28/12/2026 : un programme de reprise (…-REPRISE-Lnn.nc) ne sert qu'une fois,
 // juste après son abordage. Resté chargé dans CNC12 (fin de la reprise, stop
 // interne, EazySmartNC ou CNC12 relancés), un Départ repartirait en pleine
@@ -3563,6 +3713,11 @@ void MainWindow::retourProgrammeOrigine(const QString &raison)
 
 bool MainWindow::repriseBloqueDepart()
 {
+    if (m_repriseCnc) {
+        if (m_currentPage != 2) switchPage(2);
+        reprendreCycleCnc();
+        return true;
+    }
     if (repriseInterdite()) { retourProgrammeOrigine("Depart"); return true; }
     if (m_repriseEtat != 2) return false;
     // 28/12/2026 : pendant le dégagement, Départ cycle = aborder (axe choisi ou ordre auto)
@@ -3664,6 +3819,7 @@ void MainWindow::preparerCadreAborder()
         v->setContentsMargins(18, 12, 18, 14);
         v->setSpacing(6);
         auto *titre = new QLabel(QString::fromUtf8("ABORDER LA POSITION"), m_cadreAborder);
+        m_aborderTitre = titre;
         titre->setStyleSheet("color:#E67E00;font-size:15pt;font-weight:bold;");
         v->addWidget(titre);
         for (int k = 0; k < 4; ++k) {
@@ -3875,9 +4031,47 @@ QPoint MainWindow::placeCadreLibre(const QSize &t)
 void MainWindow::majCadreAborder()
 {
     if (!m_cadreAborder) return;
-    if (m_repriseEtat != 2 && !m_aborderFini) { m_cadreAborder->hide(); return; }
+    if (m_repriseEtat != 2 && !m_aborderFini && !m_repriseCnc) { m_cadreAborder->hide(); return; }
     double mach[3], piece[3], reste[3];
     m_executionPage->positionsArret(mach, piece, reste);
+    if (m_aborderTitre)
+        m_aborderTitre->setText(m_repriseCnc ? QString::fromUtf8("REPRENDRE LE CYCLE (CNC12)")
+                                             : QString::fromUtf8("ABORDER LA POSITION"));
+    if (m_repriseCnc) {
+        // 29/12/2026 : reprise de CNC12 : il revient au début de la ligne notée
+        // (fin de la ligne d'avant), X et Y ensemble, puis il repart
+        for (QLabel *l : m_aborderLignes) if (l) l->hide();
+        QLabel *l0 = m_aborderLignes[0];
+        l0->setText(QString::fromUtf8("<span style='color:#B0BEC5;font-size:13pt'>Retour au début de la ligne %1%2</span>")
+                        .arg(m_repriseCncLigne > 0 ? QString::number(m_repriseCncLigne) : QString("?"))
+                        .arg(m_repriseCncApprox ? QString::fromUtf8(" (position approximative)") : QString()));
+        l0->show();
+        if (m_repriseCncCibleOk) {
+            for (int a = 0; a < 3; ++a) {
+                QLabel *l = m_aborderLignes[a + 1];
+                const double d = m_repriseCncCible[a] - piece[a];
+                const bool ok = std::fabs(d) < (a == 2 ? 0.02 : 0.01);
+                l->setText(ok ? QString::fromUtf8("<span style='color:#66BB6A'>✓ %1&nbsp;&nbsp;%2</span>")
+                                    .arg(QChar("XYZ"[a])).arg(m_repriseCncCible[a], 0, 'f', 3)
+                              : QString("<span style='color:#FFFFFF'>%1&nbsp;&nbsp;%2&nbsp;&nbsp;&nbsp;<span style='font-size:11pt'>reste</span>&nbsp;%3</span>")
+                                    .arg(QChar("XYZ"[a])).arg(m_repriseCncCible[a], 0, 'f', 3).arg(d, 0, 'f', 3));
+                l->show();
+            }
+        }
+        if (m_aborderBroche) m_aborderBroche->setText(QString());
+        m_aborderEtat->setText(m_repriseCncAppuis == 0
+            ? QString::fromUtf8("Dégage à la main (jog, manivelle), puis REPRENDRE LE CYCLE ou Départ : CNC12 cherche la ligne")
+            : QString::fromUtf8("REPRENDRE LE CYCLE ou Départ : CNC12 revient (X et Y ensemble), remet la broche et repart"));
+        m_cadreAborder->adjustSize();
+        const int w = qMax(360, m_cadreAborder->sizeHint().width());
+        m_cadreAborder->setFixedWidth(w);
+        m_cadreAborder->adjustSize();
+        m_cadreAborder->move(placeCadreLibre(m_cadreAborder->size()));
+        if (m_currentPage != 2) { m_cadreAborder->hide(); return; }
+        if (!m_cadreAborder->isVisible()) m_cadreAborder->show();
+        m_cadreAborder->raise();
+        return;
+    }
     const bool enCours = bridge && bridge->isLoaded() && bridge->programmeEnCours();
     for (QLabel *l : m_aborderLignes) if (l) l->hide();
     if (m_repriseEtat == 2) {
@@ -4313,7 +4507,7 @@ void MainWindow::refreshDroRapide()
                 m_ordreDepart << k;
                 CrashHandler::journal(QString("Reprise : l'axe %1 quitte le point d'arret").arg(QChar("XYZ"[k])));
             }
-    if (m_repriseEtat == 2 || m_aborderFini) majCadreAborder();     // cadre Aborder, en direct
+    if (m_repriseEtat == 2 || m_aborderFini || m_repriseCnc) majCadreAborder();     // cadre Aborder, en direct
     // Barre de reprise affichée : on la retire dès que la pause est finie
     // (programme reparti ou arrêté par CNC12), sans attendre un autre événement
     if (m_skRepriseVoulue && m_repriseEtat != 2 && !(m_stopPause && bridge && bridge->programmeEnCours())) majReprise();

@@ -156,6 +156,13 @@ void VcpController::cycleStart()
     CrashHandler::journal(QStringLiteral("Depart cycle envoye par EazyNC"));
     momentary(VcpEvent::CYCLE_START);
 }
+// 29/12/2026 : TOOL CHECK de CNC12 (programme en route ou en pause) : CNC12
+// arrête le programme, monte Z, ouvre « Reprendre le cycle » et autorise le jog
+void VcpController::toolCheck()
+{
+    CrashHandler::journal(QStringLiteral("TOOL CHECK envoye par EazyNC"));
+    momentary(VcpEvent::TOOL_CHECK);
+}
 // Bouton VCP de Centroid posé sur une page : jogs X/Y/Z avec la logique de
 // jog d'EazyNC, autres jogs (axes rotatifs…) appui / relâche tels quels,
 // le reste en appui court (au moins 3 cycles PLC).

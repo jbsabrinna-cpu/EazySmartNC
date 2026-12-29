@@ -57,6 +57,7 @@ public:
     // Cycle
     void cycleStart();
     void cycleStop();
+    void toolCheck();
     void reset();
 
     // Bouton VCP de Centroid posé sur une page (éditeur de disposition)
