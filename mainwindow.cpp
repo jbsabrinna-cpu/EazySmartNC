@@ -3719,7 +3719,10 @@ void MainWindow::lireRepriseCnc()
                 v[k] = x; a[k] = true;
             }
         }
-        if (g53 || ignore) { if (g53) m_repriseCncApprox = true; continue; }
+        // G53 (repère machine, ex. « G53 Z0 » après le M6) : l'axe déplacé n'est plus
+        // connu en repère pièce jusqu'au prochain mouvement absolu sur cet axe
+        if (g53) { for (int k = 0; k < 3; ++k) if (a[k]) connu[k] = false; continue; }
+        if (ignore) continue;
         for (int k = 0; k < 3; ++k) {
             if (!a[k]) continue;
             if (inc) { pos[k] += v[k]; m_repriseCncApprox = m_repriseCncApprox || !connu[k]; }
