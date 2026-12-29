@@ -1221,8 +1221,7 @@ void bouton(QWidget *b, int h = 34)
 // 29/12/2026 (Jb) : couleurs des messages prises chez CNC12 : thème choisi
 // dans son Color Picker (C:\cncm\ColorPicker.txt -> resources\colors\*.xml),
 // un fond et un texte par famille de numéro (100, 200… 1100, 2000… 9000).
-// Sans thème : les couleurs d'origine de CNC12 (bleu nuit, texte blanc ;
-// 4000 vert, 8000 jaune, 9000 rouge).
+// Sans fichier de thème : « Centroid 2026 », intégré à CNC12.
 QPair<QString, QString> couleurMessageCnc12(const QString &msg, bool demande)
 {
     static QHash<QString, QPair<QString, QString>> familles;
@@ -1232,10 +1231,17 @@ QPair<QString, QString> couleurMessageCnc12(const QString &msg, bool demande)
     if (lu == 0 || t - lu > 10000) {                        // relu toutes les 10 s au plus
         lu = t;
         familles.clear();
-        defaut = { "#040447", "#F0F4FF" };
+        // Thème « Centroid 2026 » (intégré à CNC12, relevé dans son Color Picker)
+        const QPair<QString, QString> jaune{ "#020223", "#FFEA00" }, jaune2{ "#020223", "#FFF700" };
+        defaut = { "#020223", "#F0F4FF" };
+        for (const char *f : {"100s", "200s", "500s", "600s", "700s", "800s", "900s", "1000s"}) familles.insert(f, jaune);
+        for (const char *f : {"1100s", "2000s", "3000s", "5000s", "6000s"}) familles.insert(f, jaune2);
+        familles.insert("300s",  { "#040447", "#F0F4FF" });
+        familles.insert("400s",  { "#B71C1C", "#F0F4FF" });
         familles.insert("4000s", { "#007600", "#FFFFFF" });
+        familles.insert("7000s", { "#020223", "#FFFFFF" });
         familles.insert("8000s", { "#FEE000", "#000000" });
-        familles.insert("9000s", { "#D00000", "#FFFFFF" });
+        familles.insert("9000s", { "#B71C1C", "#FFFFFF" });
         QFile fc(Cnc12::chemin("ColorPicker.txt"));
         QString theme;
         if (fc.open(QIODevice::ReadOnly | QIODevice::Text)) theme = QString::fromLocal8Bit(fc.readAll()).trimmed();
@@ -1248,7 +1254,6 @@ QPair<QString, QString> couleurMessageCnc12(const QString &msg, bool demande)
             };
             const QString mb = val("messageBackgroundColor"), mt = val("messageTextColor");
             if (!mb.isEmpty() && !mt.isEmpty()) defaut = { mb, mt };
-            familles.clear();
             for (const char *f : {"100s", "200s", "300s", "400s", "500s", "600s", "700s", "800s", "900s", "1000s",
                                   "1100s", "2000s", "3000s", "4000s", "5000s", "6000s", "7000s", "8000s", "9000s"}) {
                 const QString b = val(QString("background%1Color").arg(f)), c = val(QString("font%1Color").arg(f));
