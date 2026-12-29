@@ -79,7 +79,13 @@ void TexteElt::paintEvent(QPaintEvent *)
     QFont f = font();
     f.setBold(m_gras || m_genre != Valeur);
     if (m_genre == Titre) f.setLetterSpacing(QFont::AbsoluteSpacing, 1.5);
-    const QRectF r = QRectF(rect()).adjusted(4, 0, -4, 0);
+    QRectF r = QRectF(rect()).adjusted(4, 0, -4, 0);
+    if (!m_icone.isNull()) {
+        const double s = qMin(r.height() * 0.9, 34.0);
+        p.setRenderHint(QPainter::SmoothPixmapTransform);
+        p.drawPixmap(QRectF(r.left(), r.center().y() - s / 2, s, s), m_icone, QRectF(m_icone.rect()));
+        r.adjust(s + 8, 0, 0, 0);
+    }
     const QString tout = m_d.isEmpty() ? m_g : m_g + "    " + m_d;
     const int px = m_police > 0 ? m_police : policeAuto(f, tout, r.width(), r.height(), m_genre == Titre ? 0.62 : 0.68);
     f.setPixelSize(px);

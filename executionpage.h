@@ -12,6 +12,7 @@
 //  ci-dessus la disposition d'origine ; on peut y poser des boutons VCP.
 // ═══════════════════════════════════════════════════════════════
 #include <QWidget>
+#include <qnumeric.h>
 #include <QVector>
 #include <QElapsedTimer>
 #include <QIcon>
@@ -52,7 +53,8 @@ public:
                    double dtgx, double dtgy, double dtgz);
     void updateSpindle(int rpm, int spindleOvr);
     void updateFeed(double feed_mmmin, int feedOvr);
-    void updateTool(int tNum, int hNum, const QString &nom = QString());
+    void updateTool(int tNum, int hNum, const QString &nom = QString(), double longueurH = qQNaN());
+    void setOrigineRot(const QString &icone, const QString &texte);   // 29/12/2026 : icône 3D ROT + origine active
     void updateMessages(const QString &msg);
     void setLigneCourante(int ligne, bool enCours);      // ligne du .nc exécutée (1 = première)
     const QVector<GCodeLine> &lignes() const { return m_lignes; }

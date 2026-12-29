@@ -36,6 +36,7 @@ static void fenetreNormale(QWidget *w)
 #include "gcodeengine.h"
 #include "tooltabledialog.h"
 #include "tooldatabase.h"
+#include <QTextDocument>
 #include "ateliervcp.h"
 #include "blocvcp.h"
 #include "elementspage.h"
@@ -5063,8 +5064,12 @@ void MainWindow::updateDisplay()
     T("execBroche");
         m_executionPage->updateFeed(
             state.getFeedrate(), state.getFeedOverride());
-        m_executionPage->updateTool(
-            state.getToolNumber(), state.getCurrentHeightOffsetNumber(), state.getToolDescription());
+        {
+            const int h = state.getCurrentHeightOffsetNumber();
+            const ToolData *td = h > 0 ? ToolDatabase::instance().toolByT(h) : nullptr;
+            m_executionPage->updateTool(state.getToolNumber(), h, state.getToolDescription(),
+                                        td ? td->Long : qQNaN());
+        }
         // (messages : par les événements CNC12, voir messageCnc — plus de lecture ici)
     T("execInfos");
 
@@ -5605,6 +5610,12 @@ void MainWindow::majOrigineActive()
                        : QString());
     }
     if (mpg) t += TRF(" · manivelle tournée").toHtmlEscaped();
+    // 29/12/2026 (Jb) : même témoin en haut à gauche de la page Exécution
+    if (m_executionPage) {
+        QTextDocument doc;
+        doc.setHtml(t);
+        m_executionPage->setOrigineRot(icone, doc.toPlainText().simplified());
+    }
     t = QStringLiteral("<img src=':/icons/rot/%1.png' width='26' height='26' align='middle'>&nbsp;").arg(icone) + t;
     if (m_lblOrigineActive->text() != t) m_lblOrigineActive->setText(t);
 }

@@ -12,6 +12,7 @@
 #include <QProgressBar>
 #include <QString>
 #include <QHash>
+#include <QPixmap>
 
 QHash<QString, QString> lireOptions(const QString &s);
 QString ecrireOptions(const QHash<QString, QString> &o);
@@ -33,6 +34,8 @@ public:
     explicit TexteElt(Genre g = Valeur, QWidget *parent = nullptr);
     void setText(const QString &t) { if (t != m_g) { m_g = t; update(); } }
     void setDroite(const QString &t) { if (t != m_d) { m_d = t; update(); } }
+    // 29/12/2026 : petite image devant le texte (icône 3D ROT de l'origine)
+    void setIcone(const QString &res) { if (res != m_iconeRes) { m_iconeRes = res; m_icone = res.isEmpty() ? QPixmap() : QPixmap(res); update(); } }
     QString text() const { return m_g; }
     void setCouleursElt(const QString &cadre, const QString &fond, const QString &texte) override;
     void setOptionsElt(const QHash<QString, QString> &o) override;
@@ -40,7 +43,8 @@ protected:
     void paintEvent(QPaintEvent *) override;
 private:
     Genre m_genre;
-    QString m_g, m_d, m_cadre, m_fond, m_texte;
+    QString m_g, m_d, m_cadre, m_fond, m_texte, m_iconeRes;
+    QPixmap m_icone;
     int m_police = 0;                     // 0 = auto
     Qt::Alignment m_align = Qt::AlignLeft;
     bool m_gras = false;

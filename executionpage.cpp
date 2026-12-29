@@ -789,12 +789,24 @@ void ExecutionPage::updateFeed(double feed, int ovr)
     m_barF->setValue(qBound(0, ovr, 150));
 }
 
-void ExecutionPage::updateTool(int tNum, int hNum, const QString &nom)
+void ExecutionPage::updateTool(int tNum, int hNum, const QString &nom, double longueurH)
 {
     QString s = QString("T%1").arg(tNum);
     if (!nom.trimmed().isEmpty()) s += QString::fromUtf8(" · ") + nom.trimmed();
-    if (hNum > 0 && hNum != tNum) s += QString("   H%1").arg(hNum);
     m_lblOutil->setText(s);
+    // 29/12/2026 (Jb) : correcteur de longueur actif et sa valeur (table CNC12)
+    QString d;
+    if (hNum > 0) {
+        d = QString("H%1").arg(hNum);
+        if (!qIsNaN(longueurH)) d += QString::fromUtf8(" · L %1").arg(longueurH, 0, 'f', 3);
+    }
+    m_lblOutil->setDroite(d);
+}
+
+void ExecutionPage::setOrigineRot(const QString &icone, const QString &texte)
+{
+    m_titrePos->setIcone(icone.isEmpty() ? QString() : QString(":/icons/rot/%1.png").arg(icone));
+    m_titrePos->setDroite(texte);
 }
 
 void ExecutionPage::updateMessages(const QString &msg)
