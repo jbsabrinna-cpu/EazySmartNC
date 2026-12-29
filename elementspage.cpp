@@ -64,7 +64,7 @@ void TexteElt::setOptionsElt(const QHash<QString, QString> &o)
     const QString a = o.value("align");
     m_align = a == "c" ? Qt::AlignHCenter : a == "d" ? Qt::AlignRight : Qt::AlignLeft;
     if (o.contains("gras")) m_gras = o.value("gras") == "1";
-    if (o.contains("texte")) m_g = o.value("texte");
+    if (o.contains("texte")) m_g = trf(o.value("texte"));   // étiquettes : OUTIL, PROGRAMME, SOMMAIRE…
     update();
 }
 

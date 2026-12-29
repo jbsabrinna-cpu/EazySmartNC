@@ -13,6 +13,7 @@
 #include <QString>
 #include <QHash>
 #include <QPixmap>
+#include "translator.h"
 
 QHash<QString, QString> lireOptions(const QString &s);
 QString ecrireOptions(const QHash<QString, QString> &o);
@@ -32,8 +33,9 @@ class TexteElt : public QWidget, public ElementPage
 public:
     enum Genre { Valeur, Titre, Message };
     explicit TexteElt(Genre g = Valeur, QWidget *parent = nullptr);
-    void setText(const QString &t) { if (t != m_g) { m_g = t; update(); } }
-    void setDroite(const QString &t) { if (t != m_d) { m_d = t; update(); } }
+    // 29/12/2026 : textes traduits ici (titres, temps, S tr/min… de la page Exécution)
+    void setText(const QString &t) { const QString x = trf(t); if (x != m_g) { m_g = x; update(); } }
+    void setDroite(const QString &t) { const QString x = trf(t); if (x != m_d) { m_d = x; update(); } }
     // 29/12/2026 : petite image devant le texte (icône 3D ROT de l'origine)
     void setIcone(const QString &res) { if (res != m_iconeRes) { m_iconeRes = res; m_icone = res.isEmpty() ? QPixmap() : QPixmap(res); update(); } }
     QString text() const { return m_g; }
