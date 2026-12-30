@@ -172,9 +172,54 @@ static void questionsDevant(QApplication &a, QTimer *&t)
     t->start();
 }
 
+// 30/12/2026 : une seule instance d'EazySmartNC. Un double clic sur l'icône
+// de la barre des tâches en ouvrait parfois deux : deux EazySmartNC qui lancent
+// et pilotent le même CNC12. La deuxième ramène la première devant et s'arrête.
+#ifdef Q_OS_WIN
+static HANDLE s_mutexInstance = nullptr;
+struct ChercheFenetre { DWORD pidMoi; wchar_t exe[MAX_PATH]; HWND trouvee; };
+static BOOL CALLBACK chercherAutreInstance(HWND h, LPARAM lp)
+{
+    auto *c = reinterpret_cast<ChercheFenetre*>(lp);
+    if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
+    if (!pid || pid == c->pidMoi) return TRUE;
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!p) return TRUE;
+    wchar_t chemin[MAX_PATH] = {0}; DWORD n = MAX_PATH;
+    const bool ok = QueryFullProcessImageNameW(p, 0, chemin, &n);
+    CloseHandle(p);
+    if (!ok) return TRUE;
+    const wchar_t *a = wcsrchr(chemin, L'\\'), *b = wcsrchr(c->exe, L'\\');
+    if (_wcsicmp(a ? a + 1 : chemin, b ? b + 1 : c->exe) != 0) return TRUE;
+    c->trouvee = h;
+    return FALSE;
+}
+// vrai : une autre instance tourne déjà (elle a été ramenée devant)
+static bool autreInstanceDejaLancee()
+{
+    s_mutexInstance = CreateMutexW(nullptr, TRUE, L"Local\\EazySmartNC_une_seule_instance");
+    if (!s_mutexInstance || GetLastError() != ERROR_ALREADY_EXISTS) return false;
+    ChercheFenetre c{ GetCurrentProcessId(), {0}, nullptr };
+    GetModuleFileNameW(nullptr, c.exe, MAX_PATH);
+    EnumWindows(chercherAutreInstance, reinterpret_cast<LPARAM>(&c));
+    if (c.trouvee) {
+        if (IsIconic(c.trouvee)) ShowWindow(c.trouvee, SW_RESTORE);
+        SetForegroundWindow(c.trouvee);   // lancé par l'utilisateur : Windows nous laisse faire
+    }
+    return true;
+}
+#endif
+
 int main(int argc, char *argv[])
 {
     CrashHandler::install();
+#ifdef Q_OS_WIN
+    if (autreInstanceDejaLancee()) {
+        CrashHandler::log("Une autre instance d'EazySmartNC tourne deja : elle est ramenee devant, celle-ci s'arrete");
+        return 0;
+    }
+#endif
 
     QSurfaceFormat fmt;
     // MSAA 8x : anti-aliasing matériel — lisse les arêtes (lignes
