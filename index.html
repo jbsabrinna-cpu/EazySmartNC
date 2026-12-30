@@ -186,6 +186,7 @@
         <li>Dans le bloc, S et F calculés en direct, en rouge si la machine ne suit pas</li></ul></div>
       <div class="card"><h3>Et aussi</h3><ul>
         <li>Guide complet FR + EN mis à jour (3D ROT, données de coupe, alertes, jog)</li>
+        <li>Être prévenu : sur GitHub, <b>Watch → Custom → Releases</b>, un mail à chaque version</li>
         <li>Après mise à jour : réinstaller le PLC depuis Configuration</li></ul></div>
     </div>
     <h3 style="margin:40px 0 20px;color:var(--green);font-size:22px">En images (30 décembre)</h3>
@@ -659,7 +660,45 @@
       <p><strong>Recommended PC:</strong> at least Centroid's requirements for CNC12 (multi-core CPU with a PassMark single-thread score of at least 1500, 8 GB RAM minimum, 16 GB recommended, SSD, built-in Ethernet port, Windows 10 or 11, 1920 × 1080 screen). On a small PC below these requirements (AMD 3020e, 4 GB RAM), the handwheel stuck and sometimes reversed direction. A more modest PC is still fine for trying the programming side offline (programming, simulation and G-code, without CNC12). An up-to-date graphics driver (OpenGL) is also required.</p>
       <p><strong>Link with CNC12 (Centroid API):</strong> EazyNC starts CNC12, reads the machine state live and loads the program into CNC12, through a new version of the API bridge (CentroidWrapper v2). A first pine stand has been machined with an EazyNC program; the link is still being tested.</p>
     </div>
-    <p><strong>What's new (30 December 2026):</strong> jog follows your own settings: the incremental jog and handwheel step is the x1 from the CNC12 Wizard (parameter 40), times 1, 10 or 100. Our PLC assumed 0.01 mm per count, so with x1 at 0.001 mm all PLC jog was 10 times too slow (a tester's case); EazySmartNC now reads it. Continuous jog speeds for x1, x10 and x100 are set in Configuration (CNC12 values by default, capped at 98 % of the max rate). Rotated 3D ROT jog and handwheel are removed: with a dial indicator the tool drifted sideways during the move (up to 1.4 mm at x100), because CNC12 follows each handwheel axis with its own lag, and in rotated mode X and Y lag differently; too dangerous along a wall. Jog and handwheel stay in machine axes; the angle still applies to programs. New cutting data: tool material in the tool table (insert cutters too), workpiece material in the BLK FORM, Vc and fz (or fu) suggested in each block, the resulting S and F shown live, in red if the machine cannot follow (nothing is changed automatically). A machine alerts report gives what happens, the consequence and the solution. Please reinstall the EazySmartNC PLC from Configuration.</p>
+    <h3 style="margin:30px 0 16px;color:var(--green);font-size:22px">What's new · 30 December 2026</h3>
+    <p>Thanks to the testers: this version fixes what your feedback showed. After updating, please <b>reinstall the EazySmartNC PLC</b> (Settings → CNC12 link → Functions and installation…).</p>
+    <div class="grid">
+      <div class="card"><h3>Handwheel increments</h3><ul>
+        <li>The incremental jog and handwheel step is the <b>x1 from the CNC12 Wizard</b> (parameter 40), × 1, 10 or 100</li>
+        <li>Why: our PLC assumed 1 count = 0.01 mm. With x1 at <b>0.001 mm</b>, all jogging was <b>10 times too slow</b> (a tester's case)</li>
+        <li>EazySmartNC now reads that setting: everyone keeps their own, 0.01 or 0.001</li></ul></div>
+      <div class="card"><h3>Continuous jog speeds</h3><ul>
+        <li>One speed for x1, x10 and x100, key held, in Settings</li>
+        <li>Defaults: your CNC12 values, capped at 98 % of the max rate</li>
+        <li>A message tells you if the PLC functions are not installed</li></ul></div>
+      <div class="card"><h3>3D ROT: angle only</h3><ul>
+        <li>Rotated jog and handwheel are <b>removed</b></li>
+        <li>Why: with a dial indicator the tool drifted sideways during the move (up to 1.4 mm at x100). CNC12 follows the handwheel with a lag on each axis; in rotated mode X and Y lag differently. Too risky along a wall</li>
+        <li>Jog and handwheel stay in machine axes; the angle applies to programs</li></ul></div>
+      <div class="card"><h3>Cutting data</h3><ul>
+        <li><b>Tool material</b> in the tool table, indexable cutters</li>
+        <li><b>Workpiece material</b> in the BLK FORM</li>
+        <li>In the block: Vc and fz (or fu) suggested from both materials and the operation</li></ul></div>
+      <div class="card"><h3>Alerts explained</h3><ul>
+        <li>Report: what happens, the consequence, the solution, the G-code lines</li>
+        <li>Outside travel, tool setter, <b>beyond machine capacity</b></li>
+        <li>In the block, S and F computed live, in red if the machine cannot follow</li></ul></div>
+      <div class="card"><h3>Stay informed</h3><ul>
+        <li>On GitHub: <b>Watch → Custom → Releases</b> to get an e-mail for each new version</li>
+        <li>Complete guide (EN + FR) updated</li></ul></div>
+    </div>
+    <div class="feature"><div class="txt"><h3>Continuous jog at your speeds</h3><p>Three speeds, with the CNC12 values next to them. The step stays the Wizard one.</p></div>
+      <figure><img src="images/en/jog-continu-config.jpg" alt="Settings: continuous jog x1, x10, x100" loading="lazy"></figure></div>
+    <div class="feature"><div class="txt"><h3>Tool material</h3><p>In the tool table, Cutting section: tool material and "indexable cutter" (Z = number of inserts).</p></div>
+      <figure><img src="images/en/table-outils-matiere.jpg" alt="Tool table: tool material" loading="lazy"></figure></div>
+    <div class="feature"><div class="txt"><h3>Cutting data</h3><p>Workpiece material, tool material, operation: Vc and fz suggested, with the resulting S and F always shown.</p></div>
+      <figure><img src="images/en/donnees-de-coupe.jpg" alt="Cutting data window" loading="lazy"></figure></div>
+    <div class="feature"><div class="txt"><h3>In the block</h3><p>Under the feed, what Vc and fz give. In red if the machine cannot follow: nothing is changed automatically, lower fz or Vc.</p></div>
+      <figure><img src="images/en/bloc-vc-fz-alerte.jpg" alt="Block: S and F in red, beyond machine capacity" loading="lazy"></figure></div>
+    <div class="feature"><div class="txt"><h3>Machine alerts report</h3><p>Click the red box in the 3D view, or the MACHINE ALERTS softkey: what happens, the consequence and the solution.</p></div>
+      <figure><img src="images/en/compte-rendu-alertes.jpg" alt="Machine alerts report" loading="lazy"></figure></div>
+    <div class="feature"><div class="txt"><h3>3D ROT</h3><p>The window now only sets the angle of the active datum. 0 = no rotation.</p></div>
+      <figure><img src="images/en/3drot-angle.jpg" alt="3D ROT window: angle only" loading="lazy"></figure></div>
     <p><strong>What's new (29 December 2026):</strong> the restart in the previous version could be dangerous (its restart program could stay loaded in CNC12): please move to this one. Stop now pauses the program with three TNC-style softkeys: CONTINUE MACHINING (spindle back up to speed, the program goes on where it was), MANUAL RETRACT (a CNC12 TOOL CHECK: Z goes straight up, bring the tool towards you to change an insert or clean) and INTERNAL STOP; then RESTART THE CYCLE twice and CNC12 returns to the start of the line and carries on, with a frame showing the return point. Also: prepared for CNC12 Router; a safety PLC installed on first start (after a CNC12 report of the machine is kept), the complete PLC (3D ROT jog and handwheel) optional in Configuration; tool length and 3D ROT on the Execution page; a complete 60-page guide in English and French.</p>
     <p><strong>What's new (27 December 2026):</strong> configurable Manual, Execution and MDI pages (move, resize and recolour every piece, place single buttons anywhere); a VCP workshop with a thumbnail library (new, duplicate, rename, delete, the original CNC12 VCP read-only), several VCPs per page; button groups with frames; inch mode following CNC12 (G20 output, programs stored in mm); an optional EazySmartNC PLC with per-function checkboxes; larger MDI text; a new English and French guide “Pages, VCP and Configuration”.</p>
     <p><strong>What's new (December 2026):</strong> English version (interface, G-code, the 39 animated help GIFs); a ready-to-run test version with a getting-started guide (PDF, French and English); work offset table written straight into CNC12; TNC-style probing all in softkeys with icons (ROT, corner with rotation and squareness check, corner without rotation on two slopes, face X/Y/Z±, middle and center, with the Memorize cross), written to the active offset or to any offset of the table; clearance height at machine Z top (G53 G0 Z0); an Insert .nc cycle to run a program from other software (Fusion 360…) between EazySmartNC blocks: its whole toolpath is read back and the removed material recomputed, so the following blocks start from what is really left (STEP or STL); STL files read like STEP files, with loop and face selection in the 3D view; real tool shapes read from an STL in the tool table; profiles taken straight from the 3D model; 3D ROT with jog and handwheel moving along the part axes, three jog feeds (x1 / x10 / x100) through the EazyNC PLC for the Acorn mill; a TNC-style MDI page; and a new 3-axis spiral finishing.</p>
