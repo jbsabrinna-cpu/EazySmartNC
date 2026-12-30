@@ -64,7 +64,7 @@ Proposition proposer(const QString &matPiece, const ToolData &outil, const QStri
 // fz corrigée de l'amincissement du copeau (angle d'attaque < 90°)
 double fzCorrigee(double fz, const ToolData &outil);
 
-struct Resultat { double s = 0, f = 0; bool sLimitee = false; bool hors = false; QString note; };
+struct Resultat { double s = 0, f = 0, fMax = 0; bool sLimitee = false; bool hors = false; QString note; };
 Resultat calculer(double vc, double fz, const ToolData &outil);
 
 // ── Mes valeurs (sauvegardées par l'utilisateur) ──────────────
@@ -95,6 +95,10 @@ public:
     DonneesCoupeDialog(int numeroOutil, const QString &operation, QWidget *parent = nullptr);
     double s() const { return m_s; }
     double f() const { return m_f; }
+    // 30/12/2026 (Jb) : le bloc reçoit Vc et fz (ou fu), pas S et F
+    double vc() const;
+    double avance() const;                 // fz (mm/dent) ou fu (mm/tour), selon modeAvance()
+    int    modeAvance() const;             // 2 = Fz, 1 = Fu (modes de l'avance du bloc)
 
 private:
     void proposer();
@@ -107,7 +111,11 @@ private:
     QComboBox      *m_cbOutil = nullptr;   // matière de l'outil si absente du tableau
     QComboBox      *m_cbOperation = nullptr;
     QLabel         *m_lblOutil = nullptr;
-    QDoubleSpinBox *m_vc = nullptr, *m_fz = nullptr;
+    QDoubleSpinBox *m_vc = nullptr, *m_fz = nullptr;   // m_fz : fz ou fu selon m_cbModeAv
+    QComboBox      *m_cbModeAv = nullptr;                // 0 = fz (mm/dent), 1 = fu (mm/tour)
+    double fzEff() const;                                // avance par dent, quel que soit le mode
+    void   setFzAff(double fz);                          // affiche fz dans le mode choisi
+    int    nbDents() const;
     QLabel         *m_lblSource = nullptr, *m_lblResultat = nullptr;
     QTableWidget   *m_table = nullptr;
     QCheckBox      *m_filtrePiece = nullptr, *m_filtreOutil = nullptr, *m_filtreOp = nullptr, *m_filtreDiam = nullptr;

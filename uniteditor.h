@@ -569,6 +569,7 @@ private slots:
     void onPMChanged();
     void onSomTFocused();    void onSomSFocused();
     void ouvrirDonneesCoupe();   // 30/12/2026
+    void majResultatCoupe();     // 30/12/2026 : « Vc … → S … · fz … → F … » sous l'avance
     void onSomDescFocused(); void onSomAvanceFocused();
     void onPMAvanceFinFocused(); void onGlobPositFocused();
     void onModelePtsFocused();
@@ -839,6 +840,7 @@ private:
     QRadioButton *m_somFtRbF         = nullptr;  // travail mm/min
     QRadioButton *m_somFtRbFz        = nullptr;  // travail mm/dent
     QRadioButton *m_somFtRbRpm       = nullptr;  // broche tr/min
+    QLabel       *m_lblResultatCoupe = nullptr;  // 30/12/2026 : S et F que donnent Vc et fz
     QRadioButton *m_somFtRbVc        = nullptr;  // broche Vc
 
     // Sommaire : accès rapide Point 1 / Point 2 (X/Y/Z)

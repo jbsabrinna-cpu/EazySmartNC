@@ -2,6 +2,7 @@
 #include "machinegeo.h"
 #include "tooldatabase.h"
 #include <cmath>
+#include <memory>
 #include "translator.h"
 
 #include <QComboBox>
@@ -240,23 +241,14 @@ Resultat calculer(double vc, double fz, const ToolData &outil)
     const double fzp = fzCorrigee(fz, outil);
     r.f = qRound(fzp * z * r.s);
     // 30/12/2026 (Jb) : avance hors capacité de la machine (vitesse maxi de X/Y,
-    // config CNC12) : on baisse la broche pour garder la bonne avance par dent
-    // (CNC12 briderait sinon l'avance seule : copeau trop fin, l'outil talonne).
+    // config CNC12) : signalée en rouge, rien n'est changé tout seul.
     {
         double v[3] = {0, 0, 0};
         MachineGeo::vitessesMaxi(v);
         double fMax = 0.0;
         for (int a = 0; a < 2; ++a) if (v[a] > 0) fMax = (fMax <= 0) ? v[a] : qMin(fMax, v[a]);
-        if (fMax > 0 && r.f > fMax) {
-            const double sNew = qMax(brocheMini() > 0 ? brocheMini() : 1.0, std::floor(fMax / (fzp * z)));
-            r.s = qRound(sNew);
-            r.f = qMin(fMax, std::floor(fzp * z * r.s));
-            r.hors = true;
-            r.note = trf("Hors capacité de la machine : avance limitée à %1 mm/min, broche baissée à %2 tr/min "
-                         "pour garder l'avance par dent (Vc réelle %3 m/min).")
-                         .arg(fMax, 0, 'f', 0).arg(r.s, 0, 'f', 0).arg(M_PI * D * r.s / 1000.0, 0, 'f', 0);
-            return r;
-        }
+        r.fMax = fMax;
+        if (fMax > 0 && r.f > fMax) r.hors = true;     // signalé, pas corrigé : à l'utilisateur de baisser fz ou Vc
     }
     if (fzp != fz)
         r.note = trf("Avance par dent programmée %1 mm (angle d'attaque %2°, copeau aminci).")
@@ -405,8 +397,11 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, const QString &operation
     g2->addWidget(new QLabel(trf("Vitesse de coupe Vc")), 0, 0);
     m_vc = new QDoubleSpinBox; m_vc->setRange(0, 5000); m_vc->setDecimals(0); m_vc->setSuffix(" m/min");
     g2->addWidget(m_vc, 0, 1);
-    g2->addWidget(new QLabel(trf("Avance par dent fz")), 1, 0);
-    m_fz = new QDoubleSpinBox; m_fz->setRange(0, 5); m_fz->setDecimals(3); m_fz->setSingleStep(0.005); m_fz->setSuffix(" mm");
+    m_cbModeAv = new QComboBox;
+    m_cbModeAv->addItem(trf("Avance par dent fz"));
+    m_cbModeAv->addItem(trf("Avance par tour fu"));
+    g2->addWidget(m_cbModeAv, 1, 0);
+    m_fz = new QDoubleSpinBox; m_fz->setRange(0, 50); m_fz->setDecimals(3); m_fz->setSingleStep(0.005); m_fz->setSuffix(" mm");
     g2->addWidget(m_fz, 1, 1);
     m_lblSource = new QLabel;
     m_lblSource->setStyleSheet("color:#6B746B;font-style:italic;");
@@ -457,7 +452,7 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, const QString &operation
     auto *sep = new QFrame; sep->setFrameShape(QFrame::HLine); v->addWidget(sep);
     auto *hbt = new QHBoxLayout;
     auto *bAnnuler = new QPushButton(trf("Annuler"));
-    auto *bAppliquer = new QPushButton(trf("Appliquer au bloc (S et F)"));
+    auto *bAppliquer = new QPushButton(trf("Appliquer au bloc (Vc et fz)"));
     bAppliquer->setStyleSheet("QPushButton{background:#5BA02A;color:white;font-weight:bold;font-size:11pt;"
                               "padding:8px 20px;border-radius:5px;}");
     bAppliquer->setDefault(true);
@@ -471,6 +466,19 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, const QString &operation
     connect(m_cbOperation, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int){ proposer(); remplirMesValeurs(); });
     connect(m_vc, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double){ recalculer(); });
     connect(m_fz, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double){ recalculer(); });
+    // fz <-> fu : la valeur est convertie (fu = fz x nombre de dents), le résultat ne change pas
+    {
+        auto prec = std::make_shared<int>(0);
+        connect(m_cbModeAv, qOverload<int>(&QComboBox::currentIndexChanged), this, [this, prec, bAppliquer](int m) {
+            const int z = nbDents();
+            const double v = m_fz->value();
+            const QSignalBlocker b(m_fz);
+            m_fz->setValue(m == *prec ? v : (m == 1 ? v * z : v / z));
+            *prec = m;
+            bAppliquer->setText(m == 1 ? trf("Appliquer au bloc (Vc et fu)") : trf("Appliquer au bloc (Vc et fz)"));
+            recalculer();
+        });
+    }
     connect(bDepart, &QPushButton::clicked, this, [this]{ proposer(); });
     for (QCheckBox *c : { m_filtrePiece, m_filtreOutil, m_filtreOp, m_filtreDiam })
         connect(c, &QCheckBox::toggled, this, [this](bool){ remplirMesValeurs(); });
@@ -495,7 +503,7 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, const QString &operation
         u.matPiece = mp; u.matOutil = o.matiere; u.nomOutil = o.description;
         u.operation = m_cbOperation->currentData().toString();
         u.typeOutil = int(o.toolType); u.plaquettes = o.plaquettes; u.diametre = 2.0 * o.Routil;
-        u.vc = m_vc->value(); u.fz = m_fz->value(); u.note = m_note->text().trimmed();
+        u.vc = m_vc->value(); u.fz = fzEff(); u.note = m_note->text().trimmed();
         u.date = QDateTime::currentDateTime().toString("dd/MM/yyyy");
         m_valeurs << u;
         if (!ecrireValeurs(m_valeurs))
@@ -532,7 +540,15 @@ void DonneesCoupeDialog::proposer()
     const ToolData o = outilCourant(m_T, m_cbOutil);
     const Proposition p = DonneesCoupe::proposer(m_cbPiece->currentData().toString(), o,
                                                  m_cbOperation->currentData().toString());
-    { const QSignalBlocker b1(m_vc), b2(m_fz); m_vc->setValue(p.vc); m_fz->setValue(p.fz); }
+    // fu par défaut pour forets et alésoirs (avance donnée par tour), fz sinon
+    {
+        const QString op = m_cbOperation->currentData().toString();
+        const bool parTour = o.toolType == ToolData::Foret || o.toolType == ToolData::Alesoir || op == "percage" || op == "alesage";
+        const QSignalBlocker b(m_cbModeAv);
+        m_cbModeAv->setCurrentIndex(parTour ? 1 : 0);
+    }
+    { const QSignalBlocker b1(m_vc); m_vc->setValue(p.vc); }
+    setFzAff(p.fz);
     QString src = p.ok ? trf("Source : %1.").arg(p.source) : QString();
     if (!p.remarque.isEmpty()) src += (src.isEmpty() ? "" : "\n") + QString::fromUtf8("⚠ ") + p.remarque;
     m_lblSource->setText(src);
@@ -543,9 +559,23 @@ void DonneesCoupeDialog::proposer()
 void DonneesCoupeDialog::recalculer()
 {
     const ToolData o = outilCourant(m_T, m_cbOutil);
-    const Resultat r = calculer(m_vc->value(), m_fz->value(), o);
+    const Resultat r = calculer(m_vc->value(), fzEff(), o);
     m_s = r.s; m_f = r.f;
-    QString t = r.s > 0 ? QString("S %1 tr/min      F %2 mm/min").arg(r.s, 0, 'f', 0).arg(r.f, 0, 'f', 0) : QString("—");
+    // Ce que donneront Vc et fz : S et F (le bloc garde Vc et fz)
+    QString t = QString("—");
+    if (r.s > 0) {
+        const QString av = m_cbModeAv->currentIndex() == 1
+            ? QString("fu %1").arg(m_fz->value(), 0, 'f', 3)
+            : QString("fz %1 × %2").arg(m_fz->value(), 0, 'f', 3).arg(nbDents());
+        t = QString::fromUtf8("Vc %1 → S %2 tr/min      %3 → F %4 mm/min")
+                .arg(m_vc->value(), 0, 'f', 0).arg(r.s, 0, 'f', 0).arg(av).arg(r.f, 0, 'f', 0);
+    }
+    const bool rouge = r.hors;
+    m_lblResultat->setStyleSheet(QString("QLabel{background:%1;color:%2;font-size:15pt;font-weight:bold;"
+                                         "border-radius:6px;padding:10px 14px;}")
+                                     .arg(rouge ? "#7A1010" : "#1E2A1E", rouge ? "#FFE8A0" : "#E8F0D0"));
+    if (r.hors) t += "\n" + trf("F %1 mm/min : hors capacité de la machine (maxi %2 mm/min). Baissez fz (ou Vc).")
+                               .arg(r.f, 0, 'f', 0).arg(r.fMax, 0, 'f', 0);
     if (r.sLimitee) t += "\n" + trf("S bornée à la broche de la machine (%1 – %2 tr/min).")
                                .arg(brocheMini(), 0, 'f', 0).arg(brocheMaxi(), 0, 'f', 0);
     if (!r.note.isEmpty()) t += "\n" + r.note;
@@ -591,7 +621,34 @@ void DonneesCoupeDialog::utiliserValeur(int ligne)
     if (ligne < 0 || ligne >= m_lignes.size()) return;
     const auto &u = m_valeurs[m_lignes[ligne]];
     // Vc et fz gardées, S et F recalculées pour le Ø de cet outil
-    { const QSignalBlocker b1(m_vc), b2(m_fz); m_vc->setValue(u.vc); m_fz->setValue(u.fz); }
+    { const QSignalBlocker b1(m_vc); m_vc->setValue(u.vc); }
+    setFzAff(u.fz);
     m_lblSource->setText(trf("Source : mes valeurs (%1).").arg(u.note.isEmpty() ? u.date : u.note));
     recalculer();
 }
+
+// ── Vc / fz (ou fu) pour le bloc (30/12/2026) ─────────────────
+int DonneesCoupeDialog::nbDents() const
+{
+    const ToolData o = outilCourant(m_T, m_cbOutil);
+    return o.nbDents > 0 ? o.nbDents : 2;
+}
+double DonneesCoupeDialog::fzEff() const
+{
+    return m_cbModeAv && m_cbModeAv->currentIndex() == 1 ? m_fz->value() / nbDents() : m_fz->value();
+}
+void DonneesCoupeDialog::setFzAff(double fz)
+{
+    const QSignalBlocker b(m_fz);
+    m_fz->setValue(m_cbModeAv && m_cbModeAv->currentIndex() == 1 ? fz * nbDents() : fz);
+    recalculer();
+}
+double DonneesCoupeDialog::vc() const { return m_vc->value(); }
+double DonneesCoupeDialog::avance() const
+{
+    // avance PROGRAMMÉE (copeau aminci si angle d'attaque < 90°, plaquettes)
+    const ToolData o = outilCourant(m_T, m_cbOutil);
+    const double fzp = fzCorrigee(fzEff(), o);
+    return modeAvance() == 1 ? fzp * nbDents() : fzp;
+}
+int    DonneesCoupeDialog::modeAvance() const { return m_cbModeAv && m_cbModeAv->currentIndex() == 1 ? 1 : 2; }

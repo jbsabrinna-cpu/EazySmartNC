@@ -1,4 +1,5 @@
 #include "donneescoupe.h"
+#include "machinegeo.h"
 #include <QMessageBox>
 #pragma execution_character_set("utf-8")
 
@@ -2313,15 +2314,83 @@ void UnitEditor::ouvrirDonneesCoupe()
     }
     DonneesCoupeDialog dlg(ti, op, this);
     if (dlg.exec() != QDialog::Accepted) return;
-    m_modeS = 0;
-    ui->editSomS->setText(QString::number(dlg.s(), 'f', 0));
+    // 30/12/2026 (Jb) : le bloc garde Vc et fz (ou fu) ; S et F sont calculés au
+    // G-code, et affichés sous l'avance (majResultatCoupe)
+    const ToolData *td = ToolDatabase::instance().toolByT(ti);
+    const bool taraud = td && td->toolType == ToolData::Taraud;
+    m_modeS = 1;
+    ui->editSomS->setText(Unites::pouces() ? QString::number(dlg.vc() * Unites::PIEDS_PAR_METRE, 'f', 0)   // SFM
+                                           : QString::number(dlg.vc(), 'f', 0));
+    if (m_somFtRbVc) m_somFtRbVc->setChecked(true);
+    if (m_ftRbVc) m_ftRbVc->setChecked(true);
     updateBadgeS();
-    if (dlg.f() > 0) {
-        m_modeAvance = 0;
-        ui->editSomAvance->setText(Unites::nb(dlg.f(), 0));   // mm/min, ou in/min en pouces
-        updateBadgeAvance();
+    if (taraud) {
+        if (td->pitch > 0) { m_modeAvance = 1; ui->editSomAvance->setText(Unites::nb(td->pitch, 3)); }
+    } else if (dlg.avance() > 0) {
+        m_modeAvance = dlg.modeAvance();                      // 2 = Fz, 1 = Fu
+        ui->editSomAvance->setText(Unites::nb(dlg.avance(), 3));
     }
+    if (m_blockMode == FraisageTrou && !taraud) {      // ce bloc n'a que F ou Fz
+        if (m_modeAvance == 1 && td) {
+            const int z = td->nbDents > 0 ? td->nbDents : 2;
+            m_modeAvance = 2;
+            ui->editSomAvance->setText(Unites::nb(dlg.avance() / z, 3));
+        }
+        if (m_ftRbFz) m_ftRbFz->setChecked(true);
+    }
+    updateBadgeAvance();
+    majResultatCoupe();
     emit dataChanged();
+}
+
+// Sous l'avance du bloc : ce que donnent Vc / fz / fu en S et F, en rouge si la
+// machine ne suit pas (broche hors plage, avance au-dessus de la vitesse maxi).
+void UnitEditor::majResultatCoupe()
+{
+    if (!m_lblResultatCoupe) return;
+    QString tRef = ui->editSomT ? ui->editSomT->text().trimmed() : QString();
+    if (tRef.startsWith('T', Qt::CaseInsensitive)) tRef = tRef.mid(1);
+    const ToolData *td = ToolDatabase::instance().toolByT(tRef.toInt());
+    if ((m_modeS == 0 && m_modeAvance == 0) || !td || td->Routil <= 0) { m_lblResultatCoupe->hide(); return; }
+    const bool po = Unites::pouces();
+    const double D = 2.0 * td->Routil;
+    const int z = td->nbDents > 0 ? td->nbDents : 2;
+    const double vS = ui->editSomS->text().replace(',', '.').toDouble();
+    const double vA = ui->editSomAvance->text().replace(',', '.').toDouble();
+    double S = m_modeS == 1 ? 1000.0 * (po ? vS / Unites::PIEDS_PAR_METRE : vS) / (M_PI * D) : vS;
+    bool hors = false;
+    QStringList t, alerte;
+    const double sMax = DonneesCoupe::brocheMaxi(), sMin = DonneesCoupe::brocheMini();
+    if (m_modeS == 1 && S > 0) {
+        t << QString::fromUtf8("S %1 tr/min").arg(S, 0, 'f', 0);
+        if (sMax > 0 && S > sMax) { hors = true; alerte << trf("S au-dessus de la broche (maxi %1 tr/min) : baissez Vc.").arg(sMax, 0, 'f', 0); S = sMax; }
+        if (sMin > 0 && S < sMin) { hors = true; alerte << trf("S sous la broche (mini %1 tr/min) : montez Vc.").arg(sMin, 0, 'f', 0); S = sMin; }
+    }
+    if (m_modeAvance == 1 || m_modeAvance == 2) {
+        const double a = po ? vA * Unites::MM_PAR_POUCE : vA;           // mm/tour ou mm/dent
+        const double F = (m_modeAvance == 1 ? a : a * z) * S;
+        if (F > 0) {
+            t << (po ? QString("F %1 in/min").arg(F / Unites::MM_PAR_POUCE, 0, 'f', 1) : QString("F %1 mm/min").arg(F, 0, 'f', 0));
+            double v[3] = {0, 0, 0};
+            MachineGeo::vitessesMaxi(v);
+            double fMax = 0.0;
+            for (int k = 0; k < 2; ++k) if (v[k] > 0) fMax = (fMax <= 0) ? v[k] : qMin(fMax, v[k]);
+            if (fMax > 0 && F > fMax) {
+                hors = true;
+                alerte << trf("F hors capacité de la machine (maxi %1) : baissez %2 (ou Vc).")
+                              .arg(po ? QString::number(fMax / Unites::MM_PAR_POUCE, 'f', 1) + " in/min" : QString::number(fMax, 'f', 0) + " mm/min",
+                                   m_modeAvance == 1 ? QStringLiteral("fu") : QStringLiteral("fz"));
+            }
+        }
+    }
+    if (t.isEmpty()) { m_lblResultatCoupe->hide(); return; }
+    QString txt = QString::fromUtf8("→ ") + t.join(QString::fromUtf8("  ·  ")) + QString::fromUtf8("  (T%1, Ø%2, %3 dents)")
+                      .arg(td->T).arg(Unites::nb(D, 2)).arg(z);
+    if (!alerte.isEmpty()) txt += "\n" + alerte.join("\n");
+    m_lblResultatCoupe->setText(txt);
+    m_lblResultatCoupe->setStyleSheet(hors ? "QLabel{color:#FFFFFF;background:#B42318;font-weight:bold;padding:3px 6px;border-radius:4px;}"
+                                           : "QLabel{color:#2E5E1E;font-weight:bold;padding:2px 6px;}");
+    m_lblResultatCoupe->show();
 }
 
 void UnitEditor::onSomSFocused()
@@ -2819,6 +2888,7 @@ void UnitEditor::updateBadgeS()
     ui->lblSomSUnit->setText(units[m_modeS]);
     ui->lblToolS->setText(m_modeS==0 ? "Vitesse broche S (tr/min)" : "Vitesse de coupe Vc (m/min)");
     style()->unpolish(ui->lblSomSMode); style()->polish(ui->lblSomSMode);
+    majResultatCoupe();
 }
 void UnitEditor::updateBadgeDescente()
 {
@@ -2872,6 +2942,7 @@ void UnitEditor::updateBadgeAvance()
     ui->lblSomAvanceUnit->setText(Unites::texte(trf(units[m_modeAvance])));
     ui->lblToolAvance->setText(QString("Avance travail (%1)").arg(units[m_modeAvance]));
     style()->unpolish(ui->lblSomAvanceMode); style()->polish(ui->lblSomAvanceMode);
+    majResultatCoupe();
 }
 void UnitEditor::updateBadgeAvanceFin() {}
 
@@ -4630,6 +4701,22 @@ void UnitEditor::setupFraisageTrouTab()
     connect(m_ftSautBride,     &QLineEdit::textEdited, this, [=](const QString&){ redBadge(m_bgFtSautBride); });
     connect(m_ftZLiaison,      &QLineEdit::textEdited, this, [=](const QString&){ redBadge(m_bgFtZLiaison); });
     connect(m_ftAvanceLiaison, &QLineEdit::textEdited, this, [=](const QString&){ redBadge(m_bgFtAvanceLiaison); });
+
+    // 30/12/2026 (Jb) : sous l'avance, ce que donnent Vc et fz (S et F), en rouge
+    // si la machine ne suit pas
+    if (ui->frameAvance && ui->frameAvance->parentWidget()) {
+        if (auto *lay = qobject_cast<QBoxLayout*>(ui->frameAvance->parentWidget()->layout())) {
+            const int idx = lay->indexOf(ui->frameAvance);
+            if (idx >= 0) {
+                m_lblResultatCoupe = new QLabel(ui->frameAvance->parentWidget());
+                m_lblResultatCoupe->setWordWrap(true);
+                m_lblResultatCoupe->hide();
+                lay->insertWidget(idx + 1, m_lblResultatCoupe);
+            }
+        }
+    }
+    for (QLineEdit *e : { ui->editSomS, ui->editSomAvance, ui->editSomT })
+        if (e) connect(e, &QLineEdit::textChanged, this, [this](const QString &){ majResultatCoupe(); });
 
     // ── SYNCHROS Sommaire ↔ PM ────────────────────────────────
     // S

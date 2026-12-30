@@ -13285,3 +13285,24 @@
 
  fr: "Le PLC EazySmartNC sécurité est installé (sans le jog par le PLC). Pour le jog par le PLC : cocher la case, puis Réinstaller."
  en: "The EazySmartNC safety PLC is installed (without the PLC jog). For the PLC jog: tick the box, then Reinstall."
+
+ fr: "Avance par tour fu"
+ en: "Feed per revolution fu"
+
+ fr: "Appliquer au bloc (Vc et fz)"
+ en: "Apply to block (Vc and fz)"
+
+ fr: "Appliquer au bloc (Vc et fu)"
+ en: "Apply to block (Vc and fu)"
+
+ fr: "F %1 mm/min : hors capacité de la machine (maxi %2 mm/min). Baissez fz (ou Vc)."
+ en: "F %1 mm/min: beyond machine capacity (max %2 mm/min). Lower fz (or Vc)."
+
+ fr: "S au-dessus de la broche (maxi %1 tr/min) : baissez Vc."
+ en: "S above the spindle range (max %1 rpm): lower Vc."
+
+ fr: "S sous la broche (mini %1 tr/min) : montez Vc."
+ en: "S below the spindle range (min %1 rpm): raise Vc."
+
+ fr: "F hors capacité de la machine (maxi %1) : baissez %2 (ou Vc)."
+ en: "F beyond machine capacity (max %1): lower %2 (or Vc)."
