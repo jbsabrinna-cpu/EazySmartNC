@@ -59,6 +59,9 @@
 #include <QVBoxLayout>
 #include <QSignalBlocker>
 #include <QStyle>
+#include <QDialog>
+#include <QTextBrowser>
+#include <QPushButton>
 #include <cmath>
 #include <QThread>
 #include <algorithm>
@@ -3710,6 +3713,10 @@ ToolInfo Sim3DWidget::resolveToolInfo(int T) const
 // ═══════════════════════════════════════════════════════════════
 void Sim3DWidget::mousePressEvent(QMouseEvent *e)
 {
+    if (e->button() == Qt::LeftButton && m_alertRect.isValid() && m_alertRect.contains(e->pos())) {
+        montrerCompteRenduAlertes();          // clic sur l'encadré « ALERTE MACHINE »
+        return;
+    }
     if(m_measureMode&&e->button()==Qt::LeftButton){
         QVector3D pt=pickSurface(e->pos());
         if(pt.isNull()){m_lastMouse=e->pos();return;}
@@ -5042,6 +5049,7 @@ void Sim3DWidget::majAlertesMachine()
         && std::fabs(m_alertCleV - cleV) < 1e-6) return;
     m_geoVersion = g.version; m_alertGen = m_movesGen; m_alertZt = zt; m_alertCleV = cleV;
     m_alertPts.clear(); m_alertLignes.clear(); m_alertPalpeur = false; m_alertAvance = false;
+    m_lgAvance.clear(); m_lgCourse.clear(); m_lgPalpeur.clear(); m_lgPalpeurT.clear(); m_avFMax = 0.0; m_avLim = 0.0;
     if (m_moves.isEmpty()) return;
     // 28/12/2026 : avance plus grande que la vitesse maxi de la machine (config
     // CNC12). CNC12 la ramènerait à sa vitesse maxi sans rien dire : le programme
@@ -5059,14 +5067,16 @@ void Sim3DWidget::majAlertesMachine()
                 if (hi[a] - lo[a] > 0.001f && vMax[a] > 0.0) lim = (lim <= 0.0) ? vMax[a] : qMin(lim, vMax[a]);
             if (lim <= 0.0 || mv.feed <= lim * 1.001) continue;
             m_alertAvance = true;
+            if (m_lgAvance.size() < 5000) m_lgAvance << mv.lineIdx + 1;
+            if (mv.feed > m_avFMax) { m_avFMax = mv.feed; m_avLim = lim; }
             if (++nAv <= 3)
-                m_alertLignes << trf(QString::fromUtf8("Ligne %1 : F%2 plus grand que la vitesse maxi de la machine (%3)"))
+                m_alertLignes << trf(QString::fromUtf8("Ligne %1 : F%2 hors capacité de la machine (maxi %3)"))
                                      .arg(mv.lineIdx + 1)
                                      .arg(QString::number(po ? mv.feed / 25.4 : mv.feed, 'f', po ? 1 : 0))
                                      .arg(po ? QString::number(lim / 25.4, 'f', 1) + " in/min"
                                              : QString::number(lim, 'f', 0) + " mm/min");
         }
-        if (nAv > 3) m_alertLignes << trf(QString::fromUtf8("… et %1 autre(s) ligne(s) trop rapide(s)")).arg(nAv - 3);
+        if (nAv > 3) m_alertLignes << trf(QString::fromUtf8("… et %1 autre(s) ligne(s) hors capacité")).arg(nAv - 3);
     }
     if (!g.valide()) return;
     const float ox = g.off.x(), oy = g.off.y();
@@ -5097,17 +5107,19 @@ void Sim3DWidget::majAlertesMachine()
             }
         }
         if (hors) {
+            if (m_lgCourse.size() < 5000) m_lgCourse << mv.lineIdx + 1;
             if (m_alertPts.size() < 200) m_alertPts << ph;
-            if (++nCourse <= 3) m_alertLignes << QString::fromUtf8("Ligne %1 : hors des courses de la machine").arg(mv.lineIdx + 1);
+            if (++nCourse <= 3) m_alertLignes << trf(QString::fromUtf8("Ligne %1 : hors des courses de la machine")).arg(mv.lineIdx + 1);
         }
         if (palp) {
             m_alertPalpeur = true;
+            if (m_lgPalpeur.size() < 5000) { m_lgPalpeur << mv.lineIdx + 1; m_lgPalpeurT << mv.toolT; }
             if (m_alertPts.size() < 200) m_alertPts << pp;
-            if (++nPalp <= 3) m_alertLignes << QString::fromUtf8("Ligne %1 : T%2 descend sur le palpeur d'outil").arg(mv.lineIdx + 1).arg(mv.toolT);
+            if (++nPalp <= 3) m_alertLignes << trf(QString::fromUtf8("Ligne %1 : T%2 descend sur le palpeur d'outil")).arg(mv.lineIdx + 1).arg(mv.toolT);
         }
     }
     const int reste = (nCourse - qMin(nCourse, 3)) + (nPalp - qMin(nPalp, 3));
-    if (reste > 0) m_alertLignes << QString::fromUtf8("… et %1 autre(s)").arg(reste);
+    if (reste > 0) m_alertLignes << trf(QString::fromUtf8("… et %1 autre(s)")).arg(reste);
 }
 
 void Sim3DWidget::drawMachine()
@@ -5339,19 +5351,94 @@ void Sim3DWidget::drawModeleMachine(float ox, float oy, float oz, float zt)
 
 void Sim3DWidget::drawAlertesTexte()
 {
+    m_alertRect = QRect();
     if (m_alertLignes.isEmpty() || (!MachineGeo::i().afficher && !m_alertAvance)) return;
     QPainter p(this);
+    const QString invite = trf(QString::fromUtf8("▶ Toucher ici : compte rendu et solutions"));
     QFont f = p.font(); f.setPointSizeF(10.5); f.setBold(true); p.setFont(f);
     const QFontMetrics fm(f);
     int w = 0;
     for (const QString &s : std::as_const(m_alertLignes)) w = qMax(w, fm.horizontalAdvance(s));
-    const int h = fm.height() * int(m_alertLignes.size() + 1) + 12;
+    w = qMax(w, fm.horizontalAdvance(invite));
+    const int h = fm.height() * int(m_alertLignes.size() + 2) + 12;
     const QRect r(10, 10, w + 24, h);
+    m_alertRect = r;
     p.fillRect(r, QColor(120, 10, 10, 215));
     p.setPen(QColor(255, 230, 120));
     int y = r.top() + 6 + fm.ascent();
     p.drawText(r.left() + 12, y, QString::fromUtf8("⚠ ALERTE MACHINE"));
     p.setPen(Qt::white);
     for (const QString &s : std::as_const(m_alertLignes)) { y += fm.height(); p.drawText(r.left() + 12, y, s); }
+    p.setPen(QColor(255, 230, 120));
+    y += fm.height(); p.drawText(r.left() + 12, y, invite);
     p.end();
+}
+
+// Compte rendu des alertes (30/12/2026, Jb) : pour chaque type d'alerte, ce qui
+// se passe, la conséquence, la solution et les lignes concernées.
+void Sim3DWidget::montrerCompteRenduAlertes()
+{
+    majAlertesMachine();
+    const bool po = Unites::pouces();
+    auto lignes = [](const QList<int> &l) {
+        QStringList t;
+        for (int k = 0; k < l.size() && k < 60; ++k) t << QString::number(l[k]);
+        QString s = t.join(", ");
+        if (l.size() > 60) s += QString::fromUtf8(" …");
+        return s;
+    };
+    auto vit = [po](double v) {
+        return po ? QString::number(v / 25.4, 'f', 1) + " in/min" : QString::number(v, 'f', 0) + " mm/min";
+    };
+    auto section = [&](const QString &titre, const QString &couleur, int n, const QString &quoi,
+                       const QString &consequence, const QString &solution, const QString &lg) {
+        return QString("<h3 style='color:%1;margin-bottom:2px;'>%2 &nbsp;<span style='color:#555;font-weight:normal;'>(%3)</span></h3>"
+                       "<p style='margin:2px 0;'><b>%4</b> %5</p>"
+                       "<p style='margin:2px 0;'><b>%6</b> %7</p>"
+                       "<p style='margin:2px 0;'><b>%8</b> %9</p>"
+                       "<p style='margin:2px 0 10px 0;color:#444;'><b>%10</b> %11</p>")
+            .arg(couleur, titre.toHtmlEscaped(), trf(QString::fromUtf8("%1 ligne(s)")).arg(n),
+                 trf(QString::fromUtf8("Ce qui se passe :")), quoi.toHtmlEscaped(),
+                 trf(QString::fromUtf8("Conséquence :")), consequence.toHtmlEscaped(),
+                 trf(QString::fromUtf8("Solution :")), solution.toHtmlEscaped(),
+                 trf(QString::fromUtf8("Lignes du G-code :")), lg);
+    };
+    QString html;
+    // Le plus grave d'abord
+    if (!m_lgCourse.isEmpty())
+        html += section(trf(QString::fromUtf8("Hors des courses de la machine")), "#B00000", m_lgCourse.size(),
+            trf(QString::fromUtf8("L'outil doit aller plus loin que les fins de course de la machine, avec l'origine pièce actuelle.")),
+            trf(QString::fromUtf8("CNC12 s'arrête en cours d'usinage (fin de course logicielle) : pièce non terminée.")),
+            trf(QString::fromUtf8("Déplacez l'origine pièce ou la pièce sur la table, ou réduisez le brut / les déplacements du programme. Vérifiez aussi les courses dans le Wizard de CNC12.")),
+            lignes(m_lgCourse));
+    if (!m_lgPalpeur.isEmpty()) {
+        QStringList outils;
+        for (int t : std::as_const(m_lgPalpeurT)) { const QString s = "T" + QString::number(t); if (!outils.contains(s)) outils << s; }
+        html += section(trf(QString::fromUtf8("Descend sur le palpeur d'outil")), "#B00000", m_lgPalpeur.size(),
+            trf(QString::fromUtf8("L'outil (%1) passe sous le dessus du palpeur d'outil, à sa place sur la table.")).arg(outils.join(", ")),
+            trf(QString::fromUtf8("Collision : outil et palpeur abîmés.")),
+            trf(QString::fromUtf8("Éloignez la pièce ou l'origine pièce du palpeur, ou réduisez la zone usinée. Vérifiez la position du palpeur dans Réglages machine.")),
+            lignes(m_lgPalpeur));
+    }
+    if (!m_lgAvance.isEmpty())
+        html += section(trf(QString::fromUtf8("Hors capacité de la machine")), "#C06000", m_lgAvance.size(),
+            trf(QString::fromUtf8("Avance demandée jusqu'à %1, la machine est limitée à %2 sur ces axes (config CNC12).")).arg(vit(m_avFMax), vit(m_avLim)),
+            trf(QString::fromUtf8("CNC12 ramène l'avance à %1 sans prévenir : l'usinage est plus lent que prévu et l'avance par dent réelle plus faible (l'outil peut talonner au lieu de couper).")).arg(vit(m_avLim)),
+            trf(QString::fromUtf8("Baissez l'avance du bloc, ou baissez la vitesse de broche pour garder la bonne avance par dent (Données de coupe). Ou augmentez la vitesse maxi des axes dans le Wizard si la machine le permet.")),
+            lignes(m_lgAvance));
+    if (html.isEmpty())
+        html = "<p>" + trf(QString::fromUtf8("Aucune alerte : le programme reste dans les capacités de la machine.")).toHtmlEscaped() + "</p>";
+
+    QDialog dlg(this);
+    dlg.setWindowTitle(trf(QString::fromUtf8("Compte rendu des alertes machine")));
+    dlg.resize(760, 560);
+    auto *v = new QVBoxLayout(&dlg);
+    auto *tb = new QTextBrowser;
+    tb->setHtml("<div style='font-size:15px;'>" + html + "</div>");
+    v->addWidget(tb);
+    auto *bOk = new QPushButton(trf(QString::fromUtf8("Fermer")));
+    bOk->setMinimumHeight(44);
+    connect(bOk, &QPushButton::clicked, &dlg, &QDialog::accept);
+    v->addWidget(bOk);
+    dlg.exec();
 }

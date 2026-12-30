@@ -64,7 +64,7 @@ Proposition proposer(const QString &matPiece, const ToolData &outil, const QStri
 // fz corrigée de l'amincissement du copeau (angle d'attaque < 90°)
 double fzCorrigee(double fz, const ToolData &outil);
 
-struct Resultat { double s = 0, f = 0; bool sLimitee = false; QString note; };
+struct Resultat { double s = 0, f = 0; bool sLimitee = false; bool hors = false; QString note; };
 Resultat calculer(double vc, double fz, const ToolData &outil);
 
 // ── Mes valeurs (sauvegardées par l'utilisateur) ──────────────

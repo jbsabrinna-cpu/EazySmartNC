@@ -167,6 +167,11 @@ public:
     explicit Sim3DWidget(QWidget *parent = nullptr);
     ~Sim3DWidget() override;
 
+    // Compte rendu des alertes machine (30/12/2026) : nombre d'alertes et fenêtre
+    // « ce qui se passe / conséquence / solution » (softkey ou clic sur l'encadré)
+    int  nbAlertesMachine() const { return int(m_lgAvance.size() + m_lgCourse.size() + m_lgPalpeur.size()); }
+    void montrerCompteRenduAlertes();
+
     // ── Stock / G-code ────────────────────────────────────────
     void setStock(const StockData &s);
     void setLines(const QVector<GCodeLine> &lines, double rDefault=3.0);
@@ -519,6 +524,10 @@ private:
     QStringList        m_alertLignes;
     bool               m_alertPalpeur = false;
     bool               m_alertAvance  = false;   // F plus grand que la vitesse maxi de la machine
+    QList<int>         m_lgAvance, m_lgCourse, m_lgPalpeur;   // lignes (n° affiché) de chaque alerte
+    QList<int>         m_lgPalpeurT;                          // outil de chaque ligne « palpeur »
+    double             m_avFMax = 0.0, m_avLim = 0.0;         // plus grande avance demandée / maxi machine
+    QRect              m_alertRect;                           // encadré dessiné (clic = compte rendu)
     void drawCylinder(float r, float len);
     void drawDisk(float r);
     void drawMeshGPU();          // mesh OCC triangulé → GL_TRIANGLES

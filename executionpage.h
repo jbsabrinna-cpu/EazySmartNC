@@ -41,6 +41,7 @@ class ExecutionPage : public QWidget, public HoteDisposition
 {
     Q_OBJECT
 public:
+    Sim3DWidget *vue3D() const { return m_sim; }   // compte rendu des alertes machine
     QWidget *vue3d() const;   // vue 3D en direct (cadre « Aborder la position » dans son coin)
     explicit ExecutionPage(QWidget *parent = nullptr);
 

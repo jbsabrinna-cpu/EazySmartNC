@@ -1,5 +1,7 @@
 #include "donneescoupe.h"
+#include "machinegeo.h"
 #include "tooldatabase.h"
+#include <cmath>
 #include "translator.h"
 
 #include <QComboBox>
@@ -237,6 +239,25 @@ Resultat calculer(double vc, double fz, const ToolData &outil)
     const int z = outil.nbDents > 0 ? outil.nbDents : 2;
     const double fzp = fzCorrigee(fz, outil);
     r.f = qRound(fzp * z * r.s);
+    // 30/12/2026 (Jb) : avance hors capacité de la machine (vitesse maxi de X/Y,
+    // config CNC12) : on baisse la broche pour garder la bonne avance par dent
+    // (CNC12 briderait sinon l'avance seule : copeau trop fin, l'outil talonne).
+    {
+        double v[3] = {0, 0, 0};
+        MachineGeo::vitessesMaxi(v);
+        double fMax = 0.0;
+        for (int a = 0; a < 2; ++a) if (v[a] > 0) fMax = (fMax <= 0) ? v[a] : qMin(fMax, v[a]);
+        if (fMax > 0 && r.f > fMax) {
+            const double sNew = qMax(brocheMini() > 0 ? brocheMini() : 1.0, std::floor(fMax / (fzp * z)));
+            r.s = qRound(sNew);
+            r.f = qMin(fMax, std::floor(fzp * z * r.s));
+            r.hors = true;
+            r.note = trf("Hors capacité de la machine : avance limitée à %1 mm/min, broche baissée à %2 tr/min "
+                         "pour garder l'avance par dent (Vc réelle %3 m/min).")
+                         .arg(fMax, 0, 'f', 0).arg(r.s, 0, 'f', 0).arg(M_PI * D * r.s / 1000.0, 0, 'f', 0);
+            return r;
+        }
+    }
     if (fzp != fz)
         r.note = trf("Avance par dent programmée %1 mm (angle d'attaque %2°, copeau aminci).")
                      .arg(fzp, 0, 'f', 3).arg(outil.angleAttaque, 0, 'f', 0);

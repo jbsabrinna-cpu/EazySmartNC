@@ -13195,3 +13195,72 @@
 
  fr: "L'angle est écrit dans l'origine de CNC12 et s'applique aux programmes. Angle 0 = pas de rotation. Le jog et la manivelle restent en axes machine."
  en: "The angle is written in the CNC12 work offset and applies to programs. Angle 0 = no rotation. Jog and handwheel stay in machine axes."
+
+ fr: "Ligne %1 : F%2 hors capacité de la machine (maxi %3)"
+ en: "Line %1: F%2 beyond machine capacity (max %3)"
+
+ fr: "… et %1 autre(s) ligne(s) hors capacité"
+ en: "… and %1 more line(s) beyond capacity"
+
+ fr: "▶ Toucher ici : compte rendu et solutions"
+ en: "▶ Tap here: report and solutions"
+
+ fr: "Ce qui se passe :"
+ en: "What happens:"
+
+ fr: "Conséquence :"
+ en: "Consequence:"
+
+ fr: "Solution :"
+ en: "Solution:"
+
+ fr: "Lignes du G-code :"
+ en: "G-code lines:"
+
+ fr: "Hors des courses de la machine"
+ en: "Outside the machine travel"
+
+ fr: "L'outil doit aller plus loin que les fins de course de la machine, avec l'origine pièce actuelle."
+ en: "The tool has to go beyond the machine travel limits with the current work offset."
+
+ fr: "CNC12 s'arrête en cours d'usinage (fin de course logicielle) : pièce non terminée."
+ en: "CNC12 stops during machining (soft limit): the part is not finished."
+
+ fr: "Déplacez l'origine pièce ou la pièce sur la table, ou réduisez le brut / les déplacements du programme. Vérifiez aussi les courses dans le Wizard de CNC12."
+ en: "Move the work offset or the part on the table, or reduce the stock / program moves. Also check the travels in the CNC12 Wizard."
+
+ fr: "Descend sur le palpeur d'outil"
+ en: "Goes down onto the tool setter"
+
+ fr: "L'outil (%1) passe sous le dessus du palpeur d'outil, à sa place sur la table."
+ en: "The tool (%1) goes below the top of the tool setter, at its place on the table."
+
+ fr: "Collision : outil et palpeur abîmés."
+ en: "Collision: tool and tool setter damaged."
+
+ fr: "Éloignez la pièce ou l'origine pièce du palpeur, ou réduisez la zone usinée. Vérifiez la position du palpeur dans Réglages machine."
+ en: "Move the part or work offset away from the tool setter, or reduce the machined area. Check the tool setter position in Machine settings."
+
+ fr: "Hors capacité de la machine"
+ en: "Beyond machine capacity"
+
+ fr: "Avance demandée jusqu'à %1, la machine est limitée à %2 sur ces axes (config CNC12)."
+ en: "Feed requested up to %1, the machine is limited to %2 on these axes (CNC12 config)."
+
+ fr: "CNC12 ramène l'avance à %1 sans prévenir : l'usinage est plus lent que prévu et l'avance par dent réelle plus faible (l'outil peut talonner au lieu de couper)."
+ en: "CNC12 silently reduces the feed to %1: machining is slower than planned and the real feed per tooth is lower (the tool may rub instead of cutting)."
+
+ fr: "Baissez l'avance du bloc, ou baissez la vitesse de broche pour garder la bonne avance par dent (Données de coupe). Ou augmentez la vitesse maxi des axes dans le Wizard si la machine le permet."
+ en: "Lower the block feed, or lower the spindle speed to keep the right feed per tooth (Cutting data). Or raise the axis max rate in the Wizard if the machine allows it."
+
+ fr: "Aucune alerte : le programme reste dans les capacités de la machine."
+ en: "No alert: the program stays within the machine capacity."
+
+ fr: "Compte rendu des alertes machine"
+ en: "Machine alerts report"
+
+ fr: "ALERTES\nMACHINE (%1)"
+ en: "MACHINE\nALERTS (%1)"
+
+ fr: "Hors capacité de la machine : avance limitée à %1 mm/min, broche baissée à %2 tr/min pour garder l'avance par dent (Vc réelle %3 m/min)."
+ en: "Beyond machine capacity: feed limited to %1 mm/min, spindle lowered to %2 rpm to keep the feed per tooth (real Vc %3 m/min)."

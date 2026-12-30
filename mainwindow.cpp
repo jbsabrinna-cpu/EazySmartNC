@@ -2872,6 +2872,30 @@ void MainWindow::setupSoftkeys()
                            {ui->sk_exec_e5, "EXÉCUTER\nCE BLOC"}, {ui->sk_exec_e6, "EXÉCUTER À\nPARTIR DU BLOC"} };
         for (const Sk &k : sks) { k.b->setText(QString::fromUtf8(k.txt)); k.b->setEnabled(true); }
     }
+    // 30/12/2026 (Jb) : softkey « ALERTES MACHINE (n) » sur la page Exécution, visible
+    // seulement s'il y a des alertes ; ouvre le compte rendu (ce qui se passe,
+    // conséquence, solution). Aussi : clic sur l'encadré rouge de la 3D, et la
+    // 3e page de softkeys de la Simulation.
+    if (auto *lay = qobject_cast<QBoxLayout*>(ui->skPage_execution->layout())) {
+        auto *b = new QToolButton(ui->skPage_execution);
+        b->setObjectName("sk_exec_alertes");
+        b->setSizePolicy(ui->sk_exec_e1->sizePolicy());
+        b->setMinimumSize(ui->sk_exec_e1->minimumSize());
+        b->setStyleSheet("QToolButton{background:#B42318;color:white;font-weight:bold;}");
+        b->hide();
+        lay->addWidget(b);
+        connect(b, &QToolButton::clicked, this, [this]{
+            if (m_executionPage && m_executionPage->vue3D()) m_executionPage->vue3D()->montrerCompteRenduAlertes();
+        });
+        auto *t = new QTimer(this);
+        connect(t, &QTimer::timeout, this, [this, b]{
+            const int n = (m_executionPage && m_executionPage->vue3D()) ? m_executionPage->vue3D()->nbAlertesMachine() : 0;
+            b->setVisible(n > 0);
+            const QString txt = TRF("ALERTES\nMACHINE (%1)").arg(n);
+            if (n > 0 && b->text() != txt) b->setText(txt);
+        });
+        t->start(1000);
+    }
     // Exécuter un bloc seul / à partir d'un bloc : programme partiel fabriqué
     // dans le G-code complet, chargé dans CNC12 (jamais de départ cycle).
     auto executerPartiel = [this](bool seul) {
@@ -2985,8 +3009,12 @@ void MainWindow::setupSoftkeys()
                 if (ui->sk_e1_3) ui->sk_e1_3->setText(machLabel());
             });
             setSk(ui->sk_e2_3, QString::fromUtf8("Réglages\nmachine"), [this]{ reglagesMachine(); });
-            for (QToolButton *b : {ui->sk_e3_3, ui->sk_e4_3, ui->sk_e5_3, ui->sk_e6_3, ui->sk_e7_3, ui->sk_e8_3})
+            for (QToolButton *b : {ui->sk_e4_3, ui->sk_e5_3, ui->sk_e6_3, ui->sk_e7_3, ui->sk_e8_3})
                 setSk(b, QString(), nullptr);
+            // 30/12/2026 (Jb) : compte rendu des alertes (ce qui se passe, solution)
+            setSk(ui->sk_e3_3, QString::fromUtf8("Alertes\nmachine"), [this]{
+                if (m_simPage) m_simPage->view()->montrerCompteRenduAlertes();
+            });
             if (ui->sk_e3_3) ui->sk_e3_3->show();
         }
     };
