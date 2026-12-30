@@ -568,6 +568,7 @@ private slots:
     void onToolAvanceChanged(const QString &v);
     void onPMChanged();
     void onSomTFocused();    void onSomSFocused();
+    void ouvrirDonneesCoupe();   // 30/12/2026
     void onSomDescFocused(); void onSomAvanceFocused();
     void onPMAvanceFinFocused(); void onGlobPositFocused();
     void onModelePtsFocused();

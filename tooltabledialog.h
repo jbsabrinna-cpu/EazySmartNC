@@ -1,4 +1,5 @@
 #pragma once
+class QCheckBox;
 #include <QPointF>
 #include <QVector>
 #pragma execution_character_set("utf-8")
@@ -53,6 +54,7 @@ public:
         ColNbDents,
         ColDL,
         ColDR,
+        ColMatiere,       // 30/12/2026 : matière de l'outil (+ plaquettes)
         ColCount
     };
 
@@ -231,6 +233,15 @@ private:
     QLineEdit *m_fDR          = nullptr;
     QComboBox *m_fJauge       = nullptr;   // point de jauge (palpage longueur)
     QLineEdit *m_fJaugeVal    = nullptr;   // décalage X+ du palpage (mm)
+    // Coupe (30/12/2026)
+    QComboBox *m_fMatiere     = nullptr;
+    QCheckBox *m_fPlaquettes  = nullptr;
+    QLineEdit *m_fPlaqDesig   = nullptr;
+    QLineEdit *m_fPlaqNuance  = nullptr;
+    QLineEdit *m_fAngleAttaque = nullptr;
+    QLineEdit *m_fVcCat       = nullptr;
+    QLineEdit *m_fFzCat       = nullptr;
+    QWidget   *m_fPlaqBox     = nullptr;
     void       majJauge();
 
     // Boutons

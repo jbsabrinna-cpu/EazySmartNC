@@ -75,6 +75,10 @@ public:
     QJsonObject modele3D() const;
     void        setModele3D(const QJsonObject &d);
 
+    // Matière de la pièce (30/12/2026) : code DonneesCoupe, sert aux données de coupe
+    QString matierePiece() const;
+    void    setMatierePiece(const QString &code);
+
 signals:
     void dataChanged();
     void axisFieldFocused(int axisFace);  // 0=none 1=Xmin 2=Xmax 3=Ymin 4=Ymax 5=Zmin 6=Zmax
@@ -108,6 +112,7 @@ private:
     QDoubleSpinBox *m_spZApproche    = nullptr;
     QDoubleSpinBox *m_spMartyr       = nullptr;   // plateau martyr : descente sous le brut
     QLabel         *m_lblVerrouBrut  = nullptr;   // « brut figé par le modèle 3D »
+    QComboBox      *m_cbMatiere      = nullptr;   // matière de la pièce (30/12/2026)
     QDoubleSpinBox *m_spAvanceLiaison= nullptr;
     QRadioButton   *m_rbM25Origine   = nullptr;  // M25 - retour origine machine
     QRadioButton   *m_rbM25Parking   = nullptr;  // pas de M25 - saut de bride seul

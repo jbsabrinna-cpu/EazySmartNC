@@ -12814,3 +12814,355 @@
 [*]
  fr: "⌂\nPOM"
  en: "⌂\nHOME"
+
+[*]
+ fr: "Acier doux (S235, C35…)"
+ en: "Mild steel (S235, C35…)"
+
+[*]
+ fr: "Acier allié (42CrMo4…)"
+ en: "Alloy steel (4140…)"
+
+[*]
+ fr: "Acier à outils recuit"
+ en: "Annealed tool steel"
+
+[*]
+ fr: "Inox (304, 316…)"
+ en: "Stainless steel (304, 316…)"
+
+[*]
+ fr: "Fonte (grise, GS)"
+ en: "Cast iron (grey, ductile)"
+
+[*]
+ fr: "Aluminium (alliages laminés)"
+ en: "Aluminium (wrought alloys)"
+
+[*]
+ fr: "Aluminium de fonderie (Si)"
+ en: "Cast aluminium (Si)"
+
+[*]
+ fr: "Laiton, bronze"
+ en: "Brass, bronze"
+
+[*]
+ fr: "Cuivre"
+ en: "Copper"
+
+[*]
+ fr: "Titane"
+ en: "Titanium"
+
+[*]
+ fr: "Superalliage (Inconel…)"
+ en: "Superalloy (Inconel…)"
+
+[*]
+ fr: "Acier trempé (45-55 HRC)"
+ en: "Hardened steel (45-55 HRC)"
+
+[*]
+ fr: "Bois tendre (sapin, pin…)"
+ en: "Softwood (fir, pine…)"
+
+[*]
+ fr: "Bois dur (chêne, hêtre…)"
+ en: "Hardwood (oak, beech…)"
+
+[*]
+ fr: "MDF, aggloméré"
+ en: "MDF, particle board"
+
+[*]
+ fr: "Contreplaqué"
+ en: "Plywood"
+
+[*]
+ fr: "Plastique dur (PMMA, PVC, PC)"
+ en: "Hard plastic (acrylic, PVC, PC)"
+
+[*]
+ fr: "Plastique souple (POM, PE, PA)"
+ en: "Soft plastic (acetal, PE, nylon)"
+
+[*]
+ fr: "Composite fibres (verre, carbone)"
+ en: "Fibre composite (glass, carbon)"
+
+[*]
+ fr: "Panneau alu composite (Dibond)"
+ en: "Aluminium composite panel (Dibond)"
+
+[*]
+ fr: "Acier rapide (HSS)"
+ en: "High-speed steel (HSS)"
+
+[*]
+ fr: "Acier rapide cobalt (HSS-Co)"
+ en: "Cobalt HSS (HSS-Co)"
+
+[*]
+ fr: "Carbure non revêtu"
+ en: "Uncoated carbide"
+
+[*]
+ fr: "Carbure revêtu"
+ en: "Coated carbide"
+
+[*]
+ fr: "Cermet"
+ en: "Cermet"
+
+[*]
+ fr: "Céramique"
+ en: "Ceramic"
+
+[*]
+ fr: "CBN"
+ en: "CBN"
+
+[*]
+ fr: "Diamant (PCD)"
+ en: "Diamond (PCD)"
+
+[*]
+ fr: "P — aciers"
+ en: "P — steels"
+
+[*]
+ fr: "M — inox"
+ en: "M — stainless steels"
+
+[*]
+ fr: "K — fontes"
+ en: "K — cast irons"
+
+[*]
+ fr: "N — alu et non-ferreux"
+ en: "N — aluminium and non-ferrous"
+
+[*]
+ fr: "S — titane et superalliages"
+ en: "S — titanium and superalloys"
+
+[*]
+ fr: "H — aciers trempés"
+ en: "H — hardened steels"
+
+[*]
+ fr: "Bois"
+ en: "Wood"
+
+[*]
+ fr: "Plastiques et composites"
+ en: "Plastics and composites"
+
+[*]
+ fr: "Choisir la matière de la pièce."
+ en: "Choose the workpiece material."
+
+[*]
+ fr: "catalogue de l'outil"
+ en: "tool catalogue"
+
+[*]
+ fr: "tableau de départ (à ajuster)"
+ en: "starting table (to adjust)"
+
+[*]
+ fr: "Acier rapide déconseillé pour cette matière : prendre du carbure."
+ en: "HSS not recommended for this material: use carbide."
+
+[*]
+ fr: "Cermet : fait pour les aciers et les fontes."
+ en: "Cermet: made for steels and cast irons."
+
+[*]
+ fr: "Céramique : fontes, superalliages et aciers trempés seulement."
+ en: "Ceramic: cast irons, superalloys and hardened steels only."
+
+[*]
+ fr: "CBN : aciers trempés et fontes seulement."
+ en: "CBN: hardened steels and cast irons only."
+
+[*]
+ fr: "Diamant (PCD) déconseillé sur les métaux ferreux."
+ en: "Diamond (PCD) not recommended on ferrous metals."
+
+[*]
+ fr: "Ø de l'outil inconnu : le renseigner dans le tableau d'outils."
+ en: "Tool Ø unknown: enter it in the tool table."
+
+[*]
+ fr: "Pas du taraud inconnu."
+ en: "Tap pitch unknown."
+
+[*]
+ fr: "Avance par dent programmée %1 mm (angle d'attaque %2°, copeau aminci)."
+ en: "Programmed feed per tooth %1 mm (lead angle %2°, chip thinning)."
+
+[*]
+ fr: "Plaquettes rondes : l'avance dépend de la profondeur de passe, à corriger."
+ en: "Round inserts: the feed depends on the depth of cut, adjust it."
+
+[*]
+ fr: "Données de coupe"
+ en: "Cutting data"
+
+[*]
+ fr: "PIÈCE ET OUTIL"
+ en: "WORKPIECE AND TOOL"
+
+[*]
+ fr: "Matière de la pièce"
+ en: "Workpiece material"
+
+[*]
+ fr: "Matière de l'outil"
+ en: "Tool material"
+
+[*]
+ fr: ", à plaquettes"
+ en: ", indexable"
+
+[*]
+ fr: " rondes"
+ en: " round"
+
+[*]
+ fr: "Matière lue dans le tableau d'outils."
+ en: "Material read from the tool table."
+
+[*]
+ fr: "T%1 : pas dans le tableau d'outils"
+ en: "T%1: not in the tool table"
+
+[*]
+ fr: "VITESSE DE COUPE ET AVANCE"
+ en: "CUTTING SPEED AND FEED"
+
+[*]
+ fr: "Vitesse de coupe Vc"
+ en: "Cutting speed Vc"
+
+[*]
+ fr: "Avance par dent fz"
+ en: "Feed per tooth fz"
+
+[*]
+ fr: "Reprendre les valeurs de départ"
+ en: "Back to the starting values"
+
+[*]
+ fr: "MES VALEURS ENREGISTRÉES"
+ en: "MY SAVED VALUES"
+
+[*]
+ fr: "même matière de pièce"
+ en: "same workpiece material"
+
+[*]
+ fr: "même matière d'outil"
+ en: "same tool material"
+
+[*]
+ fr: "Ø proche (± 30 %)"
+ en: "similar Ø (± 30 %)"
+
+[*]
+ fr: "Note"
+ en: "Note"
+
+[*]
+ fr: "Utiliser"
+ en: "Use"
+
+[*]
+ fr: "note (ex. bon état de surface, à sec…)"
+ en: "note (e.g. good finish, dry…)"
+
+[*]
+ fr: "Enregistrer dans mes valeurs"
+ en: "Save to my values"
+
+[*]
+ fr: "Appliquer au bloc (S et F)"
+ en: "Apply to the block (S and F)"
+
+[*]
+ fr: "Supprimer cette valeur de mes valeurs ?"
+ en: "Delete this value from my values?"
+
+[*]
+ fr: "Choisir la matière de la pièce et une Vc avant d'enregistrer."
+ en: "Choose the workpiece material and a Vc before saving."
+
+[*]
+ fr: "Impossible d'écrire %1"
+ en: "Cannot write %1"
+
+[*]
+ fr: "Pas de vitesse calculée."
+ en: "No speed calculated."
+
+[*]
+ fr: "Source : %1."
+ en: "Source: %1."
+
+[*]
+ fr: "S bornée à la broche de la machine (%1 – %2 tr/min)."
+ en: "S limited to the machine spindle (%1 – %2 rpm)."
+
+[*]
+ fr: "Source : mes valeurs (%1)."
+ en: "Source: my values (%1)."
+
+[*]
+ fr: "Choisir d'abord l'outil du bloc (T)."
+ en: "First choose the block's tool (T)."
+
+[*]
+ fr: "Données\nde coupe"
+ en: "Cutting\ndata"
+
+[*]
+ fr: "COUPE"
+ en: "CUTTING"
+
+[*]
+ fr: "— non renseignée —"
+ en: "— not set —"
+
+[*]
+ fr: "Fraise à plaquettes (Z = nombre de plaquettes)"
+ en: "Indexable cutter (Z = number of inserts)"
+
+[*]
+ fr: "Désignation plaquette"
+ en: "Insert designation"
+
+[*]
+ fr: "Nuance (fabricant)"
+ en: "Grade (manufacturer)"
+
+[*]
+ fr: "Angle d'attaque κr (°)"
+ en: "Lead angle κr (°)"
+
+[*]
+ fr: "Vc catalogue (m/min)"
+ en: "Catalogue Vc (m/min)"
+
+[*]
+ fr: "fz catalogue (mm/dent)"
+ en: "Catalogue fz (mm/tooth)"
+
+[*]
+ fr: "vide = tableau de départ"
+ en: "empty = starting table"
+
+[*]
+ fr: "plaquettes"
+ en: "inserts"

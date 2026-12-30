@@ -77,6 +77,7 @@ SOURCES += \
     programmepage.cpp \
     sim3dwidget.cpp \
     tooldatabase.cpp \
+    donneescoupe.cpp \
     tooltabledialog.cpp \
     originesdialog.cpp \
     mpgtourne.cpp \
@@ -172,6 +173,7 @@ HEADERS += \
     programmeblock.h \
     programmepage.h \
     tooldatabase.h \
+    donneescoupe.h \
     tooltabledialog.h \
     originesdialog.h \
     mpgtourne.h \

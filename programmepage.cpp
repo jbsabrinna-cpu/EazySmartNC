@@ -1,3 +1,5 @@
+#include "donneescoupe.h"
+#include <QStandardItemModel>
 #include "dossiers.h"
 #include "defautsprogramme.h"
 #include "Ncfileparser.h"
@@ -1047,6 +1049,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 }
             }
             gMartyr         = qMax(0.0, b.data["martyr"].toDouble(0.3));
+            DonneesCoupe::setMatierePieceCourante(b.data["matierePiece"].toString());
             gBlkZmin        = b.data["zMinus"].toDouble(-1e9);
             gBlkXmin        = b.data["xMinus"].toDouble(0);
             gBlkXmax        = b.data["xPlus"].toDouble(0);
@@ -2318,6 +2321,37 @@ QWidget* BlkFormWidget::buildDimensionsTab()
 
     mainLay->addLayout(grid);
 
+    // ── Matière de la pièce (30/12/2026) : propose les données de coupe
+    //    (softkey « Données de coupe » sur S et F dans les blocs)
+    {
+        auto *row = new QHBoxLayout;
+        auto *lbl = new QLabel(QString::fromUtf8("Matière de la pièce"));
+        lbl->setStyleSheet("color:#303030;font-size:11pt;font-weight:bold;");
+        m_cbMatiere = new QComboBox;
+        m_cbMatiere->setMinimumWidth(320);
+        m_cbMatiere->setStyleSheet("font-size:11pt;padding:4px;");
+        m_cbMatiere->addItem(QString::fromUtf8("— non renseignée —"), QString());
+        QString groupe;
+        for (const auto &m : DonneesCoupe::matieresPiece()) {
+            if (m.groupe != groupe) {
+                groupe = m.groupe;
+                m_cbMatiere->addItem(QString::fromUtf8("── %1 ──").arg(DonneesCoupe::nomGroupe(groupe)));
+                if (auto *mod = qobject_cast<QStandardItemModel*>(m_cbMatiere->model()))
+                    if (auto *it = mod->item(m_cbMatiere->count() - 1)) it->setEnabled(false);
+            }
+            m_cbMatiere->addItem(trf(m.nom), m.code);
+        }
+        connect(m_cbMatiere, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int){
+            DonneesCoupe::setMatierePieceCourante(matierePiece());
+            emit dataChanged();
+        });
+        row->addWidget(lbl);
+        row->addSpacing(12);
+        row->addWidget(m_cbMatiere);
+        row->addStretch(1);
+        mainLay->addLayout(row);
+    }
+
     // ── Note explicative ──────────────────────────────────────
     auto *noteBox = new QFrame;
     noteBox->setStyleSheet(
@@ -2682,6 +2716,15 @@ int    BlkFormWidget::origine()       const { return m_cbOrigine       ? m_cbOri
 double BlkFormWidget::zSautBride()    const { return m_spZSautBride    ? m_spZSautBride->value()     : 50.0; }
 double BlkFormWidget::zLiaison()      const { return m_spZLiaison      ? m_spZLiaison->value()       : 5.0; }
 double BlkFormWidget::zApproche()     const { return m_spZApproche     ? m_spZApproche->value()      : 2.0; }
+QString BlkFormWidget::matierePiece() const { return m_cbMatiere ? m_cbMatiere->currentData().toString() : QString(); }
+void BlkFormWidget::setMatierePiece(const QString &code)
+{
+    if (!m_cbMatiere) return;
+    const QSignalBlocker b(m_cbMatiere);
+    const int i = m_cbMatiere->findData(code);
+    m_cbMatiere->setCurrentIndex(i >= 0 ? i : 0);
+    DonneesCoupe::setMatierePieceCourante(code);
+}
 double BlkFormWidget::martyr()        const { return m_spMartyr        ? m_spMartyr->value()         : 0.3; }
 void   BlkFormWidget::setMartyr(double v)   { if (m_spMartyr) m_spMartyr->setValue(v); }
 double BlkFormWidget::avanceLiaison() const { return m_spAvanceLiaison ? m_spAvanceLiaison->value()  : 0.0; }
@@ -3846,6 +3889,7 @@ void ProgrammePage::saveCurrentBlock()
             o["avanceLiaison"] = m_blkForm->avanceLiaison();
             o["m25RetourOrigine"] = m_blkForm->m25RetourOrigine();
             o["martyr"]        = m_blkForm->martyr();
+            o["matierePiece"]  = m_blkForm->matierePiece();
             o = depuisEditeur(o, m_pouceAffBlk, b.data);   // pouces affichés -> mm
             // Onglet 3 : modèle 3D + origine figée
             o["modele3d"] = m_blkForm->modele3D();
@@ -4013,6 +4057,10 @@ void ProgrammePage::loadEncFile(const QString &filePath)
     }
 
     refreshList();
+    // Matière de la pièce du BLK FORM : pour les données de coupe (30/12/2026)
+    DonneesCoupe::setMatierePieceCourante(QString());
+    for (const BlockData &b : std::as_const(m_blocks))
+        if (b.type == BlockType::BlkForm) { DonneesCoupe::setMatierePieceCourante(b.data["matierePiece"].toString()); break; }
     if (!m_blocks.isEmpty()) m_list->setCurrentRow(0);
     // ExecutionPage mise à jour seulement via bouton Enr enc.
     // La simulation, elle, reçoit le programme tout de suite.
@@ -4453,6 +4501,7 @@ void ProgrammePage::showBlockInEditor(int index)
                 bd["avanceLiaison"].toDouble(0.0),
                 bd["m25RetourOrigine"].toBool(true));
             m_blkForm->setMartyr(bd["martyr"].toDouble(0.3));
+            m_blkForm->setMatierePiece(bd["matierePiece"].toString());
             m_blkForm->setModele3D(bd["modele3d"].toObject());
             CrashHandler::log("BlkForm: setValues OK");
         }

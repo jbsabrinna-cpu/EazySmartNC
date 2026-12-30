@@ -15,6 +15,8 @@
 #include <QHBoxLayout>
 #include <QGridLayout>
 #include <QFormLayout>
+#include <QCheckBox>
+#include "donneescoupe.h"
 #include <QSplitter>
 #include <QFrame>
 #include <QScrollArea>
@@ -309,7 +311,7 @@ QVariant ToolTableModel::headerData(int section, Qt::Orientation ori, int role) 
         "T", "Nom outil", "Type",
         "Ø mm", "R mm", "H CNC12", "Lu mm",
         "R bec mm", "R ép. mm", "Angle °", "R pointe mm",
-        "Dents", "DL mm", "DR mm"
+        "Dents", "DL mm", "DR mm", "Matière"
     };
     return (section < hdrs.size()) ? QVariant(Unites::texte(trf(hdrs[section]))) : QVariant{};
 }
@@ -378,6 +380,11 @@ QVariant ToolTableModel::data(const QModelIndex &idx, int role) const
     case ColNbDents:     return d.nbDents > 0 ? QVariant(d.nbDents) : QVariant("—");
     case ColDL:          return d.DL != 0.0 ? Unites::nb(d.DL) : QString("");
     case ColDR:          return d.DR != 0.0 ? Unites::nb(d.DR) : QString("");
+    case ColMatiere: {
+        QString m = DonneesCoupe::nomMatiereOutil(d.matiere);
+        if (d.plaquettes) m += (m.isEmpty() ? QString() : QString(", ")) + trf("plaquettes");
+        return m.isEmpty() ? QString::fromUtf8("—") : m;
+    }
     }
     return {};
 }
@@ -388,7 +395,8 @@ Qt::ItemFlags ToolTableModel::flags(const QModelIndex &idx) const
     // T, Ø, Long = lecture seule
     if (idx.column() == ColT ||
         idx.column() == ColDiametre ||
-        idx.column() == ColLong)
+        idx.column() == ColLong ||
+        idx.column() == ColMatiere)   // matière : dans la fiche de l'outil
         return Qt::ItemIsEnabled | Qt::ItemIsSelectable;
     return Qt::ItemIsEnabled | Qt::ItemIsSelectable | Qt::ItemIsEditable;
 }
@@ -647,6 +655,7 @@ void ToolTableDialog::setupUi()
     m_table->setColumnWidth(ToolTableModel::ColType,        140);
     m_table->setColumnWidth(ToolTableModel::ColLong,        110);
     m_table->setColumnWidth(ToolTableModel::ColRoutil,      110);
+    m_table->setColumnWidth(ToolTableModel::ColMatiere,     170);   // 30/12/2026
     for (int c : { ToolTableModel::ColDiametre,
                    ToolTableModel::ColLu,
                    ToolTableModel::ColRoutil2,
@@ -1281,6 +1290,42 @@ void ToolTableDialog::buildFormPanel()
     addLine(cl, "Pas filetage (Pitch)", m_fPitch,       "pitch");
     addLine(cl, "Nombre de dents (Z)",  m_fNbDents,     "dents");
 
+    // ── Coupe : matière de l'outil, plaquettes, catalogue (30/12/2026) ──
+    cl->addWidget(secLabel(QString::fromUtf8("COUPE")));
+    {
+        auto *row = new QHBoxLayout;
+        row->setSpacing(8);
+        auto *lbl = fieldLabel(QString::fromUtf8("Matière de l'outil"));
+        lbl->setMinimumWidth(170);
+        m_fMatiere = new QComboBox;
+        m_fMatiere->addItem(QString::fromUtf8("— non renseignée —"), QString());
+        for (const auto &m : DonneesCoupe::matieresOutil()) m_fMatiere->addItem(trf(m.nom), m.code);
+        row->addWidget(lbl);
+        row->addWidget(m_fMatiere, 1);
+        cl->addLayout(row);
+        m_fPlaquettes = new QCheckBox(QString::fromUtf8("Fraise à plaquettes (Z = nombre de plaquettes)"));
+        cl->addWidget(m_fPlaquettes);
+    }
+    m_fPlaqBox = new QWidget;
+    {
+        auto *pl = new QVBoxLayout(m_fPlaqBox);
+        pl->setContentsMargins(0, 0, 0, 0);
+        pl->setSpacing(4);
+        addLine(pl, QString::fromUtf8("Désignation plaquette"), m_fPlaqDesig, "plaqDesig");
+        m_fPlaqDesig->setPlaceholderText(QString::fromUtf8("ex. APKT 1604 PDER"));
+        addLine(pl, QString::fromUtf8("Nuance (fabricant)"), m_fPlaqNuance, "plaqNuance");
+        m_fPlaqNuance->setPlaceholderText(QString::fromUtf8("ex. GC1130"));
+        addLine(pl, QString::fromUtf8("Angle d'attaque κr (°)"), m_fAngleAttaque, "angleAttaque");
+        m_fAngleAttaque->setPlaceholderText(QString::fromUtf8("90 épaulement, 45 surfaceuse, 0 = rondes"));
+    }
+    cl->addWidget(m_fPlaqBox);
+    addLine(cl, QString::fromUtf8("Vc catalogue (m/min)"), m_fVcCat, "vcCat");
+    m_fVcCat->setPlaceholderText(QString::fromUtf8("vide = tableau de départ"));
+    addLine(cl, QString::fromUtf8("fz catalogue (mm/dent)"), m_fFzCat, "fzCat");
+    m_fFzCat->setPlaceholderText(QString::fromUtf8("vide = tableau de départ"));
+    m_fPlaqBox->setVisible(false);
+    connect(m_fPlaquettes, &QCheckBox::toggled, m_fPlaqBox, &QWidget::setVisible);
+
     // ── Usure ───────────────────────────────────────────────────
     cl->addWidget(secLabel("USURE"));
     addLine(cl, "DL (delta longueur)",  m_fDL,          "DL");
@@ -1455,6 +1500,13 @@ void ToolTableDialog::buildFormPanel()
         d.DR            = lg(m_fDR, d.DR);
         d.jaugeMode     = qBound(0, m_fJauge->currentIndex(), 3);
         d.jaugeValeur   = d.jaugeMode == 3 ? qMax(0.0, lg(m_fJaugeVal, d.jaugeValeur)) : 0.0;
+        d.matiere       = m_fMatiere->currentData().toString();
+        d.plaquettes    = m_fPlaquettes->isChecked();
+        d.plaqDesignation = m_fPlaqDesig->text().trimmed();
+        d.plaqNuance    = m_fPlaqNuance->text().trimmed();
+        d.angleAttaque  = m_fAngleAttaque->text().trimmed().isEmpty() ? 90.0 : qBound(0.0, m_fAngleAttaque->text().toDouble(), 90.0);
+        d.vcCatalogue   = qMax(0.0, m_fVcCat->text().toDouble());
+        d.fzCatalogue   = qMax(0.0, m_fFzCat->text().toDouble());
         // Longueur : CNC12 en est maître (macro M6) -> on garde sa valeur
         ToolDatabase::instance().save();
         bool versCnc = false;
@@ -1605,6 +1657,17 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
     m_fJaugeVal->setText(t.jaugeMode == 3 ? Unites::nb(t.jaugeValeur) : QString());
     m_fJauge->setCurrentIndex(qBound(0, t.jaugeMode, 3));
     majJauge();
+    {
+        const int im = m_fMatiere->findData(t.matiere);
+        m_fMatiere->setCurrentIndex(im >= 0 ? im : 0);
+        m_fPlaquettes->setChecked(t.plaquettes);
+        m_fPlaqBox->setVisible(t.plaquettes);
+        m_fPlaqDesig->setText(t.plaqDesignation);
+        m_fPlaqNuance->setText(t.plaqNuance);
+        m_fAngleAttaque->setText(t.plaquettes ? QString::number(t.angleAttaque, 'g', 4) : QString());
+        m_fVcCat->setText(t.vcCatalogue > 0 ? QString::number(t.vcCatalogue, 'g', 6) : QString());
+        m_fFzCat->setText(t.fzCatalogue > 0 ? QString::number(t.fzCatalogue, 'g', 6) : QString());
+    }
 
     if (m_fPreview)
         m_fPreview->setProfil(t.Ltotale, t.rayonQueue, t.REpaulement, t.LsousPince);

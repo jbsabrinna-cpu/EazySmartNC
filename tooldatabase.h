@@ -24,7 +24,7 @@
 //  DL / DR = correcteurs delta permanents de l'outil
 //    → peuvent être overridés dans chaque bloc programme
 //    → DL = correcteur longueur, DR = correcteur rayon
-//  Pas de Vc/Fz — données de coupe = savoir-faire opérateur
+//  Données de coupe : matière + catalogue ici, calcul dans donneescoupe.h
 // ═══════════════════════════════════════════════════════════════
 struct ToolData
 {
@@ -75,6 +75,15 @@ struct ToolData
                                  //   (l'angle de la dent est dans AnglePointe : 60, 55…)
     double  pitch       = 0.0;   // pas de filetage (mm) — taraud, fraise à fileter
                                  //   ex. M8x1.25 -> pitch = 1.25
+
+    // ── Coupe (30/12/2026) : matière, plaquettes, valeurs du catalogue ──
+    QString matiere;              // code DonneesCoupe::matieresOutil() (vide = non renseignée)
+    bool    plaquettes   = false; // fraise à plaquettes (nbDents = nombre de plaquettes)
+    QString plaqDesignation;      // ex. APKT 1604 PDER
+    QString plaqNuance;           // nuance du fabricant, ex. GC1130
+    double  angleAttaque = 90.0;  // κr (°) : 90 épaulement, 45 surfaceuse… 0 = plaquettes rondes
+    double  vcCatalogue  = 0.0;   // Vc du catalogue (m/min), 0 = tableau de départ
+    double  fzCatalogue  = 0.0;   // avance par dent du catalogue (mm), 0 = tableau de départ
 
     // ── Correcteurs delta permanents ──────────────────────────
     double  DL = 0.0;   // correcteur longueur delta (mm)

@@ -1,3 +1,5 @@
+#include "donneescoupe.h"
+#include <QMessageBox>
 #pragma execution_character_set("utf-8")
 
 #include "uniteditor.h"
@@ -2287,9 +2289,34 @@ void UnitEditor::onSomTFocused()
     // nom s'affiche automatiquement à côté une fois l'outil sélectionné.
     setSkContext(SK_TOOL, {"Sélectionner\ndans tableau"}, -1, "");
 }
+// 30/12/2026 : fenêtre Données de coupe -> S (tr/min) et F (avance de travail)
+void UnitEditor::ouvrirDonneesCoupe()
+{
+    QString tRef = ui->editSomT ? ui->editSomT->text().trimmed() : QString();
+    if (tRef.startsWith('T', Qt::CaseInsensitive)) tRef = tRef.mid(1);
+    bool ok = false;
+    const int ti = tRef.toInt(&ok);
+    if (!ok || ti <= 0) {
+        QMessageBox::information(this, trf("Données de coupe"), trf("Choisir d'abord l'outil du bloc (T)."));
+        return;
+    }
+    DonneesCoupeDialog dlg(ti, this);
+    if (dlg.exec() != QDialog::Accepted) return;
+    m_modeS = 0;
+    ui->editSomS->setText(QString::number(dlg.s(), 'f', 0));
+    updateBadgeS();
+    if (dlg.f() > 0) {
+        m_modeAvance = 0;
+        ui->editSomAvance->setText(Unites::nb(dlg.f(), 0));   // mm/min, ou in/min en pouces
+        updateBadgeAvance();
+    }
+    emit dataChanged();
+}
+
 void UnitEditor::onSomSFocused()
 {
-    static const QStringList labs = {"S  tr/min","Vc m/min"};
+    // 30/12/2026 : 3e softkey « Données de coupe » (matière pièce × outil -> S et F)
+    static const QStringList labs = {"S  tr/min","Vc m/min","Données\nde coupe"};
     setSkContext(SK_SPINDLE, labs, m_modeS,
                  ui->editSomS->text() + (m_modeS==0?" tr/min":" m/min"));
 }
@@ -2311,7 +2338,7 @@ void UnitEditor::onSomDescFocused()
 }
 void UnitEditor::onSomAvanceFocused()
 {
-    static const QStringList labs  = {"F","Fu","Fz"};
+    static const QStringList labs  = {"F","Fu","Fz","Données\nde coupe"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent"};
     setSkContext(SK_AVANCE, labs, m_modeAvance,
                  ui->editSomAvance->text()+" "+units[m_modeAvance]);
@@ -2703,10 +2730,14 @@ void UnitEditor::onSoftkeyPressed(int index)
     case SK_TOOL:
         emit openToolTable(false);  // toujours par numéro maintenant
         break;
-    case SK_SPINDLE:   m_modeS=index; updateBadgeS(); onSomSFocused(); break;
+    case SK_SPINDLE:
+        if (index == 2) { ouvrirDonneesCoupe(); onSomSFocused(); break; }
+        m_modeS=index; updateBadgeS(); onSomSFocused(); break;
     case SK_DESCENTE:  m_modeDescente=index; updateBadgeDescente(); onSomDescFocused(); break;
     case SK_PENDUL:    m_modePendul=index;   updateBadgePendul();   onSomPendulFocused(); break;
-    case SK_AVANCE:    m_modeAvance=index; updateBadgeAvance(); onSomAvanceFocused(); break;
+    case SK_AVANCE:
+        if (index == 3) { ouvrirDonneesCoupe(); onSomAvanceFocused(); break; }
+        m_modeAvance=index; updateBadgeAvance(); onSomAvanceFocused(); break;
     case SK_AVANCEFIN: m_modeAvanceFin=index; onPMAvanceFinFocused(); break;
     case SK_PLONGEE:
         m_modePlongee=index;

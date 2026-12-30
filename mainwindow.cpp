@@ -5,6 +5,7 @@
 #include <QScreen>
 #include <QTimer>
 #include "mainwindow.h"
+#include "donneescoupe.h"
 #include "VcpEvents.h"
 #include "pagemodulable.h"
 #include <QShortcut>
@@ -5040,6 +5041,9 @@ void MainWindow::updateDisplay()
             if (pg && pg->isVisible()) pg->majVoyantsVcp([this](int s){ return s < 0 ? bridge->memoire(-s) : bridge->voyant(s); });
     T("pupitre");
     if (!state.isLoaded()) return;
+    // Broche mini / maxi de CNC12 pour borner S dans les données de coupe (30/12/2026)
+    if ((m_ticsAffichage % 100) == 3)
+        DonneesCoupe::setBrocheMaxi(state.getHighRangeSpindleSpeedMin(), state.getHighRangeSpindleSpeedMax());
     if ((m_ticsAffichage % 5) == 0) {
         const QString nomPgm = state.getJobName();
         ui->lblJobName->setText(nomPgm.isEmpty() ? QString("Aucun programme") : nomPgm);

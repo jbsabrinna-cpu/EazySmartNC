@@ -55,6 +55,14 @@ QJsonObject ToolData::toJson() const
     o["DR"]          = DR;
     o["jaugeMode"]   = jaugeMode;
     o["jaugeValeur"] = jaugeValeur;
+    // Coupe (30/12/2026)
+    o["matiere"]         = matiere;
+    o["plaquettes"]      = plaquettes;
+    o["plaqDesignation"] = plaqDesignation;
+    o["plaqNuance"]      = plaqNuance;
+    o["angleAttaque"]    = angleAttaque;
+    o["vcCatalogue"]     = vcCatalogue;
+    o["fzCatalogue"]     = fzCatalogue;
     // Offsets Centroid
     o["HNumber"]     = HNumber;
     o["DNumber"]     = DNumber;
@@ -100,6 +108,13 @@ ToolData ToolData::fromJson(const QJsonObject &o)
     d.DR          = o["DR"].toDouble();
     d.jaugeMode   = qBound(0, o["jaugeMode"].toInt(0), 3);
     d.jaugeValeur = o["jaugeValeur"].toDouble();
+    d.matiere         = o["matiere"].toString();
+    d.plaquettes      = o["plaquettes"].toBool(false);
+    d.plaqDesignation = o["plaqDesignation"].toString();
+    d.plaqNuance      = o["plaqNuance"].toString();
+    d.angleAttaque    = o["angleAttaque"].toDouble(90.0);
+    d.vcCatalogue     = o["vcCatalogue"].toDouble();
+    d.fzCatalogue     = o["fzCatalogue"].toDouble();
     d.HNumber     = o["HNumber"].toInt();
     d.DNumber     = o["DNumber"].toInt();
     d.spindleSpeed= o["spindleSpeed"].toInt();
@@ -366,6 +381,13 @@ void ToolDatabase::mergeJson(const QJsonObject &root)
         td->pitch       = o["pitch"].toDouble(td->pitch);
         td->jaugeMode   = qBound(0, o["jaugeMode"].toInt(td->jaugeMode), 3);
         td->jaugeValeur = o["jaugeValeur"].toDouble(td->jaugeValeur);
+        td->matiere         = o["matiere"].toString(td->matiere);
+        td->plaquettes      = o["plaquettes"].toBool(td->plaquettes);
+        td->plaqDesignation = o["plaqDesignation"].toString(td->plaqDesignation);
+        td->plaqNuance      = o["plaqNuance"].toString(td->plaqNuance);
+        td->angleAttaque    = o["angleAttaque"].toDouble(td->angleAttaque);
+        td->vcCatalogue     = o["vcCatalogue"].toDouble(td->vcCatalogue);
+        td->fzCatalogue     = o["fzCatalogue"].toDouble(td->fzCatalogue);
         // DL/DR : correcteurs delta — seulement si petites valeurs (< 5mm)
         // Les grandes valeurs dans l'ancien JSON = longueur/rayon outil mal placés → ignorer
         double jsonDL = o["DL"].toDouble(0.0);
