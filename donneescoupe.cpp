@@ -22,6 +22,7 @@
 #include <QJsonDocument>
 #include <QDateTime>
 #include <QtMath>
+#include <algorithm>
 #include <QStandardItemModel>
 
 namespace DonneesCoupe {
