@@ -303,10 +303,13 @@ QVector<GCodeLine> PocheCircGenerator::pocheCircBody(int blkId) const
         //   au-dessus de la passe, entre deux passes d'ébauche)
         auto softExitC=[&](QPointF pt, const QString &fAv, double zRetrait = -1e9){
             double edx=cx-pt.x(), edy=cy-pt.y(), ed=qSqrt(edx*edx+edy*edy);
+            // Jamais au-delà du centre : petite poche = l'outil est déjà près du
+            // centre, un rayon entier l'enverrait vers la paroi d'en face.
+            const double dg = qMin(rOutil, ed);
             if(ed>1e-6)
                 out<<line(GCodeLine::Linear,
                             QString("G1 X%1 Y%2 %3")
-                                .arg(fc(pt.x()+edx/ed*rOutil),fc(pt.y()+edy/ed*rOutil),fAv),
+                                .arg(fc(pt.x()+edx/ed*dg),fc(pt.y()+edy/ed*dg),fAv),
                             "Degagement paroi",blkId);
             if(zRetrait < -1e8)
                 out<<line(GCodeLine::Rapid,"G0 Z"+fc(d.sautBride),"Saut de bride",blkId);

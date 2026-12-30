@@ -440,10 +440,13 @@ QVector<GCodeLine> PocheRectGenerator::pocheRectBody(int blkId) const
                 // Dégagement doux : décalage d'un rayon vers le centre, puis saut de bride
                 { double edx=cx-lastPt.x(), edy=cy-lastPt.y();
                     double ed=qSqrt(edx*edx+edy*edy);
+                    // Jamais au-delà du centre : petite poche = l'outil est déjà près du
+                    // centre, un rayon entier l'enverrait vers la paroi d'en face.
+                    const double dg = qMin(rOutil, ed);
                     if(ed>1e-6)
                         out<<line(GCodeLine::Linear,
                                     QString("G1 X%1 Y%2 %3")
-                                        .arg(fc(lastPt.x()+edx/ed*rOutil),fc(lastPt.y()+edy/ed*rOutil),fTrav),
+                                        .arg(fc(lastPt.x()+edx/ed*dg),fc(lastPt.y()+edy/ed*dg),fTrav),
                                     "Degagement paroi",blkId);
                 }
                 // Entre deux passes : remontée au Z approche au-dessus du fond
