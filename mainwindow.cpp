@@ -5885,9 +5885,31 @@ void MainWindow::limitesDynamiquesPlc()
         // Le PLC ne divise jamais par une variable : EazyNC fait la division.
         static QElapsedTimer tHz, tEnvoi;
         const int hz = bridge->motPlc(60, 0);
+        // 30/12/2026 (machine d'Arnaud) : un cran du PLC = paramètre 40 de CNC12 (x1
+        // du Wizard, 0,01 mm chez Jb, 0,001 mm chez Arnaud). Le PLC compte ses vitesses
+        // en crans de 0,01 : FW_10 est multiplié par 0,01 / P40 pour qu'elles restent
+        // justes (sinon jog 10 fois trop lent avec x1 = 0,001). Relu toutes les 30 s.
+        static double kCran = 1.0;
+        static QElapsedTimer tPrm;
+        if (!tPrm.isValid() || tPrm.elapsed() > 30000) {
+            tPrm.start();
+            double k = 1.0, p40 = 0.0;
+            QFile f(Cnc12::fichierPrm());
+            if (f.open(QIODevice::ReadOnly | QIODevice::Text)) {
+                const QString t = QString::fromUtf8(f.readAll());
+                const QRegularExpressionMatch m =
+                    QRegularExpression(R"(<value index="40">\s*([-0-9.eE+]+)\s*</value>)").match(t);
+                if (m.hasMatch()) p40 = m.captured(1).toDouble();
+                if (p40 > 1e-6 && p40 <= 1.0) k = 0.01 / p40;
+            }
+            if (std::fabs(k - kCran) > 1e-9 || !tHz.isValid())
+                CrashHandler::journal(QString("Jog PLC : parametre 40 (x1) = %1, crans x %2").arg(p40, 0, 'g', 6).arg(k, 0, 'g', 6));
+            if (std::fabs(k - kCran) > 1e-9) tEnvoi.invalidate();     // renvoyer tout de suite
+            kCran = k;
+        }
         if (!tEnvoi.isValid() || tEnvoi.elapsed() > 2000) {
             tEnvoi.start();
-            bridge->ecrireSkinFlottant(10, (hz >= 20 && hz <= 5000) ? 1.0 / hz : 0.0);
+            bridge->ecrireSkinFlottant(10, (hz >= 20 && hz <= 5000) ? kCran / hz : 0.0);
         }
         if (!tHz.isValid() || tHz.elapsed() > 30000) {
             tHz.start();

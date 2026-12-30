@@ -2550,7 +2550,7 @@ EzBufZ_FW                     IS FW5 ; EazyNC : reserve de l'axe Z (crans de 0,0
 EzPasZ_FW                     IS FW6 ; EazyNC : pas Z de ce cycle
 EzLimZ_FW                     IS FW7 ; EazyNC : pas Z maxi par cycle
 EzEchelleAv_FW                IS FW8 ; EazyNC : echelle de la manivelle au cycle precedent
-Ez2aR_FW                      IS FW9 ; EazyNC : 2 x a x reserve
+EzResMax_FW                   IS FW9 ; EazyNC : reserve maxi manivelle = 2 mm en crans (selon le parametre 40)
 EzMpgOn_W                     IS W89 ; EazyNC : 1 = manivelle utilisee -> mode MPG allume
 EzRelache_W                   IS W91 ; EazyNC : 1 = jog continu relache ce cycle
 EzLentHold_W                  IS W100 ; EazyNC : cycles restants en vitesse lente (pres d'une course)
@@ -5715,18 +5715,21 @@ IF x100JogLED_O && (SV_SKINNING_DATA_FW_11 > 0.0) && (SV_SKINNING_DATA_FW_11 <= 
 ; jog 4 fois trop lent : x100 bride a 625 mm/min, essai du 20/12).
 IF True_M THEN EzScanCnt_W = EzScanCnt_W + 1, SET EzRotTick_T
 IF EzRotTick_T THEN EzScanHz_W = EzScanCnt_W, EzScanCnt_W = 0, RST EzRotTick_T
-; Pas par cycle en crans de la voie 1 (1 cran = 0,01 mm) :
+; Pas par cycle en crans de la voie 1 (1 cran = parametre 40 de CNC12, x1 du Wizard) :
+; 30/12/2026 (machine d'Arnaud, x1 = 0,001 mm) : EazyNC envoie FW_10 = (1 / cadence)
+; x (0,01 / parametre 40), donc les vitesses restent justes quel que soit le x1
+; (avant : jog 10 fois trop lent avec 0,001). Limite relevee de 0,1 a 10.
 ; mm/min x correcteur / 60 x (secondes par cycle). Les secondes par cycle
 ; (1 / cadence) sont calculees par EazyNC et envoyees dans SV_SKINNING_DATA_FW_10 :
 ; AUCUNE division par une variable dans le PLC (defauts d'execution du 20/12).
 ; Vitesse maxi par axe piece : 2250 mm/min (x 1,41 a 45 deg = 3180 mm/min machine).
 IF True_M THEN EzRotStep_FW = 0.0, EzRotLim_FW = 0.0
-IF (SV_SKINNING_DATA_FW_10 > 0.0) && (SV_SKINNING_DATA_FW_10 <= 0.1)
+IF (SV_SKINNING_DATA_FW_10 > 0.0) && (SV_SKINNING_DATA_FW_10 <= 10.0)
   THEN EzRotStep_FW = ((EzRotRate_FW * FinalFeedOverride_W) / 60.0) * SV_SKINNING_DATA_FW_10,
        EzRotLim_FW = 3750.0 * SV_SKINNING_DATA_FW_10
 ; Vitesse maxi par axe piece = FW_11 (mm/min) envoyee par EazyNC : aucun axe machine
 ; ne depasse sa vitesse maxi, quel que soit l'angle (2250 mm/min sinon)
-IF (SV_SKINNING_DATA_FW_10 > 0.0) && (SV_SKINNING_DATA_FW_10 <= 0.1) &&
+IF (SV_SKINNING_DATA_FW_10 > 0.0) && (SV_SKINNING_DATA_FW_10 <= 10.0) &&
    (SV_SKINNING_DATA_FW_11 > 0.0) && (SV_SKINNING_DATA_FW_11 <= 20000.0)
   THEN EzRotLim_FW = (SV_SKINNING_DATA_FW_11 * 1.6666667) * SV_SKINNING_DATA_FW_10
 IF (EzRotWant_W == 1) && (EzRotHold_W == 0) && !IncrContLED
@@ -5760,10 +5763,14 @@ IF (EzRotWant_W == 0) || (EzRotHold_W > 0) || (EzRelache_W == 1)
   THEN EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0
 IF True_M THEN EzRotOutX_FW = EzRotOutX_FW + EzRotDPx_FW,
                EzRotOutY_FW = EzRotOutY_FW + EzRotDPy_FW
-IF EzRotOutX_FW > 200.0 THEN EzRotOutX_FW = 200.0
-IF EzRotOutX_FW < -200.0 THEN EzRotOutX_FW = -200.0
-IF EzRotOutY_FW > 200.0 THEN EzRotOutY_FW = 200.0
-IF EzRotOutY_FW < -200.0 THEN EzRotOutY_FW = -200.0
+; Reserve maxi = 2 mm, en crans du parametre 40 (200 crans de 0,01 mm, 2000 de 0,001)
+IF True_M THEN EzResMax_FW = 200.0
+IF (SV_SKINNING_DATA_FW_10 > 0.0) && (SV_SKINNING_DATA_FW_10 <= 10.0) && (EzScanHz_W >= 20)
+  THEN EzResMax_FW = 200.0 * (SV_SKINNING_DATA_FW_10 * EzScanHz_W)
+IF EzRotOutX_FW > EzResMax_FW THEN EzRotOutX_FW = EzResMax_FW
+IF EzRotOutX_FW < (0.0 - EzResMax_FW) THEN EzRotOutX_FW = 0.0 - EzResMax_FW
+IF EzRotOutY_FW > EzResMax_FW THEN EzRotOutY_FW = EzResMax_FW
+IF EzRotOutY_FW < (0.0 - EzResMax_FW) THEN EzRotOutY_FW = 0.0 - EzResMax_FW
 ; Pres d'une course (zone de freinage, voir LIMITE DYNAMIQUE) : vitesse ramenee a
 ; 250 mm/min par axe piece, pour pouvoir approcher la butee doucement
 IF (EzLentHold_W > 0) && (EzRotLim_FW > (416.67 * SV_SKINNING_DATA_FW_10))
@@ -5800,11 +5807,11 @@ IF (EzRotJz_W != 0) && x10JogLED_O &&
    (SV_SKINNING_DATA_W_10 > 0) && (SV_SKINNING_DATA_W_10 <= 20000)
   THEN EzPasZ_FW = ((SV_SKINNING_DATA_W_10 * 1.0 * FinalFeedOverride_W) / 60.0) * SV_SKINNING_DATA_FW_10
 IF (EzPasZ_FW > 0.0) && (EzPasZ_FW < EzLimZ_FW) THEN EzLimZ_FW = EzPasZ_FW
-IF (SV_SKINNING_DATA_FW_10 <= 0.0) || (SV_SKINNING_DATA_FW_10 > 0.1) THEN EzLimZ_FW = 0.0
+IF (SV_SKINNING_DATA_FW_10 <= 0.0) || (SV_SKINNING_DATA_FW_10 > 10.0) THEN EzLimZ_FW = 0.0
 IF (EzRotWant_W == 0) || (EzRotHold_W > 0) THEN EzBufZ_FW = 0.0
 IF True_M THEN EzBufZ_FW = EzBufZ_FW + EzRotDPz_FW
-IF EzBufZ_FW > 200.0 THEN EzBufZ_FW = 200.0
-IF EzBufZ_FW < -200.0 THEN EzBufZ_FW = -200.0
+IF EzBufZ_FW > EzResMax_FW THEN EzBufZ_FW = EzResMax_FW
+IF EzBufZ_FW < (0.0 - EzResMax_FW) THEN EzBufZ_FW = 0.0 - EzResMax_FW
 IF True_M THEN EzPasZ_FW = EzBufZ_FW
 IF EzPasZ_FW > EzLimZ_FW THEN EzPasZ_FW = EzLimZ_FW
 IF EzPasZ_FW < (0.0 - EzLimZ_FW) THEN EzPasZ_FW = 0.0 - EzLimZ_FW
