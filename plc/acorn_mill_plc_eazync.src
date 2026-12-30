@@ -5818,18 +5818,6 @@ IF (EzRotEx_FW != 0.0) && (EzRotEy_FW != 0.0) && (EzRotEx_FW > EzRotEm_FW) THEN 
 IF (EzRotEx_FW != 0.0) && (EzRotEy_FW != 0.0) && (EzRotEx_FW < (0.0 - EzRotEm_FW)) THEN EzRotEx_FW = 0.0 - EzRotEm_FW
 IF (EzRotEx_FW != 0.0) && (EzRotEy_FW != 0.0) && (EzRotEy_FW > EzRotEm_FW) THEN EzRotEy_FW = EzRotEm_FW
 IF (EzRotEx_FW != 0.0) && (EzRotEy_FW != 0.0) && (EzRotEy_FW < (0.0 - EzRotEm_FW)) THEN EzRotEy_FW = 0.0 - EzRotEm_FW
-; Manivelle : freiner a temps pour s'arreter au bout de la reserve
-; (pas x pas > 2 x acceleration x reserve -> on vise 0)
-IF True_M THEN EzRotEm_FW = EzVelX_FW * EzVelX_FW
-IF (EzVelX_FW > 0.0) && (EzRotEx_FW > 0.0) && (EzRotOutX_FW > 0.0) &&
-   (EzRotEm_FW > ((2.0 * EzAccC_FW) * EzRotOutX_FW)) THEN EzRotEx_FW = 0.0
-IF (EzVelX_FW < 0.0) && (EzRotEx_FW < 0.0) && (EzRotOutX_FW < 0.0) &&
-   (EzRotEm_FW > ((0.0 - (2.0 * EzAccC_FW)) * EzRotOutX_FW)) THEN EzRotEx_FW = 0.0
-IF True_M THEN EzRotEm_FW = EzVelY_FW * EzVelY_FW
-IF (EzVelY_FW > 0.0) && (EzRotEy_FW > 0.0) && (EzRotOutY_FW > 0.0) &&
-   (EzRotEm_FW > ((2.0 * EzAccC_FW) * EzRotOutY_FW)) THEN EzRotEy_FW = 0.0
-IF (EzVelY_FW < 0.0) && (EzRotEy_FW < 0.0) && (EzRotOutY_FW < 0.0) &&
-   (EzRotEm_FW > ((0.0 - (2.0 * EzAccC_FW)) * EzRotOutY_FW)) THEN EzRotEy_FW = 0.0
 ; Rampe : le pas change au plus de EzAccC_FW par cycle (EzRotEm_FW = pas precedent)
 IF True_M THEN EzRotEm_FW = EzVelX_FW
 IF EzRotEx_FW > (EzRotEm_FW + EzAccC_FW) THEN EzVelX_FW = EzRotEm_FW + EzAccC_FW
@@ -5839,6 +5827,8 @@ IF True_M THEN EzRotEm_FW = EzVelY_FW
 IF EzRotEy_FW > (EzRotEm_FW + EzAccC_FW) THEN EzVelY_FW = EzRotEm_FW + EzAccC_FW
 IF EzRotEy_FW < (EzRotEm_FW - EzAccC_FW) THEN EzVelY_FW = EzRotEm_FW - EzAccC_FW
 IF (EzRotEy_FW <= (EzRotEm_FW + EzAccC_FW)) && (EzRotEy_FW >= (EzRotEm_FW - EzAccC_FW)) THEN EzVelY_FW = EzRotEy_FW
+; Manivelle / jog pas a pas : pas direct (la rampe ne sert qu'au jog tenu)
+IF IncrContLED || ((EzRotJx_W == 0) && (EzRotJy_W == 0)) THEN EzVelX_FW = EzRotEx_FW, EzVelY_FW = EzRotEy_FW
 ; Pas de ce cycle = pas rampe ; il est retire de la reserve (manivelle)
 IF True_M THEN EzRotEx_FW = EzVelX_FW, EzRotEy_FW = EzVelY_FW
 IF (IncrContLED || ((EzRotJx_W == 0) && (EzRotJy_W == 0)))
@@ -5902,12 +5892,7 @@ IF True_M THEN EzRotMarge_FW = (EzRotRate_FW * FinalFeedOverride_W) / 100.0,
 ; Manivelle qui tourne : elle peut aller jusqu'a la vitesse maxi (FW_11)
 IF UsbMpgWheelMoving_M && (SV_SKINNING_DATA_FW_11 > 0.0) && (SV_SKINNING_DATA_FW_11 <= 20000.0)
   THEN EzRotMarge_FW = SV_SKINNING_DATA_FW_11
-; Distance de freinage avec l'acceleration de la rampe (30/12/2026) : EazyNC envoie
-; SV_SKINNING_DATA_DFW_2 = 1 / (7200 x a) ; 1 / 864000 (a = 120 mm/s2) sinon
-IF True_M THEN EzRotEm_FW = EzRotMarge_FW * EzRotMarge_FW
-IF True_M THEN EzRotMarge_FW = 0.5 + (EzRotEm_FW / 864000.0)
-IF (SV_SKINNING_DATA_DFW_2 > 0.0) && (SV_SKINNING_DATA_DFW_2 < 0.001)
-  THEN EzRotMarge_FW = 0.5 + (EzRotEm_FW * SV_SKINNING_DATA_DFW_2)
+IF True_M THEN EzRotMarge_FW = 0.5 + ((EzRotMarge_FW * EzRotMarge_FW) / 864000.0)
 IF True_M THEN EzRotDPosX_FW = EzRotDMx_FW * SV_SKINNING_DATA_W_3,
                EzRotDPosY_FW = EzRotDMy_FW * SV_SKINNING_DATA_W_4
 ; Zone de freinage (marge a la vitesse du jog) : le mouvement tourne continue a
