@@ -23,6 +23,10 @@ public:
     // réessayer en arrière-plan pendant que CNC12 démarre.
     static bool essayerPipe();            // CNC_Connect seul — appelable depuis un thread
     void finaliserConnexion();            // thread principal, après essayerPipe() == true
+    // 30/12/2026 : premiers échanges avec CNC12, appelable depuis le fil de connexion
+    static void preparerConnexion(int *rev, int *revApi, int attenteMs = 0);
+    void marquerConnecte(int rev, int revApi);   // thread principal : drapeaux seulement
+    static bool connexionPrete();             // premiers échanges faits (CentroidStateWrapper attend ça)
     static bool cnc12Lance();             // cncm.exe / cncr.exe tourne ?
     static bool lancerCnc12();            // lance cncm.exe ou cncr.exe (comme start.bat)
     // Si la fenêtre active est à CNC12, remet la fenêtre donnée au premier plan

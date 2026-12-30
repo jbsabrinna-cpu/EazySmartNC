@@ -18,6 +18,13 @@ CentroidBridgeWrapper::CentroidBridgeWrapper(QObject *parent) : QObject(parent) 
 
 bool CentroidBridgeWrapper::isLoaded() const { return loaded; }
 
+// 30/12/2026 : vrai seulement quand la connexion est complètement prête. Le lien
+// d'état (CentroidStateWrapper) se croyait connecté dès que le tuyau répondait,
+// pendant que CNC12 finissait encore de démarrer.
+#include <atomic>
+static std::atomic<bool> s_connexionPrete{false};
+bool CentroidBridgeWrapper::connexionPrete() { return s_connexionPrete.load(); }
+
 // ═══════════════════════════════════════════════════════════════════
 //  VERSION AVEC API CENTROID (WITH_CENTROID_API défini dans cmake)
 // ═══════════════════════════════════════════════════════════════════
@@ -50,14 +57,42 @@ void CentroidBridgeWrapper::init()
 
 void CentroidBridgeWrapper::finaliserConnexion()
 {
-    loaded = true;
-    m_perteSignalee = false;
-    m_revCnc12 = CNC_GetCNC12BuildRevision();
-    m_revApi   = CNC_GetAPIBuildRevision();
+    int rev = -1, revApi = -1;
+    preparerConnexion(&rev, &revApi);
+    marquerConnecte(rev, revApi);
+}
+
+// 30/12/2026 : les premiers échanges avec CNC12 (révision, type de numéros de
+// ligne, vidage et écoute des événements) se faisaient sur le fil de la fenêtre.
+// Sur CNC12 Router lancé par EazySmartNC (testeur, cncr 5.42.09), le tuyau
+// répond avant que CNC12 ait fini de démarrer et ces appels restaient bloqués :
+// fenêtre figée, relancer EazySmartNC suffisait. Maintenant ils se font dans le
+// fil de connexion (appelable hors du fil principal), après une attente pour
+// laisser CNC12 finir de démarrer quand il vient d'être lancé.
+void CentroidBridgeWrapper::preparerConnexion(int *rev, int *revApi, int attenteMs)
+{
+    if (attenteMs > 0) {
+        qDebug() << "[BRIDGE] tuyau CNC12 ouvert, attente" << attenteMs << "ms (fin du demarrage de CNC12)";
+        QThread::msleep(attenteMs);
+    }
+    qDebug() << "[BRIDGE] lecture revisions...";
+    *rev    = CNC_GetCNC12BuildRevision();
+    *revApi = CNC_GetAPIBuildRevision();
+    qDebug() << "[BRIDGE] revisions lues, preparation des evenements...";
     // Numéros de ligne du programme principal (pas ceux des macros appelées)
     CNC_InboundComm_ChangeJobInfoType(1);   // JobInfoType::TOP_LEVEL
     CNC_ClearEvents();
     CNC_StartListening();
+    qDebug() << "[BRIDGE] evenements prets";
+}
+
+void CentroidBridgeWrapper::marquerConnecte(int rev, int revApi)
+{
+    m_revCnc12 = rev;
+    m_revApi   = revApi;
+    m_perteSignalee = false;
+    loaded = true;
+    s_connexionPrete = true;
     qDebug() << "[BRIDGE] Connecte a CNC12 - rev CNC12" << m_revCnc12 << "rev API" << m_revApi;
 }
 
@@ -769,6 +804,8 @@ void CentroidBridgeWrapper::viderMessages() {}
 CentroidBridgeWrapper::~CentroidBridgeWrapper() {}
 bool CentroidBridgeWrapper::essayerPipe() { return false; }
 void CentroidBridgeWrapper::finaliserConnexion() {}
+void CentroidBridgeWrapper::preparerConnexion(int*, int*, int) {}
+void CentroidBridgeWrapper::marquerConnecte(int, int) {}
 bool CentroidBridgeWrapper::cnc12Lance() { return false; }
 bool CentroidBridgeWrapper::lancerCnc12() { return false; }
 void CentroidBridgeWrapper::ramenerDevant(WId) {}

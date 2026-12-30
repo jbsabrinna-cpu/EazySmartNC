@@ -10,6 +10,7 @@ CentroidStateWrapper::CentroidStateWrapper(QObject *parent) : QObject(parent) {}
 #ifdef WITH_CENTROID_API
 
 #include "../../CentroidWrapper.h"
+#include "centroidbridgewrapper.h"
 
 // ReturnCode::SUCCESS de l'API Centroid : 30 depuis CNC12 v5.4x (Centroid a
 // ajouté ERROR_REPORT_PATH_* avant SUCCESS, qui valait 27 dans les anciennes
@@ -35,7 +36,9 @@ void CentroidStateWrapper::load(const QString &dllName)
 
 bool CentroidStateWrapper::isLoaded() const
 {
-    return CNC_IsConstructed() != 0;
+    // 30/12/2026 : attendre que la connexion soit complètement prête (avant :
+    // vrai dès que le tuyau répondait, pendant le démarrage de CNC12)
+    return CentroidBridgeWrapper::connexionPrete() && CNC_IsConstructed() != 0;
 }
 
 // ── Vitesses ──────────────────────────────────────────────────────

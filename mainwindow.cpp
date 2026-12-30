@@ -629,19 +629,27 @@ MainWindow::MainWindow(QWidget *parent)
                 return;
             }
             *enCours = true;
+            // 30/12/2026 : connexion ET premiers échanges dans ce fil (plus rien de
+            // bloquant sur la fenêtre) ; 4 s d'attente quand le tuyau répond pour la
+            // première fois : CNC12 vient d'être lancé et finit de démarrer.
+            auto revs = std::make_shared<std::pair<int,int>>(-1, -1);
             auto veilleur = new QFutureWatcher<bool>(this);
             connect(veilleur, &QFutureWatcher<bool>::finished, this,
-                    [this, veilleur, enCours, minuteur, verifierDllCnc12]() {
+                    [this, veilleur, enCours, minuteur, verifierDllCnc12, revs]() {
                 *enCours = false;
                 const bool ok = veilleur->result();
                 veilleur->deleteLater();
                 if (!ok || bridge->isLoaded()) return;
                 minuteur->stop(); minuteur->deleteLater();
-                bridge->finaliserConnexion();
+                bridge->marquerConnecte(revs->first, revs->second);
                 verifierDllCnc12();
                 ajouterMessageCnc(QString::fromUtf8("CNC12 connecté"));
             });
-            veilleur->setFuture(QtConcurrent::run([]() { return CentroidBridgeWrapper::essayerPipe(); }));
+            veilleur->setFuture(QtConcurrent::run([revs]() {
+                if (!CentroidBridgeWrapper::essayerPipe()) return false;
+                CentroidBridgeWrapper::preparerConnexion(&revs->first, &revs->second, 4000);
+                return true;
+            }));
         });
         minuteur->start();
     }
