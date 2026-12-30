@@ -511,7 +511,7 @@ bool CentroidBridgeWrapper::manivelleTourneePlc(bool on, double angleDeg)
         // X/Y : la plus petite valeur des deux axes (la diagonale reste juste
         // en mode tourné). Envoi : W7 = x1 X/Y, W8 = x10 X/Y, W9 = x1 Z,
         // W10 = x10 Z (mm/min entiers), FW11 = x100 X/Y, FW1 = x100 Z.
-        double lent[3] = {0, 0, 0}, rapide[3] = {0, 0, 0}, maxi[3] = {0, 0, 0};
+        double lent[3] = {0, 0, 0}, rapide[3] = {0, 0, 0}, maxi[3] = {0, 0, 0}, tAcc[3] = {0, 0, 0};
         QFile cfg(Cnc12::fichierCfg());
         if (cfg.open(QIODevice::ReadOnly | QIODevice::Text)) {
             const QString t = QString::fromUtf8(cfg.readAll());
@@ -532,6 +532,7 @@ bool CentroidBridgeWrapper::manivelleTourneePlc(bool on, double angleDeg)
                 lent[i]   = attr(bal, "v300_SlowJog");
                 rapide[i] = attr(bal, "v300_FastJog");
                 maxi[i]   = attr(bal, "v300_MaxRate");
+                tAcc[i]   = attr(bal, "v300_AccelTime");
             }
         }
         auto plusPetit = [](double a, double b) {
@@ -560,6 +561,24 @@ bool CentroidBridgeWrapper::manivelleTourneePlc(bool on, double angleDeg)
         // alors à 0,707 chacun). FW1 = même chose pour Z.
         ok &= CNC_Plc_SetSkinningDataFloatWord(11, float(xy.x100), 1) == CNC_SUCCESS;
         ok &= CNC_Plc_SetSkinningDataFloatWord(1,  float(z.x100),  1) == CNC_SUCCESS;
+        // 30/12/2026 : rampe du jog tourné faite par le PLC, le long de l'axe pièce
+        // (sinon chaque axe machine accélère à part et la trajectoire se courbe au
+        // départ et à l'arrêt). Accélération d'un axe = vitesse maxi / temps
+        // d'accélération (config CNC12) ; on prend la plus petite de X et Y, x 0,7
+        // (deux axes pièce à la fois : aucun axe machine ne dépasse la sienne).
+        // DFW1 = accélération par axe pièce (mm/s²), DFW2 = 1 / (7200 x a) pour la
+        // distance de freinage près des courses (le PLC ne divise pas).
+        double accXY = 0.0;
+        for (int k = 0; k < 2; ++k) {
+            if (maxi[k] <= 0 || tAcc[k] <= 0.01) continue;
+            const double a = maxi[k] / 60.0 / tAcc[k];
+            accXY = (accXY <= 0) ? a : qMin(accXY, a);
+        }
+        const double accPiece = (accXY > 0) ? qBound(10.0, 0.7 * accXY, 3000.0) : 60.0;
+        ok &= CNC_Plc_SetSkinningDataDoubleFloatWord(1, accPiece, 1) == CNC_SUCCESS;
+        ok &= CNC_Plc_SetSkinningDataDoubleFloatWord(2, 1.0 / (7200.0 * accPiece), 1) == CNC_SUCCESS;
+        CrashHandler::journal(QString("Jog PLC tourne : rampe %1 mm/s2 par axe piece (accel X/Y config %2 mm/s2)")
+                                  .arg(accPiece, 0, 'f', 1).arg(accXY, 0, 'f', 1));
         CrashHandler::journal(QString("Jog PLC (config CNC12) : X/Y x1 %1 / x10 %2 / x100 %3 mm/min ; "
                                       "Z x1 %4 / x10 %5 / x100 %6 mm/min (maxi X %7 Y %8 Z %9)")
                                   .arg(xy.x1, 0, 'f', 0).arg(xy.x10, 0, 'f', 0).arg(xy.x100, 0, 'f', 0)
