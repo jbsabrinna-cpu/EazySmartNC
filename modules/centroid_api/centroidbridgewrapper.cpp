@@ -3,6 +3,7 @@
 #include <cmath>
 #include "../../crashhandler.h"
 #include "../../cnc12dossier.h"
+#include "../../plcinstall.h"
 #include "CentroidBridgeWrapper.h"
 #include <QDebug>
 #include <QThread>
@@ -548,10 +549,24 @@ bool CentroidBridgeWrapper::manivelleTourneePlc(bool on, double angleDeg)
             a.x10  = qBound(a.x1, (r > 0 ? 0.25 * r : 1000.0), a.x100);
             return a;
         };
-        const Avances xy = calcule(plusPetit(lent[0], lent[1]),
+        Avances xy = calcule(plusPetit(lent[0], lent[1]),
                                    plusPetit(rapide[0], rapide[1]),
                                    (maxi[0] > 0 && maxi[1] > 0) ? qMin(maxi[0], maxi[1]) : 0.0);
-        const Avances z  = calcule(lent[2], rapide[2], maxi[2]);
+        Avances z  = calcule(lent[2], rapide[2], maxi[2]);
+        // 30/12/2026 (Jb) : vitesses du jog continu choisies dans Configuration
+        // (0 = valeur de la config CNC12) ; toujours plafonnées à 98 % de la vitesse
+        // maxi de l'axe. Mêmes vitesses pour Z, plafonnées par Z.
+        {
+            const double maxXY = (maxi[0] > 0 && maxi[1] > 0) ? qMin(maxi[0], maxi[1]) : 0.0;
+            double *cibleXY[3] = { &xy.x1, &xy.x10, &xy.x100 };
+            double *cibleZ[3]  = { &z.x1,  &z.x10,  &z.x100 };
+            for (int i = 0; i < 3; ++i) {
+                const double v = PlcInstall::jogContinu(i);
+                if (v <= 0) continue;
+                *cibleXY[i] = maxXY > 0 ? qMin(v, 0.98 * maxXY) : v;
+                *cibleZ[i]  = maxi[2] > 0 ? qMin(v, 0.98 * maxi[2]) : v;
+            }
+        }
         ok &= CNC_Plc_SetSkinningDataWord(7,  int(std::lround(xy.x1)),  1) == CNC_SUCCESS;
         ok &= CNC_Plc_SetSkinningDataWord(8,  int(std::lround(xy.x10)), 1) == CNC_SUCCESS;
         ok &= CNC_Plc_SetSkinningDataWord(9,  int(std::lround(z.x1)),   1) == CNC_SUCCESS;
@@ -855,3 +870,38 @@ void CentroidBridgeWrapper::annulerJob() {}
 int CentroidBridgeWrapper::lancerVerifie(const QString &, const QString &, int) { return -1; }
 
 #endif // WITH_CENTROID_API
+
+// 30/12/2026 : vitesses du jog continu tirées de la config CNC12 (pour les montrer
+// dans Configuration) : x1 = jog lent, x10 = 25 % du jog rapide, x100 = jog rapide
+// (98 % de la vitesse maxi au plus). X/Y : la plus petite des deux. maxXY : vitesse maxi.
+void CentroidBridgeWrapper::avancesJogCnc12(double v[3], double *maxXY)
+{
+    double lent[2] = {0, 0}, rapide[2] = {0, 0}, maxi[2] = {0, 0};
+    QFile cfg(Cnc12::fichierCfg());
+    if (cfg.open(QIODevice::ReadOnly | QIODevice::Text)) {
+        const QString t = QString::fromUtf8(cfg.readAll());
+        QRegularExpression reAxe("<v300_AxisInfo\\b[^>]*>");
+        auto attr = [](const QString &bal, const QString &nom) -> double {
+            QRegularExpression r(nom + "=\"([0-9.]+)\"");
+            const auto m = r.match(bal);
+            return m.hasMatch() ? m.captured(1).toDouble() : 0.0;
+        };
+        for (auto it = reAxe.globalMatch(t); it.hasNext(); ) {
+            const QString bal = it.next().captured(0);
+            const auto ml = QRegularExpression("v300_Label=\"([A-Z])\"").match(bal);
+            if (!ml.hasMatch()) continue;
+            const int i = ml.captured(1) == "X" ? 0 : ml.captured(1) == "Y" ? 1 : -1;
+            if (i < 0 || maxi[i] > 0) continue;
+            lent[i] = attr(bal, "v300_SlowJog"); rapide[i] = attr(bal, "v300_FastJog"); maxi[i] = attr(bal, "v300_MaxRate");
+        }
+    }
+    auto pp = [](double a, double b) { return (a > 0 && b > 0) ? qMin(a, b) : (a > 0 ? a : b); };
+    const double l = pp(lent[0], lent[1]), r = pp(rapide[0], rapide[1]);
+    const double m = (maxi[0] > 0 && maxi[1] > 0) ? qMin(maxi[0], maxi[1]) : 0.0;
+    if (maxXY) *maxXY = m;
+    v[0] = v[1] = v[2] = 0;
+    if (m <= 0) return;
+    v[2] = (r > 0) ? qMin(r, 0.98 * m) : 0.98 * m;
+    v[0] = (l > 0) ? qMin(l, v[2]) : qMin(250.0, v[2]);
+    v[1] = qBound(v[0], (r > 0 ? 0.25 * r : 1000.0), v[2]);
+}

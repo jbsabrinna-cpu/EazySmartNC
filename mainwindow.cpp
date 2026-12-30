@@ -1617,6 +1617,9 @@ void MainWindow::construirePageManuel()
                 const bool connecteMaintenant = bridge && bridge->connecte();
                 bool renvoyer = false;
                 if (cfg != dejaCfg) { renvoyer = dejaCfg.isValid(); dejaCfg = cfg; }
+                // 30/12/2026 : vitesses du jog continu changées dans Configuration
+                static int dejaVersJog = PlcInstall::versionJog();
+                if (PlcInstall::versionJog() != dejaVersJog) { renvoyer = true; dejaVersJog = PlcInstall::versionJog(); }
                 if (connecteMaintenant && !dejaConnecte) renvoyer = true;
                 dejaConnecte = connecteMaintenant;
                 if (renvoyer && voulu) dejaOn = -1;

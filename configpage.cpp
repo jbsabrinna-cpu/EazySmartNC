@@ -13,6 +13,7 @@
 #include "translator.h"
 #include "mpgtourne.h"
 #include "plcinstall.h"
+#include "centroidbridgewrapper.h"
 #include <QPushButton>
 
 #include <QHBoxLayout>
@@ -900,6 +901,49 @@ QWidget *ConfigPage::construireCnc12()
 
     // 30/12/2026 : réglage « Manivelle en 3D ROT » retiré (jog et manivelle tournés
     // abandonnés) : le jog et la manivelle restent en axes machine.
+
+    // 30/12/2026 (Jb) : vitesses du jog CONTINU (touche tenue) pour x1 / x10 / x100.
+    // Le pas du jog pas à pas et de la manivelle reste celui du Wizard (paramètre 40).
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("Jog continu (touche tenue)"),
+                       TRF("Vitesse pour x1, x10 et x100. Le pas du jog pas à pas et de la manivelle reste celui du Wizard de CNC12.")));
+    {
+        const bool po = Unites::pouces();
+        const double k = po ? 1.0 / Unites::MM_PAR_POUCE : 1.0;
+        double cnc[3] = {0, 0, 0}, maxXY = 0;
+        CentroidBridgeWrapper::avancesJogCnc12(cnc, &maxXY);
+        auto *g = new QGridLayout;
+        QDoubleSpinBox *sp[3];
+        const char *noms[3] = { "x1", "x10", "x100" };
+        for (int i = 0; i < 3; ++i) {
+            sp[i] = new QDoubleSpinBox(w);
+            sp[i]->setRange(0, 50000 * k);
+            sp[i]->setDecimals(po ? 1 : 0);
+            sp[i]->setSuffix(po ? " in/min" : " mm/min");
+            sp[i]->setMinimumWidth(150);
+            const double val = PlcInstall::jogContinu(i);
+            sp[i]->setValue((val > 0 ? val : cnc[i]) * k);
+            g->addWidget(new QLabel(QString::fromLatin1(noms[i]), w), i, 0);
+            g->addWidget(sp[i], i, 1);
+            auto *lc = new QLabel(cnc[i] > 0 ? TRF("CNC12 : %1").arg(QString::number(cnc[i] * k, 'f', po ? 1 : 0)) : QString(), w);
+            lc->setStyleSheet("color:#6B746B;");
+            g->addWidget(lc, i, 2);
+            connect(sp[i], qOverload<double>(&QDoubleSpinBox::valueChanged), this, [i, k](double x) {
+                PlcInstall::setJogContinu(i, x / k);
+            });
+        }
+        auto *bCnc = new QPushButton(TRF("Reprendre les valeurs de CNC12"), w);
+        g->addWidget(bCnc, 3, 1);
+        g->setColumnStretch(3, 1);
+        connect(bCnc, &QPushButton::clicked, this, [sp, cnc, k]() mutable {
+            for (int i = 0; i < 3; ++i) { PlcInstall::setJogContinu(i, 0.0); QSignalBlocker b(sp[i]); sp[i]->setValue(cnc[i] * k); }
+        });
+        v->addLayout(g);
+        v->addWidget(note(w, maxXY > 0
+            ? TRF("Plafonnées à 98 % de la vitesse maxi de l'axe (X/Y %1, config CNC12). Z prend les mêmes vitesses, plafonnées par Z.")
+                  .arg(QString::number(maxXY * k, 'f', po ? 1 : 0) + (po ? " in/min" : " mm/min"))
+            : TRF("Plafonnées à 98 % de la vitesse maxi de chaque axe (config CNC12).")));
+    }
     v->addStretch(1);
     return w;
 }

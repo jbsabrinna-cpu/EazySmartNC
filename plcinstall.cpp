@@ -728,3 +728,20 @@ bool PlcInstall::choisirCnc12(bool *horsLigne)
     CrashHandler::journal("Demarrage : CNC12 choisi " + Cnc12::dossierNatif());
     return true;
 }
+
+// ── Vitesses du jog continu voulues par l'utilisateur (30/12/2026) ─────────
+static int s_versionJog = 0;
+double PlcInstall::jogContinu(int i)
+{
+    if (i < 0 || i > 2) return 0.0;
+    static const char *cles[3] = { "jog/continuX1", "jog/continuX10", "jog/continuX100" };
+    return QSettings("EazyNC", "EazyNC").value(cles[i], 0.0).toDouble();
+}
+void PlcInstall::setJogContinu(int i, double mmMin)
+{
+    if (i < 0 || i > 2) return;
+    static const char *cles[3] = { "jog/continuX1", "jog/continuX10", "jog/continuX100" };
+    QSettings("EazyNC", "EazyNC").setValue(cles[i], qMax(0.0, mmMin));
+    ++s_versionJog;
+}
+int PlcInstall::versionJog() { return s_versionJog; }

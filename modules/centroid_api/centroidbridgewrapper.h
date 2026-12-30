@@ -98,6 +98,7 @@ public:
     double variableSysteme(int numero, double defaut = 0.0);   // ex. 25016 = override broche
     // Manivelle tournée par le PLC (bloc EazyNC du PLC) : skinning W2 = 1, FW2 = cos, FW3 = sin
     bool manivelleTourneePlc(bool on, double angleDeg);
+    static void avancesJogCnc12(double v[3], double *maxXY = nullptr);   // x1/x10/x100 de la config CNC12
     bool jogPlc(int axe, double crans);          // skinning FW4/5/6 = crans de jog cumulés X/Y pièce, Z
     int  motPlc(int index, int defaut = -1);     // mot PLC Wn
     double motFlottantPlc(int index, double defaut = 0.0);   // mot flottant PLC FWn

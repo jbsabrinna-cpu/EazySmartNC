@@ -44,6 +44,13 @@ public:
     static bool feuVert();         // Départ cycle réservé à la page Exécution (toujours vrai)
     static bool stopManivelle();   // Stop hors EazySmartNC pendant un programme : pause + choix
     static bool brocheMdi();       // broche gardée après une ligne MDI (M3 / M4)
+    // 30/12/2026 (Jb) : vitesses du jog CONTINU (touche tenue) voulues par
+    // l'utilisateur pour x1 / x10 / x100 (i = 0, 1, 2), en mm/min ; 0 = valeur
+    // prise dans la config CNC12. Le pas du jog pas à pas et de la manivelle
+    // reste celui du Wizard (paramètre 40).
+    static double jogContinu(int i);
+    static void   setJogContinu(int i, double mmMin);
+    static int    versionJog();    // change à chaque réglage (renvoi au PLC)
 
     static QString dossierPlc();   // dossier « plc » (installeur), vide si absent
     static bool cnc12Present();    // C:\cncm avec mpucomp.exe et acorn_mill_plc.src

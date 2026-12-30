@@ -13306,3 +13306,21 @@
 
  fr: "F hors capacité de la machine (maxi %1) : baissez %2 (ou Vc)."
  en: "F beyond machine capacity (max %1): lower %2 (or Vc)."
+
+ fr: "Jog continu (touche tenue)"
+ en: "Continuous jog (key held)"
+
+ fr: "Vitesse pour x1, x10 et x100. Le pas du jog pas à pas et de la manivelle reste celui du Wizard de CNC12."
+ en: "Speed for x1, x10 and x100. The step of incremental jog and handwheel stays the one from the CNC12 Wizard."
+
+ fr: "CNC12 : %1"
+ en: "CNC12: %1"
+
+ fr: "Reprendre les valeurs de CNC12"
+ en: "Use the CNC12 values again"
+
+ fr: "Plafonnées à 98 % de la vitesse maxi de l'axe (X/Y %1, config CNC12). Z prend les mêmes vitesses, plafonnées par Z."
+ en: "Capped at 98 % of the axis max rate (X/Y %1, CNC12 config). Z uses the same speeds, capped by Z."
+
+ fr: "Plafonnées à 98 % de la vitesse maxi de chaque axe (config CNC12)."
+ en: "Capped at 98 % of each axis max rate (CNC12 config)."
