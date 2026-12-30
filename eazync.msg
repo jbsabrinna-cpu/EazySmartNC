@@ -13186,3 +13186,6 @@
 [*]
  fr: "tableau de départ, %1 (à ajuster)"
  en: "starting table, %1 (to adjust)"
+
+ fr: "Rotation active : le jog et la manivelle restent en axes machine."
+ en: "Rotation active: jog and handwheel stay in machine axes."

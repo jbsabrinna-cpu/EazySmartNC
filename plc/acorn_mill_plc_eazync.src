@@ -2550,7 +2550,7 @@ EzBufZ_FW                     IS FW5 ; EazyNC : reserve de l'axe Z (crans de 0,0
 EzPasZ_FW                     IS FW6 ; EazyNC : pas Z de ce cycle
 EzLimZ_FW                     IS FW7 ; EazyNC : pas Z maxi par cycle
 EzEchelleAv_FW                IS FW8 ; EazyNC : echelle de la manivelle au cycle precedent
-EzAccC_FW                     IS FW9 ; EazyNC : variation maxi du pas X/Y piece par cycle (rampe)
+Ez2aR_FW                      IS FW9 ; EazyNC : 2 x a x reserve
 EzMpgOn_W                     IS W89 ; EazyNC : 1 = manivelle utilisee -> mode MPG allume
 EzRelache_W                   IS W91 ; EazyNC : 1 = jog continu relache ce cycle
 EzLentHold_W                  IS W100 ; EazyNC : cycles restants en vitesse lente (pres d'une course)
@@ -2586,9 +2586,9 @@ EzInterception_M              IS MEM1017 ; EazyNC est la et un programme tourne
 ;------------------------------------------------------------------------------
 ;           Word Definitions cont. (f32)
 ;------------------------------------------------------------------------------
-EzLeadK_FW                    IS FW1 ; EazyNC : avance du suivi MPG = pas x pas x EzLeadK (crans)
-EzVelX_FW                     IS FW2 ; EazyNC : pas X piece de ce cycle (vitesse rampee)
-EzVelY_FW                     IS FW3 ; EazyNC : pas Y piece de ce cycle (vitesse rampee)
+SkinningF1_FW                 IS FW1
+;XYVelocity_Ratio_FW           IS FW2
+;FeedRate_FW                   IS FW3
 Velocity_Threshold_FW         IS FW4
 
 FeedrateVariationCycle_FW     IS FW10
@@ -3002,7 +3002,6 @@ IF 1==1 THEN SET True_M,
              EzRotEy_FW = 0.0, EzRotEm_FW = 0.0, EzRotLim_FW = 0.0,
              EzScanCnt_W = 0, EzScanHz_W = 0, EzLentHold_W = 0, EzBufZ_FW = 0.0, EzPasZ_FW = 0.0, EzLimZ_FW = 0.0,
              EzRefX_FW = 0.0, EzRefY_FW = 0.0, EzDevMax_FW = 0.0, EzIdle_W = 1000,
-             EzVelX_FW = 0.0, EzVelY_FW = 0.0, EzAccC_FW = 0.0,
              RST InitialStage
 
 ;			 PairedHomingStage             IS STG70
@@ -4270,30 +4269,11 @@ IF x10JogLED_O THEN EzRotMult_FW = 10.0
 IF x100JogLED_O THEN EzRotMult_FW = 100.0
 ; (La manivelle est additionnee avec les jogs, apres les etapes de jog : AxesEnableStage)
 
-; AVANCE DU SUIVI MPG (30/12/2026) : en mode MPG, CNC12 suit la consigne avec un
-; retard egal a sa distance de freinage, V x V / (2 x a), pour chaque axe. En
-; mode tourne, X et Y machine n'ont pas la meme vitesse : le retard n'est pas
-; dans le meme rapport et l'outil part de travers (1,4 mm a 62 mm/s et 36 deg,
-; 0,09 mm a 17 mm/s : mesure du 30/12, le calcul donne 1,5 et 0,11 mm). On envoie
-; donc la consigne EN AVANCE de cette distance, sur chaque axe : la position
-; reelle tombe sur la consigne. EazyNC envoie SV_SKINNING_DATA_DFW_3 = 1 / (200 x a)
-; (a = acceleration X/Y de la config CNC12, mm/s2) ; avance = pas x pas x cadence^2
-; x DFW_3, en crans de 0,01 mm (EzRotDMx/y_FW = pas machine du cycle precedent).
-; (pas de nouvelle variable FW au-dela de FW54 : CNC12 ne demarrait plus, erreur 63,
-; essai du 30/12 ; l'avance est calculee directement dans EzRotOffX/Y_FW)
-IF True_M THEN EzLeadK_FW = 0.0, EzRotOffX_FW = EzRotAccX_FW, EzRotOffY_FW = EzRotAccY_FW
-IF (SV_SKINNING_DATA_DFW_3 > 0.0) && (SV_SKINNING_DATA_DFW_3 < 0.01) && (EzScanHz_W >= 20) && (EzScanHz_W <= 5000)
-  THEN EzLeadK_FW = ((EzScanHz_W * 1.0) * (EzScanHz_W * 1.0)) * SV_SKINNING_DATA_DFW_3
-IF (EzRotWant_W == 0) || (EzRotHold_W > 0) THEN EzLeadK_FW = 0.0
-IF (EzLeadK_FW > 0.0) && (EzRotDMx_FW > 0.0) THEN EzRotOffX_FW = EzRotAccX_FW + ((EzRotDMx_FW * EzRotDMx_FW) * EzLeadK_FW)
-IF (EzLeadK_FW > 0.0) && (EzRotDMx_FW < 0.0) THEN EzRotOffX_FW = EzRotAccX_FW - ((EzRotDMx_FW * EzRotDMx_FW) * EzLeadK_FW)
-IF (EzLeadK_FW > 0.0) && (EzRotDMy_FW > 0.0) THEN EzRotOffY_FW = EzRotAccY_FW + ((EzRotDMy_FW * EzRotDMy_FW) * EzLeadK_FW)
-IF (EzLeadK_FW > 0.0) && (EzRotDMy_FW < 0.0) THEN EzRotOffY_FW = EzRotAccY_FW - ((EzRotDMy_FW * EzRotDMy_FW) * EzLeadK_FW)
 IF EzRotWant_W == 1
   THEN RST SV_MPG_1_ENABLED, RST SV_MPG_1_PLC_MPG_MODE,
        SV_MPG_2_AXIS_SELECT = 1, SV_MPG_3_AXIS_SELECT = 2,
        SET SV_MPG_2_PLC_MPG_MODE, SET SV_MPG_3_PLC_MPG_MODE,
-       EzRotOffX_FW = EzRotOffX_FW * 4.0, EzRotOffY_FW = EzRotOffY_FW * 4.0,
+       EzRotOffX_FW = EzRotAccX_FW * 4.0, EzRotOffY_FW = EzRotAccY_FW * 4.0,
        SV_MPG_2_PLC_OFFSET = EzRotOffX_FW, SV_MPG_3_PLC_OFFSET = EzRotOffY_FW,
        SV_MPG_2_MULTIPLIER = 1, SV_MPG_3_MULTIPLIER = 1,
        SET SV_MPG_2_ENABLED, SET SV_MPG_3_ENABLED
@@ -5770,32 +5750,16 @@ IF (EzRotWant_W == 1) && (EzRotHold_W == 0) && UsbMpgOn_M && (UsbAxisMonitor_W =
 IF (EzRotWant_W == 1) && (EzRotHold_W == 0) && UsbMpgOn_M && (UsbAxisMonitor_W == 3) && (SV_USB_MPG_SCALE_SELECT <= 100)
   THEN EzRotDPz_FW = EzRotDPz_FW + (UsbWheelDelta_W * EzRotMult_FW)
 
-; LISSAGE AVEC RAMPE (axes piece, 30/12/2026). Avant : le pas sautait de 0 a la
-; vitesse maxi et CNC12 accelerait chaque axe machine a part. En mode tourne, les
-; deux axes machine n'ont pas la meme vitesse a atteindre (cos / sin) : l'un
-; arrivait avant l'autre et la trajectoire se courbait au depart et a l'arret
-; (1,3 mm a 36 deg au comparateur, essai du 30/12). Maintenant le PLC accelere
-; et freine lui-meme le mouvement LE LONG DE L'AXE PIECE, puis le tourne : les deux
-; axes machine restent toujours dans le bon rapport, la trajectoire reste droite.
-; Acceleration par axe piece (mm/s2) = SV_SKINNING_DATA_DFW_1, envoyee par EazyNC :
-; 0,7 x la plus petite acceleration de X et Y de la config CNC12 (vitesse maxi /
-; temps d'acceleration), 60 mm/s2 sinon. Pas en crans de 0,01 mm par cycle.
-; EzRotOutX/Y_FW = reserve (manivelle, jog pas a pas), EzVelX/Y_FW = pas rampe,
-; EzRotEx/Ey_FW = pas vise puis pas de ce cycle. Pas de division.
-IF True_M THEN EzAccC_FW = 6000.0 * (SV_SKINNING_DATA_FW_10 * SV_SKINNING_DATA_FW_10)
-IF (SV_SKINNING_DATA_DFW_1 > 1.0) && (SV_SKINNING_DATA_DFW_1 < 5000.0)
-  THEN EzAccC_FW = (SV_SKINNING_DATA_DFW_1 * 100.0) * (SV_SKINNING_DATA_FW_10 * SV_SKINNING_DATA_FW_10)
-; Jog continu relache : ARRET IMMEDIAT (30/12/2026, Jb : le freinage sur la rampe
-; laissait glisser la machine apres le lacher, dangereux). Le pas tombe a 0 tout
-; de suite ; CNC12 arrete l'axe (rattrapage coupe au lacher, voir MainStage).
-IF EzRelache_W == 1 THEN EzVelX_FW = 0.0, EzVelY_FW = 0.0, EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0
-IF (EzRotWant_W == 0) || (EzRotHold_W > 0)
-  THEN EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0, EzVelX_FW = 0.0, EzVelY_FW = 0.0
-; Reserve : manivelle et jog pas a pas seulement (jog continu tenu : vitesse directe)
-IF !IncrContLED && ((EzRotJx_W != 0) || (EzRotJy_W != 0)) THEN EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0
-IF (IncrContLED || ((EzRotJx_W == 0) && (EzRotJy_W == 0)))
-  THEN EzRotOutX_FW = EzRotOutX_FW + EzRotDPx_FW,
-       EzRotOutY_FW = EzRotOutY_FW + EzRotDPy_FW
+; LISSAGE (axes piece) : la demande (jog + manivelle) entre dans une reserve videe
+; a la vitesse maxi par axe piece (EzRotLim_FW). Avec X et Y regles pareil dans
+; CNC12 (vitesse maxi et acceleration), l'ecart pendant le mouvement est de 0,01 mm
+; (essai du 20/12 ; 0,17 mm avec X 3200 / Y 3500). Pas de rampe ici : CNC12 accelere
+; et freine lui-meme chaque axe. Reserve maxi 2 mm, videe au lacher du jog continu.
+; EzRotOutX/Y_FW = reserve, EzRotEx/Ey_FW = pas de ce cycle. Pas de division.
+IF (EzRotWant_W == 0) || (EzRotHold_W > 0) || (EzRelache_W == 1)
+  THEN EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0
+IF True_M THEN EzRotOutX_FW = EzRotOutX_FW + EzRotDPx_FW,
+               EzRotOutY_FW = EzRotOutY_FW + EzRotDPy_FW
 IF EzRotOutX_FW > 200.0 THEN EzRotOutX_FW = 200.0
 IF EzRotOutX_FW < -200.0 THEN EzRotOutX_FW = -200.0
 IF EzRotOutY_FW > 200.0 THEN EzRotOutY_FW = 200.0
@@ -5804,9 +5768,7 @@ IF EzRotOutY_FW < -200.0 THEN EzRotOutY_FW = -200.0
 ; 250 mm/min par axe piece, pour pouvoir approcher la butee doucement
 IF (EzLentHold_W > 0) && (EzRotLim_FW > (416.67 * SV_SKINNING_DATA_FW_10))
   THEN EzRotLim_FW = 416.67 * SV_SKINNING_DATA_FW_10
-; Pas vise : reserve (manivelle) ou pas du jog (jog tenu)
 IF True_M THEN EzRotEx_FW = EzRotOutX_FW, EzRotEy_FW = EzRotOutY_FW
-IF !IncrContLED && ((EzRotJx_W != 0) || (EzRotJy_W != 0)) THEN EzRotEx_FW = EzRotDPx_FW, EzRotEy_FW = EzRotDPy_FW
 IF EzRotEx_FW > EzRotLim_FW THEN EzRotEx_FW = EzRotLim_FW
 IF EzRotEx_FW < (0.0 - EzRotLim_FW) THEN EzRotEx_FW = 0.0 - EzRotLim_FW
 IF EzRotEy_FW > EzRotLim_FW THEN EzRotEy_FW = EzRotLim_FW
@@ -5818,22 +5780,8 @@ IF (EzRotEx_FW != 0.0) && (EzRotEy_FW != 0.0) && (EzRotEx_FW > EzRotEm_FW) THEN 
 IF (EzRotEx_FW != 0.0) && (EzRotEy_FW != 0.0) && (EzRotEx_FW < (0.0 - EzRotEm_FW)) THEN EzRotEx_FW = 0.0 - EzRotEm_FW
 IF (EzRotEx_FW != 0.0) && (EzRotEy_FW != 0.0) && (EzRotEy_FW > EzRotEm_FW) THEN EzRotEy_FW = EzRotEm_FW
 IF (EzRotEx_FW != 0.0) && (EzRotEy_FW != 0.0) && (EzRotEy_FW < (0.0 - EzRotEm_FW)) THEN EzRotEy_FW = 0.0 - EzRotEm_FW
-; Rampe : le pas change au plus de EzAccC_FW par cycle (EzRotEm_FW = pas precedent)
-IF True_M THEN EzRotEm_FW = EzVelX_FW
-IF EzRotEx_FW > (EzRotEm_FW + EzAccC_FW) THEN EzVelX_FW = EzRotEm_FW + EzAccC_FW
-IF EzRotEx_FW < (EzRotEm_FW - EzAccC_FW) THEN EzVelX_FW = EzRotEm_FW - EzAccC_FW
-IF (EzRotEx_FW <= (EzRotEm_FW + EzAccC_FW)) && (EzRotEx_FW >= (EzRotEm_FW - EzAccC_FW)) THEN EzVelX_FW = EzRotEx_FW
-IF True_M THEN EzRotEm_FW = EzVelY_FW
-IF EzRotEy_FW > (EzRotEm_FW + EzAccC_FW) THEN EzVelY_FW = EzRotEm_FW + EzAccC_FW
-IF EzRotEy_FW < (EzRotEm_FW - EzAccC_FW) THEN EzVelY_FW = EzRotEm_FW - EzAccC_FW
-IF (EzRotEy_FW <= (EzRotEm_FW + EzAccC_FW)) && (EzRotEy_FW >= (EzRotEm_FW - EzAccC_FW)) THEN EzVelY_FW = EzRotEy_FW
-; Manivelle / jog pas a pas : pas direct (la rampe ne sert qu'au jog tenu)
-IF IncrContLED || ((EzRotJx_W == 0) && (EzRotJy_W == 0)) THEN EzVelX_FW = EzRotEx_FW, EzVelY_FW = EzRotEy_FW
-; Pas de ce cycle = pas rampe ; il est retire de la reserve (manivelle)
-IF True_M THEN EzRotEx_FW = EzVelX_FW, EzRotEy_FW = EzVelY_FW
-IF (IncrContLED || ((EzRotJx_W == 0) && (EzRotJy_W == 0)))
-  THEN EzRotOutX_FW = EzRotOutX_FW - EzRotEx_FW,
-       EzRotOutY_FW = EzRotOutY_FW - EzRotEy_FW
+IF True_M THEN EzRotOutX_FW = EzRotOutX_FW - EzRotEx_FW,
+               EzRotOutY_FW = EzRotOutY_FW - EzRotEy_FW
 IF True_M THEN EzRotDPx_FW = EzRotEx_FW, EzRotDPy_FW = EzRotEy_FW
 
 ; Z : meme principe, vitesse maxi Z = SV_SKINNING_DATA_FW_1 (mm/min, envoyee par
@@ -5915,8 +5863,7 @@ IF (SV_SKINNING_DATA_W_5 == 1) &&
     ((EzRotDPosY_FW < 0.0) && (EzRotPosY_FW < (SV_SKINNING_DATA_FW_6 + (0.6 * SV_SKINNING_DATA_FW_9)))))
   THEN EzRotBloque_W = EzRotBloque_W + 2
 IF EzRotBloque_W != 0 THEN EzRotDMx_FW = 0.0, EzRotDMy_FW = 0.0, EzRotBloqueVu_W = EzRotBloque_W,
-                          EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0,
-                          EzVelX_FW = 0.0, EzVelY_FW = 0.0
+                          EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0
 IF (EzRotDMx_FW != 0.0) || (EzRotDMy_FW != 0.0) || (EzRotWant_W == 0) THEN EzRotBloqueVu_W = 0
 
 ; Ajout aux MPG pilotes par le PLC

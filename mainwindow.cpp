@@ -1575,14 +1575,19 @@ void MainWindow::construirePageManuel()
             else if (!bridge || !bridge->connecte()) raison = "CNC12 non connecte";
             else {
                 voulu = true;
-                if (Rot3DDialog::manuelActif()) {
-                    if (m_cacheWcs >= 1) {
-                        const OrigineEazy &o = OriginesStore::instance().at(m_cacheWcs);
-                        angleConnu = o.rotInactive ? o.spcSuspendu : m_cacheAngle;
-                    }                                   // origine illisible : dernier angle connu
-                    angle = angleConnu;
-                } else {
-                    angleConnu = 0.0;
+                // 30/12/2026 : jog et manivelle TOURNÉS retirés (essais au comparateur
+                // du 30/12 : CNC12 suit la consigne du PLC à 51 cycles/s avec un retard
+                // différent sur X et Y, l'outil part de travers ou zigzague ; trop
+                // dangereux pour longer une paroi). Le jog reste par le PLC mais
+                // TOUJOURS en axes machine (angle 0), même avec une rotation active.
+                angleConnu = 0.0;
+                angle = 0.0;
+                {
+                    static bool rotDit = false;
+                    const bool rot = Rot3DDialog::manuelActif();
+                    if (rot && !rotDit)
+                        ajouterMessageCnc(TRF("Rotation active : le jog et la manivelle restent en axes machine."));
+                    rotDit = rot;
                 }
             }
             // Anti-rebond (20/12/2026) : une lecture ratée (origine ou angle illisible
