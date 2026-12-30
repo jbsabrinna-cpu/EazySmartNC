@@ -577,6 +577,10 @@ bool CentroidBridgeWrapper::manivelleTourneePlc(bool on, double angleDeg)
         const double accPiece = (accXY > 0) ? qBound(10.0, 0.7 * accXY, 3000.0) : 60.0;
         ok &= CNC_Plc_SetSkinningDataDoubleFloatWord(1, accPiece, 1) == CNC_SUCCESS;
         ok &= CNC_Plc_SetSkinningDataDoubleFloatWord(2, 1.0 / (7200.0 * accPiece), 1) == CNC_SUCCESS;
+        // DFW3 = 1 / (200 x a) : avance donnée à la consigne MPG de chaque axe
+        // (CNC12 la suit avec un retard = distance de freinage V² / 2a ; sans cette
+        // avance, en mode tourné X et Y ne sont pas en retard dans le même rapport).
+        ok &= CNC_Plc_SetSkinningDataDoubleFloatWord(3, accXY > 0 ? 1.0 / (200.0 * accXY) : 0.0, 1) == CNC_SUCCESS;
         CrashHandler::journal(QString("Jog PLC tourne : rampe %1 mm/s2 par axe piece (accel X/Y config %2 mm/s2)")
                                   .arg(accPiece, 0, 'f', 1).arg(accXY, 0, 'f', 1));
         CrashHandler::journal(QString("Jog PLC (config CNC12) : X/Y x1 %1 / x10 %2 / x100 %3 mm/min ; "

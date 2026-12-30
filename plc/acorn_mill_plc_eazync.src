@@ -2575,6 +2575,9 @@ EzBrocheDem_M                 IS MEM1011 ; EazyNC demande la broche (M3 / M4 en 
 EzBrochePret_M                IS MEM1012 ; demande neuve permise (efface par arret d'urgence, stop...)
 EzBrocheGarde_M               IS MEM1013 ; broche gardee en route par EazyNC
 EzBrocheS_FW                  IS FW54    ; derniere vitesse commandee (si CNC12 la remet a 0)
+EzLeadK_FW                    IS FW55 ; EazyNC : avance du suivi MPG = pas x pas x EzLeadK (crans)
+EzLeadX_FW                    IS FW56 ; EazyNC : avance envoyee a la voie MPG X (crans)
+EzLeadY_FW                    IS FW57 ; EazyNC : avance envoyee a la voie MPG Y (crans)
 ; SV_SKINNING_DATA_W_12 : + 8 = un programme tourne dans EazyNC : le Stop de la manivelle
 ;   (bouton rouge), du clavier ou du pupitre fait d'abord une pause, EazyNC propose
 ;   Stop interne / Degagement manuel. Un 2e appui pendant la pause = vrai Cycle Cancel.
@@ -4270,11 +4273,32 @@ IF x10JogLED_O THEN EzRotMult_FW = 10.0
 IF x100JogLED_O THEN EzRotMult_FW = 100.0
 ; (La manivelle est additionnee avec les jogs, apres les etapes de jog : AxesEnableStage)
 
+; AVANCE DU SUIVI MPG (30/12/2026) : en mode MPG, CNC12 suit la consigne avec un
+; retard egal a sa distance de freinage, V x V / (2 x a), pour chaque axe. En
+; mode tourne, X et Y machine n'ont pas la meme vitesse : le retard n'est pas
+; dans le meme rapport et l'outil part de travers (1,4 mm a 62 mm/s et 36 deg,
+; 0,09 mm a 17 mm/s : mesure du 30/12, le calcul donne 1,5 et 0,11 mm). On envoie
+; donc la consigne EN AVANCE de cette distance, sur chaque axe : la position
+; reelle tombe sur la consigne. EazyNC envoie SV_SKINNING_DATA_DFW_3 = 1 / (200 x a)
+; (a = acceleration X/Y de la config CNC12, mm/s2) ; avance = pas x pas x cadence^2
+; x DFW_3, en crans de 0,01 mm (EzRotDMx/y_FW = pas machine du cycle precedent).
+IF True_M THEN EzLeadK_FW = 0.0, EzLeadX_FW = 0.0, EzLeadY_FW = 0.0
+IF (SV_SKINNING_DATA_DFW_3 > 0.0) && (SV_SKINNING_DATA_DFW_3 < 0.01) && (EzScanHz_W >= 20) && (EzScanHz_W <= 5000)
+  THEN EzLeadK_FW = ((EzScanHz_W * 1.0) * (EzScanHz_W * 1.0)) * SV_SKINNING_DATA_DFW_3
+IF EzRotDMx_FW > 0.0 THEN EzLeadX_FW = (EzRotDMx_FW * EzRotDMx_FW) * EzLeadK_FW
+IF EzRotDMx_FW < 0.0 THEN EzLeadX_FW = 0.0 - ((EzRotDMx_FW * EzRotDMx_FW) * EzLeadK_FW)
+IF EzRotDMy_FW > 0.0 THEN EzLeadY_FW = (EzRotDMy_FW * EzRotDMy_FW) * EzLeadK_FW
+IF EzRotDMy_FW < 0.0 THEN EzLeadY_FW = 0.0 - ((EzRotDMy_FW * EzRotDMy_FW) * EzLeadK_FW)
+IF EzLeadX_FW > 3000.0 THEN EzLeadX_FW = 3000.0
+IF EzLeadX_FW < -3000.0 THEN EzLeadX_FW = -3000.0
+IF EzLeadY_FW > 3000.0 THEN EzLeadY_FW = 3000.0
+IF EzLeadY_FW < -3000.0 THEN EzLeadY_FW = -3000.0
+IF (EzRotWant_W == 0) || (EzRotHold_W > 0) THEN EzLeadX_FW = 0.0, EzLeadY_FW = 0.0
 IF EzRotWant_W == 1
   THEN RST SV_MPG_1_ENABLED, RST SV_MPG_1_PLC_MPG_MODE,
        SV_MPG_2_AXIS_SELECT = 1, SV_MPG_3_AXIS_SELECT = 2,
        SET SV_MPG_2_PLC_MPG_MODE, SET SV_MPG_3_PLC_MPG_MODE,
-       EzRotOffX_FW = EzRotAccX_FW * 4.0, EzRotOffY_FW = EzRotAccY_FW * 4.0,
+       EzRotOffX_FW = (EzRotAccX_FW + EzLeadX_FW) * 4.0, EzRotOffY_FW = (EzRotAccY_FW + EzLeadY_FW) * 4.0,
        SV_MPG_2_PLC_OFFSET = EzRotOffX_FW, SV_MPG_3_PLC_OFFSET = EzRotOffY_FW,
        SV_MPG_2_MULTIPLIER = 1, SV_MPG_3_MULTIPLIER = 1,
        SET SV_MPG_2_ENABLED, SET SV_MPG_3_ENABLED
