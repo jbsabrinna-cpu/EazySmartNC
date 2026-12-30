@@ -912,6 +912,15 @@ QWidget *ConfigPage::construireCnc12()
         const double k = po ? 1.0 / Unites::MM_PAR_POUCE : 1.0;
         double cnc[3] = {0, 0, 0}, maxXY = 0;
         CentroidBridgeWrapper::avancesJogCnc12(cnc, &maxXY);
+        // Sans le PLC EazySmartNC complet, ces vitesses ne servent à rien : on le dit
+        if (!PlcInstall::plcRotInstalle() || !PlcInstall::jogPlc()) {
+            auto *av = new QLabel(TRF("⚠  Vous devez installer les fonctions PLC (case « Jog par le PLC ») pour utiliser ces trois avances : "
+                                      "PLC EazySmartNC, bouton « Fonctions et installation… » plus haut."), w);
+            av->setWordWrap(true);
+            av->setStyleSheet("QLabel{background:#FFF1C2;color:#7A4B00;font-weight:bold;border:1px solid #E0B040;"
+                              "border-radius:4px;padding:6px 10px;}");
+            v->addWidget(av);
+        }
         auto *g = new QGridLayout;
         QDoubleSpinBox *sp[3];
         const char *noms[3] = { "x1", "x10", "x100" };

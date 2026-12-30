@@ -13324,3 +13324,6 @@
 
  fr: "Plafonnées à 98 % de la vitesse maxi de chaque axe (config CNC12)."
  en: "Capped at 98 % of each axis max rate (CNC12 config)."
+
+ fr: "⚠  Vous devez installer les fonctions PLC (case « Jog par le PLC ») pour utiliser ces trois avances : PLC EazySmartNC, bouton « Fonctions et installation… » plus haut."
+ en: "⚠  You must install the PLC functions (\"PLC jog\" box) to use these three speeds: EazySmartNC PLC, \"Functions and installation…\" button above."
