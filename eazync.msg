@@ -13264,3 +13264,24 @@
 
  fr: "Hors capacité de la machine : avance limitée à %1 mm/min, broche baissée à %2 tr/min pour garder l'avance par dent (Vc réelle %3 m/min)."
  en: "Beyond machine capacity: feed limited to %1 mm/min, spindle lowered to %2 rpm to keep the feed per tooth (real Vc %3 m/min)."
+
+ fr: "Jog par le PLC (×1 / ×10 / ×100), Départ cycle protégé, Stop de la manivelle en pause, broche gardée en MDI."
+ en: "PLC jog (×1 / ×10 / ×100), protected cycle start, handwheel Stop as a pause, spindle kept on in MDI."
+
+ fr: "Installé : PLC complet (avec le jog par le PLC)."
+ en: "Installed: full PLC (with the PLC jog)."
+
+ fr: "Installé : PLC sécurité (sans le jog par le PLC)."
+ en: "Installed: safety PLC (without the PLC jog)."
+
+ fr: "Jog par le PLC (×1 / ×10 / ×100)"
+ en: "PLC jog (×1 / ×10 / ×100)"
+
+ fr: "Trois avances ×1 / ×10 / ×100 prises dans la config CNC12 (tortue = ×1, lièvre = ×100). Le jog et la manivelle restent en axes machine, même avec une rotation de pièce (3D ROT)."
+ en: "Three rates ×1 / ×10 / ×100 taken from the CNC12 config (turtle = ×1, rabbit = ×100). Jog and handwheel stay in machine axes, even with a part rotation (3D ROT)."
+
+ fr: "Le PLC EazySmartNC complet (avec le jog par le PLC) est installé. Réinstaller seulement après un nouveau Wizard, une nouvelle version d'EazySmartNC, ou pour changer de PLC."
+ en: "The full EazySmartNC PLC (with the PLC jog) is installed. Reinstall only after a new Wizard, a new EazySmartNC version, or to change PLC."
+
+ fr: "Le PLC EazySmartNC sécurité est installé (sans le jog par le PLC). Pour le jog par le PLC : cocher la case, puis Réinstaller."
+ en: "The EazySmartNC safety PLC is installed (without the PLC jog). For the PLC jog: tick the box, then Reinstall."

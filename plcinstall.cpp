@@ -172,9 +172,9 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent), m_oblig
         derniereAide = l;
         return cb;
     };
-    m_cbJog = ajout(TRF("Jog par le PLC et manivelle en 3D ROT"),
+    m_cbJog = ajout(TRF("Jog par le PLC (×1 / ×10 / ×100)"),
                     TRF("Trois avances ×1 / ×10 / ×100 prises dans la config CNC12 (tortue = ×1, lièvre = ×100). "
-                        "Avec une rotation de pièce (3D ROT), le jog et la manivelle suivent les axes de la pièce."),
+                        "Le jog et la manivelle restent en axes machine, même avec une rotation de pièce (3D ROT)."),
                     // 29/12/2026 : cochée seulement si le PLC complet est VRAIMENT installé
                     // (avant : le réglage enregistré, cochée alors que le PLC sécurité était en place)
                     !premier && jogPlc() && plcRotInstalle());
@@ -211,10 +211,10 @@ PlcInstall::PlcInstall(bool premier, QWidget *parent) : QDialog(parent), m_oblig
     else if (dossierPlc().isEmpty())
         etat = TRF("Dossier « plc » introuvable à côté d'EazySmartNC : installation impossible.");
     else if (plcRotInstalle())
-        etat = TRF("Le PLC EazySmartNC complet (avec le jog 3D ROT) est installé. Réinstaller seulement après un "
+        etat = TRF("Le PLC EazySmartNC complet (avec le jog par le PLC) est installé. Réinstaller seulement après un "
                    "nouveau Wizard, une nouvelle version d'EazySmartNC, ou pour changer de PLC.");
     else if (plcEazyInstalle())
-        etat = TRF("Le PLC EazySmartNC sécurité est installé (sans le jog 3D ROT). Pour le jog 3D ROT : cocher la case, "
+        etat = TRF("Le PLC EazySmartNC sécurité est installé (sans le jog par le PLC). Pour le jog par le PLC : cocher la case, "
                    "puis Réinstaller.");
     else
         etat = TRF("Le PLC d'origine est en place. Pour installer : CNC12 fermé, puis coupure de la carte "

@@ -826,14 +826,14 @@ QWidget *ConfigPage::construireCnc12()
     // 26/12/2026 : PLC EazySmartNC (fonctions à cocher, installation)
     v->addSpacing(12);
     v->addWidget(titre(TRF("PLC EazySmartNC"),
-                       TRF("Jog par le PLC et 3D ROT, Départ cycle protégé, Stop de la manivelle en pause, broche gardée en MDI.")));
+                       TRF("Jog par le PLC (×1 / ×10 / ×100), Départ cycle protégé, Stop de la manivelle en pause, broche gardée en MDI.")));
     {
         auto *h = new QHBoxLayout;
         auto *lbl = new QLabel(w);
         lbl->setWordWrap(true);
         auto maj = [lbl] {
-            lbl->setText(PlcInstall::plcRotInstalle() ? TRF("Installé : PLC complet (avec le jog 3D ROT).")
-                         : PlcInstall::plcEazyInstalle() ? TRF("Installé : PLC sécurité (sans le jog 3D ROT).")
+            lbl->setText(PlcInstall::plcRotInstalle() ? TRF("Installé : PLC complet (avec le jog par le PLC).")
+                         : PlcInstall::plcEazyInstalle() ? TRF("Installé : PLC sécurité (sans le jog par le PLC).")
                          : PlcInstall::cnc12Present() ? TRF("Pas installé : CNC12 garde son PLC d'origine.")
                          : (Cnc12::present() && !Cnc12::estFraisage() && !Cnc12::estRouter())
                              ? TRF("%1 : le PLC EazySmartNC (fait pour Acorn fraisage ou Router) n'est pas proposé.").arg(Cnc12::nomVersion())
@@ -898,19 +898,8 @@ QWidget *ConfigPage::construireCnc12()
     v->addWidget(note(w, TRF("Sert au Départ cycle après un Stop (la broche repart, puis le mouvement) et à "
                              "« Aborder la position » (tempo avant de descendre). Mets un peu de marge.")));
 
-    // Manivelle en 3D ROT (essais du 05/12/2026)
-    v->addSpacing(12);
-    v->addWidget(titre(TRF("Manivelle en 3D ROT"),
-                       TRF("CNC12 fait la manivelle dans les axes machine, sans la rotation de la pièce.")));
-    auto *cbMpg = new QCheckBox(TRF("Automatique : quand une rotation est active en mode manuel, EazyNC prend la manivelle "
-                                    "et X / Y suivent les axes de la pièce"), w);
-    cbMpg->setChecked(MpgTourne::reglageAuto());
-    connect(cbMpg, &QCheckBox::toggled, this, [](bool on) { MpgTourne::setReglageAuto(on); });
-    v->addWidget(cbMpg);
-    v->addWidget(note(w, TRF("Décoché : la manivelle reste toujours à CNC12 (axes machine). "
-                             "Coché : EazyNC ferme MpgClient, lit la manivelle et pilote une petite boucle dans CNC12, "
-                             "puis rend la main dès qu'on quitte la rotation, la page Manuel, ou qu'on appuie sur un bouton de la manivelle. "
-                             "Pendant ce temps : pas de jog continu (manivelle ou INCR), et un Cycle Stop rend aussi la main.")));
+    // 30/12/2026 : réglage « Manivelle en 3D ROT » retiré (jog et manivelle tournés
+    // abandonnés) : le jog et la manivelle restent en axes machine.
     v->addStretch(1);
     return w;
 }
