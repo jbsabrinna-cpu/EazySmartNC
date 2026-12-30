@@ -13189,3 +13189,9 @@
 
  fr: "Rotation active : le jog et la manivelle restent en axes machine."
  en: "Rotation active: jog and handwheel stay in machine axes."
+
+ fr: "Angle de rotation (SPC)"
+ en: "Rotation angle (SPC)"
+
+ fr: "L'angle est écrit dans l'origine de CNC12 et s'applique aux programmes. Angle 0 = pas de rotation. Le jog et la manivelle restent en axes machine."
+ en: "The angle is written in the CNC12 work offset and applies to programs. Angle 0 = no rotation. Jog and handwheel stay in machine axes."

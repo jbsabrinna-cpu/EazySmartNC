@@ -592,7 +592,9 @@ void OriginesDialog::basculerLock()
 
 bool Rot3DDialog::manuelActif()
 {
-    return QSettings("EazyNC", "EazyNC").value("rot3d/manuel", false).toBool();
+    // 30/12/2026 : jog et manivelle tournés retirés (essais au comparateur) :
+    // le jog et la manivelle restent toujours en axes machine.
+    return false;
 }
 
 void Rot3DDialog::setManuelActif(bool on)
@@ -624,33 +626,20 @@ Rot3DDialog::Rot3DDialog(CentroidBridgeWrapper *bridge, QWidget *parent)
     auto *lblOrig = new QLabel(no >= 1 ? QString("%1  %2").arg(no).arg(st.libelle(no)) : TRF("— (CNC12 non connecté)"));
     f->addRow(TRF("Origine active"), lblOrig);
 
-    auto actifInactif = [](bool actif) {
-        auto *cb = new QComboBox;
-        cb->addItems({ TRF("Actif"), TRF("Inactif") });
-        cb->setCurrentIndex(actif ? 0 : 1);
-        cb->setMinimumWidth(180);
-        return cb;
-    };
+    // 30/12/2026 (Jb) : la fenêtre ne sert plus qu'à donner l'angle. Plus de choix
+    // « Actif / Inactif » : dans CNC12 une rotation écrite est active, on ne la
+    // suspend pas (angle 0 = pas de rotation). Plus de « Mode Manuel » : le jog
+    // et la manivelle restent en axes machine.
     const OrigineEazy e = no >= 1 ? st.at(no) : OrigineEazy();
-    auto *cbExec = actifInactif(!e.rotInactive);
-    f->addRow(TRF("Exécution de programme"), cbExec);
-    auto *cbMan = actifInactif(manuelActif());
-    f->addRow(TRF("Mode Manuel"), cbMan);
-
     auto *sp = new QDoubleSpinBox;
     sp->setRange(-360, 360); sp->setDecimals(4); sp->setSuffix(QString::fromUtf8(" °"));
-    sp->setValue(e.rotInactive ? e.spcSuspendu : e.spc);
+    sp->setValue(e.spc);
     sp->setMinimumWidth(180);
-    f->addRow("SPC", sp);
+    f->addRow(TRF("Angle de rotation (SPC)"), sp);
     v->addLayout(f);
 
-    auto *trait = new QFrame; trait->setFrameShape(QFrame::HLine); v->addWidget(trait);
-    auto *fm = new QFormLayout;
-    fm->addRow(TRF("Superpos. manivelle"), new QLabel(TRF("Axes de la pièce si Mode Manuel actif (PLC EazyNC)")));
-    v->addLayout(fm);
-    // 21/12/2026 : avec le PLC EazyNC, jog ET manivelle suivent l'angle
-    auto *note = new QLabel(TRF("Mode Manuel actif : le jog (VCP, clavier, boutons EazyNC) et la manivelle suivent l'angle de la pièce, "
-                                "fins de course contrôlées (X et Y s'arrêtent ensemble). Il faut le PLC EazyNC (dossier PLC de la version)."));
+    auto *note = new QLabel(TRF("L'angle est écrit dans l'origine de CNC12 et s'applique aux programmes. "
+                                "Angle 0 = pas de rotation. Le jog et la manivelle restent en axes machine."));
     note->setWordWrap(true);
     note->setStyleSheet("QLabel{color:#5a6068;font-size:12px;}");
     v->addWidget(note);
@@ -666,22 +655,19 @@ Rot3DDialog::Rot3DDialog(CentroidBridgeWrapper *bridge, QWidget *parent)
     v->addLayout(bb);
     connect(bAnn, &QPushButton::clicked, this, &QDialog::reject);
 
-    if (no < 1) { cbExec->setEnabled(false); sp->setEnabled(false); }
+    if (no < 1) sp->setEnabled(false);
     connect(bOk, &QPushButton::clicked, this, [=] {
-        setManuelActif(cbMan->currentIndex() == 0);
         if (no < 1) { accept(); return; }
         OriginesStore &s = OriginesStore::instance();
         OrigineEazy &o = s.at(no);
-        const bool actif = cbExec->currentIndex() == 0;
         const double angle = sp->value();
-        if (o.locked && (actif != !o.rotInactive || qAbs(angle - (o.rotInactive ? o.spcSuspendu : o.spc)) > 5e-5)) {
+        if (o.locked && qAbs(angle - o.spc) > 5e-5) {
             msg->setText(TRF("⚠  Origine %1 verrouillée (Gestion pt origine)").arg(no));
             msg->show();
             return;
         }
-        const double versCnc = actif ? angle : 0.0;
         int rc = 0;
-        if (qAbs(versCnc - o.spc) > 5e-5) rc = m_bridge->ecrireAngleCsr(no, versCnc);   // pas de réécriture arrondie
+        if (qAbs(angle - o.spc) > 5e-5) rc = m_bridge->ecrireAngleCsr(no, angle);   // pas de réécriture arrondie
         if (rc != 0) {
             msg->setText(QString::fromUtf8("⚠  ") + (rc == -99
                 ? TRF("CNC12 n'a pas exécuté l'écriture : revenez à l'écran principal de CNC12 (pas dans un menu) et recommencez")
@@ -689,8 +675,8 @@ Rot3DDialog::Rot3DDialog(CentroidBridgeWrapper *bridge, QWidget *parent)
             msg->show();
             return;
         }
-        o.rotInactive = !actif;
-        o.spcSuspendu = actif ? 0.0 : angle;
+        o.rotInactive = false;              // ancien « inactif » (versions d'avant) effacé
+        o.spcSuspendu = 0.0;
         s.relireUne(m_bridge, no);          // relit et enregistre origines.json
         accept();
     });

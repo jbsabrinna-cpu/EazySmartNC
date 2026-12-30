@@ -1584,7 +1584,7 @@ void MainWindow::construirePageManuel()
                 angle = 0.0;
                 {
                     static bool rotDit = false;
-                    const bool rot = Rot3DDialog::manuelActif();
+                    const bool rot = m_cacheWcs >= 1 && std::fabs(m_cacheAngle) > 1e-6;
                     if (rot && !rotDit)
                         ajouterMessageCnc(TRF("Rotation active : le jog et la manivelle restent en axes machine."));
                     rotDit = rot;
