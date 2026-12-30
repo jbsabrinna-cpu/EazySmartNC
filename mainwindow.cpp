@@ -917,7 +917,7 @@ MainWindow::MainWindow(QWidget *parent)
         if (idx >= 0) {
             auto *logo = new QLabel(ui->lblTopTool->parentWidget());
             logo->setObjectName("logoBandeau");
-            const int h = 40;
+            const int h = 50;
             QPixmap pm(":/icons/eazysmartnc-bandeau.png");
             const qreal dpr = devicePixelRatioF();
             pm = pm.scaledToHeight(qRound(h * dpr), Qt::SmoothTransformation);

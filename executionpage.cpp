@@ -423,6 +423,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
     QVector<int> niveaux;                     // 0 = bloc, 1 = opération
     // Icône : celle du bloc dans la page Programme, celle du cycle pour une opération 3D
     auto icone = [](const QString &t) -> QIcon { return iconeSection(t); };
+    int numBloc = 0;
     for (int i = 0; i < lignes.size(); ++i) {
         const GCodeLine &l = lignes[i];
         if (l.type != GCodeLine::Comment) continue;
@@ -459,6 +460,9 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
             if (!m.hasMatch()) continue;
             s.nom = "Outil T" + m.captured(1);
         }
+        // 30/12/2026 (Jb) : blocs numérotés comme dans la page Programme
+        // ([1] BLK FORM, [2]…) ; les opérations d'un bloc ne comptent pas
+        if (reperes && !s.op) s.num = ++numBloc;
         m_sections << s;
         niveaux << niv;
     }
@@ -567,7 +571,7 @@ void ExecutionPage::chargerLignes(const QVector<GCodeLine> &lignes)
         h->addWidget(ic);
         auto *col = new QVBoxLayout;
         col->setSpacing(1);
-        auto *n = new QLabel(s.nom);
+        auto *n = new QLabel(s.num > 0 ? QString("[%1]  %2").arg(s.num).arg(s.nom) : s.nom);
         n->setStyleSheet(s.titre ? "font-weight:bold;font-size:12pt;color:#1E3D1A;background:transparent;border:none;"
                                  : "font-weight:bold;font-size:10pt;background:transparent;border:none;");
         col->addWidget(n);
