@@ -4393,8 +4393,8 @@
  en: "Later"
 
 [*]
- fr: "Le logiciel CNC12 a été éteint : la machine ne connaît plus sa position.<br><br><b>1.</b> Appuyez d'abord sur <b>RESET</b> (il clignote).<br><b>2.</b> Puis faites les <b>points de référence machine (POM)</b> avant tout déplacement."
- en: "The CNC12 software was shut down: the machine no longer knows its position.<br><br><b>1.</b> First press <b>RESET</b> (it is flashing).<br><b>2.</b> Then home the machine (<b>machine reference points</b>) before any move."
+ fr: "Le logiciel CNC12 a été éteint : la machine ne connaît plus sa position.<br><br><b>1.</b> Appuyez sur <b>RESET</b> tant qu'il clignote.<br><b>2.</b> Puis sur <b>POM</b> (points de référence machine), avant tout déplacement."
+ en: "The CNC12 software was shut down: the machine no longer knows its position.<br><br><b>1.</b> Press <b>RESET</b> as long as it flashes.<br><b>2.</b> Then <b>POM</b> to home the machine (machine reference points) before any move."
 
 [*]
  fr: "Le logiciel CNC12 a été éteint : la machine ne connaît plus sa position.<br><br>Veuillez passer sur les <b>points de référence machine (POM)</b> avant tout déplacement."
@@ -12810,3 +12810,7 @@
 [*]
  fr: "EazyNC : broche remise en route — départ quand elle est à vitesse"
  en: "EazyNC: spindle restarted — Cycle Start once it is up to speed"
+
+[*]
+ fr: "⌂\nPOM"
+ en: "⌂\nHOME"

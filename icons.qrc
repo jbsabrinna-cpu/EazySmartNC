@@ -1,6 +1,7 @@
 <RCC>
     <qresource prefix="/icons">
         <file alias="eazysmartnc.png">icons/eazysmartnc.png</file>
+        <file alias="eazysmartnc-bandeau.png">icons/logo/eazysmartnc-bandeau.png</file>
         <file alias="rot/rot_droite.png">icons/rot/rot_droite.png</file>
         <file alias="rot/rot_tournee.png">icons/rot/rot_tournee.png</file>
         <file alias="rot/rot_manivelle.png">icons/rot/rot_manivelle.png</file>

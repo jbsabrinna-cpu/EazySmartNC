@@ -910,6 +910,27 @@ MainWindow::MainWindow(QWidget *parent)
         for (QLabel *l : { ui->lblTopTool, ui->lblTopFeed, ui->lblTopSpindle })
             l->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     }
+    // 30/12/2026 (Jb) : T / F / S en haut ne servaient à rien (déjà sur les pages) :
+    // le logo complet d'EazySmartNC à leur place
+    if (auto *lay = qobject_cast<QBoxLayout*>(ui->lblTopTool->parentWidget()->layout())) {
+        const int idx = lay->indexOf(ui->lblTopTool);
+        if (idx >= 0) {
+            auto *logo = new QLabel(ui->lblTopTool->parentWidget());
+            logo->setObjectName("logoBandeau");
+            const int h = 40;
+            QPixmap pm(":/icons/eazysmartnc-bandeau.png");
+            const qreal dpr = devicePixelRatioF();
+            pm = pm.scaledToHeight(qRound(h * dpr), Qt::SmoothTransformation);
+            pm.setDevicePixelRatio(dpr);
+            logo->setPixmap(pm);
+            logo->setFixedHeight(h);
+            logo->setStyleSheet("background:transparent;border:none;");
+            logo->setToolTip("EazySmartNC");
+            lay->insertWidget(idx, logo);
+            lay->insertSpacing(idx + 1, 12);
+        }
+    }
+    for (QLabel *l : { ui->lblTopTool, ui->lblTopFeed, ui->lblTopSpindle }) l->hide();
 
     // Bouton mode clair / sombre, au bout des onglets
     if (auto *lay = qobject_cast<QBoxLayout*>(ui->tabFichiers->parentWidget()->layout())) {
@@ -2038,6 +2059,7 @@ void MainWindow::majCouleursPupitre(bool forcer)
     poser(ui->btnFeedHold,   ORANGE, hold, "hold");
     poser(ui->btnCycleReset, BLEU, false, "reset");
     poser(m_btnPom, BLEU, false, "pom");
+    majBoutonsCadrePom();
     poser(ui->btnSpindleStart, VERT, broche);
     poser(ui->btnSpindleStop,  ROUGE, false);
     poser(ui->btnSpindleCW,  VERT, broche && cw);     // sens allumé seulement broche en marche
@@ -4696,8 +4718,11 @@ void MainWindow::majBoutonsAxes()
 // ─────────────────────────────────────────────────────────────
 void MainWindow::refreshTool()
 {
-    QString t = QString("T%1 H%2").arg(state.getToolNumber())
-    .arg(state.getCurrentHeightOffsetNumber());
+    // 30/12/2026 (Jb) : le nom de l'outil en broche partout, comme sur la page
+    // Exécution : « T25 · fraise hss d12 3dts » (avant : « T25 H25 »)
+    const QString desc = state.getToolDescription().trimmed();
+    QString t = QString("T%1").arg(state.getToolNumber());
+    if (!desc.isEmpty()) t += QString::fromUtf8(" · ") + desc;
     ui->lblTool->setText(t);
     ui->lblTopTool->setText(QString("T%1").arg(state.getToolNumber()));
     ui->lblMdiTool2->setText(t);
@@ -5614,6 +5639,31 @@ void MainWindow::avertirPlcModifie()
     CrashHandler::journal("Avertissement CNC12 : PLC modifie (msg_log)");
 }
 
+// 30/12/2026 : boutons carrés RESET / POM du cadre des points de référence
+void MainWindow::majBoutonsCadrePom()
+{
+    if (!m_cadrePom || !m_cadrePom->isVisible()) return;
+    auto *bReset = m_cadrePom->findChild<QPushButton*>("bResetPom");
+    auto *bPom   = m_cadrePom->findChild<QPushButton*>("bPom");
+    if (!bReset || !bPom) return;
+    const bool phase = (QDateTime::currentMSecsSinceEpoch() / 500) % 2 == 0;
+    const bool resetDemande = m_cncEnStop || m_demande == "reset";
+    auto style = [](const char *fond, const char *texte, const char *bord) {
+        return QString("QPushButton{background:%1;color:%2;border:3px solid %3;border-radius:10px;"
+                       "font-size:17pt;font-weight:bold;}").arg(fond, texte, bord);
+    };
+    const QString eteint = style("#E4E2DC", "#8A8880", "#B4B2A9");
+    const QString bleu   = style("#378ADD", "#FFFFFF", "#1F5E9E");
+    const QString vert   = style("#2E9E3E", "#FFFFFF", "#1E6E2A");
+    // RESET : clignote tant que CNC12 attend un reset, vert une fois bon
+    const QString sr = resetDemande ? (phase ? bleu : eteint) : vert;
+    // POM : éteinte tant que le reset n'est pas bon, puis clignote
+    const QString sp = resetDemande ? eteint : (phase ? bleu : eteint);
+    if (bReset->styleSheet() != sr) bReset->setStyleSheet(sr);
+    if (bPom->styleSheet() != sp) bPom->setStyleSheet(sp);
+    bPom->setEnabled(!resetDemande);
+}
+
 void MainWindow::majCadrePom(bool pomFaites)
 {
     // POM lancées depuis EazyNC : finies quand le cycle s'arrête (ou fin de course X atteinte)
@@ -5650,18 +5700,33 @@ void MainWindow::majCadrePom(bool pomFaites)
         txt->setStyleSheet("font-size:12pt;");
         v->addWidget(titre);
         v->addWidget(txt);
+        // 30/12/2026 (Jb) : deux boutons carrés dans le cadre, RESET puis POM.
+        // Celui à appuyer clignote (RESET tant que CNC12 n'est pas prêt, même s'il
+        // faut appuyer deux fois), RESET passe au vert une fois bon, puis POM clignote.
         auto *h = new QHBoxLayout;
-        auto *bPom = new QPushButton(QString::fromUtf8("⌂  Faire les POM"), m_cadrePom);
-        bPom->setObjectName("bPom");
-        bPom->setMinimumHeight(46);
-        bPom->setStyleSheet("QPushButton{background:#378ADD;color:white;font-size:13pt;font-weight:bold;border-radius:6px;padding:6px 18px;}"
-                            "QPushButton:disabled{background:#B4B2A9;color:#F1EFE8;}");
-        auto *bPlusTard = new QPushButton(QString::fromUtf8("Plus tard"), m_cadrePom);
-        bPlusTard->setMinimumHeight(46);
+        h->setSpacing(18);
+        auto carre = [this](const QString &texte, const char *nom) {
+            auto *b = new QPushButton(texte, m_cadrePom);
+            b->setObjectName(nom);
+            b->setFixedSize(120, 120);
+            b->setFocusPolicy(Qt::NoFocus);
+            return b;
+        };
+        auto *bReset = carre(QStringLiteral("RESET"), "bResetPom");
+        auto *bPom   = carre(TRF("⌂\nPOM"), "bPom");
+        auto *bPlusTard = new QPushButton(TRF("Plus tard"), m_cadrePom);
+        bPlusTard->setMinimumHeight(40);
         bPlusTard->setStyleSheet("QPushButton{background:#F1EFE8;color:#444441;font-size:11pt;border:1px solid #B4B2A9;border-radius:6px;padding:6px 18px;}");
-        h->addWidget(bPom, 1);
-        h->addWidget(bPlusTard);
+        h->addStretch(1);
+        h->addWidget(bReset);
+        h->addWidget(bPom);
+        h->addStretch(1);
         v->addLayout(h);
+        auto *hb = new QHBoxLayout;
+        hb->addStretch(1);
+        hb->addWidget(bPlusTard);
+        v->addLayout(hb);
+        connect(bReset, &QPushButton::clicked, this, [this]{ ui->btnCycleReset->click(); });
         connect(bPom, &QPushButton::clicked, this, [this]{ if (m_btnPom) m_btnPom->click(); });
         connect(bPlusTard, &QPushButton::clicked, this, [this]{ m_cadrePomFerme = true; if (m_cadrePom) m_cadrePom->hide(); });
     }
@@ -5670,11 +5735,11 @@ void MainWindow::majCadrePom(bool pomFaites)
     if (auto *txt = m_cadrePom->findChild<QLabel*>("txtPom"))
         txt->setText(resetDemande
             ? QString::fromUtf8("Le logiciel CNC12 a été éteint : la machine ne connaît plus sa position.<br><br>"
-                                "<b>1.</b> Appuyez d'abord sur <b>RESET</b> (il clignote).<br>"
-                                "<b>2.</b> Puis faites les <b>points de référence machine (POM)</b> avant tout déplacement.")
+                                "<b>1.</b> Appuyez sur <b>RESET</b> tant qu'il clignote.<br>"
+                                "<b>2.</b> Puis sur <b>POM</b> (points de référence machine), avant tout déplacement.")
             : QString::fromUtf8("Le logiciel CNC12 a été éteint : la machine ne connaît plus sa position.<br><br>"
                                 "Veuillez passer sur les <b>points de référence machine (POM)</b> avant tout déplacement."));
-    if (auto *b = m_cadrePom->findChild<QPushButton*>("bPom")) b->setEnabled(!resetDemande);
+    majBoutonsCadrePom();
     QWidget *hote = m_cadrePom->parentWidget();
     // Placé dans la zone sombre sous « Commande manuelle » (20/12/2026) :
     // les messages CNC12 au-dessus restent visibles

@@ -282,6 +282,7 @@ private:
     bool         m_pomRequise = false;         // CNC12 éteint / non référencé : POM à faire
     bool         m_pomLancee = false, m_pomVueEnCours = false, m_pomVuNonFaites = false;      // « Plus tard » : plus affiché jusqu'aux prochaines POM
     void majCadrePom(bool pomFaites);
+    void majBoutonsCadrePom();
     QWidget     *m_colVcp = nullptr;           // (ancien) pupitre en colonne
     PageModulable *m_pageManuel = nullptr;     // pages Mode manuel / MDI en éléments (Configuration → Disposition)
     PageModulable *m_pageMdi = nullptr;
