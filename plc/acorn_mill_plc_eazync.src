@@ -5790,8 +5790,10 @@ IF (EzRotWant_W == 1) && (EzRotHold_W == 0) && UsbMpgOn_M && (UsbAxisMonitor_W =
 IF True_M THEN EzAccC_FW = 6000.0 * (SV_SKINNING_DATA_FW_10 * SV_SKINNING_DATA_FW_10)
 IF (SV_SKINNING_DATA_DFW_1 > 1.0) && (SV_SKINNING_DATA_DFW_1 < 5000.0)
   THEN EzAccC_FW = (SV_SKINNING_DATA_DFW_1 * 100.0) * (SV_SKINNING_DATA_FW_10 * SV_SKINNING_DATA_FW_10)
-; Jog continu relache : freinage sur la rampe (plus d'arret sec, qui courbait)
-IF EzRelache_W == 1 THEN EzFrein_FW = 1.0
+; Jog continu relache : ARRET IMMEDIAT (30/12/2026, Jb : le freinage sur la rampe
+; laissait glisser la machine apres le lacher, dangereux). Le pas tombe a 0 tout
+; de suite ; CNC12 arrete l'axe (rattrapage coupe au lacher, voir MainStage).
+IF EzRelache_W == 1 THEN EzVelX_FW = 0.0, EzVelY_FW = 0.0, EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0, EzFrein_FW = 0.0
 IF !IncrContLED && ((EzRotJx_W != 0) || (EzRotJy_W != 0)) THEN EzFrein_FW = 0.0
 IF (EzRotWant_W == 0) || (EzRotHold_W > 0)
   THEN EzRotOutX_FW = 0.0, EzRotOutY_FW = 0.0, EzVelX_FW = 0.0, EzVelY_FW = 0.0, EzFrein_FW = 0.0
