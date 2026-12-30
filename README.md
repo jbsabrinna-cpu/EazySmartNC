@@ -35,6 +35,28 @@ Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/j
 
 ---
 
+## What's new (30 December 2026)
+
+### Jog: everyone keeps their own settings
+- **Incremental jog and handwheel step** = the x1 from the CNC12 Wizard (parameter 40), times 1, 10 or 100. EazySmartNC reads it: with x1 at **0.001 mm**, the PLC jog was 10 times too slow, this is fixed.
+- **Continuous jog speeds** (key held) set for x1, x10 and x100 in **Configuration → CNC12 link → Continuous jog**. At first, the CNC12 config values; capped at 98 % of the max rate. A fast-turned handwheel does not go beyond the x100 speed either. **Reinstall the EazySmartNC PLC** (Configuration) to use it.
+
+### 3D ROT: angle only
+- Rotated jog and handwheel are **removed**: with a dial indicator, the tool drifted sideways during the move (up to 1.4 mm at x100), too dangerous along a wall. Jog and handwheel **always stay in machine axes**.
+- The 3D ROT window now only sets the datum angle: it applies to programs (angle 0 = no rotation).
+
+### Cutting data
+- **Cutting data** softkey in a block's Summary: Vc and fz suggested from the **workpiece material** (steels, stainless, cast iron, aluminium, brass, wood, plastics, composites…), the **tool material** (tool table, inserts) and the **operation**. Your proven values are saved and suggested again.
+- The block keeps **Vc and fz (or fu)**; a line shows the resulting S and F, **in red** if the machine cannot follow.
+
+### Machine alerts: report and solutions
+- A click on the red box in the 3D view, or the **MACHINE ALERTS** softkey, opens a report: what happens, the consequence, the solution and the G-code lines (outside travel, tool setter, **beyond machine capacity**).
+
+### Also
+- **Start-up**: fixed a freeze when EazySmartNC starts CNC12 itself (CNC12 Router, 6 axes), and only one EazySmartNC window even on a double-click.
+- **Homing**: blinking RESET and HOME buttons in the homing frame.
+- Logo in the top bar, tool name on the Manual and MDI pages, numbered blocks on the Execution page.
+
 ## What's new (29 December 2026)
 
 ### Stop and restart with CNC12's own Resume
@@ -91,6 +113,8 @@ On first launch EazySmartNC offers to install its PLC, with one checkbox per fun
 ## What's new (December 2026)
 
 ### Jog through the PLC: three feeds and a rotated handwheel (Acorn mill)
+
+> The rotated jog and handwheel described below were **removed on 30 December 2026** (see above): jog and handwheel now stay in machine axes.
 
 With the **EazyNC PLC** (folder [`plc/`](plc/), also in the release zip), every jog goes through the Acorn PLC: VCP keys, keyboard, wireless handwheel (WMPG-4) and EazyNC buttons.
 

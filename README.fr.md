@@ -35,6 +35,28 @@ Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://githu
 
 ---
 
+## Nouveautés (30 décembre 2026)
+
+### Jog : chacun garde ses réglages
+- **Pas du jog pas à pas et de la manivelle** = le x1 du Wizard de CNC12 (paramètre 40), multiplié par 1, 10 ou 100. EazySmartNC le lit : avec un x1 à **0,001 mm**, le jog par le PLC était 10 fois trop lent, c'est corrigé.
+- **Vitesses du jog continu** (touche tenue) choisies pour x1, x10 et x100 dans **Configuration → Liaison CNC12 → Jog continu**. Au départ, les valeurs de la config CNC12 ; plafonnées à 98 % de la vitesse maxi. La manivelle tournée vite ne dépasse pas non plus la vitesse du x100. **Réinstallez le PLC EazySmartNC** (Configuration) pour en profiter.
+
+### 3D ROT : l'angle seulement
+- Le jog et la manivelle tournés sont **retirés** : au comparateur, l'outil partait de travers pendant le mouvement (jusqu'à 1,4 mm en x100), trop dangereux pour longer une paroi. Le jog et la manivelle restent **toujours en axes machine**.
+- La fenêtre 3D ROT ne sert plus qu'à donner l'angle de l'origine : il s'applique aux programmes (angle 0 = pas de rotation).
+
+### Données de coupe
+- Softkey **Données de coupe** dans le Sommaire d'un bloc : Vc et fz proposés selon la **matière de la pièce** (aciers, inox, fonte, alu, laiton, bois, plastiques, composites…), la **matière de l'outil** (table d'outils, plaquettes) et l'**opération**. Vos valeurs qui marchent s'enregistrent et sont reproposées.
+- Le bloc garde **Vc et fz (ou fu)** ; une ligne montre le S et le F obtenus, **en rouge** si la machine ne suit pas.
+
+### Alertes machine : compte rendu et solutions
+- Un clic sur l'encadré rouge de la 3D, ou la softkey **ALERTES MACHINE**, ouvre un compte rendu : ce qui se passe, la conséquence, la solution et les lignes du G-code (hors des courses, palpeur d'outil, **hors capacité de la machine**).
+
+### Et aussi
+- **Démarrage** : correction d'un blocage quand EazySmartNC lance CNC12 lui-même (CNC12 Router 6 axes), et une seule fenêtre EazySmartNC même avec un double-clic.
+- **POM** : boutons RESET et POM qui clignotent dans le cadre des prises d'origine.
+- Logo dans la barre du haut, nom de l'outil dans les pages Manuel et MDI, blocs numérotés dans la page Exécution.
+
 ## Nouveautés (29 décembre 2026)
 
 ### Stop et reprise avec la reprise de CNC12
@@ -92,11 +114,13 @@ Au premier lancement, EazySmartNC propose d'installer son PLC, avec une case par
 
 ### Jog par le PLC : trois avances et manivelle tournée (Acorn fraisage)
 
+> Le jog et la manivelle tournés décrits ci-dessous ont été **retirés le 30 décembre 2026** (voir plus haut) : le jog et la manivelle restent en axes machine.
+
 Avec le **PLC EazyNC** (dossier [`plc/`](plc/), aussi dans le zip de la version), tout le jog passe par le PLC de l'Acorn : touches du VCP, clavier, manivelle sans fil (WMPG-4) et boutons d'EazyNC.
 
 - **Trois avances**, comme sur une manivelle de TNC : prises dans **la configuration CNC12 de votre machine** : **x1** = jog lent, **x10** = 25 % du jog rapide, **x100** = jog rapide (plafonné à la vitesse maxi) ; Z suit ses propres réglages. En INC et à la manivelle : pas de 0,01 / 0,1 / 1 mm. Les touches x1/x10/x100 ne forcent plus le mode INC.
 - **Carré tortue / lièvre** au centre de la croix de jog : tortue allumée en x1 et x10, lièvre en x100. Bouton double **INC | CONT** : la moitié active est allumée.
-- **3D ROT** : quand une rotation de pièce est active (palpage ROT), le jog **et la manivelle** suivent les axes de la pièce. Z est piloté de la même façon. Écart mesuré pendant un mouvement à 45° : 0,001 à 0,007 mm, 0,000 à l'arrêt (voir la remarque sur les réglages des axes ci-dessous).
+- ~~**3D ROT** : quand une rotation de pièce est active (palpage ROT), le jog **et la manivelle** suivent les axes de la pièce.~~ *Retiré le 30/12/2026 (voir plus haut).* Z est piloté de la même façon. Écart mesuré pendant un mouvement à 45° : 0,001 à 0,007 mm, 0,000 à l'arrêt (voir la remarque sur les réglages des axes ci-dessous).
 - **Fins de course en mode tourné** : près d'une course, le mouvement ralentit à 250 mm/min, puis X et Y s'arrêtent ensemble à 0,6 mm.
 - **Toute action sur la manivelle allume le mode MPG** : l'écran montre toujours que la manivelle est active.
 
