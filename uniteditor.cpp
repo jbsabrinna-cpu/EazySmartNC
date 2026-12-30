@@ -2300,7 +2300,18 @@ void UnitEditor::ouvrirDonneesCoupe()
         QMessageBox::information(this, trf("Données de coupe"), trf("Choisir d'abord l'outil du bloc (T)."));
         return;
     }
-    DonneesCoupeDialog dlg(ti, this);
+    // Opération proposée d'après le bloc et l'outil (modifiable dans la fenêtre)
+    QString op = QStringLiteral("ebauche");
+    if (const ToolData *td = ToolDatabase::instance().toolByT(ti)) {
+        if (td->toolType == ToolData::Foret) op = "percage";
+        else if (td->toolType == ToolData::Taraud) op = "taraudage";
+        else if (td->toolType == ToolData::Alesoir) op = "alesage";
+    }
+    if (op == "ebauche") {
+        if (m_rainModeOn) op = "rainurage";
+        else if (m_surfMode) op = "surfacage";
+    }
+    DonneesCoupeDialog dlg(ti, op, this);
     if (dlg.exec() != QDialog::Accepted) return;
     m_modeS = 0;
     ui->editSomS->setText(QString::number(dlg.s(), 'f', 0));

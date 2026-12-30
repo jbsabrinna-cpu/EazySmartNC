@@ -10,9 +10,10 @@
 //  Il n'existe pas de norme qui donne un tableau de vitesses : ISO 513
 //  range les matières, NF E 66-520 (couple outil-matière) donne la
 //  méthode. Les valeurs ci-dessous sont des valeurs de DÉPART prudentes,
-//  à corriger ; les valeurs du catalogue saisies sur l'outil passent
-//  avant, et l'utilisateur garde ses propres valeurs (« Mes valeurs »,
-//  Documents/EazyNC/donnees_coupe.json), retrouvées par matière et Ø.
+//  corrigées selon l'opération (ébauche, finition, rainurage…). Les
+//  valeurs du fabricant et celles de l'expérience vont dans « Mes valeurs »
+//  (Documents/EazyNC/donnees_coupe.json) : matière pièce + matière outil +
+//  opération + Ø. Rien dans l'outil : Vc et fz dépendent du couple.
 // ═══════════════════════════════════════════════════════════════
 #include <QString>
 #include <QStringList>
@@ -32,6 +33,10 @@ namespace DonneesCoupe {
 
 struct MatierePiece { QString code; QString nom; QString groupe; };   // groupe : P M K N S H, B (bois), O (plastiques / composites)
 struct MatiereOutil { QString code; QString nom; };
+// Opération de fraisage : la Vc et la fz changent avec elle (30/12/2026)
+struct Operation { QString code; QString nom; double kVc, kFz; };
+const QVector<Operation> &operations();
+QString nomOperation(const QString &code);
 
 const QVector<MatierePiece> &matieresPiece();
 const QVector<MatiereOutil> &matieresOutil();
@@ -51,11 +56,11 @@ double  brocheMini();
 struct Proposition {
     bool   ok = false;           // couple connu
     double vc = 0, fz = 0;       // m/min, mm/dent (avance par dent programmée)
-    QString source;              // « tableau de départ », « catalogue (outil) »…
+    QString source;              // « tableau de départ… », « mes valeurs »…
     QString remarque;            // ex. matière d'outil déconseillée
 };
-// Valeurs de départ pour ce couple (catalogue de l'outil d'abord)
-Proposition proposer(const QString &matPiece, const ToolData &outil);
+// Valeurs de départ pour ce couple outil-matière et cette opération
+Proposition proposer(const QString &matPiece, const ToolData &outil, const QString &operation);
 // fz corrigée de l'amincissement du copeau (angle d'attaque < 90°)
 double fzCorrigee(double fz, const ToolData &outil);
 
@@ -64,7 +69,7 @@ Resultat calculer(double vc, double fz, const ToolData &outil);
 
 // ── Mes valeurs (sauvegardées par l'utilisateur) ──────────────
 struct ValeurUtilisateur {
-    QString matPiece, matOutil, nomOutil, note, date;
+    QString matPiece, matOutil, operation, nomOutil, note, date;
     int     typeOutil = 0;
     bool    plaquettes = false;
     double  diametre = 0, vc = 0, fz = 0;
@@ -87,7 +92,7 @@ class DonneesCoupeDialog : public QDialog
 {
     Q_OBJECT
 public:
-    DonneesCoupeDialog(int numeroOutil, QWidget *parent = nullptr);
+    DonneesCoupeDialog(int numeroOutil, const QString &operation, QWidget *parent = nullptr);
     double s() const { return m_s; }
     double f() const { return m_f; }
 
@@ -100,11 +105,12 @@ private:
     int             m_T = 0;
     QComboBox      *m_cbPiece = nullptr;
     QComboBox      *m_cbOutil = nullptr;   // matière de l'outil si absente du tableau
+    QComboBox      *m_cbOperation = nullptr;
     QLabel         *m_lblOutil = nullptr;
     QDoubleSpinBox *m_vc = nullptr, *m_fz = nullptr;
     QLabel         *m_lblSource = nullptr, *m_lblResultat = nullptr;
     QTableWidget   *m_table = nullptr;
-    QCheckBox      *m_filtrePiece = nullptr, *m_filtreOutil = nullptr, *m_filtreDiam = nullptr;
+    QCheckBox      *m_filtrePiece = nullptr, *m_filtreOutil = nullptr, *m_filtreOp = nullptr, *m_filtreDiam = nullptr;
     QLineEdit      *m_note = nullptr;
     QVector<DonneesCoupe::ValeurUtilisateur> m_valeurs;
     QVector<int>    m_lignes;               // ligne du tableau -> index dans m_valeurs

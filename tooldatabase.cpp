@@ -55,14 +55,12 @@ QJsonObject ToolData::toJson() const
     o["DR"]          = DR;
     o["jaugeMode"]   = jaugeMode;
     o["jaugeValeur"] = jaugeValeur;
-    // Coupe (30/12/2026)
+    // Coupe (30/12/2026) : matière, plaquettes
     o["matiere"]         = matiere;
     o["plaquettes"]      = plaquettes;
     o["plaqDesignation"] = plaqDesignation;
     o["plaqNuance"]      = plaqNuance;
     o["angleAttaque"]    = angleAttaque;
-    o["vcCatalogue"]     = vcCatalogue;
-    o["fzCatalogue"]     = fzCatalogue;
     // Offsets Centroid
     o["HNumber"]     = HNumber;
     o["DNumber"]     = DNumber;
@@ -113,8 +111,6 @@ ToolData ToolData::fromJson(const QJsonObject &o)
     d.plaqDesignation = o["plaqDesignation"].toString();
     d.plaqNuance      = o["plaqNuance"].toString();
     d.angleAttaque    = o["angleAttaque"].toDouble(90.0);
-    d.vcCatalogue     = o["vcCatalogue"].toDouble();
-    d.fzCatalogue     = o["fzCatalogue"].toDouble();
     d.HNumber     = o["HNumber"].toInt();
     d.DNumber     = o["DNumber"].toInt();
     d.spindleSpeed= o["spindleSpeed"].toInt();
@@ -386,8 +382,6 @@ void ToolDatabase::mergeJson(const QJsonObject &root)
         td->plaqDesignation = o["plaqDesignation"].toString(td->plaqDesignation);
         td->plaqNuance      = o["plaqNuance"].toString(td->plaqNuance);
         td->angleAttaque    = o["angleAttaque"].toDouble(td->angleAttaque);
-        td->vcCatalogue     = o["vcCatalogue"].toDouble(td->vcCatalogue);
-        td->fzCatalogue     = o["fzCatalogue"].toDouble(td->fzCatalogue);
         // DL/DR : correcteurs delta — seulement si petites valeurs (< 5mm)
         // Les grandes valeurs dans l'ancien JSON = longueur/rayon outil mal placés → ignorer
         double jsonDL = o["DL"].toDouble(0.0);

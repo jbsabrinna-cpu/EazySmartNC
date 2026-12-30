@@ -239,8 +239,6 @@ private:
     QLineEdit *m_fPlaqDesig   = nullptr;
     QLineEdit *m_fPlaqNuance  = nullptr;
     QLineEdit *m_fAngleAttaque = nullptr;
-    QLineEdit *m_fVcCat       = nullptr;
-    QLineEdit *m_fFzCat       = nullptr;
     QWidget   *m_fPlaqBox     = nullptr;
     void       majJauge();
 

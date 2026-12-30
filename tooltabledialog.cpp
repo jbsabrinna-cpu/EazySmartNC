@@ -1290,7 +1290,8 @@ void ToolTableDialog::buildFormPanel()
     addLine(cl, "Pas filetage (Pitch)", m_fPitch,       "pitch");
     addLine(cl, "Nombre de dents (Z)",  m_fNbDents,     "dents");
 
-    // ── Coupe : matière de l'outil, plaquettes, catalogue (30/12/2026) ──
+    // ── Coupe : matière de l'outil, plaquettes (30/12/2026). Vc / fz : pas ici,
+    //    elles dépendent de la matière usinée et de l'opération (Données de coupe)
     cl->addWidget(secLabel(QString::fromUtf8("COUPE")));
     {
         auto *row = new QHBoxLayout;
@@ -1319,10 +1320,6 @@ void ToolTableDialog::buildFormPanel()
         m_fAngleAttaque->setPlaceholderText(QString::fromUtf8("90 épaulement, 45 surfaceuse, 0 = rondes"));
     }
     cl->addWidget(m_fPlaqBox);
-    addLine(cl, QString::fromUtf8("Vc catalogue (m/min)"), m_fVcCat, "vcCat");
-    m_fVcCat->setPlaceholderText(QString::fromUtf8("vide = tableau de départ"));
-    addLine(cl, QString::fromUtf8("fz catalogue (mm/dent)"), m_fFzCat, "fzCat");
-    m_fFzCat->setPlaceholderText(QString::fromUtf8("vide = tableau de départ"));
     m_fPlaqBox->setVisible(false);
     connect(m_fPlaquettes, &QCheckBox::toggled, m_fPlaqBox, &QWidget::setVisible);
 
@@ -1505,8 +1502,6 @@ void ToolTableDialog::buildFormPanel()
         d.plaqDesignation = m_fPlaqDesig->text().trimmed();
         d.plaqNuance    = m_fPlaqNuance->text().trimmed();
         d.angleAttaque  = m_fAngleAttaque->text().trimmed().isEmpty() ? 90.0 : qBound(0.0, m_fAngleAttaque->text().toDouble(), 90.0);
-        d.vcCatalogue   = qMax(0.0, m_fVcCat->text().toDouble());
-        d.fzCatalogue   = qMax(0.0, m_fFzCat->text().toDouble());
         // Longueur : CNC12 en est maître (macro M6) -> on garde sa valeur
         ToolDatabase::instance().save();
         bool versCnc = false;
@@ -1665,8 +1660,6 @@ void ToolTableDialog::loadToolToForm(const ToolData &t)
         m_fPlaqDesig->setText(t.plaqDesignation);
         m_fPlaqNuance->setText(t.plaqNuance);
         m_fAngleAttaque->setText(t.plaquettes ? QString::number(t.angleAttaque, 'g', 4) : QString());
-        m_fVcCat->setText(t.vcCatalogue > 0 ? QString::number(t.vcCatalogue, 'g', 6) : QString());
-        m_fFzCat->setText(t.fzCatalogue > 0 ? QString::number(t.fzCatalogue, 'g', 6) : QString());
     }
 
     if (m_fPreview)

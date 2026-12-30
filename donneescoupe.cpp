@@ -70,6 +70,26 @@ const QVector<MatiereOutil> &matieresOutil()
     return l;
 }
 
+const QVector<Operation> &operations()
+{
+    // kVc, kFz : facteurs sur les valeurs d'ébauche (contournage / poche)
+    static const QVector<Operation> l = {
+        { "ebauche",   "Ébauche (contournage, poche)", 1.00, 1.00 },
+        { "finition",  "Finition",                     1.15, 0.60 },
+        { "rainurage", "Rainurage pleine fraise",      0.80, 0.70 },
+        { "surfacage", "Surfaçage",                    1.10, 1.00 },
+        { "percage",   "Perçage",                      0.80, 1.00 },
+        { "alesage",   "Alésage",                      0.50, 1.00 },
+        { "taraudage", "Taraudage",                    0.35, 0.00 },
+    };
+    return l;
+}
+QString nomOperation(const QString &code)
+{
+    for (const auto &o : operations()) if (o.code == code) return trf(o.nom);
+    return QString();
+}
+
 QString nomMatierePiece(const QString &code)
 {
     for (const auto &m : matieresPiece()) if (m.code == code) return trf(m.nom);
@@ -144,16 +164,10 @@ static const Ligne *ligne(const QString &code)
     return nullptr;
 }
 
-Proposition proposer(const QString &matPiece, const ToolData &outil)
+Proposition proposer(const QString &matPiece, const ToolData &outil, const QString &operation)
 {
     Proposition p;
     const double D = outil.Routil > 0 ? 2.0 * outil.Routil : 10.0;
-    // Valeurs du catalogue saisies sur l'outil : elles passent avant
-    if (outil.vcCatalogue > 0 && outil.fzCatalogue > 0) {
-        p.ok = true; p.vc = outil.vcCatalogue; p.fz = outil.fzCatalogue;
-        p.source = trf("catalogue de l'outil");
-        return p;
-    }
     const Ligne *l = ligne(matPiece);
     if (!l) { p.remarque = trf("Choisir la matière de la pièce."); return p; }
     const QString g = groupePiece(matPiece);
@@ -190,12 +204,11 @@ Proposition proposer(const QString &matPiece, const ToolData &outil)
     }
     if (vc <= 0) vc = l->carb;
     double fz = qBound(0.01, l->coefFz * D, l->fzMax) * fzF;
-    // Outils particuliers
-    if (outil.toolType == ToolData::Taraud) { vc *= 0.35; fz = 0; }
-    if (outil.toolType == ToolData::Alesoir) { vc *= 0.5; }
-    if (outil.toolType == ToolData::Foret) { vc *= 0.8; }
+    // Opération : ébauche, finition, rainurage…
+    for (const auto &op : operations())
+        if (op.code == operation) { vc *= op.kVc; fz *= op.kFz; break; }
     p.ok = true; p.vc = vc; p.fz = fz;
-    p.source = trf("tableau de départ (à ajuster)");
+    p.source = trf("tableau de départ, %1 (à ajuster)").arg(nomOperation(operation));
     return p;
 }
 
@@ -236,7 +249,7 @@ Resultat calculer(double vc, double fz, const ToolData &outil)
 QJsonObject ValeurUtilisateur::versJson() const
 {
     QJsonObject o;
-    o["matPiece"] = matPiece; o["matOutil"] = matOutil; o["nomOutil"] = nomOutil;
+    o["matPiece"] = matPiece; o["matOutil"] = matOutil; o["operation"] = operation; o["nomOutil"] = nomOutil;
     o["typeOutil"] = typeOutil; o["plaquettes"] = plaquettes; o["diametre"] = diametre;
     o["vc"] = vc; o["fz"] = fz; o["note"] = note; o["date"] = date;
     return o;
@@ -245,6 +258,7 @@ ValeurUtilisateur ValeurUtilisateur::depuisJson(const QJsonObject &o)
 {
     ValeurUtilisateur v;
     v.matPiece = o["matPiece"].toString(); v.matOutil = o["matOutil"].toString();
+    v.operation = o["operation"].toString();
     v.nomOutil = o["nomOutil"].toString(); v.typeOutil = o["typeOutil"].toInt();
     v.plaquettes = o["plaquettes"].toBool(); v.diametre = o["diametre"].toDouble();
     v.vc = o["vc"].toDouble(); v.fz = o["fz"].toDouble();
@@ -292,7 +306,7 @@ static ToolData outilCourant(int T, const QComboBox *cbOutil)
     return d;
 }
 
-DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, QWidget *parent)
+DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, const QString &operation, QWidget *parent)
     : QDialog(parent), m_T(numeroOutil)
 {
     setWindowTitle(trf("Données de coupe"));
@@ -336,6 +350,11 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, QWidget *parent)
     m_cbOutil = new QComboBox;
     for (const auto &m : matieresOutil()) m_cbOutil->addItem(trf(m.nom), m.code);
     g->addWidget(m_cbOutil, 2, 1);
+    g->addWidget(new QLabel(trf("Opération")), 3, 0);
+    m_cbOperation = new QComboBox;
+    for (const auto &op : operations()) m_cbOperation->addItem(trf(op.nom), op.code);
+    { const int io = m_cbOperation->findData(operation); m_cbOperation->setCurrentIndex(io >= 0 ? io : 0); }
+    g->addWidget(m_cbOperation, 3, 1);
     g->setColumnStretch(1, 1);
     v->addLayout(g);
 
@@ -388,13 +407,14 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, QWidget *parent)
     auto *hf = new QHBoxLayout;
     m_filtrePiece = new QCheckBox(trf("même matière de pièce"));
     m_filtreOutil = new QCheckBox(trf("même matière d'outil"));
+    m_filtreOp    = new QCheckBox(trf("même opération"));
     m_filtreDiam  = new QCheckBox(trf("Ø proche (± 30 %)"));
-    for (QCheckBox *c : { m_filtrePiece, m_filtreOutil }) c->setChecked(true);
-    for (QCheckBox *c : { m_filtrePiece, m_filtreOutil, m_filtreDiam }) hf->addWidget(c);
+    for (QCheckBox *c : { m_filtrePiece, m_filtreOutil, m_filtreOp }) c->setChecked(true);
+    for (QCheckBox *c : { m_filtrePiece, m_filtreOutil, m_filtreOp, m_filtreDiam }) hf->addWidget(c);
     hf->addStretch(1);
     v->addLayout(hf);
-    m_table = new QTableWidget(0, 6);
-    m_table->setHorizontalHeaderLabels({ trf("Pièce"), trf("Outil"), QString::fromUtf8("Ø"), "Vc", "fz", trf("Note") });
+    m_table = new QTableWidget(0, 7);
+    m_table->setHorizontalHeaderLabels({ trf("Pièce"), trf("Outil"), trf("Opération"), QString::fromUtf8("Ø"), "Vc", "fz", trf("Note") });
     m_table->horizontalHeader()->setSectionResizeMode(QHeaderView::ResizeToContents);
     m_table->horizontalHeader()->setStretchLastSection(true);
     m_table->setSelectionBehavior(QAbstractItemView::SelectRows);
@@ -427,10 +447,11 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, QWidget *parent)
 
     connect(m_cbPiece, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int){ proposer(); remplirMesValeurs(); });
     connect(m_cbOutil, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int){ proposer(); remplirMesValeurs(); });
+    connect(m_cbOperation, qOverload<int>(&QComboBox::currentIndexChanged), this, [this](int){ proposer(); remplirMesValeurs(); });
     connect(m_vc, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double){ recalculer(); });
     connect(m_fz, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double){ recalculer(); });
     connect(bDepart, &QPushButton::clicked, this, [this]{ proposer(); });
-    for (QCheckBox *c : { m_filtrePiece, m_filtreOutil, m_filtreDiam })
+    for (QCheckBox *c : { m_filtrePiece, m_filtreOutil, m_filtreOp, m_filtreDiam })
         connect(c, &QCheckBox::toggled, this, [this](bool){ remplirMesValeurs(); });
     connect(m_table, &QTableWidget::cellDoubleClicked, this, [this](int r, int){ utiliserValeur(r); });
     connect(bUtiliser, &QPushButton::clicked, this, [this]{ utiliserValeur(m_table->currentRow()); });
@@ -451,6 +472,7 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, QWidget *parent)
         const ToolData o = outilCourant(m_T, m_cbOutil);
         ValeurUtilisateur u;
         u.matPiece = mp; u.matOutil = o.matiere; u.nomOutil = o.description;
+        u.operation = m_cbOperation->currentData().toString();
         u.typeOutil = int(o.toolType); u.plaquettes = o.plaquettes; u.diametre = 2.0 * o.Routil;
         u.vc = m_vc->value(); u.fz = m_fz->value(); u.note = m_note->text().trimmed();
         u.date = QDateTime::currentDateTime().toString("dd/MM/yyyy");
@@ -476,7 +498,8 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, QWidget *parent)
         const ToolData o = outilCourant(m_T, m_cbOutil);
         const double D = 2.0 * o.Routil;
         const auto &u = m_valeurs[m_lignes.first()];
-        if (D > 0 && qAbs(u.diametre - D) <= 0.1 * D && u.matPiece == m_cbPiece->currentData().toString()) {
+        if (D > 0 && qAbs(u.diametre - D) <= 0.1 * D && u.matPiece == m_cbPiece->currentData().toString()
+            && u.operation == m_cbOperation->currentData().toString()) {
             m_table->selectRow(0);
             utiliserValeur(0);
         }
@@ -486,12 +509,13 @@ DonneesCoupeDialog::DonneesCoupeDialog(int numeroOutil, QWidget *parent)
 void DonneesCoupeDialog::proposer()
 {
     const ToolData o = outilCourant(m_T, m_cbOutil);
-    const Proposition p = DonneesCoupe::proposer(m_cbPiece->currentData().toString(), o);
+    const Proposition p = DonneesCoupe::proposer(m_cbPiece->currentData().toString(), o,
+                                                 m_cbOperation->currentData().toString());
     { const QSignalBlocker b1(m_vc), b2(m_fz); m_vc->setValue(p.vc); m_fz->setValue(p.fz); }
     QString src = p.ok ? trf("Source : %1.").arg(p.source) : QString();
     if (!p.remarque.isEmpty()) src += (src.isEmpty() ? "" : "\n") + QString::fromUtf8("⚠ ") + p.remarque;
     m_lblSource->setText(src);
-    m_fz->setEnabled(o.toolType != ToolData::Taraud);
+    m_fz->setEnabled(o.toolType != ToolData::Taraud && m_cbOperation->currentData().toString() != "taraudage");
     recalculer();
 }
 
@@ -520,6 +544,7 @@ void DonneesCoupeDialog::remplirMesValeurs()
         const auto &u = m_valeurs[i];
         if (m_filtrePiece->isChecked() && !mp.isEmpty() && u.matPiece != mp) continue;
         if (m_filtreOutil->isChecked() && !o.matiere.isEmpty() && u.matOutil != o.matiere) continue;
+        if (m_filtreOp->isChecked() && u.operation != m_cbOperation->currentData().toString()) continue;
         if (m_filtreDiam->isChecked() && D > 0 && (u.diametre < 0.7 * D || u.diametre > 1.3 * D)) continue;
         idx << i;
     }
@@ -532,7 +557,7 @@ void DonneesCoupeDialog::remplirMesValeurs()
         m_table->insertRow(r);
         QString outil = nomMatiereOutil(u.matOutil);
         if (!u.nomOutil.isEmpty()) outil = u.nomOutil + (outil.isEmpty() ? "" : " · " + outil);
-        const QStringList c = { nomMatierePiece(u.matPiece), outil, QString::number(u.diametre, 'g', 6),
+        const QStringList c = { nomMatierePiece(u.matPiece), outil, nomOperation(u.operation), QString::number(u.diametre, 'g', 6),
                                 QString::number(u.vc, 'f', 0), QString::number(u.fz, 'f', 3),
                                 u.note + (u.date.isEmpty() ? "" : "  (" + u.date + ")") };
         for (int k = 0; k < c.size(); ++k) m_table->setItem(r, k, new QTableWidgetItem(c[k]));

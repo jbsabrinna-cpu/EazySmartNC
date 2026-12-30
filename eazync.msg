@@ -13166,3 +13166,23 @@
 [*]
  fr: "plaquettes"
  en: "inserts"
+
+[*]
+ fr: "Opération"
+ en: "Operation"
+
+[*]
+ fr: "Ébauche (contournage, poche)"
+ en: "Roughing (profile, pocket)"
+
+[*]
+ fr: "Rainurage pleine fraise"
+ en: "Full slotting"
+
+[*]
+ fr: "même opération"
+ en: "same operation"
+
+[*]
+ fr: "tableau de départ, %1 (à ajuster)"
+ en: "starting table, %1 (to adjust)"
