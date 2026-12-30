@@ -598,6 +598,7 @@ MainWindow::MainWindow(QWidget *parent)
         // pas figer EazyNC pendant que CNC12 démarre.
         auto connecteA = std::make_shared<qint64>(-1);   // ms depuis le lancement
         if (!CentroidBridgeWrapper::cnc12Lance() && CentroidBridgeWrapper::lancerCnc12()) {
+            m_cnc12LanceParEazy = true;
             // CNC12 démarre en arrière-plan : EazyNC reste devant pendant le
             // démarrage (max 45 s, ou 8 s après la connexion).
             auto chrono = std::make_shared<QElapsedTimer>(); chrono->start();
@@ -1627,9 +1628,15 @@ void MainWindow::construirePageManuel()
             }
             // Une fois connecté : si CNC12 doit avoir MpgClient (paramètre 218) et qu'il
             // manque (ex. EazyNC arrêté pendant qu'il avait la manivelle), on le relance.
+            // 30/12/2026 : pas quand EazySmartNC vient de lancer CNC12 : CNC12 démarre
+            // lui-même MpgClient (manivelle sans fil). Le relancer par-dessus pendant
+            // ce démarrage, avec un MpgClient en erreur (« MPG Client: Error! », dongle
+            // absent), a précédé un gel complet du PC chez Jb.
             if (!m_mpgVerifie && !m_mpgTourne->actif() && bridge && bridge->connecte()) {
                 m_mpgVerifie = true;
-                if (bridge->variableSysteme(9218, 0.0) > 0.5 && !MpgTourne::mpgClientTourne()
+                if (m_cnc12LanceParEazy)
+                    CrashHandler::journal("MpgClient : CNC12 lance par EazySmartNC, il gere lui-meme MpgClient (pas de relance)");
+                else if (bridge->variableSysteme(9218, 0.0) > 0.5 && !MpgTourne::mpgClientTourne()
                     && MpgTourne::lancerMpgClient())
                     ajouterMessageCnc(TRF("EazyNC : MpgClient (manivelle) était arrêté, il est relancé"));
             }

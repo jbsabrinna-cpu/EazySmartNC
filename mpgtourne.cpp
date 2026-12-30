@@ -165,6 +165,7 @@ bool MpgTourne::lancerMpgClient()
 {
 #ifdef Q_OS_WIN
     if (mpgClientTourne()) return true;
+    CrashHandler::journal("Manivelle : lancement de MpgClient...");   // 30/12/2026 : trace avant (gel du PC chez Jb)
     std::wstring cmd = QDir::toNativeSeparators(Cnc12::chemin("MpgClient.exe")).toStdWString();
     const std::wstring dir = Cnc12::dossierNatif().toStdWString();
     STARTUPINFOW si{ sizeof(si) };

@@ -352,6 +352,7 @@ private:
     bool m_palpageVisible = false;
     MpgTourne *m_mpgTourne = nullptr;   // manivelle tournée (3D ROT)
     bool m_mpgVerifie = false;
+    bool m_cnc12LanceParEazy = false;   // 30/12/2026 : CNC12 démarré par EazySmartNC (il gère lui-même MpgClient)
     void ouvrirOrigines();
 
     // Rafraichissements
