@@ -173,6 +173,24 @@
         <li>Au démarrage, EazySmartNC dit quand une nouvelle version sort (si le PC a Internet)</li>
         <li>Alerte si le PLC complet date d'avant le 30/12 : le réinstaller</li>
         <li>Par mail : sur GitHub, <b>Watch → Custom → Releases</b></li></ul></div>
+      <div class="card"><h3>Démarrage : soyez patient</h3><ul>
+        <li>Quand EazySmartNC lance CNC12, il attend maintenant que CNC12 ait fini de démarrer avant de se connecter (avant, il pouvait rester bloqué)</li>
+        <li>La connexion, puis la demande de prise d'origine, peuvent mettre un moment : attendez, ne relancez pas</li></ul></div>
+      <div class="card"><h3>Plateau martyr</h3><ul>
+        <li>Réglé dans Configuration → Programmes et dans le BLK FORM : épaisseur, place (toute la zone de travail de CNC12, ou un coin depuis l'origine machine + dimensions avec leur sens)</li>
+        <li>On voit l'outil entrer dans le martyr, alerte s'il le traverse</li>
+        <li>Limiter les profondeurs : au choix, <b>décoché par défaut</b>, le G-code garde la profondeur tapée</li></ul></div>
+      <div class="card"><h3>Simulation</h3><ul>
+        <li>Un usinage qui traverse la pièce la traverse aussi à l'écran, plus de matière qui pend dessous</li>
+        <li>Temps d'usinage écoulé / total dans la barre de lecture</li>
+        <li>Vitesse par paliers égaux</li></ul></div>
+      <div class="card"><h3>Clavier comme sur la commande</h3><ul>
+        <li>Haut / bas : champ précédent / suivant ; gauche / droite : onglets, entrer et sortir d'un bloc</li>
+        <li>Flèches dans les tableaux et le gestionnaire de fichiers</li>
+        <li>Onglet Tool des blocs Fraisage trou et Filet : T et S affichés ; nom du programme sur la page Programme</li></ul></div>
+      <div class="card"><h3>Table d'outils</h3><ul>
+        <li>Rangée maintenant dans <b>Documents\EazyNC\tools.json</b>, la même pour toutes les versions</li>
+        <li>Lancez une fois la nouvelle version avant d'effacer l'ancienne : elle reprend votre table</li></ul></div>
     </div>
   </div>
 </section>
@@ -690,6 +708,24 @@
         <li>At startup, EazySmartNC tells you when a new version is out (if the PC is online)</li>
         <li>Warning if the full PLC is older than 30/12: reinstall it</li>
         <li>By e-mail: on GitHub, <b>Watch → Custom → Releases</b></li></ul></div>
+      <div class="card"><h3>Startup: be patient</h3><ul>
+        <li>When EazySmartNC starts CNC12, it now waits until CNC12 has fully started before connecting (before, it could hang)</li>
+        <li>Connecting, then the homing request, may take a while: wait, don't restart</li></ul></div>
+      <div class="card"><h3>Spoilboard</h3><ul>
+        <li>Set in Settings → Programs and in the BLK FORM: thickness, position (whole CNC12 work area, or a corner from machine home + sizes with their direction)</li>
+        <li>You see the tool go into the spoilboard, with an alert if it goes through</li>
+        <li>Depth limiting is optional and <b>unchecked by default</b>: the G-code keeps the depth you typed</li></ul></div>
+      <div class="card"><h3>Simulation</h3><ul>
+        <li>A cut through the part goes through on screen too, no more material hanging below</li>
+        <li>Elapsed / total machining time in the playback bar</li>
+        <li>Speed in equal steps</li></ul></div>
+      <div class="card"><h3>Keyboard like on the control</h3><ul>
+        <li>Up / down: previous / next field; left / right: tabs, enter and leave a block</li>
+        <li>Arrows in tables and in the file manager</li>
+        <li>Tool tab of Hole milling and Thread shows T and S; program name on the Program page</li></ul></div>
+      <div class="card"><h3>Tool table</h3><ul>
+        <li>Now stored in <b>Documents\EazyNC\tools.json</b>, shared by all versions</li>
+        <li>Start the new version once before deleting the old one: it picks up your table</li></ul></div>
     </div>
     <h3 style="margin:30px 0 16px;color:var(--green);font-size:22px">What's new · 30 December 2026</h3>
     <p>Thanks to the testers: this version fixes what your feedback showed. After updating, please <b>reinstall the EazySmartNC PLC</b> (Settings → CNC12 link → Functions and installation…).</p>
