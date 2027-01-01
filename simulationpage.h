@@ -192,6 +192,8 @@ public:
                 stock.yMax=float(b.data["yPlus"] .toDouble());
                 stock.zMin=float(b.data["zMinus"].toDouble());
                 stock.zMax=float(b.data["zPlus"] .toDouble());
+                if(b.data["martyrVoir"].toBool(false))
+                    stock.martyr=float(qMax(0.0, b.data["martyrEp"].toDouble(0)));
                 stock.valid=true; break;
             }
         }
