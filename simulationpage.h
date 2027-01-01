@@ -949,7 +949,7 @@ private:
             auto mM=reMartyr.match(raw);
             if(mM.hasMatch()){
                 centroidStock.martyr=mM.captured(1).toFloat();
-                static const QRegularExpression rePos(R"(coin avant gauche X(-?[\d.]+) Y(-?[\d.]+) machine, ([\d.]+) x ([\d.]+))");
+                static const QRegularExpression rePos(R"(coin arriere gauche X(-?[\d.]+) Y(-?[\d.]+) machine, ([\d.]+) x ([\d.]+))");
                 auto mP=rePos.match(raw);
                 centroidStock.martyrCourses=raw.contains("zone de travail de CNC12");
                 if(mP.hasMatch()){

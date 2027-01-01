@@ -2655,7 +2655,7 @@ QWidget* BlkFormWidget::buildParamsTab()
     auto *gPos = new QGridLayout; gPos->setContentsMargins(0,0,0,0); gPos->setHorizontalSpacing(8); gPos->setVerticalSpacing(4);
     auto lblP = [](const QString &t){ auto *l = new QLabel(t); l->setStyleSheet("color:#303030;font-size:10pt;"); return l; };
     gPos->addWidget(m_cbMartyrCourses, 0, 0, 1, 4);
-    gPos->addWidget(lblP(TRF("Coin avant gauche X")), 1, 0); gPos->addWidget(m_spMartyrPos[0], 1, 1);
+    gPos->addWidget(lblP(TRF("Coin arrière gauche X")), 1, 0); gPos->addWidget(m_spMartyrPos[0], 1, 1);
     gPos->addWidget(lblP(TRF("Y")), 1, 2);                   gPos->addWidget(m_spMartyrPos[1], 1, 3);
     gPos->addWidget(lblP(TRF("Longueur X")), 2, 0);          gPos->addWidget(m_spMartyrPos[2], 2, 1);
     gPos->addWidget(lblP(TRF("Largeur Y")), 2, 2);           gPos->addWidget(m_spMartyrPos[3], 2, 3);
@@ -2671,9 +2671,10 @@ QWidget* BlkFormWidget::buildParamsTab()
     majPos();
     grid->addWidget(makeLabel("Place du martyr"), 8, 0);
     grid->addLayout(gPos,                         8, 1);
-    grid->addWidget(makeBadgeG("Coordonnées machine (G53) du coin avant gauche du martyr sur la table,\n"
-                               "puis ses dimensions. Sans la machine (origine pièce inconnue),\n"
-                               "la simulation le centre sous le brut."), 8, 2);
+    grid->addWidget(makeBadgeG("Depuis l'origine machine (G53) : coin arrière gauche du martyr\n"
+                               "(X−, Y+), comme la table, puis ses dimensions. Exemple : martyr\n"
+                               "600 x 500 posé à X+500 Y-200. Sans la machine (origine pièce\n"
+                               "inconnue), la simulation le centre sous le brut."), 8, 2);
 
     grid->addWidget(makeLabel("Retour Z prog."), 5, 0);
     grid->addLayout(hM25,                        5, 1);

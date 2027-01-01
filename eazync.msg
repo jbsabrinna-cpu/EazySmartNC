@@ -13475,3 +13475,19 @@
 [*]
  fr: "Décoché : la profondeur tapée part telle quelle.\nCoché : un usinage qui traverse le brut est ramené au dessous\ndu brut + cette valeur (0 = pile au dessous du brut)."
  en: "Unchecked: the typed depth is used as is.\nChecked: machining through the stock is brought back to the stock\nbottom + this value (0 = exactly at the stock bottom)."
+
+[*]
+ fr: "Coin arrière gauche X"
+ en: "Back left corner X"
+
+[*]
+ fr: "Coin arrière gauche X machine (G53)"
+ en: "Back left corner X machine (G53)"
+
+[*]
+ fr: "Coin arrière gauche Y machine (G53)"
+ en: "Back left corner Y machine (G53)"
+
+[*]
+ fr: "Depuis l'origine machine (G53) : coin arrière gauche du martyr\n(X−, Y+), comme la table, puis ses dimensions. Exemple : martyr\n600 x 500 posé à X+500 Y-200. Sans la machine (origine pièce\ninconnue), la simulation le centre sous le brut."
+ en: "From machine home (G53): back left corner of the spoilboard\n(X−, Y+), like the table, then its size. Example: 600 x 500\nspoilboard placed at X+500 Y-200. Without the machine (work origin\nunknown), the simulation centers it under the stock."

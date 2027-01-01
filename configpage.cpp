@@ -1173,8 +1173,8 @@ QWidget *ConfigPage::construireProgrammes()
         fm->addRow(QString(), cbVoir);
         fm->addRow(U("Épaisseur"), spEp);
         fm->addRow(QString(), cbCourses);
-        fm->addRow(U("Coin avant gauche X machine (G53)"), spMX);
-        fm->addRow(U("Coin avant gauche Y machine (G53)"), spMY);
+        fm->addRow(U("Coin arrière gauche X machine (G53)"), spMX);
+        fm->addRow(U("Coin arrière gauche Y machine (G53)"), spMY);
         fm->addRow(U("Longueur en X"), spML);
         fm->addRow(U("Largeur en Y"), spMW);
         v->addLayout(fm);

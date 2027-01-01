@@ -911,12 +911,15 @@ void Sim3DWidget::majZoneMatiere()
     const MachineGeo &g = MachineGeo::i();
     const bool offOk = g.valide();
     const float ox = offOk ? g.off.x() : 0.f, oy = offOk ? g.off.y() : 0.f;
+    // x0 / y0 = coin X− / Y− du martyr (repère machine). Saisie : coin arrière
+    // gauche (X−, Y+) depuis l'origine machine, comme la table.
     float L, W, x0, y0;
     if (s.martyrCourses && g.coursesOk) {
         x0 = float(g.cMin[0]); y0 = float(g.cMin[1]);
         L = float(g.cMax[0] - g.cMin[0]); W = float(g.cMax[1] - g.cMin[1]);
     } else {
-        x0 = s.martyrX; y0 = s.martyrY; L = s.martyrL; W = s.martyrW;
+        L = s.martyrL; W = s.martyrW;
+        x0 = s.martyrX; y0 = s.martyrY - W;
     }
     if (L <= 0.f || W <= 0.f) { L = s.xMax - s.xMin + 40.f; W = s.yMax - s.yMin + 40.f; }
     if (offOk && (!s.martyrCourses || g.coursesOk) && s.martyrL + s.martyrW > 0.f) {
@@ -927,12 +930,27 @@ void Sim3DWidget::majZoneMatiere()
         s.my0 = 0.5f * (s.yMin + s.yMax) - 0.5f * W;
     }
     s.mx1 = s.mx0 + L; s.my1 = s.my0 + W;
-    float rMax = 5.f;
-    for (const SimMove &mv : std::as_const(m_moves)) rMax = qMax(rMax, resolveToolInfo(mv.toolT).r);
-    const float m = qMin(rMax + 5.f, 60.f);
-    s.hx0 = qMin(s.xMin, qMax(s.mx0, s.xMin - m)); s.hx1 = qMax(s.xMax, qMin(s.mx1, s.xMax + m));
-    s.hy0 = qMin(s.yMin, qMax(s.my0, s.yMin - m)); s.hy1 = qMax(s.yMax, qMin(s.my1, s.yMax + m));
+    // Zone d'usinage : le brut + tout ce que les outils balaient (trajets de
+    // coupe + rayon), dans le martyr. Avant : un bord fixe autour du brut, qui
+    // coupait net le cercle d'une fraise qui sortait plus loin.
+    float ex0 = s.xMin, ex1 = s.xMax, ey0 = s.yMin, ey1 = s.yMax;
+    for (const SimMove &mv : std::as_const(m_moves)) {
+        if (mv.kind != SimMove::Cut || mv.pts.isEmpty()) continue;
+        const float r = resolveToolInfo(mv.toolT).r + 1.f;
+        for (const QVector3D &p : mv.pts) {
+            if (p.z() > s.zMax + 0.01f) continue;          // au-dessus du brut : ne coupe rien
+            ex0 = qMin(ex0, p.x() - r); ex1 = qMax(ex1, p.x() + r);
+            ey0 = qMin(ey0, p.y() - r); ey1 = qMax(ey1, p.y() + r);
+        }
+    }
+    s.hx0 = qMin(s.xMin, qMax(s.mx0, ex0)); s.hx1 = qMax(s.xMax, qMin(s.mx1, ex1));
+    s.hy0 = qMin(s.yMin, qMax(s.my0, ey0)); s.hy1 = qMax(s.yMax, qMin(s.my1, ey1));
     s.zoneOk = true;
+    if (m_autoRes) {
+        const float maxDim = qMax(s.hx1 - s.hx0, s.hy1 - s.hy0);
+        m_hmapRes = qBound(512, int(ceilf(maxDim/0.06f))+1, 3072);
+        m_animRes = qMin(m_hmapRes, qBound(256, int(ceilf(maxDim/0.25f))+1, 1024));
+    }
 }
 
 void Sim3DWidget::setStock(const StockData &s)
@@ -1933,13 +1951,14 @@ void main(){
             for (int dx = -2; dx <= 2; ++dx) {
                 ivec2 c = clamp(cell + ivec2(dx, dy), ivec2(0), maxC);
                 int t = texelFetch(uTool, c, 0).r;
-                if (t > 0) {
-                    float hc = texelFetch(uHeight, c, 0).r;
-                    if (hc < vWorld.z - 0.01 && hc > hBelow) { hBelow = hc; tBelow = t; }
-                    if (hc < hLow) { hLow = hc; tLow = t; }
-                }
+                float hc = texelFetch(uHeight, c, 0).r;
+                // case plus basse que le point : la plus haute d'entre elles dit
+                // qui a fait ce morceau de paroi (0 = brut : côté de la pièce
+                // au-dessus du martyr, pas une paroi d'usinage)
+                if (hc < vWorld.z - 0.01 && hc > hBelow) { hBelow = hc; tBelow = t; }
+                if (t > 0 && hc < hLow) { hLow = hc; tLow = t; }
             }
-        if (tBelow > 0)      tNum = tBelow;
+        if (hBelow > -1e29)  tNum = tBelow;
         else if (tNum == 0)  tNum = tLow;
     }
     // surface usinée (en mode transparent : couleur plus franche, sinon
