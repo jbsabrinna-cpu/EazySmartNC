@@ -93,6 +93,10 @@ public:
     QString matierePiece() const;
     void    setMatierePiece(const QString &code);
 
+    // Flèches gauche / droite au bord d'un champ : onglet précédent / suivant
+    Q_INVOKABLE bool navGauche();
+    Q_INVOKABLE bool navDroite();
+
 signals:
     void dataChanged();
     void axisFieldFocused(int axisFace);  // 0=none 1=Xmin 2=Xmax 3=Ymin 4=Ymax 5=Zmin 6=Zmax
@@ -331,6 +335,13 @@ signals:
 
 protected:
     void keyPressEvent(QKeyEvent *event) override;
+    bool eventFilter(QObject *o, QEvent *e) override;   // flèche droite dans la liste = entrer dans le bloc
+
+public:
+    // Flèche gauche au bord du premier onglet : sortir du bloc (retour à la liste)
+    Q_INVOKABLE bool navGauche();
+    Q_INVOKABLE bool navDroite() { return false; }
+    void entrerDansBloc();
 
 public slots:
     void saveCurrentBlock();

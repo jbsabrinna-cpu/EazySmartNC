@@ -2872,6 +2872,7 @@ void ProgrammePage::setupUi()
     leftLay->addWidget(hdr);
 
     m_list = new QListWidget;
+    m_list->installEventFilter(this);                 // flèche droite = entrer dans le bloc
     m_list->setStyleSheet(
         "QListWidget{background:#FFFFFF;border:none;outline:none;}"
         "QListWidget::item{"
@@ -5496,6 +5497,54 @@ void ProgrammePage::beginSelection()
 { m_selectionMode=true; m_selAnchor=m_currentIndex; m_selectedRows.clear(); if(m_currentIndex>=0) m_selectedRows.insert(m_currentIndex); updateSelectionHighlight(); }
 void ProgrammePage::cancelSelection()
 { m_selectionMode=false; m_selAnchor=-1; m_selectedRows.clear(); updateSelectionHighlight(); }
+// ─── Flèches (01/01/2027, Jb) ───────────────────────────────
+// Haut / bas : champ précédent / suivant (main.cpp). Gauche / droite au bord
+// d'un champ : onglet précédent / suivant ; au premier onglet, gauche sort du
+// bloc (retour à la liste des blocs) ; dans la liste, droite entre dans le bloc.
+bool BlkFormWidget::navGauche()
+{
+    if (!m_tabs) return false;
+    for (int i = m_tabs->currentIndex() - 1; i >= 0; --i)
+        if (m_tabs->isTabVisible(i) && m_tabs->isTabEnabled(i)) { m_tabs->setCurrentIndex(i); return true; }
+    return false;
+}
+bool BlkFormWidget::navDroite()
+{
+    if (!m_tabs) return false;
+    for (int i = m_tabs->currentIndex() + 1; i < m_tabs->count(); ++i)
+        if (m_tabs->isTabVisible(i) && m_tabs->isTabEnabled(i)) { m_tabs->setCurrentIndex(i); return true; }
+    return false;
+}
+bool ProgrammePage::navGauche()
+{
+    if (!m_list) return false;
+    saveCurrentBlock();
+    m_list->setFocus(Qt::OtherFocusReason);
+    return true;
+}
+void ProgrammePage::entrerDansBloc()
+{
+    if (!m_rightStack) return;
+    QWidget *cw = m_rightStack->currentWidget();
+    if (!cw) return;
+    for (QWidget *n = cw->nextInFocusChain(); n && n != cw; n = n->nextInFocusChain()) {
+        if (!cw->isAncestorOf(n) || !n->isVisible() || !n->isEnabled()) continue;
+        if (!(n->focusPolicy() & Qt::TabFocus)) continue;
+        if (!qobject_cast<QAbstractSpinBox *>(n) && !qobject_cast<QLineEdit *>(n)
+            && !qobject_cast<QComboBox *>(n)) continue;          // premier champ à saisir
+        n->setFocus(Qt::TabFocusReason);
+        return;
+    }
+}
+bool ProgrammePage::eventFilter(QObject *o, QEvent *e)
+{
+    if (o == m_list && e->type() == QEvent::KeyPress) {
+        auto *ke = static_cast<QKeyEvent *>(e);
+        if (ke->key() == Qt::Key_Right && ke->modifiers() == Qt::NoModifier) { entrerDansBloc(); return true; }
+    }
+    return QWidget::eventFilter(o, e);
+}
+
 void ProgrammePage::selectNextBlock()
 { int n=m_currentIndex+1; if(n>=m_blocks.size()) return; m_list->setCurrentRow(n); }
 void ProgrammePage::selectPrevBlock()

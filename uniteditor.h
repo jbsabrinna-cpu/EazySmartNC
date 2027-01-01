@@ -977,6 +977,12 @@ private:
 
     void prevTab();
     void nextTab();
+public:
+    // Flèches gauche / droite au bord d'un champ (main.cpp) : onglet précédent /
+    // suivant ; false au premier / dernier onglet (le parent sort du bloc)
+    Q_INVOKABLE bool navGauche();
+    Q_INVOKABLE bool navDroite();
+private:
     void focusNextField();
     void focusPrevField();
 

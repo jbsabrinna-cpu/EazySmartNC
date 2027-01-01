@@ -2111,6 +2111,21 @@ void UnitEditor::nextTab()
     }
 }
 
+bool UnitEditor::navGauche()
+{
+    const int cur = ui->tabWidget->currentIndex();
+    for (int i = cur - 1; i >= 0; --i)
+        if (ui->tabWidget->isTabVisible(i)) { ui->tabWidget->setCurrentIndex(i); return true; }
+    return false;
+}
+bool UnitEditor::navDroite()
+{
+    const int cur = ui->tabWidget->currentIndex();
+    for (int i = cur + 1; i < ui->tabWidget->count(); ++i)
+        if (ui->tabWidget->isTabVisible(i)) { ui->tabWidget->setCurrentIndex(i); return true; }
+    return false;
+}
+
 void UnitEditor::focusNextField() { focusNextChild(); }
 void UnitEditor::focusPrevField() { focusPreviousChild(); }
 
@@ -2259,13 +2274,21 @@ bool UnitEditor::eventFilter(QObject *obj, QEvent *event)
 
         if (le && ke->modifiers() == Qt::NoModifier) {
             if (ke->key() == Qt::Key_Left &&
-                le->cursorPosition() == 0 &&
-                le->selectedText().isEmpty()) {
-                prevTab(); return true;
+                ((le->cursorPosition() == 0 && le->selectedText().isEmpty())
+                 || (!le->text().isEmpty() && le->selectedText() == le->text()))) {
+                if (!navGauche()) {                    // premier onglet : sortir du bloc
+                    for (QWidget *a = parentWidget(); a; a = a->parentWidget()) {
+                        if (a->metaObject()->indexOfMethod("navGauche()") < 0) continue;
+                        bool fait = false;
+                        QMetaObject::invokeMethod(a, "navGauche", Qt::DirectConnection, Q_RETURN_ARG(bool, fait));
+                        if (fait) break;
+                    }
+                }
+                return true;
             }
             if (ke->key() == Qt::Key_Right &&
-                le->cursorPosition() == le->text().length() &&
-                le->selectedText().isEmpty()) {
+                ((le->cursorPosition() == le->text().length() && le->selectedText().isEmpty())
+                 || (!le->text().isEmpty() && le->selectedText() == le->text()))) {
                 nextTab(); return true;
             }
             if (ke->key() == Qt::Key_Up)   { focusPrevField(); return true; }

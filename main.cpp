@@ -25,6 +25,7 @@
 #include <QAbstractSpinBox>
 #include <QLineEdit>
 #include <QComboBox>
+#include <QAbstractItemView>
 
 // Champs numériques façon TNC : quand on entre dans un champ à flèches
 // (QSpinBox / QDoubleSpinBox), toute la valeur est sélectionnée, donc la
@@ -55,21 +56,75 @@ class MoletteSansChangement : public QObject
 public:
     using QObject::QObject;
 protected:
+    // Champ à flèches ou liste déroulante visé par l'événement (ou son texte)
+    static QWidget *champ(QWidget *w)
+    {
+        if (!w) return nullptr;
+        if (qobject_cast<QComboBox *>(w) || qobject_cast<QAbstractSpinBox *>(w)) return w;
+        if (qobject_cast<QLineEdit *>(w)) {
+            QWidget *p = w->parentWidget();
+            if (qobject_cast<QAbstractSpinBox *>(p) || qobject_cast<QComboBox *>(p)) return p;
+        }
+        return nullptr;
+    }
+    // Gauche / droite : onglet précédent / suivant, ou sortir du bloc, selon
+    // le premier parent qui sait le faire (navGauche / navDroite)
+    static bool naviguer(QWidget *c, bool gauche)
+    {
+        for (QWidget *a = c->parentWidget(); a; a = a->parentWidget()) {
+            const int idx = a->metaObject()->indexOfMethod(gauche ? "navGauche()" : "navDroite()");
+            if (idx < 0) continue;
+            bool fait = false;
+            QMetaObject::invokeMethod(a, gauche ? "navGauche" : "navDroite", Qt::DirectConnection,
+                                      Q_RETURN_ARG(bool, fait));
+            if (fait) return true;
+        }
+        return false;
+    }
     bool eventFilter(QObject *o, QEvent *e) override
     {
-        if (e->type() != QEvent::Wheel) return false;
+        if (e->type() != QEvent::Wheel && e->type() != QEvent::KeyPress) return false;
         QWidget *w = qobject_cast<QWidget *>(o);
-        if (!w) return false;
-        QWidget *cible = nullptr;
-        if (qobject_cast<QComboBox *>(w)) cible = w;
-        else if (auto *sb = qobject_cast<QAbstractSpinBox *>(w)) { if (!sb->hasFocus()) cible = w; }
-        else if (auto *sb = qobject_cast<QAbstractSpinBox *>(w->parentWidget())) {
-            if (qobject_cast<QLineEdit *>(w) && !sb->hasFocus()) cible = sb; }
-        else if (auto *cb = qobject_cast<QComboBox *>(w->parentWidget())) {
-            if (qobject_cast<QLineEdit *>(w)) cible = cb; }
-        if (!cible) return false;
-        if (QWidget *p = cible->parentWidget()) QCoreApplication::sendEvent(p, e);
-        return true;   // la valeur ne change pas
+        QWidget *c = champ(w);
+        if (!c) return false;
+        if (e->type() == QEvent::Wheel) {
+            // 01/01/2027 (Jb) : la molette ne change JAMAIS une cote, même
+            // dans un champ où l'on a cliqué : elle fait défiler la page.
+            if (QWidget *p = c->parentWidget()) QCoreApplication::sendEvent(p, e);
+            return true;
+        }
+        // Flèches (01/01/2027, Jb) : haut / bas = champ précédent / suivant
+        // du formulaire (plus de +1 / -1 sur la cote) ; gauche / droite au
+        // bord du texte = onglet précédent / suivant ou sortir du bloc.
+        auto *ke = static_cast<QKeyEvent *>(e);
+        if (ke->modifiers() != Qt::NoModifier && ke->modifiers() != Qt::KeypadModifier) return false;
+        if (auto *cb = qobject_cast<QComboBox *>(c)) if (cb->view() && cb->view()->isVisible()) return false;
+        const int k = ke->key();
+        if (k == Qt::Key_Up || k == Qt::Key_Down) {
+            if (o != c) return false;                        // une seule fois (champ, pas son texte)
+            QKeyEvent tab(QEvent::KeyPress, k == Qt::Key_Down ? Qt::Key_Tab : Qt::Key_Backtab,
+                          k == Qt::Key_Down ? Qt::NoModifier : Qt::ShiftModifier);
+            QCoreApplication::sendEvent(c, &tab);
+            return true;
+        }
+        if (k == Qt::Key_Left || k == Qt::Key_Right) {
+            QLineEdit *le = qobject_cast<QLineEdit *>(w);
+            if (!le) le = c->findChild<QLineEdit *>();
+            bool auBord = true;
+            if (le && !le->isReadOnly()) {
+                const bool tout = le->hasSelectedText() && le->selectedText() == le->text();
+                auBord = tout || (!le->hasSelectedText() &&
+                         (k == Qt::Key_Left ? le->cursorPosition() == 0
+                                            : le->cursorPosition() == le->text().length()));
+            }
+            if (!auBord) return false;
+            if (o != c && qobject_cast<QLineEdit *>(o) && c != o) {
+                // événement vu sur le texte : on navigue une fois ici
+                return naviguer(c, k == Qt::Key_Left);
+            }
+            return naviguer(c, k == Qt::Key_Left);
+        }
+        return false;
     }
 };
 } // namespace
