@@ -2620,7 +2620,7 @@ void Sim3DWidget::drawStock()
     //  à côté. Voir aussi rebuildHeightmapVBO::PASS 3.
     // Dessous (couleur foncée). Rendu GPU : le dessous est dessiné par la
     // heightmap (troué là où l'outil a traversé la pièce)
-    if (!(m_gpuOk && !Heightmap::couches)) {
+    if (!m_gpuOk && !Heightmap::couches) {   // GPU et Couches dessinent un dessous troué
     glColor4f(R,G,B,A * 0.8f);
     glVertex3f(x0,y0,z0);glVertex3f(x0,y1,z0);glVertex3f(x1,y1,z0);glVertex3f(x1,y0,z0);
     // Face inférieure interne (vue par dessous en transparent)
@@ -3296,12 +3296,24 @@ void Sim3DWidget::construireColonnesVBO()
             quad({x0,ya,runHi}, {x1,ya,runHi}, {x1,yb,runHi}, {x0,yb,runHi}, {0,0,1}, runR, runG, runB);
             runJ0 = -1;
         };
+        // Dessous de la pièce (01/01/2027) : bandes de cases posées sur le fond,
+        // trouées là où un usinage traverse (avant : dessous plein du brut)
+        int runB0 = -1;
+        auto fermerDessous = [&](int jFin) {
+            if (runB0 < 0) return;
+            const float ya = m_hmap.worldY(runB0) - dy * 0.5f, yb = m_hmap.worldY(jFin) + dy * 0.5f;
+            float r, g, b; couleur(0, false, lumBas, r, g, b);
+            quad({x0,yb,zBot}, {x1,yb,zBot}, {x1,ya,zBot}, {x0,ya,zBot}, {0,0,-1}, r, g, b);
+            runB0 = -1;
+        };
         for (int j = 0; j < R; ++j) {
             const float y0 = m_hmap.worldY(j) - dy * 0.5f, y1 = y0 + dy;
             const size_t k = size_t(i) * R + j;
             const int T = m_hmap.toolMap.empty() ? 0 : m_hmap.toolMap[k];
             const int n = morceaux(i, j, m);
             if (n == 0) fermer(j - 1);
+            if (n > 0 && m[0] <= zBot + 1e-3f) { if (runB0 < 0) runB0 = j; }
+            else fermerDessous(j - 1);
             for (int s = 0; s + 1 < n; s += 2) {
                 const float lo = m[s], hi = m[s + 1];
                 // outil du creux juste au-dessus / au-dessous (couleur)
@@ -3324,7 +3336,11 @@ void Sim3DWidget::construireColonnesVBO()
                 }
                 // côtés : parties de [lo,hi] sans matière chez le voisin
                 for (int d = 0; d < 4; ++d) {
-                    const int nn = morceaux(i + di4[d], j + dj4[d], mn);
+                    const int ni = i + di4[d], nj = j + dj4[d];
+                    const bool dedans = ni >= 0 && nj >= 0 && ni < R && nj < R;
+                    // outil qui a enlevé la matière du voisin (0 = bord de la pièce, brut)
+                    const int Tn = (dedans && !m_hmap.toolMap.empty()) ? m_hmap.toolMap[size_t(ni) * R + nj] : 0;
+                    const int nn = morceaux(ni, nj, mn);
                     float z = lo;
                     int idx = 0;
                     while (z < hi - 1e-4f) {
@@ -3333,7 +3349,9 @@ void Sim3DWidget::construireColonnesVBO()
                         if (idx + 1 < nn && mn[idx] <= z + 1e-4f) { z = qMin(hi, mn[idx + 1]); continue; }  // voisin plein
                         zFin = (idx + 1 < nn) ? qMin(hi, mn[idx]) : hi;
                         if (zFin > z + 1e-4f) {
-                            couleur(hi < zTopB - 0.05f || zFin < zTopB - 0.05f ? Tv : T, zFin < zTopB - 0.05f || lo > zBot + 1e-3f, lumCote[d], r, g, b);
+                            // paroi laissée par l'outil du voisin ; côté de la pièce (voisin
+                            // hors grille ou jamais usiné) : couleur brut
+                            couleur(Tn, Tn > 0, lumCote[d], r, g, b);
                             QVector3D nrm(float(di4[d]), float(dj4[d]), 0.f);
                             if (d == 0)      quad({x1,y0,z}, {x1,y1,z}, {x1,y1,zFin}, {x1,y0,zFin}, nrm, r, g, b);
                             else if (d == 1) quad({x0,y1,z}, {x0,y0,z}, {x0,y0,zFin}, {x0,y1,zFin}, nrm, r, g, b);
@@ -3346,6 +3364,7 @@ void Sim3DWidget::construireColonnesVBO()
             }
         }
         fermer(R - 1);
+        fermerDessous(R - 1);
     }
     if (m_hmapVBO == 0) glGenBuffers(1, &m_hmapVBO);
     glBindBuffer(GL_ARRAY_BUFFER, m_hmapVBO);
