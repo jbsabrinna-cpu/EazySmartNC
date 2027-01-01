@@ -2406,29 +2406,31 @@ void Sim3DWidget::drawHeightmapGPU()
             glEnable(GL_LINE_SMOOTH);
             glLineWidth(1.4f);
             glColor4f(0.03f, 0.03f, 0.04f, 0.95f);
-            // 4 bords du dessus
-            glBegin(GL_LINE_STRIP);                       // Y min
-            for (int i = 0; i < Rr; i += step) glVertex3f(px(i), yMin, hz(i, 0));
-            glVertex3f(xMax, yMin, hz(Rr-1, 0)); glEnd();
-            glBegin(GL_LINE_STRIP);                       // Y max
-            for (int i = 0; i < Rr; i += step) glVertex3f(px(i), yMax, hz(i, Rr-1));
-            glVertex3f(xMax, yMax, hz(Rr-1, Rr-1)); glEnd();
-            glBegin(GL_LINE_STRIP);                       // X min
-            for (int j = 0; j < Rr; j += step) glVertex3f(xMin, py(j), hz(0, j));
-            glVertex3f(xMin, yMax, hz(0, Rr-1)); glEnd();
-            glBegin(GL_LINE_STRIP);                       // X max
-            for (int j = 0; j < Rr; j += step) glVertex3f(xMax, py(j), hz(Rr-1, j));
-            glVertex3f(xMax, yMax, hz(Rr-1, Rr-1)); glEnd();
-            // Fond + 4 arêtes verticales
-            glBegin(GL_LINE_LOOP);
-            glVertex3f(xMin, yMin, zBot); glVertex3f(xMax, yMin, zBot);
-            glVertex3f(xMax, yMax, zBot); glVertex3f(xMin, yMax, zBot);
-            glEnd();
+            // 4 bords du dessus et du fond, sauf là où un usinage traverse la
+            // pièce (case au fond) : pas de trait en travers du trou (01/01/2027)
+            const float zT = zBot + 0.002f;
+            auto bord = [&](auto pt, auto h, int n) {    // pt(k) -> (x,y), h(k) -> hauteur
+                glBegin(GL_LINES);
+                for (int k = 0; k + step <= n - 1 || k < n - 1; k += step) {
+                    const int k2 = qMin(n - 1, k + step);
+                    const float h1 = h(k), h2 = h(k2);
+                    if (h1 <= zT || h2 <= zT) { if (k2 == n - 1) break; continue; }
+                    const QPointF a1 = pt(k), a2 = pt(k2);
+                    glVertex3f(a1.x(), a1.y(), h1); glVertex3f(a2.x(), a2.y(), h2);      // dessus
+                    glVertex3f(a1.x(), a1.y(), zBot); glVertex3f(a2.x(), a2.y(), zBot);  // fond
+                    if (k2 == n - 1) break;
+                }
+                glEnd();
+            };
+            bord([&](int i){ return QPointF(px(i), yMin); }, [&](int i){ return hz(i, 0); },    Rr);
+            bord([&](int i){ return QPointF(px(i), yMax); }, [&](int i){ return hz(i, Rr-1); }, Rr);
+            bord([&](int j){ return QPointF(xMin, py(j)); }, [&](int j){ return hz(0, j); },    Rr);
+            bord([&](int j){ return QPointF(xMax, py(j)); }, [&](int j){ return hz(Rr-1, j); }, Rr);
+            // 4 arêtes verticales des coins (sauf coin traversé)
             glBegin(GL_LINES);
-            glVertex3f(xMin, yMin, zBot); glVertex3f(xMin, yMin, hz(0, 0));
-            glVertex3f(xMax, yMin, zBot); glVertex3f(xMax, yMin, hz(Rr-1, 0));
-            glVertex3f(xMax, yMax, zBot); glVertex3f(xMax, yMax, hz(Rr-1, Rr-1));
-            glVertex3f(xMin, yMax, zBot); glVertex3f(xMin, yMax, hz(0, Rr-1));
+            auto coin = [&](float x, float y, float h){ if (h > zT) { glVertex3f(x, y, zBot); glVertex3f(x, y, h); } };
+            coin(xMin, yMin, hz(0, 0));       coin(xMax, yMin, hz(Rr-1, 0));
+            coin(xMax, yMax, hz(Rr-1, Rr-1)); coin(xMin, yMax, hz(0, Rr-1));
             glEnd();
             glLineWidth(1.f);
             glDepthRange(0.0, 1.0);
@@ -2659,7 +2661,7 @@ void Sim3DWidget::drawStock()
     glBegin(GL_LINES);
     // 4 arêtes du fond uniquement (avec martyr : la carte de hauteurs trace
     // elle-même le pied du brut, y compris là où il est coupé)
-    if (!(m_stock.martyr > 0.f && m_stock.zoneOk)) { const float zf = m_stock.zMin;
+    if (!(m_stock.martyr > 0.f && m_stock.zoneOk) && !(m_gpuOk && !Heightmap::couches)) { const float zf = m_stock.zMin;
     glVertex3f(x0,y0,zf);glVertex3f(x1,y0,zf);glVertex3f(x1,y0,zf);glVertex3f(x1,y1,zf);
     glVertex3f(x1,y1,zf);glVertex3f(x0,y1,zf);glVertex3f(x0,y1,zf);glVertex3f(x0,y0,zf); }
     glEnd();
