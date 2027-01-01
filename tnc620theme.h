@@ -42,7 +42,7 @@ inline QString tnc620StyleSheet()
     return QStringLiteral(
 "QWidget {"
 "  background-color:#D6D6D6; color:#000000;"
-"  font-family:'TNC640Global','Sans Serif',Arial; font-size:11pt;"
+"  font-family:'TNC640Global','Segoe UI',Arial; font-size:11pt;"
 "  border:none;"
 "}"
 "QMainWindow,QStackedWidget { background-color:#D6D6D6; }"
@@ -84,7 +84,7 @@ inline QString tnc620StyleSheet()
 "QLabel[title=\"true\"] { background:#404040; color:#FFFFFF; font-weight:bold;"
 "  font-size:11pt; padding:4px 8px; }"
 "QLabel[value=\"true\"] { background:#FFFFFF; color:#000000; border:1px solid #808080;"
-"  padding:2px 6px; font-family:'TNC640Global',monospace; font-size:12pt; }"
+"  padding:2px 6px; font-family:'TNC640Global','Consolas','Segoe UI'; font-size:12pt; }"
 
 /* Saisie */
 "QLineEdit { background:#FFFFFF; color:#000000; border:1px solid #808080;"
@@ -184,7 +184,7 @@ inline QString tnc620StyleSheet()
 "QProgressBar::chunk { background:#0000FF; }"
 
 /* Override inline styles */
-"* { font-family:'TNC640Global','Sans Serif',Arial; }"
+"* { font-family:'TNC640Global','Segoe UI',Arial; }"
 /* Slider */
 "QSlider::groove:horizontal { height:6px; background:#E5E5E5; border:1px solid #808080; }"
 "QSlider::handle:horizontal { background:#EBEBEB; border:1px solid #808080;"
@@ -210,6 +210,10 @@ inline void loadTncFont(const QString& path = "TNC640Global.ttf")
     if(id >= 0){
         const QStringList fam = QFontDatabase::applicationFontFamilies(id);
         if(!fam.isEmpty()) QApplication::setFont(QFont(fam.first(), 11));
+    } else {
+        // 01/01/2027 : police Heidenhain absente (non distribuable, pas dans le
+        // zip) : police de Windows propre au lieu du « Sans Serif » en points
+        QApplication::setFont(QFont(QStringLiteral("Segoe UI"), 10));
     }
 }
 
