@@ -2535,8 +2535,9 @@ void Sim3DWidget::drawStock()
     glDisable(GL_LIGHTING);
     glColor4f(0.05f,0.05f,0.05f,0.90f); glLineWidth(1.5f);
     glBegin(GL_LINES);
-    // 4 arêtes du fond uniquement (brut posé sur le martyr : à son dessous)
-    { const float zf = m_stock.zMin;
+    // 4 arêtes du fond uniquement (avec martyr : la carte de hauteurs trace
+    // elle-même le pied du brut, y compris là où il est coupé)
+    if (!(m_stock.martyr > 0.f && m_stock.zoneOk)) { const float zf = m_stock.zMin;
     glVertex3f(x0,y0,zf);glVertex3f(x1,y0,zf);glVertex3f(x1,y0,zf);glVertex3f(x1,y1,zf);
     glVertex3f(x1,y1,zf);glVertex3f(x0,y1,zf);glVertex3f(x0,y1,zf);glVertex3f(x0,y0,zf); }
     glEnd();
