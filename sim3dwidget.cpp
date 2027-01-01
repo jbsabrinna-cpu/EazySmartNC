@@ -1475,9 +1475,13 @@ void Sim3DWidget::paintGL()
         } else {
             // Ancien rendu (secours si les shaders ne compilent pas), ou moteur
             // « couches » : toujours le même rendu, pas de traits noirs de passe
-            drawHeightmap();
-            // Wireframe noir DERNIER : toujours visible par-dessus tout
-            if (!Heightmap::couches) drawHeightmapWireframe();
+            if (Heightmap::couches) {
+                drawHeightmapSolid();            // opaque, sans traits noirs
+            } else {
+                drawHeightmap();
+                // Wireframe noir DERNIER : toujours visible par-dessus tout
+                drawHeightmapWireframe();
+            }
         }
     }
     // Si m_showStock=false → ni bloc ni heightmap : on voit seulement
@@ -2881,7 +2885,7 @@ void Sim3DWidget::construireColonnesVBO()
     verts.reserve(size_t(R) * 64);   // les dessus plats sont fusionnés par rangée
     const float dx = (m_hmap.xMax - m_hmap.xMin) / (R - 1), dy = (m_hmap.yMax - m_hmap.yMin) / (R - 1);
     const float zTopB = m_stock.zMax, zBot = m_hmap.zBot;
-    const float aEff = (m_stockAlpha >= 0.974f) ? 1.0f : m_stockAlpha;
+    const float aEff = 1.0f;   // matière toujours opaque (comme le rendu normal)
 
     // morceaux de matière d'une case : [zBot, top] moins ses creux
     auto morceaux = [&](int i, int j, float *m) -> int {
@@ -3496,7 +3500,7 @@ void Sim3DWidget::drawHeightmapSolid()
     glBindBuffer(GL_ARRAY_BUFFER, 0);
 
     // ── Rebord noir sur le contour de la poche ──
-    drawHeightmapWireframe();
+    if (!Heightmap::couches) drawHeightmapWireframe();
 }
 
 
