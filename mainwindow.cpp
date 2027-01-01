@@ -430,6 +430,7 @@ MainWindow::MainWindow(QWidget *parent)
             this, [this](){
                 m_previousPage = m_currentPage;
                 m_fileBrowserPage->setFilterType(EazyFileType::Unknown);
+                m_fileBrowserPage->setLectureSeule(true);       // choisir seulement
                 switchPage(5);
             });
 
@@ -438,6 +439,7 @@ MainWindow::MainWindow(QWidget *parent)
             this, [this](){
                 m_previousPage = m_currentPage; // memoriser qu on vient de sim
                 m_fileBrowserPage->setFilterType(EazyFileType::NC);
+                m_fileBrowserPage->setLectureSeule(true);
                 switchPage(5);
             });
 
@@ -445,6 +447,7 @@ MainWindow::MainWindow(QWidget *parent)
     connect(m_simPage, &SimulationPage::loadEncRequested, this, [this](){
         // Ouvrir le gestionnaire de fichiers filtre sur .enc
         m_fileBrowserPage->setFilterType(EazyFileType::ENC);
+        m_fileBrowserPage->setLectureSeule(true);
         m_previousPage = m_currentPage;     // le programme sera chargé DANS la simulation
         switchPage(5);
     });
@@ -2221,6 +2224,7 @@ void MainWindow::setupNavigation()
     connect(ui->tabFichiers,      &QToolButton::clicked, this, [this](){
         m_previousPage = m_currentPage;
         m_fileBrowserPage->setFilterType(EazyFileType::Unknown);    // onglet Fichiers : tous les types
+        m_fileBrowserPage->setLectureSeule(false);
         switchPage(5);
     });
 }
@@ -2727,6 +2731,7 @@ void MainWindow::setupSoftkeys()
             // Ouvrir le gestionnaire de fichiers (le .enc s'ouvrira dans la page Programme)
             m_previousPage = 1;
             m_fileBrowserPage->setFilterType(EazyFileType::ENC);   // depuis Programme : seulement les .enc
+            m_fileBrowserPage->setLectureSeule(false);
             switchPage(5);
         });
         ui->sk_charger_1->setMenu(menu);
@@ -2946,6 +2951,7 @@ void MainWindow::setupSoftkeys()
     connect(ui->sk_exec_e1, &QToolButton::clicked, this, [this](){
         m_previousPage = m_currentPage;
         m_fileBrowserPage->setFilterType(EazyFileType::Unknown);    // .enc (son .nc) ou .nc
+        m_fileBrowserPage->setLectureSeule(true);                   // depuis Exécution : choisir seulement
         switchPage(5);
     });
     connect(ui->sk_exec_e2, &QToolButton::clicked, this, [this](){ m_executionPage->basculerBlocsGcode(); });

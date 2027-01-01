@@ -572,14 +572,17 @@ void FileBrowserPage::onOpen()
 
 void FileBrowserPage::onNewDir()
 {
-    QString name = askName("Nouveau dossier", "NOM-PIECE");
+    QString name = askName("Nouveau dossier", "NOUVEAU-DOSSIER");
     if (name.isEmpty()) return;
     name = name.toUpper().replace(' ', '-');
-    if (!QDir().mkpath(m_currentDirPath + "/" + name))
+    const QString nouveau = m_currentDirPath + "/" + name;
+    if (!QDir().mkpath(nouveau))
         QMessageBox::warning(this, "Erreur", "Impossible de creer le dossier.");
     else {
+        // 01/01/2027 : on entre dans le nouveau dossier (arbre à gauche et
+        // liste à droite) ; avant, on revenait à la racine
         buildDirTree();
-        loadFilesForDir(m_currentDirPath);
+        allerAuDossier(nouveau);
     }
 }
 
@@ -674,6 +677,31 @@ void FileBrowserPage::setFilterType(EazyFileType t)
         label = QString("TYPE:\n%1").arg(labelForType(m_filterType));
     ui->skSelectType->setText(label);
     loadFilesForDir(m_currentDirPath);
+}
+
+void FileBrowserPage::allerAuDossier(const QString &chemin)
+{
+    const QString c = QDir::cleanPath(chemin);
+    for (QTreeWidgetItemIterator it(ui->treeDir); *it; ++it) {
+        if (QDir::cleanPath((*it)->data(0, Qt::UserRole).toString()).compare(c, Qt::CaseInsensitive) == 0) {
+            for (QTreeWidgetItem *p = (*it)->parent(); p; p = p->parent()) p->setExpanded(true);
+            ui->treeDir->setCurrentItem(*it);
+            ui->treeDir->scrollToItem(*it);
+            break;
+        }
+    }
+    loadFilesForDir(c);
+}
+
+void FileBrowserPage::setLectureSeule(bool on)
+{
+    m_lectureSeule = on;
+    for (QWidget *w : {static_cast<QWidget*>(ui->skNewFile), static_cast<QWidget*>(ui->skNewDir),
+                       static_cast<QWidget*>(ui->skRename), static_cast<QWidget*>(ui->skDelete),
+                       static_cast<QWidget*>(ui->skCopy), static_cast<QWidget*>(m_skMarquer),
+                       static_cast<QWidget*>(m_skCopierVers), static_cast<QWidget*>(m_skG1G0)})
+        if (w) w->setVisible(!on);
+    if (!on && m_modeChoix && ui->skNewFile) ui->skNewFile->setVisible(false);
 }
 
 void FileBrowserPage::setModeChoix(bool on)
@@ -776,13 +804,13 @@ void FileBrowserPage::keyPressEvent(QKeyEvent *e)
 {
     if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)
         onOpen();
-    else if (e->key() == Qt::Key_Delete)
+    else if (e->key() == Qt::Key_Delete && !m_lectureSeule)
         onDelete();
-    else if (e->key() == Qt::Key_F2)
+    else if (e->key() == Qt::Key_F2 && !m_lectureSeule)
         onRename();
     else if (e->key() == Qt::Key_Backspace)
         navigateUp();
-    else if (e->key() == Qt::Key_Space)
+    else if (e->key() == Qt::Key_Space && !m_lectureSeule)
         onMarquer();
     else
         QWidget::keyPressEvent(e);

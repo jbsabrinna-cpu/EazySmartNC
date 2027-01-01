@@ -2890,19 +2890,35 @@ void Sim3DWidget::construireColonnesVBO()
         if (top > lo + 1e-4f && n < 32) { m[n++] = lo; m[n++] = top; }
         return n;
     };
+    // Mêmes couleurs que le rendu normal (shader) : aluminium, teinté par
+    // la couleur de l'outil, et le même éclairage (deux lumières + ambiant).
     auto couleur = [&](int T, bool usine, float f, float &r, float &g, float &b) {
-        float a;
-        if (usine) toolFaceColor(T, r, g, b, a, false);
-        else { r = 0.38f; g = 0.55f; b = 0.38f; }
-        r *= f; g *= f; b *= f;
+        static const float tint[8][3] = {{0.35f,0.55f,0.90f},{0.40f,0.78f,0.45f},{0.95f,0.60f,0.25f},{0.68f,0.45f,0.88f},
+                                         {0.30f,0.78f,0.82f},{0.92f,0.82f,0.30f},{0.88f,0.40f,0.45f},{0.50f,0.68f,0.55f}};
+        float br = 0.72f, bg = 0.74f, bb = 0.77f;
+        if (usine && T > 0) {
+            const float *t = tint[(T - 1) % 8];
+            const float k = (aEff < 0.999f) ? 0.85f : 0.55f;
+            br += (t[0] - br) * k; bg += (t[1] - bg) * k; bb += (t[2] - bb) * k;
+        } else if (!usine) { br *= 0.93f; bg *= 0.93f; bb *= 0.93f; }
+        r = br * f; g = bg * f; b = bb * f;
     };
+    // éclairage d'une face selon sa normale (comme le shader)
+    auto lum = [](float nx, float ny, float nz) -> float {
+        const QVector3D L1 = QVector3D(-0.35f, 0.55f, 0.75f).normalized(), L2 = QVector3D(0.60f, -0.30f, 0.40f).normalized();
+        const QVector3D n(nx, ny, nz);
+        const float dif = 0.72f * qMax(0.f, QVector3D::dotProduct(n, L1)) + 0.25f * qMax(0.f, QVector3D::dotProduct(n, L2));
+        const float hemi = 0.5f + 0.5f * std::fabs(nz);
+        return 0.16f + (0.30f - 0.16f) * hemi + dif;
+    };
+    const float lumHaut = lum(0, 0, 1), lumBas = lum(0, 0, -1);
+    const float lumCote[4] = {lum(1, 0, 0), lum(-1, 0, 0), lum(0, 1, 0), lum(0, -1, 0)};
     auto quad = [&](const QVector3D &p0, const QVector3D &p1, const QVector3D &p2, const QVector3D &p3,
                     const QVector3D &n, float r, float g, float b) {
         const QVector3D q[6] = {p0, p1, p2, p0, p2, p3};
         for (const QVector3D &p : q) verts.push_back({p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), r, g, b, aEff});
     };
     static const int di4[4] = {1, -1, 0, 0}, dj4[4] = {0, 0, 1, -1};
-    static const float sh4[4] = {0.80f, 0.70f, 0.88f, 0.62f};
     float m[32], mn[32];
     for (int i = 0; i < R; ++i) {
         const float x0 = m_hmap.worldX(i) - dx * 0.5f, x1 = x0 + dx;
@@ -2919,10 +2935,10 @@ void Sim3DWidget::construireColonnesVBO()
                     for (const Heightmap::Vide &v : m_hmap.vides[k]) if (std::fabs(v.lo - hi) < 1e-3f || std::fabs(v.hi - lo) < 1e-3f) Tv = v.T;
                 float r, g, b;
                 const bool dessusSurface = (s + 2 >= n);
-                couleur(dessusSurface ? T : Tv, !dessusSurface || hi < zTopB - 0.05f, 1.0f, r, g, b);
+                couleur(dessusSurface ? T : Tv, !dessusSurface || hi < zTopB - 0.05f, lumHaut, r, g, b);
                 quad({x0,y0,hi}, {x1,y0,hi}, {x1,y1,hi}, {x0,y1,hi}, {0,0,1}, r, g, b);
                 if (lo > zBot + 1e-3f) {
-                    couleur(Tv, true, 0.55f, r, g, b);
+                    couleur(Tv, true, lumBas, r, g, b);
                     quad({x0,y1,lo}, {x1,y1,lo}, {x1,y0,lo}, {x0,y0,lo}, {0,0,-1}, r, g, b);
                 }
                 // côtés : parties de [lo,hi] sans matière chez le voisin
@@ -2936,7 +2952,7 @@ void Sim3DWidget::construireColonnesVBO()
                         if (idx + 1 < nn && mn[idx] <= z + 1e-4f) { z = qMin(hi, mn[idx + 1]); continue; }  // voisin plein
                         zFin = (idx + 1 < nn) ? qMin(hi, mn[idx]) : hi;
                         if (zFin > z + 1e-4f) {
-                            couleur(hi < zTopB - 0.05f || zFin < zTopB - 0.05f ? Tv : T, zFin < zTopB - 0.05f || lo > zBot + 1e-3f, sh4[d], r, g, b);
+                            couleur(hi < zTopB - 0.05f || zFin < zTopB - 0.05f ? Tv : T, zFin < zTopB - 0.05f || lo > zBot + 1e-3f, lumCote[d], r, g, b);
                             QVector3D nrm(float(di4[d]), float(dj4[d]), 0.f);
                             if (d == 0)      quad({x1,y0,z}, {x1,y1,z}, {x1,y1,zFin}, {x1,y0,zFin}, nrm, r, g, b);
                             else if (d == 1) quad({x0,y1,z}, {x0,y0,z}, {x0,y0,zFin}, {x0,y1,zFin}, nrm, r, g, b);

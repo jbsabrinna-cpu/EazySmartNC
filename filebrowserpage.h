@@ -48,6 +48,10 @@ public:
     // Mode « choix de fichier » (fenêtre EazyFileDialog) : OUVRIR /
     // double-clic sur un fichier émet fichierChoisi au lieu de l'ouvrir
     void    setModeChoix(bool on);
+    // 01/01/2027 : ouvert depuis Simulation ou Exécution (bouton Charger) :
+    // on choisit un programme, on ne crée / renomme / efface / copie rien
+    void    setLectureSeule(bool on);
+    void    allerAuDossier(const QString &chemin);   // arbre + liste sur ce dossier
     // Tri sur une liste d'extensions (ex. {"step","stp"}) ; SELECT. TYPE
     // bascule entre ce tri et tous les fichiers
     void    setFiltre(const QStringList &extensions, const QString &libelle);
@@ -98,6 +102,7 @@ private:
     QTimer      *m_clockTimer   = nullptr;
     EazyFileType m_filterType   = EazyFileType::Unknown; // Unknown = tous
     bool         m_modeChoix    = false;
+    bool         m_lectureSeule = false;
     QStringList  m_filtreExt;                             // tri du besoin (mode choix)
     QString      m_filtreLib;
     bool         m_filtreActif  = false;
