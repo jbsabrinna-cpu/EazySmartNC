@@ -1461,15 +1461,16 @@ void Sim3DWidget::paintGL()
         glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE);
         drawStock();
         if(!m_gpuTried) initHeightmapGPU();
-        if(m_gpuOk && !(Heightmap::couches && m_hmap.aDesVides())){
+        if(m_gpuOk && !Heightmap::couches){
             // Nouveau rendu : texture GPU + éclairage au pixel
             drawHeightmapGPU();
             drawEdgeLines();
         } else {
-            // Ancien rendu (secours si les shaders ne compilent pas)
+            // Ancien rendu (secours si les shaders ne compilent pas), ou moteur
+            // « couches » : toujours le même rendu, pas de traits noirs de passe
             drawHeightmap();
             // Wireframe noir DERNIER : toujours visible par-dessus tout
-            drawHeightmapWireframe();
+            if (!Heightmap::couches) drawHeightmapWireframe();
         }
     }
     // Si m_showStock=false → ni bloc ni heightmap : on voit seulement
@@ -2439,7 +2440,7 @@ void Sim3DWidget::rebuildHeightmapVBO()
     QMutexLocker lk(&m_hmapMutex);
     const int R = m_hmap.res;
     if (R < 2 || m_hmap.data.empty()) { m_hmapVBODirty=false; return; }
-    if (Heightmap::couches && m_hmap.aDesVides()) { construireColonnesVBO(); return; }
+    if (Heightmap::couches) { construireColonnesVBO(); return; }
 
     // ── Lissage avec préservation des arêtes ─────────────────────
     // Le bruit de discrétisation crée des variations < 1mm sur les
