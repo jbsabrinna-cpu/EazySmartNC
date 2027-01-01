@@ -500,6 +500,10 @@ QVector<GCodeLine> GCodeEngine::generateBlkForm(const QJsonObject &data, int blk
     out << line(GCodeLine::Other,
                 QString("  :::: Z- = %1, Z+ = %2").arg(fc(zm), fc(zp)),
                 QString("Z- = %1, Z+ = %2").arg(fc(zm), fc(zp)), blkId);
+    // 01/01/2027 : martyr dessiné par la simulation (simple commentaire,
+    // CNC12 ne lit que les lignes ::::)
+    if (data["martyrVoir"].toBool(false) && data["martyrEp"].toDouble(0) > 0)
+        out << comment(QString("Martyr sous le brut : %1 mm").arg(fc(data["martyrEp"].toDouble())), blkId);
     out << blank();
     return out;
 }

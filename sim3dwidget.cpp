@@ -885,7 +885,7 @@ void Sim3DWidget::setStock(const StockData &s)
         m_animRes = qMin(m_hmapRes, qBound(256, int(ceilf(maxDim/0.25f))+1, 1024));
     }
     m_hmap.res=m_hmapRes;
-    m_hmap.init(s.xMin,s.xMax,s.yMin,s.yMax,s.zMax,s.zMin);
+    m_hmap.init(s.xMin,s.xMax,s.yMin,s.yMax,s.zMax,zBasMatiere());
     m_pivot={(s.xMin+s.xMax)/2.f,(s.yMin+s.yMax)/2.f,(s.zMin+s.zMax)/2.f}; m_dRefOk=false;
     float d=sqrtf(powf(s.xMax-s.xMin,2)+powf(s.yMax-s.yMin,2)+powf(s.zMax-s.zMin,2));
     m_dist=d*1.1f;
@@ -911,7 +911,7 @@ void Sim3DWidget::setLines(const QVector<GCodeLine> &lines,double rDefault)
         m_hmap.res = m_hmapRes;
         m_hmap.init(m_stock.xMin, m_stock.xMax,
                     m_stock.yMin, m_stock.yMax,
-                    m_stock.zMax, m_stock.zMin);
+                    m_stock.zMax, zBasMatiere());
         m_hmapNormalsDirty = true;
         m_hmapVBODirty     = true;
     }
@@ -938,7 +938,7 @@ void Sim3DWidget::clear()
     m_lastIncrValid = false;
     m_lastIncrPos   = QVector3D();
     m_hmap.res=m_hmapRes;
-    if(m_stock.valid) m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,m_stock.zMin);
+    if(m_stock.valid) m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,zBasMatiere());
     update();
 }
 
@@ -1212,7 +1212,7 @@ void Sim3DWidget::resetSim()
     ++m_matVer;
     if (m_rwMul > 0) { m_rwMul = 0; m_rwTimer->stop(); }
     { QMutexLocker lk(&m_hmapMutex);
-        if(m_stock.valid){ m_hmap.res=m_hmapRes; m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,m_stock.zMin); }
+        if(m_stock.valid){ m_hmap.res=m_hmapRes; m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,zBasMatiere()); }
         m_hmapNormalsDirty=true; m_hmapVBODirty=true; }
     // ── Reset état incrémental ────────────────────────────────
     // La heightmap est vide → prochain applyToolIncremental partira
@@ -1248,7 +1248,7 @@ void Sim3DWidget::applyResolution()
 {
     if(!m_stock.valid) return;
     stopBuild();
-    m_hmap.res=m_hmapRes; m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,m_stock.zMin); m_hmapVBODirty=true;
+    m_hmap.res=m_hmapRes; m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,zBasMatiere()); m_hmapVBODirty=true;
     // Heightmap reinit → reset état incrémental
     m_lastIncrValid = false;
     m_lastIncrPos   = QVector3D();
@@ -1661,6 +1661,7 @@ uniform isampler2D uTool;   // numéro d'outil qui a usiné chaque case
 uniform vec4  uHole;        // zone XY dessinée par la loupe (à ne pas dessiner ici)
 uniform float uZBot;        // fond du brut
 uniform float uBottom;      // 1 = dessous de la pièce
+uniform float uZMartyr;     // dessus du martyr (dessous du brut), -1e9 = pas de martyr
 out vec4 fragColor;
 
 // Teinte par outil, mélangée à l'aluminium (T1 bleu, T2 vert, T3 orange...)
@@ -1728,7 +1729,7 @@ void main(){
     if (uBottom > 0.5) {
         ivec2 cb = ivec2(clamp(vTC * uRes, vec2(0.0), vec2(uRes - 1.0)));
         if (texelFetch(uHeight, cb, 0).r <= uZBot + 0.002) discard;
-        fragColor = vec4(uColor * 0.62, uAlpha);
+        fragColor = vec4((uZMartyr > -1e8 ? vec3(0.80, 0.66, 0.45) : uColor) * 0.62, uAlpha);
         return;
     }
     if (vSkirt < 0.0001 && vWorld.z <= uZBot + 0.002) discard;
@@ -1884,6 +1885,11 @@ void main(){
         // point (vWorld.z) et pas la texture : sur une paroi, la texture
         // lissée donnait « brut » une colonne sur deux -> crémaillère.
         if (vWorld.z >= uZTop - 0.001 && tNum == 0) { base *= 0.93; spec *= 0.5; }
+    }
+    // Martyr (sous le brut) : bois ; là où l'outil l'a creusé, teinte de l'outil
+    if (vWorld.z < uZMartyr - 0.002) {
+        vec3 bois = vec3(0.80, 0.66, 0.45);
+        base = (tNum > 0) ? mix(bois, toolTint(tNum), 0.45) : bois;
     }
     vec3 col = base * (amb + dif) + vec3(spec);
     // ── Arêtes noires (haut et bas des parois usinées) ──────────────
@@ -2098,6 +2104,7 @@ void Sim3DWidget::drawHeightmapGPU()
     m_hmProg->setUniformValue("uTool", 1);
     m_hmProg->setUniformValue("uNoSkirt", 0.0f);
     m_hmProg->setUniformValue("uBottom", 0.0f);
+    m_hmProg->setUniformValue("uZMartyr", (m_stock.valid && m_stock.martyr > 0.f) ? m_stock.zMin : -1e9f);
     // Loupe active : la pièce globale laisse un trou que la loupe remplit
     const bool loupeOn = m_lpValid && m_lpVerBuilt == m_matVer.load()
                          && !m_playing && m_rwMul == 0 && !m_sliderDrag;
@@ -2359,7 +2366,7 @@ void Sim3DWidget::drawEtiquettesOrigines()
 void Sim3DWidget::drawStock()
 {
     if(!m_stock.valid) return;
-    float x0=m_stock.xMin,x1=m_stock.xMax,y0=m_stock.yMin,y1=m_stock.yMax,z0=m_stock.zMin,z1=m_stock.zMax;
+    float x0=m_stock.xMin,x1=m_stock.xMax,y0=m_stock.yMin,y1=m_stock.yMax,z0=zBasMatiere(),z1=m_stock.zMax;
     glDisable(GL_CULL_FACE);
 
     // ── Rendu unique avec opacité variable m_stockAlpha ────────
@@ -2852,7 +2859,7 @@ void Sim3DWidget::rebuildHeightmapVBO()
     //  Normale : sortante (vers l'extérieur du brut).
     // ════════════════════════════════════════════════════════
     {
-        const float zBot = m_stock.zMin;
+        const float zBot = zBasMatiere();
         // Couleur brut (identique à drawStock)
         const float wr = 0.42f, wg = 0.62f, wb = 0.42f;
         const float wa = (m_stockAlpha >= 0.974f) ? 1.0f : m_stockAlpha;
@@ -3891,7 +3898,7 @@ void Sim3DWidget::drawTool()
         glDisable(GL_LIGHTING);
         glEnable(GL_LINE_STIPPLE); glLineStipple(2, 0xAAAA);
         glColor4f(0.95f, 0.60f, 0.18f, 0.9f); glLineWidth(1.4f);
-        const float zTable = (m_stock.valid ? m_stock.zMin : 0.f) - m_toolPos.z();
+        const float zTable = (m_stock.valid ? zBasMatiere() : 0.f) - m_toolPos.z();
         glBegin(GL_LINES); glVertex3f(0, 0, 0); glVertex3f(0, 0, zTable); glEnd();
         glDisable(GL_LINE_STIPPLE); glLineWidth(1.f); glEnable(GL_LIGHTING);
     }
@@ -4353,7 +4360,7 @@ void Sim3DWidget::buildHeightmapSync(int upTo)
     // Jamais de race : paintGL lit m_hmap, buildHeightmapSync écrit m_hmapBack
     // Résolution : m_buildRes (grille légère d'animation ou grille fine)
     m_hmapBack.res = m_buildRes;
-    m_hmapBack.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,m_stock.zMin);
+    m_hmapBack.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,zBasMatiere());
     int limit = (upTo == -1) ? (int)m_moves.size() : qMax(0, qMin(upTo+1, (int)m_moves.size()));
     // Point de sauvegarde le plus proche (grille légère) : on repart de
     // là au lieu de tout recalculer depuis le brut → recherche instantanée
@@ -5154,7 +5161,7 @@ void Sim3DWidget::computeLoupe()
 
     // ── Zone visible : rayons écran → plans du dessus et du fond du brut
     const QMatrix4x4 inv = (m_proj * m_view).inverted();
-    const float zT = m_stock.zMax, zB = m_stock.zMin;
+    const float zT = m_stock.zMax, zB = zBasMatiere();
     float x0 = 1e30f, x1 = -1e30f, y0 = 1e30f, y1 = -1e30f;
     bool any = false;
     for (int sy = 0; sy <= 8; ++sy)
@@ -5365,7 +5372,7 @@ void Sim3DWidget::drawHoverProbe()
 void Sim3DWidget::majAlertesMachine()
 {
     const MachineGeo &g = MachineGeo::i();
-    const float zt = m_stock.valid ? m_stock.zMin : 0.f;
+    const float zt = m_stock.valid ? zBasMatiere() : 0.f;
     double vMax[3] = {0, 0, 0};
     MachineGeo::vitessesMaxi(vMax);
     const double cleV = vMax[0] * 3.0 + vMax[1] * 7.0 + vMax[2] * 11.0;
@@ -5414,6 +5421,23 @@ void Sim3DWidget::majAlertesMachine()
                                      .arg(QString(QChar("XYZ"[qBound(0, axeLim, 2)])));
         }
         if (nAv > 3) m_alertLignes << trf(QString::fromUtf8("… et %1 autre(s) ligne(s) hors capacité")).arg(nAv - 3);
+    }
+    // 01/01/2027 : martyr dessiné et l'outil le traverse -> il irait dans la table
+    if (m_stock.valid && m_stock.martyr > 0.f) {
+        const bool po = Unites::pouces();
+        int nM = 0;
+        for (const SimMove &mv : std::as_const(m_moves)) {
+            float zMinMv = 1e30f; QVector3D pBas;
+            for (const QVector3D &p : mv.pts) if (p.z() < zMinMv) { zMinMv = p.z(); pBas = p; }
+            if (zMinMv >= zt - 0.001f) continue;
+            if (m_alertPts.size() < 200) m_alertPts << pBas;
+            if (++nM <= 3)
+                m_alertLignes << trf(QString::fromUtf8("Ligne %1 : l'outil traverse le martyr (Z%2, dessous du martyr Z%3)"))
+                                     .arg(mv.lineIdx + 1)
+                                     .arg(QString::number(po ? zMinMv / 25.4 : zMinMv, 'f', po ? 4 : 3))
+                                     .arg(QString::number(po ? zt / 25.4 : zt, 'f', po ? 4 : 3));
+        }
+        if (nM > 3) m_alertLignes << trf(QString::fromUtf8("… et %1 autre(s) ligne(s) dans la table")).arg(nM - 3);
     }
     if (!g.valide()) return;
     const float ox = g.off.x(), oy = g.off.y();
@@ -5469,7 +5493,7 @@ void Sim3DWidget::drawMachine()
     const bool horsLigne = !g.valide();
     if (horsLigne && !(m_apercuHorsLigne && MachineModel::i().pret())) return;
     const float ox = horsLigne ? 0.f : g.off.x(), oy = horsLigne ? 0.f : g.off.y(), oz = horsLigne ? 0.f : g.off.z();
-    float zt = m_stock.valid ? m_stock.zMin : 0.f;
+    float zt = m_stock.valid ? zBasMatiere() : 0.f;
     // Machine réelle : la table est à sa vraie hauteur (nez de broche à
     // « nezHaut » au-dessus de la table quand Z machine = 0), pas sous le brut
     if (MachineModel::i().pret()) {
@@ -5479,7 +5503,7 @@ void Sim3DWidget::drawMachine()
         zt = oz + resolveToolInfo(tRef).sortie - MachineModel::i().nezHaut;
         // Le brut est posé sur la table : jamais de table au-dessus du dessous
         // du brut (sortie d'outil inconnue ou approximative dans le tableau)
-        if (m_stock.valid) zt = qMin(zt, m_stock.zMin);
+        if (m_stock.valid) zt = qMin(zt, zBasMatiere());
     }
     glDisable(GL_LIGHTING); glDisable(GL_CULL_FACE); glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE);

@@ -935,8 +935,11 @@ private:
             R"(::::.*Z-\s*=\s*(-?[\d.]+).*Z\+\s*=\s*(-?[\d.]+))",
             QRegularExpression::CaseInsensitiveOption);
         StockData centroidStock; centroidStock.valid=false;
+        static const QRegularExpression reMartyr(R"(Martyr sous le brut\s*:\s*([\d.]+))");
         for(const GCodeLine &gl:lines){
             QString raw=gl.code + " " + gl.comment;  // chercher dans code ET comment
+            auto mM=reMartyr.match(raw);
+            if(mM.hasMatch()) centroidStock.martyr=mM.captured(1).toFloat();
             auto mX=reCentroidStock.match(raw);
             auto mY=reCentroidStockY.match(raw);
             auto mZ=reCentroidStockZ.match(raw);

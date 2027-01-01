@@ -175,6 +175,7 @@ struct SimMove {
 
 struct StockData {
     float xMin=0,xMax=200,yMin=0,yMax=100,zMin=-50,zMax=0;
+    float martyr=0;   // épaisseur du martyr dessiné sous le brut (0 = aucun)
     bool  valid=false;
 };
 
@@ -268,12 +269,14 @@ public:
     // 01/01/2027 : changement de moteur (Configuration) appliqué tout de suite
     static void changerMoteur(bool couches);
     static QList<Sim3DWidget*> &instances() { static QList<Sim3DWidget*> l; return l; }
+    // Dessous de la matière simulée : brut + martyr (01/01/2027)
+    float zBasMatiere() const { return m_stock.zMin - qMax(0.f, m_stock.martyr); }
     void onRebuildHeightmap() {
         pause();
         if(m_stock.valid){
             m_hmap.res=m_hmapRes;
             m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,
-                        m_stock.zMax,m_stock.zMin);
+                        m_stock.zMax,zBasMatiere());
         }
         buildHeightmapAsync();
     }

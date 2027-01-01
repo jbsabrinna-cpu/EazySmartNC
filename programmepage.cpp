@@ -1006,11 +1006,12 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
     bool    gBlkValid       = false;
     double  gBlkXmin        = 0, gBlkXmax = 0;
     double  gMartyr         = 0.3;       // plateau martyr : descente sous le brut
+    bool    gMartyrLimite   = true;      // false = profondeurs comme programmées
     double  gBlkZmin        = -1e9;      // dessous du brut (BLK FORM)
     // Usinage qui atteint le dessous du brut : on descend du martyr en plus
     // (la matière disparaît, pas de peau au fond). Renvoie la profondeur.
     auto avecMartyr = [&](double zDep, double prof, QVector<GCodeLine> &out, int id) {
-        if (gMartyr <= 0.0 || gBlkZmin < -1e8) return prof;
+        if (!gMartyrLimite || gBlkZmin < -1e8) return prof;
         if (zDep - prof > gBlkZmin + 0.001) return prof;             // ne traverse pas
         const double p2 = (zDep - gBlkZmin) + gMartyr;
         GCodeLine c; c.type = GCodeLine::Comment;
@@ -1049,6 +1050,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 }
             }
             gMartyr         = qMax(0.0, b.data["martyr"].toDouble(0.3));
+            gMartyrLimite   = b.data["martyrMode"].toString("limite") == "limite";
             DonneesCoupe::setMatierePieceCourante(b.data["matierePiece"].toString());
             gBlkZmin        = b.data["zMinus"].toDouble(-1e9);
             gBlkXmin        = b.data["xMinus"].toDouble(0);
@@ -2588,17 +2590,60 @@ QWidget* BlkFormWidget::buildParamsTab()
     //  (pas de peau au fond), la fraise entre un peu dans le martyr.
     // ══════════════════════════════════════════════════════════
     m_spMartyr = new QDoubleSpinBox; styleSpin(m_spMartyr);
-    m_spMartyr->setRange(0.0, 10.0);
+    m_spMartyr->setRange(0.0, 100.0);
     m_spMartyr->setDecimals(2);
     m_spMartyr->setSingleStep(0.1);
     m_spMartyr->setValue(0.3);
     m_spMartyr->setSuffix(" mm");
     connect(m_spMartyr, qOverload<double>(&QDoubleSpinBox::valueChanged),
             this, [this](double){ emit dataChanged(); });
+    // 01/01/2027 (Jb) : le logiciel ne décide pas à la place de l'utilisateur.
+    // Par défaut les profondeurs partent telles que programmées ; la limite
+    // sous le brut est un choix. Le martyr peut être dessiné en simulation.
+    m_rbProfProg   = new QRadioButton(TRF("Profondeurs comme programmées"));
+    m_rbProfLimite = new QRadioButton(TRF("Ne pas dépasser le dessous du brut de"));
+    for (QRadioButton *rb : {m_rbProfProg, m_rbProfLimite}) {
+        rb->setStyleSheet("QRadioButton{color:#303030;font-size:11pt;}");
+        connect(rb, &QRadioButton::toggled, this, [this](bool on){
+            if (!on) return;
+            if (m_spMartyr) m_spMartyr->setEnabled(m_rbProfLimite->isChecked());
+            emit dataChanged();
+        });
+    }
+    m_rbProfProg->setChecked(true);
+    m_spMartyr->setEnabled(false);
+    auto *grpProf = new QButtonGroup(this);
+    grpProf->addButton(m_rbProfProg); grpProf->addButton(m_rbProfLimite);
+    auto *vProf = new QVBoxLayout; vProf->setContentsMargins(0,0,0,0); vProf->setSpacing(4);
+    vProf->addWidget(m_rbProfProg);
+    auto *hLim = new QHBoxLayout; hLim->setContentsMargins(0,0,0,0); hLim->setSpacing(8);
+    hLim->addWidget(m_rbProfLimite); hLim->addWidget(m_spMartyr); hLim->addStretch();
+    vProf->addLayout(hLim);
     grid->addWidget(makeLabel("Plateau martyr"), 6, 0);
-    grid->addWidget(m_spMartyr,                  6, 1);
-    grid->addWidget(makeBadgeG("Usinage qui traverse le brut : descend de cette valeur\n"
-                               "sous le brut, dans le martyr (0 = pile au dessous du brut)."), 6, 2);
+    grid->addLayout(vProf,                       6, 1);
+    grid->addWidget(makeBadgeG("Usinage qui traverse le brut :\n"
+                               "- comme programmées : la profondeur tapée part telle quelle ;\n"
+                               "- ne pas dépasser : la profondeur est ramenée au dessous du\n"
+                               "  brut + cette valeur (0 = pile au dessous du brut)."), 6, 2);
+
+    m_cbMartyrVoir = new QCheckBox(TRF("Afficher le martyr dans la simulation, épaisseur"));
+    m_cbMartyrVoir->setStyleSheet("QCheckBox{color:#303030;font-size:11pt;}");
+    m_spMartyrEp = new QDoubleSpinBox; styleSpin(m_spMartyrEp);
+    m_spMartyrEp->setRange(0.1, 500.0);
+    m_spMartyrEp->setDecimals(2);
+    m_spMartyrEp->setValue(10.0);
+    m_spMartyrEp->setSuffix(" mm");
+    m_spMartyrEp->setEnabled(false);
+    connect(m_cbMartyrVoir, &QCheckBox::toggled, this, [this](bool on){
+        m_spMartyrEp->setEnabled(on); emit dataChanged(); });
+    connect(m_spMartyrEp, qOverload<double>(&QDoubleSpinBox::valueChanged),
+            this, [this](double){ emit dataChanged(); });
+    auto *hVoir = new QHBoxLayout; hVoir->setContentsMargins(0,0,0,0); hVoir->setSpacing(8);
+    hVoir->addWidget(m_cbMartyrVoir); hVoir->addWidget(m_spMartyrEp); hVoir->addStretch();
+    grid->addWidget(makeLabel("Martyr (simulation)"), 7, 0);
+    grid->addLayout(hVoir,                            7, 1);
+    grid->addWidget(makeBadgeG("Plaque dessinée sous le brut : on voit l'outil entrer dedans.\n"
+                               "Alerte si l'outil la traverse (il irait dans la table)."), 7, 2);
 
     grid->addWidget(makeLabel("Retour Z prog."), 5, 0);
     grid->addLayout(hM25,                        5, 1);
@@ -2727,6 +2772,16 @@ void BlkFormWidget::setMatierePiece(const QString &code)
 }
 double BlkFormWidget::martyr()        const { return m_spMartyr        ? m_spMartyr->value()         : 0.3; }
 void   BlkFormWidget::setMartyr(double v)   { if (m_spMartyr) m_spMartyr->setValue(v); }
+QString BlkFormWidget::martyrMode() const    { return (m_rbProfLimite && m_rbProfLimite->isChecked()) ? "limite" : "programme"; }
+void   BlkFormWidget::setMartyrMode(const QString &m) {
+    if (!m_rbProfProg) return;
+    (m == "limite" ? m_rbProfLimite : m_rbProfProg)->setChecked(true);
+    if (m_spMartyr) m_spMartyr->setEnabled(m == "limite");
+}
+bool   BlkFormWidget::martyrVoir() const     { return m_cbMartyrVoir && m_cbMartyrVoir->isChecked(); }
+void   BlkFormWidget::setMartyrVoir(bool v)  { if (m_cbMartyrVoir) { m_cbMartyrVoir->setChecked(v); m_spMartyrEp->setEnabled(v); } }
+double BlkFormWidget::martyrEp() const       { return m_spMartyrEp ? m_spMartyrEp->value() : 10.0; }
+void   BlkFormWidget::setMartyrEp(double v)  { if (m_spMartyrEp) m_spMartyrEp->setValue(v); }
 double BlkFormWidget::avanceLiaison() const { return m_spAvanceLiaison ? m_spAvanceLiaison->value()  : 0.0; }
 bool   BlkFormWidget::m25RetourOrigine() const { return m_rbM25Origine ? m_rbM25Origine->isChecked() : true; }
 
@@ -3889,6 +3944,9 @@ void ProgrammePage::saveCurrentBlock()
             o["avanceLiaison"] = m_blkForm->avanceLiaison();
             o["m25RetourOrigine"] = m_blkForm->m25RetourOrigine();
             o["martyr"]        = m_blkForm->martyr();
+            o["martyrMode"]    = m_blkForm->martyrMode();
+            o["martyrVoir"]    = m_blkForm->martyrVoir();
+            o["martyrEp"]      = m_blkForm->martyrEp();
             o["matierePiece"]  = m_blkForm->matierePiece();
             o = depuisEditeur(o, m_pouceAffBlk, b.data);   // pouces affichés -> mm
             // Onglet 3 : modèle 3D + origine figée
@@ -4472,9 +4530,13 @@ void ProgrammePage::showBlockInEditor(int index)
             const std::pair<const char*, double> defs[] = {
                 {"xMinus", -5}, {"xPlus", 200}, {"yMinus", -5}, {"yPlus", 150},
                 {"zMinus", -50}, {"zPlus", 0}, {"zSautBride", 50}, {"zLiaison", 5},
-                {"zApproche", 2}, {"avanceLiaison", 0}, {"martyr", 0.3}};
+                {"zApproche", 2}, {"avanceLiaison", 0}, {"martyr", 0.3}, {"martyrEp", 10}};
             for (const auto &d : defs)
                 if (!src.contains(d.first)) src.insert(d.first, d.second);
+            // Bloc neuf : profondeurs comme programmées ; programme d'avant le
+            // 01/01/2027 : il garde la limite au martyr (son G-code ne change pas)
+            if (!src.contains("martyrMode"))
+                src.insert("martyrMode", b.data.isEmpty() ? "programme" : "limite");
             // Copie locale + signaux bloques : sinon le 1er setValue declenche
             // saveCurrentBlock qui ecrase Z approche / saut de bride / liaison
             // du fichier avec les valeurs encore affichees (programme precedent).
@@ -4501,6 +4563,9 @@ void ProgrammePage::showBlockInEditor(int index)
                 bd["avanceLiaison"].toDouble(0.0),
                 bd["m25RetourOrigine"].toBool(true));
             m_blkForm->setMartyr(bd["martyr"].toDouble(0.3));
+            m_blkForm->setMartyrMode(bd["martyrMode"].toString("limite"));
+            m_blkForm->setMartyrVoir(bd["martyrVoir"].toBool(false));
+            m_blkForm->setMartyrEp(bd["martyrEp"].toDouble(10.0));
             m_blkForm->setMatierePiece(bd["matierePiece"].toString());
             m_blkForm->setModele3D(bd["modele3d"].toObject());
             CrashHandler::log("BlkForm: setValues OK");

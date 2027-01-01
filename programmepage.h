@@ -64,6 +64,14 @@ public:
     double zApproche()     const;
     double martyr()        const;   // mm sous le dessous du brut (usinages traversants)
     void   setMartyr(double v);
+    // 01/01/2027 : "programme" = profondeurs telles que tapées ; "limite" =
+    // ramenées au dessous du brut + martyr() ; martyr visible en simulation
+    QString martyrMode()   const;
+    void    setMartyrMode(const QString &m);
+    bool    martyrVoir()   const;
+    void    setMartyrVoir(bool v);
+    double  martyrEp()     const;   // épaisseur du martyr (simulation)
+    void    setMartyrEp(double v);
     double avanceLiaison() const;   // 0 = G0 (rapide)
     bool   m25RetourOrigine() const; // true=M25 (origine machine) false=parking (saut de bride seul)
     void   setParamsGlobaux(bool origineDefinie, int origine,
@@ -111,6 +119,10 @@ private:
     QDoubleSpinBox *m_spZLiaison     = nullptr;
     QDoubleSpinBox *m_spZApproche    = nullptr;
     QDoubleSpinBox *m_spMartyr       = nullptr;   // plateau martyr : descente sous le brut
+    QRadioButton   *m_rbProfProg     = nullptr;   // profondeurs comme programmées
+    QRadioButton   *m_rbProfLimite   = nullptr;   // ne pas dépasser le dessous du brut de m_spMartyr
+    QCheckBox      *m_cbMartyrVoir   = nullptr;   // martyr dessiné dans la simulation
+    QDoubleSpinBox *m_spMartyrEp     = nullptr;   // épaisseur du martyr
     QLabel         *m_lblVerrouBrut  = nullptr;   // « brut figé par le modèle 3D »
     QComboBox      *m_cbMatiere      = nullptr;   // matière de la pièce (30/12/2026)
     QDoubleSpinBox *m_spAvanceLiaison= nullptr;

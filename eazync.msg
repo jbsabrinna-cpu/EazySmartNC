@@ -13403,3 +13403,35 @@
 [*]
  fr: "Classique (une hauteur par point, plus rapide)"
  en: "Classic (one height per point, faster)"
+
+[*]
+ fr: "Profondeurs comme programmées"
+ en: "Depths as programmed"
+
+[*]
+ fr: "Ne pas dépasser le dessous du brut de"
+ en: "Do not go below the stock bottom by more than"
+
+[*]
+ fr: "Afficher le martyr dans la simulation, épaisseur"
+ en: "Show the spoilboard in the simulation, thickness"
+
+[*]
+ fr: "Martyr (simulation)"
+ en: "Spoilboard (simulation)"
+
+[*]
+ fr: "Usinage qui traverse le brut :\n- comme programmées : la profondeur tapée part telle quelle ;\n- ne pas dépasser : la profondeur est ramenée au dessous du\n  brut + cette valeur (0 = pile au dessous du brut)."
+ en: "Machining through the stock:\n- as programmed: the typed depth is used as is;\n- do not go below: the depth is brought back to the stock\n  bottom + this value (0 = exactly at the stock bottom)."
+
+[*]
+ fr: "Plaque dessinée sous le brut : on voit l'outil entrer dedans.\nAlerte si l'outil la traverse (il irait dans la table)."
+ en: "Plate drawn under the stock: you see the tool go into it.\nAlert if the tool goes through it (it would hit the table)."
+
+[*]
+ fr: "Ligne %1 : l'outil traverse le martyr (Z%2, dessous du martyr Z%3)"
+ en: "Line %1: the tool goes through the spoilboard (Z%2, spoilboard bottom Z%3)"
+
+[*]
+ fr: "… et %1 autre(s) ligne(s) dans la table"
+ en: "… and %1 more line(s) into the table"

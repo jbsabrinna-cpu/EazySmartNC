@@ -151,7 +151,7 @@ inline const QSet<QString> &clesLongueur()
         "avanceVal", "avanceFin", "avanceFinition", "descenteVal", "pendulVal", "avanceLiaison",
         "positionnementF", "avancePlongee", "avancePrepos", "avanceRetrait", "filAvApproche", "filChAvance",
         // BLK FORM
-        "xMinus", "xPlus", "yMinus", "yPlus", "zMinus", "zPlus", "zSautBride", "zApproche", "martyr" };
+        "xMinus", "xPlus", "yMinus", "yPlus", "zMinus", "zPlus", "zSautBride", "zApproche", "martyr", "martyrEp" };
     return k;
 }
 
