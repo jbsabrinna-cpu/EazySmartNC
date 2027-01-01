@@ -40,6 +40,7 @@
 
 #include "sim3dwidget.h"
 #include "translator.h"
+#include <QSettings>
 #include "machinegeo.h"
 #include "machinemodel.h"
 #include <QFutureWatcher>
@@ -437,7 +438,52 @@ private:
 // ═══════════════════════════════════════════════════════════════
 void Heightmap::init(float x0,float x1,float y0,float y1,float zt,float zb)
 { xMin=x0;xMax=x1;yMin=y0;yMax=y1;zTop=zt;zBot=zb;
-    data.assign(res*res,zTop); toolMap.assign(res*res,0); markAllDirty(); }
+    data.assign(res*res,zTop); toolMap.assign(res*res,0); vides.clear(); markAllDirty(); }
+
+// Creux sous la surface d'une case (moteur « couches »). Si le creux
+// touche la surface, c'est la surface qui descend.
+bool Heightmap::ajouterVide(size_t k, float lo, float hi, int T)
+{
+    float &top = data[k];
+    if (lo >= top - 1e-4f || hi <= lo + 1e-4f) return false;
+    if (lo < zBot) lo = zBot;
+    if (hi >= top - 1e-4f) {
+        top = lo;
+        if (!toolMap.empty()) toolMap[k] = T;
+        normaliserVides(k);
+        return true;
+    }
+    if (vides.empty()) vides.resize(size_t(res) * res);
+    std::vector<Vide> &v = vides[k];
+    // fusion avec les creux qui se touchent ; liste triée par lo
+    std::vector<Vide> out;
+    out.reserve(v.size() + 1);
+    Vide n{lo, hi, T};
+    bool change = true;
+    for (const Vide &e : v) {
+        if (e.hi < n.lo - 1e-4f || e.lo > n.hi + 1e-4f) { out.push_back(e); continue; }
+        if (e.lo <= n.lo && e.hi >= n.hi) change = false;        // déjà creusé
+        n.lo = qMin(n.lo, e.lo); n.hi = qMax(n.hi, e.hi);
+        if (!change) n.T = e.T;
+    }
+    if (!change) return false;
+    auto it = std::lower_bound(out.begin(), out.end(), n, [](const Vide &a, const Vide &b) { return a.lo < b.lo; });
+    out.insert(it, n);
+    v.swap(out);
+    normaliserVides(k);
+    return true;
+}
+
+void Heightmap::normaliserVides(size_t k)
+{
+    if (vides.empty()) return;
+    std::vector<Vide> &v = vides[k];
+    float &top = data[k];
+    while (!v.empty() && v.back().hi >= top - 1e-4f) {
+        if (v.back().lo < top) { top = v.back().lo; if (!toolMap.empty()) toolMap[k] = v.back().T; }
+        v.pop_back();
+    }
+}
 
 // ── Profil d'outil : de combien la matière remonte sous l'outil ──
 //  à la distance d de son axe (0 au centre pour une fraise plate).
@@ -508,6 +554,44 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
     const float invL = plunge ? 0.f : 1.f/sqrtf(L2);
     const float zLow = qMin(az, b.z());
 
+    // Moteur « couches » : au-delà du rayon du col, l'outil n'occupe
+    // qu'une ou des bandes de hauteur (dents d'une fraise à fileter,
+    // disque d'une fraise en T) : il creuse sous la surface sans l'ouvrir.
+    float neckR = R;
+    if (couches) {
+        if (ti.prof.size() >= 2) {
+            bool monte = true;
+            for (int k = 1; k < ti.prof.size(); ++k) if (ti.prof[k].x() < ti.prof[k-1].x() - 1e-6) { monte = false; break; }
+            if (monte) neckR = qMin(R, float(ti.prof.last().y()));
+        } else if (ti.lCoupe > 0.05f && ti.rCol > 0.01f && ti.rCol < R - 1e-3f) {
+            neckR = ti.rCol;
+        }
+    }
+    const bool sousDep = neckR < R - 1e-3f;
+    // bandes [h0,h1] (hauteur au-dessus de la pointe) où l'outil atteint d
+    auto bandes = [&](float d, float *hb, int maxB) -> int {
+        int n = 0;
+        if (ti.prof.size() >= 2) {
+            const QVector<QPointF> &p = ti.prof;
+            bool dedans = p[0].y() >= d; float h0 = float(p[0].x());
+            for (int k = 1; k < p.size(); ++k) {
+                const float ha = float(p[k-1].x()), ra = float(p[k-1].y());
+                const float hb2 = float(p[k].x()), rb = float(p[k].y());
+                const bool inB = rb >= d;
+                if (inB != dedans) {
+                    const float hc = (std::fabs(rb - ra) < 1e-9f) ? hb2 : ha + (d - ra) * (hb2 - ha) / (rb - ra);
+                    if (inB) h0 = hc;
+                    else if (n + 2 <= maxB) { hb[n++] = h0; hb[n++] = hc; }
+                    dedans = inB;
+                }
+            }
+            if (dedans && n + 2 <= maxB) { hb[n++] = h0; hb[n++] = float(p.last().x()); }
+        } else if (maxB >= 2) {
+            hb[n++] = toolProfileZ(ti, qMin(d, R)); hb[n++] = ti.lCoupe;
+        }
+        return n;
+    };
+
     // Taux de couverture de la case selon sa distance d à l'axe de l'outil
     //  Case creusée si son centre est sous la fraise (z-map classique).
     //  L'ancien bord « à moitié creusé » prenait la case voisine la plus haute
@@ -546,6 +630,27 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
             const float cur = c;
             float best = 1e30f;
             float zRef = -1e30f;
+            if (sousDep) {
+                // distance mini à l'axe de l'outil sur le segment
+                float t = 0.f, ex = rx, ey = ry;
+                if (!plunge) { t = qBound(0.f, (rx*dx + ry*dy) / L2, 1.f); ex = px - (ax + t*dx); ey = py - (ay + t*dy); }
+                const float dd = sqrtf(ex*ex + ey*ey);
+                if (dd > neckR && dd <= R) {
+                    const float zTip = plunge ? zLow : az + t*dz;
+                    float hb[16];
+                    const int nb = bandes(dd, hb, 16);
+                    bool fait = false;
+                    for (int k = 0; k + 1 < nb; k += 2)
+                        fait |= ajouterVide(size_t(i)*res + j, zTip + hb[k], zTip + hb[k+1], toolT);
+                    if (fait) {
+                        if (i < ci0) ci0 = i;
+                        if (i > ci1) ci1 = i;
+                        if (j < cj0) cj0 = j;
+                        if (j > cj1) cj1 = j;
+                    }
+                    continue;
+                }
+            }
             if (plunge) {
                 const float d2 = rx*rx + ry*ry;
                 if (d2 > Rx2) continue;
@@ -629,6 +734,7 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
             if (best < c) {
                 c = best;
                 if (!toolMap.empty()) toolMap[size_t(i)*res + j] = toolT;
+                if (!vides.empty()) normaliserVides(size_t(i)*res + j);
                 if (i < ci0) ci0 = i;
                 if (i > ci1) ci1 = i;
                 if (j < cj0) cj0 = j;
@@ -673,6 +779,8 @@ void Heightmap::applyTool(float cx,float cy,float r,float z,int toolT)
 Sim3DWidget::Sim3DWidget(QWidget *parent):QOpenGLWidget(parent)
 {
     setMinimumSize(300,300);
+    // 01/01/2027 : moteur de simulation (Configuration → Affichage)
+    Heightmap::couches = QSettings("EazyNC", "EazyNC").value("sim/couches", true).toBool();
     m_occ = new OccData();
     m_animTimer=new QTimer(this); m_animTimer->setInterval(33); // 30fps — adapté i5-4570T
     connect(m_animTimer,&QTimer::timeout,this,&Sim3DWidget::onAnimTick);
@@ -1353,7 +1461,7 @@ void Sim3DWidget::paintGL()
         glEnable(GL_DEPTH_TEST); glDepthMask(GL_TRUE);
         drawStock();
         if(!m_gpuTried) initHeightmapGPU();
-        if(m_gpuOk){
+        if(m_gpuOk && !(Heightmap::couches && m_hmap.aDesVides())){
             // Nouveau rendu : texture GPU + éclairage au pixel
             drawHeightmapGPU();
             drawEdgeLines();
@@ -2331,6 +2439,7 @@ void Sim3DWidget::rebuildHeightmapVBO()
     QMutexLocker lk(&m_hmapMutex);
     const int R = m_hmap.res;
     if (R < 2 || m_hmap.data.empty()) { m_hmapVBODirty=false; return; }
+    if (Heightmap::couches && m_hmap.aDesVides()) { construireColonnesVBO(); return; }
 
     // ── Lissage avec préservation des arêtes ─────────────────────
     // Le bruit de discrétisation crée des variations < 1mm sur les
@@ -2749,6 +2858,106 @@ void Sim3DWidget::rebuildHeightmapVBO()
     // incrémentaux suivants (applyToolIncremental, applyTool, etc.)
     // doivent travailler sur les vraies valeurs de profondeur.
     m_hmap.data.swap(origData);
+}
+
+// ── Moteur « couches » (01/01/2027) : chaque case est une colonne de
+// matière (du fond du brut à la surface, moins ses creux). On dessine le
+// dessus et le dessous de chaque morceau, et les côtés là où la case
+// voisine n'a pas de matière. Rendu en escalier, mais les creux sous la
+// surface (rainure en T, filetage) se voient.
+void Sim3DWidget::construireColonnesVBO()
+{
+    const int R = m_hmap.res;
+    struct Vtx { float x,y,z, nx,ny,nz, r,g,b,a; };
+    std::vector<Vtx> verts;
+    verts.reserve(size_t(R) * R * 8);
+    const float dx = (m_hmap.xMax - m_hmap.xMin) / (R - 1), dy = (m_hmap.yMax - m_hmap.yMin) / (R - 1);
+    const float zTopB = m_stock.zMax, zBot = m_hmap.zBot;
+    const float aEff = (m_stockAlpha >= 0.974f) ? 1.0f : m_stockAlpha;
+
+    // morceaux de matière d'une case : [zBot, top] moins ses creux
+    auto morceaux = [&](int i, int j, float *m) -> int {
+        if (i < 0 || j < 0 || i >= R || j >= R) return 0;
+        const size_t k = size_t(i) * R + j;
+        float lo = zBot; int n = 0;
+        if (!m_hmap.vides.empty())
+            for (const Heightmap::Vide &v : m_hmap.vides[k]) {
+                if (v.lo > lo + 1e-4f && n < 30) { m[n++] = lo; m[n++] = v.lo; }
+                lo = qMax(lo, v.hi);
+            }
+        const float top = m_hmap.data[k];
+        if (top > lo + 1e-4f && n < 32) { m[n++] = lo; m[n++] = top; }
+        return n;
+    };
+    auto couleur = [&](int T, bool usine, float f, float &r, float &g, float &b) {
+        float a;
+        if (usine) toolFaceColor(T, r, g, b, a, false);
+        else { r = 0.38f; g = 0.55f; b = 0.38f; }
+        r *= f; g *= f; b *= f;
+    };
+    auto quad = [&](const QVector3D &p0, const QVector3D &p1, const QVector3D &p2, const QVector3D &p3,
+                    const QVector3D &n, float r, float g, float b) {
+        const QVector3D q[6] = {p0, p1, p2, p0, p2, p3};
+        for (const QVector3D &p : q) verts.push_back({p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), r, g, b, aEff});
+    };
+    static const int di4[4] = {1, -1, 0, 0}, dj4[4] = {0, 0, 1, -1};
+    static const float sh4[4] = {0.80f, 0.70f, 0.88f, 0.62f};
+    float m[32], mn[32];
+    for (int i = 0; i < R; ++i) {
+        const float x0 = m_hmap.worldX(i) - dx * 0.5f, x1 = x0 + dx;
+        for (int j = 0; j < R; ++j) {
+            const float y0 = m_hmap.worldY(j) - dy * 0.5f, y1 = y0 + dy;
+            const size_t k = size_t(i) * R + j;
+            const int T = m_hmap.toolMap.empty() ? 0 : m_hmap.toolMap[k];
+            const int n = morceaux(i, j, m);
+            for (int s = 0; s + 1 < n; s += 2) {
+                const float lo = m[s], hi = m[s + 1];
+                // outil du creux juste au-dessus / au-dessous (couleur)
+                int Tv = T;
+                if (!m_hmap.vides.empty())
+                    for (const Heightmap::Vide &v : m_hmap.vides[k]) if (std::fabs(v.lo - hi) < 1e-3f || std::fabs(v.hi - lo) < 1e-3f) Tv = v.T;
+                float r, g, b;
+                const bool dessusSurface = (s + 2 >= n);
+                couleur(dessusSurface ? T : Tv, !dessusSurface || hi < zTopB - 0.05f, 1.0f, r, g, b);
+                quad({x0,y0,hi}, {x1,y0,hi}, {x1,y1,hi}, {x0,y1,hi}, {0,0,1}, r, g, b);
+                if (lo > zBot + 1e-3f) {
+                    couleur(Tv, true, 0.55f, r, g, b);
+                    quad({x0,y1,lo}, {x1,y1,lo}, {x1,y0,lo}, {x0,y0,lo}, {0,0,-1}, r, g, b);
+                }
+                // côtés : parties de [lo,hi] sans matière chez le voisin
+                for (int d = 0; d < 4; ++d) {
+                    const int nn = morceaux(i + di4[d], j + dj4[d], mn);
+                    float z = lo;
+                    int idx = 0;
+                    while (z < hi - 1e-4f) {
+                        while (idx + 1 < nn && mn[idx + 1] <= z + 1e-4f) idx += 2;
+                        float zFin;
+                        if (idx + 1 < nn && mn[idx] <= z + 1e-4f) { z = qMin(hi, mn[idx + 1]); continue; }  // voisin plein
+                        zFin = (idx + 1 < nn) ? qMin(hi, mn[idx]) : hi;
+                        if (zFin > z + 1e-4f) {
+                            couleur(hi < zTopB - 0.05f || zFin < zTopB - 0.05f ? Tv : T, zFin < zTopB - 0.05f || lo > zBot + 1e-3f, sh4[d], r, g, b);
+                            QVector3D nrm(float(di4[d]), float(dj4[d]), 0.f);
+                            if (d == 0)      quad({x1,y0,z}, {x1,y1,z}, {x1,y1,zFin}, {x1,y0,zFin}, nrm, r, g, b);
+                            else if (d == 1) quad({x0,y1,z}, {x0,y0,z}, {x0,y0,zFin}, {x0,y1,zFin}, nrm, r, g, b);
+                            else if (d == 2) quad({x1,y1,z}, {x0,y1,z}, {x0,y1,zFin}, {x1,y1,zFin}, nrm, r, g, b);
+                            else             quad({x0,y0,z}, {x1,y0,z}, {x1,y0,zFin}, {x0,y0,zFin}, nrm, r, g, b);
+                        }
+                        z = zFin;
+                    }
+                }
+            }
+        }
+    }
+    if (m_hmapVBO == 0) glGenBuffers(1, &m_hmapVBO);
+    glBindBuffer(GL_ARRAY_BUFFER, m_hmapVBO);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(verts.size() * sizeof(Vtx)), verts.data(), GL_DYNAMIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    m_hmapTotalCount = (int)verts.size();
+    m_hmapBrutCount  = 0;
+    m_hmapVBODirty   = false;
+    m_hmapNormalsDirty = false;
+    m_hmapVBORes     = R;
+    m_hmapVBOOpaque  = m_stockOpaque;
 }
 
 // ── drawHeightmapWireframe — contours noirs sur toutes les transitions ──

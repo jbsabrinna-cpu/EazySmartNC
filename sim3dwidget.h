@@ -100,6 +100,18 @@ struct Heightmap {
     std::vector<int>   toolMap;   // outil qui a usiné chaque cellule (numéro T)
     float xMin=0,xMax=200,yMin=0,yMax=100,zTop=0,zBot=-50;
 
+    // ── Moteur « couches » (01/01/2027) ──────────────────────────
+    // La grille ne garde qu'une hauteur par case : une rainure en T ou
+    // un filetage (matière AU-DESSUS d'un creux) y apparaissaient comme un
+    // trou ouvert depuis le haut. Avec les couches, chaque case garde aussi
+    // ses creux sous la surface (de lo à hi). Réglage dans Configuration.
+    struct Vide { float lo, hi; int T; };
+    std::vector<std::vector<Vide>> vides;   // vide = aucun creux (alloué à la demande)
+    static inline bool couches = false;
+    bool aDesVides() const { return !vides.empty(); }
+    bool ajouterVide(size_t k, float lo, float hi, int T);
+    void normaliserVides(size_t k);
+
     // ── Zone modifiée depuis le dernier envoi à la carte graphique ──
     // (indices de cases, bornes incluses ; vide si dI1 < dI0)
     int dI0=0, dI1=-1, dJ0=0, dJ1=-1;
@@ -395,6 +407,7 @@ private:
     // Permet de dessiner le brut avec opacité variable et la matière
     // toujours opaque dans 2 glDrawArrays distincts.
     int    m_hmapBrutCount  = 0;
+    void   construireColonnesVBO();  // moteur « couches » (01/01/2027)
     void   rebuildHeightmapVBO();    // upload VBO (appelé depuis drawHeightmap/Solid)
 
     // ── Rendu GPU de la heightmap (méthode « jeu vidéo ») ──────────

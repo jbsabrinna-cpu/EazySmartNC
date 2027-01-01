@@ -762,6 +762,23 @@ QWidget *ConfigPage::construireAffichage()
     v->addWidget(m_rbSombre);
     connect(m_rbSombre, &QRadioButton::toggled, this, [this](bool on){ if (on != Theme::sombre()) emit themeDemande(on); });
 
+    // 01/01/2027 : moteur de simulation 3D
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("Simulation 3D"),
+                       TRF("« Couches » montre la matière au-dessus d'un creux : rainure en T, filetage, dessous de chanfrein. "
+                           "Si la simulation est trop lente ou s'affiche mal sur votre PC, prenez « Classique ». Prend effet au prochain démarrage.")));
+    {
+        auto *rbCouches = new QRadioButton(TRF("Couches (rainures en T, filetages)"), w);
+        auto *rbClass   = new QRadioButton(TRF("Classique (une hauteur par point, plus rapide)"), w);
+        auto *g = new QButtonGroup(w);
+        g->addButton(rbCouches); g->addButton(rbClass);
+        const bool c = QSettings("EazyNC", "EazyNC").value("sim/couches", true).toBool();
+        rbCouches->setChecked(c); rbClass->setChecked(!c);
+        connect(rbCouches, &QRadioButton::toggled, this, [](bool on) { QSettings("EazyNC", "EazyNC").setValue("sim/couches", on); });
+        v->addWidget(rbCouches);
+        v->addWidget(rbClass);
+    }
+
     // 01/01/2027 : message au démarrage quand une nouvelle version sort
     v->addSpacing(12);
     v->addWidget(titre(TRF("Nouvelles versions"),
