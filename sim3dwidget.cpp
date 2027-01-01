@@ -1569,12 +1569,13 @@ uniform float uRes;      // nb de cases de la texture par côté
 uniform vec2  uCell;     // taille d'une case en X, Y (mm)
 uniform sampler2D uHeight;
 uniform float uNoSkirt;  // 1 = loupe : pas de parois de bord
+uniform float uBottom;   // 1 = dessous de la pièce (grille à plat à uZBot)
 out vec3  vWorld;
 out vec3  vViewPos;
 out vec2  vTC;
 out float vSkirt;
 void main(){
-    bool skirt = (uNoSkirt < 0.5) &&
+    bool skirt = (uNoSkirt < 0.5) && (uBottom < 0.5) &&
                  (aGrid.x < 0.5 || aGrid.x > uG + 0.5 ||
                   aGrid.y < 0.5 || aGrid.y > uG + 0.5);
     float fi = clamp(aGrid.x - 1.0, 0.0, uG - 1.0) / (uG - 1.0);   // 0..1 en X
@@ -1584,13 +1585,13 @@ void main(){
     float h = textureLod(uHeight, tc, 0.0).r;
     vec3 w = vec3(mix(uBounds.x, uBounds.y, fi),
                   mix(uBounds.z, uBounds.w, fj),
-                  skirt ? uZBot : h);
+                  (skirt || uBottom > 0.5) ? uZBot : h);
 
     // ── Parois nettes (méthode VerdierCAM) ──────────────────────
     //  Un sommet à moitié coupé au bord d'une paroi raide n'est pas
     //  descendu à mi-hauteur (ça fait des dents sur le bord) : il reste
     //  en haut ou en bas, et glisse à l'HORIZONTALE jusqu'au vrai bord.
-    if (!skirt) {
+    if (!skirt && uBottom < 0.5) {
         float t = 1.0 / uRes;
         float hxp = textureLod(uHeight, tc + vec2(0.0,  t), 0.0).r;
         float hxm = textureLod(uHeight, tc + vec2(0.0, -t), 0.0).r;
@@ -1658,6 +1659,8 @@ uniform float uRelief;   // 1 = relief 3D : pas de traits de cassure
 uniform float uOrtho;
 uniform isampler2D uTool;   // numéro d'outil qui a usiné chaque case
 uniform vec4  uHole;        // zone XY dessinée par la loupe (à ne pas dessiner ici)
+uniform float uZBot;        // fond du brut
+uniform float uBottom;      // 1 = dessous de la pièce
 out vec4 fragColor;
 
 // Teinte par outil, mélangée à l'aluminium (T1 bleu, T2 vert, T3 orange...)
@@ -1720,6 +1723,15 @@ vec2 sobelDir(vec2 tc, float d) {
 }
 void main(){
     if (vWorld.x > uHole.x && vWorld.x < uHole.y && vWorld.y > uHole.z && vWorld.y < uHole.w) discard;
+    // 01/01/2027 : l'outil est descendu jusqu'au fond du brut (ou plus bas) :
+    // la pièce est coupée de part en part -> vide, pas de fond dessiné
+    if (uBottom > 0.5) {
+        ivec2 cb = ivec2(clamp(vTC * uRes, vec2(0.0), vec2(uRes - 1.0)));
+        if (texelFetch(uHeight, cb, 0).r <= uZBot + 0.002) discard;
+        fragColor = vec4(uColor * 0.62, uAlpha);
+        return;
+    }
+    if (vSkirt < 0.0001 && vWorld.z <= uZBot + 0.002) discard;
     vec3 nW;
     bool top = (vSkirt < 0.0001);
     ivec2 cell = ivec2(clamp(vTC * uRes, vec2(0.0), vec2(uRes - 1.0)));
@@ -2085,6 +2097,7 @@ void Sim3DWidget::drawHeightmapGPU()
     m_hmProg->setUniformValue("uHeight", 0);
     m_hmProg->setUniformValue("uTool", 1);
     m_hmProg->setUniformValue("uNoSkirt", 0.0f);
+    m_hmProg->setUniformValue("uBottom", 0.0f);
     // Loupe active : la pièce globale laisse un trou que la loupe remplit
     const bool loupeOn = m_lpValid && m_lpVerBuilt == m_matVer.load()
                          && !m_playing && m_rwMul == 0 && !m_sliderDrag;
@@ -2103,6 +2116,15 @@ void Sim3DWidget::drawHeightmapGPU()
     glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ibo);
     glDrawElements(GL_TRIANGLES, cnt, GL_UNSIGNED_INT, nullptr);
+    // Dessous de la pièce, troué là où l'outil a traversé (remplace le
+    // dessous plein de drawStock)
+    m_hmProg->setUniformValue("uBottom", 1.0f);
+    m_hmProg->setUniformValue("uHole", QVector4D(1.f, -1.f, 1.f, -1.f));
+    glDrawElements(GL_TRIANGLES, cnt, GL_UNSIGNED_INT, nullptr);
+    m_hmProg->setUniformValue("uBottom", 0.0f);
+    if (loupeOn)
+        m_hmProg->setUniformValue("uHole", QVector4D(float(m_lpRegion.left()), float(m_lpRegion.right()),
+                                                     float(m_lpRegion.top()),  float(m_lpRegion.bottom())));
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, 0);
     glDisableVertexAttribArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
@@ -2368,12 +2390,15 @@ void Sim3DWidget::drawStock()
     //  elle-même (PASS 3 dans rebuildHeightmapVBO), avec hauteurs
     //  réelles cellule par cellule → s'érodent quand l'outil passe juste
     //  à côté. Voir aussi rebuildHeightmapVBO::PASS 3.
-    // Dessous (couleur foncée)
+    // Dessous (couleur foncée). Rendu GPU : le dessous est dessiné par la
+    // heightmap (troué là où l'outil a traversé la pièce)
+    if (!(m_gpuOk && !Heightmap::couches)) {
     glColor4f(R,G,B,A * 0.8f);
     glVertex3f(x0,y0,z0);glVertex3f(x0,y1,z0);glVertex3f(x1,y1,z0);glVertex3f(x1,y0,z0);
     // Face inférieure interne (vue par dessous en transparent)
     glColor4f(Ri,Gi,Bi,Ai);
     glVertex3f(x1,y0,z0);glVertex3f(x1,y1,z0);glVertex3f(x0,y1,z0);glVertex3f(x0,y0,z0);
+    }
     glEnd();
     if(blend) glDepthMask(GL_TRUE);
 

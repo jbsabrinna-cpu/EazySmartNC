@@ -70,11 +70,46 @@ void CentroidBridgeWrapper::finaliserConnexion()
 // fenêtre figée, relancer EazySmartNC suffisait. Maintenant ils se font dans le
 // fil de connexion (appelable hors du fil principal), après une attente pour
 // laisser CNC12 finir de démarrer quand il vient d'être lancé.
+// 01/01/2027 : fenêtre principale de CNC12 (titre non vide) qui répond
+// aux messages Windows -> CNC12 a fini de démarrer.
+static BOOL CALLBACK cnc12PretCb(HWND h, LPARAM res)
+{
+    if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER)) return TRUE;
+    if (GetWindowTextLengthW(h) <= 0) return TRUE;
+    DWORD pid = 0; GetWindowThreadProcessId(h, &pid);
+    if (!pid || pid == GetCurrentProcessId()) return TRUE;
+    HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pid);
+    if (!p) return TRUE;
+    wchar_t chemin[MAX_PATH] = {0}; DWORD n = MAX_PATH;
+    const bool ok = QueryFullProcessImageNameW(p, 0, chemin, &n) != 0;
+    CloseHandle(p);
+    if (!ok || !Cnc12::estExeCnc12(QFileInfo(QString::fromWCharArray(chemin)).fileName())) return TRUE;
+    DWORD_PTR r = 0;
+    if (SendMessageTimeoutW(h, WM_NULL, 0, 0, SMTO_ABORTIFHUNG | SMTO_BLOCK, 1000, &r))
+        *reinterpret_cast<int *>(res) = 1;
+    return TRUE;
+}
+
 void CentroidBridgeWrapper::preparerConnexion(int *rev, int *revApi, int attenteMs)
 {
     if (attenteMs > 0) {
         qDebug() << "[BRIDGE] tuyau CNC12 ouvert, attente" << attenteMs << "ms (fin du demarrage de CNC12)";
         QThread::msleep(attenteMs);
+        // 01/01/2027 : zip sur le PC de Jb, CNC12 lancé par EazySmartNC : le
+        // tuyau répondait 6 s après le lancement, la fenêtre de CNC12 venait
+        // juste d'apparaître et le premier échange (type de numéros de ligne)
+        // restait bloqué pour toujours. On attend que la fenêtre principale
+        // de CNC12 réponde 5 s de suite (maxi 90 s), puis encore 3 s.
+        QElapsedTimer t; t.start();
+        int stable = 0;
+        while (stable < 5 && t.elapsed() < 90000) {
+            int pret = 0;
+            EnumWindows(cnc12PretCb, reinterpret_cast<LPARAM>(&pret));
+            stable = pret ? stable + 1 : 0;
+            QThread::msleep(1000);
+        }
+        QThread::msleep(3000);
+        qDebug() << "[BRIDGE] CNC12 pret apres" << t.elapsed() << "ms de plus (fenetre qui repond :" << (stable >= 5) << ")";
     }
     qDebug() << "[BRIDGE] lecture revisions...";
     *rev    = CNC_GetCNC12BuildRevision();
