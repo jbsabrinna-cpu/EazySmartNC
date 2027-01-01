@@ -42,6 +42,12 @@ Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://githu
 - **Poche circulaire** : point 1-9, position angulaire et R entrée/sortie retirés (centre seulement).
 - **Nouvelle version** : message au démarrage si une version plus récente est sur GitHub (Configuration → Affichage). Par mail : Watch → Custom → Releases.
 - **Ancien PLC** : message si le PLC complet date d'avant le 30/12/2026.
+- **Démarrage : soyez patient** : quand EazySmartNC lance CNC12, il attend maintenant que CNC12 ait fini de démarrer avant de se connecter (avant, il pouvait rester bloqué). La connexion, puis la demande de prise d'origine, peuvent mettre un moment : attendez, ne relancez pas.
+- **Plateau martyr** (Configuration → Programmes et BLK FORM) : affiché dans la simulation avec son épaisseur et sa place (toute la zone de travail de CNC12, ou un coin depuis l'origine machine + dimensions avec leur sens). Limiter les profondeurs est au choix et **décoché par défaut** : la profondeur tapée part telle quelle dans le G-code.
+- **Simulation** : un usinage qui traverse la pièce la traverse aussi à l'écran ; plus de matière qui pend dessous ; temps d'usinage (écoulé / total) dans la barre de lecture ; vitesse par paliers égaux.
+- **Clavier comme sur la commande** : haut / bas = champ précédent / suivant, gauche / droite = onglets, entrer / sortir d'un bloc ; flèches dans les tableaux et le gestionnaire de fichiers.
+- **Aussi** : onglet Tool de Fraisage trou / Filet avec T et S ; nom du programme sur la page Programme ; police lisible quand la police Heidenhain manque.
+- **Table d'outils** : maintenant dans `Documents\EazyNC\tools.json`, la même pour toutes les versions (lancez une fois la nouvelle version avant d'effacer l'ancienne).
 
 ## Nouveautés (30 décembre 2026)
 
