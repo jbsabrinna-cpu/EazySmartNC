@@ -214,6 +214,8 @@ inline void loadTncFont(const QString& path = "TNC640Global.ttf")
         // 01/01/2027 : police Heidenhain absente (non distribuable, pas dans le
         // zip) : police de Windows propre au lieu du « Sans Serif » en points
         QApplication::setFont(QFont(QStringLiteral("Segoe UI"), 10));
+        // partout où le code ou les styles demandent « TNC640Global »
+        QFont::insertSubstitutions(QStringLiteral("TNC640Global"), {QStringLiteral("Segoe UI"), QStringLiteral("Arial")});
     }
 }
 
