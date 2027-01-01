@@ -1888,6 +1888,21 @@ void main(){
             if (length(acc) > 1e-6)
                 nW = normalize(mix(sobelN, vec3(-normalize(acc), 0.0),
                                    smoothstep(1.8, 3.5, slopeG)));
+            // Côtés de la pièce posée sur le martyr : face plane, arête vive
+            // avec la paroi d'un usinage qui débouche (le lissage des normales
+            // arrondissait l'arête)
+            if (uZMartyr > -1e8 && vWorld.z > uZMartyr + 0.01) {
+                float cl = 2.0 * max(uCell.x, uCell.y);
+                float d0 = vWorld.x - uBrut.x, d1 = uBrut.y - vWorld.x;
+                float d2 = vWorld.y - uBrut.z, d3 = uBrut.w - vWorld.y;
+                float dm = min(min(d0, d1), min(d2, d3));
+                if (dm < cl && dm > -cl) {
+                    if      (dm == d0) nW = vec3(-1.0, 0.0, 0.0);
+                    else if (dm == d1) nW = vec3( 1.0, 0.0, 0.0);
+                    else if (dm == d2) nW = vec3(0.0, -1.0, 0.0);
+                    else               nW = vec3(0.0,  1.0, 0.0);
+                }
+            }
         } else if (nearWall) {
             // Dessus ou fond juste au bord d'une paroi : face à plat
             nW = vec3(0.0, 0.0, 1.0);

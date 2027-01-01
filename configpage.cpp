@@ -46,6 +46,7 @@
 #include <QSettings>
 #include <QPainter>
 #include "defautsprogramme.h"
+#include "spinsigne.h"
 #include "unites.h"
 #include "helpanimwidget.h"
 #include <functional>
@@ -1165,8 +1166,14 @@ QWidget *ConfigPage::construireProgrammes()
         auto *spEp = spin(dm["martyrEp"].toDouble()); spEp->setRange(0.1, 500.0); spEp->setMaximumWidth(160);
         auto *cbCourses = new QCheckBox(U("Toute la zone de travail de CNC12"), w);
         cbCourses->setChecked(dm["martyrCourses"].toBool());
-        auto *spMX = spin(dm["martyrX"].toDouble()); spMX->setRange(-5000.0, 5000.0);
-        auto *spMY = spin(dm["martyrY"].toDouble()); spMY->setRange(-5000.0, 5000.0);
+        auto spinSigne = [w](double val) {                 // signe toujours affiché (+500 / -200)
+            auto *sp = new SpinSigne(w);
+            sp->setRange(-5000.0, 5000.0); sp->setDecimals(3); sp->setSuffix(" mm");
+            sp->setValue(val); sp->setMinimumWidth(160);
+            return sp;
+        };
+        auto *spMX = spinSigne(dm["martyrX"].toDouble());
+        auto *spMY = spinSigne(dm["martyrY"].toDouble());
         auto *spML = spin(dm["martyrL"].toDouble()); spML->setRange(1.0, 10000.0);
         auto *spMW = spin(dm["martyrW"].toDouble()); spMW->setRange(1.0, 10000.0);
         for (QDoubleSpinBox *sp : {spMX, spMY, spML, spMW}) sp->setMaximumWidth(160);

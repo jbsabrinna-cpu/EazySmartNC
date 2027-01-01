@@ -2,6 +2,7 @@
 #include <QStandardItemModel>
 #include "dossiers.h"
 #include "defautsprogramme.h"
+#include "spinsigne.h"
 #include "Ncfileparser.h"
 #include "progression.h"
 #include "calculdialog.h"
@@ -2638,8 +2639,8 @@ QWidget* BlkFormWidget::buildParamsTab()
                                "Alerte si l'outil la traverse (il irait dans la table)."), 7, 2);
 
     // Place du martyr sur la table (repère machine)
-    auto petitSpin = [](double mini, double maxi, double val) {
-        auto *sp = new QDoubleSpinBox;
+    auto petitSpin = [](double mini, double maxi, double val, bool signe = false) {
+        QDoubleSpinBox *sp = signe ? new SpinSigne : new QDoubleSpinBox;
         sp->setRange(mini, maxi); sp->setDecimals(2); sp->setValue(val); sp->setSuffix(" mm");
         sp->setMinimumWidth(110);
         sp->setStyleSheet("QDoubleSpinBox{background:#FFFFFF;color:#0000FF;border:2px solid #A0A0A0;"
@@ -2648,8 +2649,8 @@ QWidget* BlkFormWidget::buildParamsTab()
     };
     m_cbMartyrCourses = new QCheckBox(TRF("Toute la zone de travail de CNC12"));
     m_cbMartyrCourses->setStyleSheet("QCheckBox{color:#303030;font-size:11pt;}");
-    m_spMartyrPos[0] = petitSpin(-5000, 5000, 0);
-    m_spMartyrPos[1] = petitSpin(-5000, 5000, 0);
+    m_spMartyrPos[0] = petitSpin(-5000, 5000, 0, true);    // signe toujours affiché
+    m_spMartyrPos[1] = petitSpin(-5000, 5000, 0, true);
     m_spMartyrPos[2] = petitSpin(1, 10000, 600);
     m_spMartyrPos[3] = petitSpin(1, 10000, 400);
     auto *gPos = new QGridLayout; gPos->setContentsMargins(0,0,0,0); gPos->setHorizontalSpacing(8); gPos->setVerticalSpacing(4);

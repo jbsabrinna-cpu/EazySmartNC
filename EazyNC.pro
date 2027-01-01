@@ -91,6 +91,7 @@ SOURCES += \
 # HEADERS
 #────────────────────────────────────────────
 HEADERS += \
+    spinsigne.h \
     reprise.h \
     disposition.h \
     editionpage.h \
