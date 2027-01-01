@@ -5896,7 +5896,7 @@ void UnitEditor::setSurfacageMode(bool on)
     for (QWidget *w : {static_cast<QWidget*>(ui->lblPMAngulaire), static_cast<QWidget*>(ui->editPMAngulaire),
                        static_cast<QWidget*>(ui->lblPMRayonES), static_cast<QWidget*>(ui->editPMRayonES),
                        static_cast<QWidget*>(ui->lblPMPositionPoche), static_cast<QWidget*>(ui->widgetPositionPoche)})
-        if (w) w->setVisible(!on);
+        if (w) w->setVisible(!on && m_blockMode != PocheCirc);   // poche ronde : centre seulement
     for (int i = 0; i < ui->tabWidget->count(); ++i)
         if (ui->tabWidget->widget(i) == ui->tabPMpoche)
             ui->tabWidget->setTabText(i, on ? QString::fromUtf8("PM surfaçage") : QString::fromUtf8("PM poche"));
