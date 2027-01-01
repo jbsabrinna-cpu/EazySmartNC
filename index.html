@@ -159,6 +159,24 @@
   </div>
 </section>
 
+<section id="nouveautes-0101">
+  <div class="wrap">
+    <h2><small>Nouveautés · 1er janvier 2027</small>Correctifs de sécurité et confort</h2>
+    <div class="grid">
+      <div class="card"><h3>Petites poches circulaires</h3><ul>
+        <li>Dans une poche à peine plus grande que la fraise, le dégagement de fin de passe dépassait le centre et mordait la paroi d'en face : poche ovale</li>
+        <li>L'outil s'arrête maintenant au centre (poche rectangulaire aussi)</li></ul></div>
+      <div class="card"><h3>La molette ne change plus rien</h3><ul>
+        <li>Faire défiler une page ou le tableau d'outils ne modifie plus une liste (matière…) ni un champ à flèches</li>
+        <li>Une liste s'ouvre d'un clic</li></ul></div>
+      <div class="card"><h3>Être prévenu</h3><ul>
+        <li>Au démarrage, EazySmartNC dit quand une nouvelle version sort (si le PC a Internet)</li>
+        <li>Alerte si le PLC complet date d'avant le 30/12 : le réinstaller</li>
+        <li>Par mail : sur GitHub, <b>Watch → Custom → Releases</b></li></ul></div>
+    </div>
+  </div>
+</section>
+
 <section id="nouveautes">
   <div class="wrap">
     <h2><small>Nouveautés · 30 décembre 2026</small>Jog à vos réglages, données de coupe et alertes expliquées</h2>
@@ -659,6 +677,19 @@
       <p><strong>Developer's test setup:</strong> Intel Core i3-12100F, 16 GB RAM, NVIDIA RTX 3060 graphics card, Windows 11, Centroid CNC12 Acorn Mill v5.42.10 with an Acorn board.</p>
       <p><strong>Recommended PC:</strong> at least Centroid's requirements for CNC12 (multi-core CPU with a PassMark single-thread score of at least 1500, 8 GB RAM minimum, 16 GB recommended, SSD, built-in Ethernet port, Windows 10 or 11, 1920 × 1080 screen). On a small PC below these requirements (AMD 3020e, 4 GB RAM), the handwheel stuck and sometimes reversed direction. A more modest PC is still fine for trying the programming side offline (programming, simulation and G-code, without CNC12). An up-to-date graphics driver (OpenGL) is also required.</p>
       <p><strong>Link with CNC12 (Centroid API):</strong> EazyNC starts CNC12, reads the machine state live and loads the program into CNC12, through a new version of the API bridge (CentroidWrapper v2). A first pine stand has been machined with an EazyNC program; the link is still being tested.</p>
+    </div>
+    <h3 style="margin:30px 0 16px;color:var(--green);font-size:22px">What's new · 1 January 2027</h3>
+    <div class="grid">
+      <div class="card"><h3>Small circular pockets</h3><ul>
+        <li>In a pocket barely larger than the cutter, the end-of-pass retract went past the center and cut the opposite wall: oval pocket</li>
+        <li>The tool now stops at the center (rectangular pocket too)</li></ul></div>
+      <div class="card"><h3>Mouse wheel changes nothing</h3><ul>
+        <li>Scrolling a page or the tool table no longer changes a list (material…) or a spin box</li>
+        <li>Open a list with a click</li></ul></div>
+      <div class="card"><h3>Stay informed</h3><ul>
+        <li>At startup, EazySmartNC tells you when a new version is out (if the PC is online)</li>
+        <li>Warning if the full PLC is older than 30/12: reinstall it</li>
+        <li>By e-mail: on GitHub, <b>Watch → Custom → Releases</b></li></ul></div>
     </div>
     <h3 style="margin:30px 0 16px;color:var(--green);font-size:22px">What's new · 30 December 2026</h3>
     <p>Thanks to the testers: this version fixes what your feedback showed. After updating, please <b>reinstall the EazySmartNC PLC</b> (Settings → CNC12 link → Functions and installation…).</p>
