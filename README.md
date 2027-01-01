@@ -35,6 +35,14 @@ Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/j
 
 ---
 
+## What's new (1 January 2027)
+
+- **Small circular pockets**: the end-of-pass retract no longer goes past the center (it cut the opposite wall: oval pocket). Rectangular pocket too.
+- **Mouse wheel**: scrolling a page no longer changes a list or a spin box.
+- **Circular pocket**: reference point 1-9, angular position and entry/exit radius removed (center only).
+- **New version**: startup notice when a newer version is on GitHub (Settings → Display). By e-mail: Watch → Custom → Releases.
+- **Old PLC**: warning if the full PLC is older than 30/12/2026.
+
 ## What's new (30 December 2026)
 
 ### Jog: everyone keeps their own settings

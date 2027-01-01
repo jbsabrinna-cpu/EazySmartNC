@@ -35,6 +35,14 @@ Version de test pour Windows 10 / 11 (64 bits) dans les [Releases](https://githu
 
 ---
 
+## Nouveautés (1er janvier 2027)
+
+- **Petites poches circulaires** : le dégagement de fin de passe ne dépasse plus le centre (il mordait la paroi d'en face : poche ovale). Poche rectangulaire aussi.
+- **Molette** : faire défiler une page ne change plus une liste ni un champ à flèches.
+- **Poche circulaire** : point 1-9, position angulaire et R entrée/sortie retirés (centre seulement).
+- **Nouvelle version** : message au démarrage si une version plus récente est sur GitHub (Configuration → Affichage). Par mail : Watch → Custom → Releases.
+- **Ancien PLC** : message si le PLC complet date d'avant le 30/12/2026.
+
 ## Nouveautés (30 décembre 2026)
 
 ### Jog : chacun garde ses réglages
