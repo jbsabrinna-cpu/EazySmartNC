@@ -438,7 +438,7 @@ private:
 // ═══════════════════════════════════════════════════════════════
 void Heightmap::init(float x0,float x1,float y0,float y1,float zt,float zb)
 { xMin=x0;xMax=x1;yMin=y0;yMax=y1;zTop=zt;zBot=zb;
-    data.assign(res*res,zTop); toolMap.assign(res*res,0); vides.clear(); markAllDirty(); }
+    data.assign(res*res,zTop); toolMap.assign(res*res,0); vides.clear(); aVide.clear(); markAllDirty(); }
 
 // Creux sous la surface d'une case (moteur « couches »). Si le creux
 // touche la surface, c'est la surface qui descend.
@@ -453,36 +453,41 @@ bool Heightmap::ajouterVide(size_t k, float lo, float hi, int T)
         normaliserVides(k);
         return true;
     }
-    if (vides.empty()) vides.resize(size_t(res) * res);
-    std::vector<Vide> &v = vides[k];
-    // fusion avec les creux qui se touchent ; liste triée par lo
-    std::vector<Vide> out;
-    out.reserve(v.size() + 1);
-    Vide n{lo, hi, T};
-    bool change = true;
-    for (const Vide &e : v) {
-        if (e.hi < n.lo - 1e-4f || e.lo > n.hi + 1e-4f) { out.push_back(e); continue; }
-        if (e.lo <= n.lo && e.hi >= n.hi) change = false;        // déjà creusé
-        n.lo = qMin(n.lo, e.lo); n.hi = qMax(n.hi, e.hi);
-        if (!change) n.T = e.T;
+    if (aVide.empty()) aVide.assign(size_t(res) * res, 0);
+    if (aVide[k]) {                                  // déjà creusé là ? (cas courant : rien à faire)
+        for (const Vide &e : vides[uint32_t(k)])
+            if (e.lo <= lo + 1e-4f && e.hi >= hi - 1e-4f) return false;
     }
-    if (!change) return false;
-    auto it = std::lower_bound(out.begin(), out.end(), n, [](const Vide &a, const Vide &b) { return a.lo < b.lo; });
-    out.insert(it, n);
-    v.swap(out);
+    std::vector<Vide> &v = vides[uint32_t(k)];
+    aVide[k] = 1;
+    // fusion sur place avec les creux qui se touchent ; liste triée par lo
+    Vide n{lo, hi, T};
+    size_t w = 0;
+    for (size_t r = 0; r < v.size(); ++r) {
+        const Vide e = v[r];
+        if (e.hi < n.lo - 1e-4f || e.lo > n.hi + 1e-4f) { v[w++] = e; continue; }
+        n.lo = qMin(n.lo, e.lo); n.hi = qMax(n.hi, e.hi);
+    }
+    v.resize(w);
+    size_t pos = 0;
+    while (pos < v.size() && v[pos].lo < n.lo) ++pos;
+    v.insert(v.begin() + pos, n);
     normaliserVides(k);
     return true;
 }
 
 void Heightmap::normaliserVides(size_t k)
 {
-    if (vides.empty()) return;
-    std::vector<Vide> &v = vides[k];
+    if (aVide.empty() || !aVide[k]) return;
+    auto it = vides.find(uint32_t(k));
+    if (it == vides.end()) { aVide[k] = 0; return; }
+    std::vector<Vide> &v = it->second;
     float &top = data[k];
     while (!v.empty() && v.back().hi >= top - 1e-4f) {
         if (v.back().lo < top) { top = v.back().lo; if (!toolMap.empty()) toolMap[k] = v.back().T; }
         v.pop_back();
     }
+    if (v.empty()) { vides.erase(it); aVide[k] = 0; }
 }
 
 // ── Profil d'outil : de combien la matière remonte sous l'outil ──
@@ -734,7 +739,7 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
             if (best < c) {
                 c = best;
                 if (!toolMap.empty()) toolMap[size_t(i)*res + j] = toolT;
-                if (!vides.empty()) normaliserVides(size_t(i)*res + j);
+                if (!aVide.empty()) normaliserVides(size_t(i)*res + j);
                 if (i < ci0) ci0 = i;
                 if (i > ci1) ci1 = i;
                 if (j < cj0) cj0 = j;
@@ -2883,8 +2888,8 @@ void Sim3DWidget::construireColonnesVBO()
         if (i < 0 || j < 0 || i >= R || j >= R) return 0;
         const size_t k = size_t(i) * R + j;
         float lo = zBot; int n = 0;
-        if (!m_hmap.vides.empty())
-            for (const Heightmap::Vide &v : m_hmap.vides[k]) {
+        if (const auto *vv = m_hmap.videsDe(k))
+            for (const Heightmap::Vide &v : *vv) {
                 if (v.lo > lo + 1e-4f && n < 30) { m[n++] = lo; m[n++] = v.lo; }
                 lo = qMax(lo, v.hi);
             }
@@ -2946,8 +2951,8 @@ void Sim3DWidget::construireColonnesVBO()
                 const float lo = m[s], hi = m[s + 1];
                 // outil du creux juste au-dessus / au-dessous (couleur)
                 int Tv = T;
-                if (!m_hmap.vides.empty())
-                    for (const Heightmap::Vide &v : m_hmap.vides[k]) if (std::fabs(v.lo - hi) < 1e-3f || std::fabs(v.hi - lo) < 1e-3f) Tv = v.T;
+                if (const auto *vv = m_hmap.videsDe(k))
+                    for (const Heightmap::Vide &v : *vv) if (std::fabs(v.lo - hi) < 1e-3f || std::fabs(v.hi - lo) < 1e-3f) Tv = v.T;
                 float r, g, b;
                 const bool dessusSurface = (s + 2 >= n);
                 const bool us = !dessusSurface || hi < zTopB - 0.05f;

@@ -67,6 +67,8 @@ class QOpenGLShaderProgram;
 #include <QtMath>
 #include <QMutex>
 #include <atomic>
+#include <unordered_map>
+#include <vector>
 #include <QFuture>
 #include <QFutureWatcher>
 #include <QRectF>
@@ -106,9 +108,15 @@ struct Heightmap {
     // trou ouvert depuis le haut. Avec les couches, chaque case garde aussi
     // ses creux sous la surface (de lo à hi). Réglage dans Configuration.
     struct Vide { float lo, hi; int T; };
-    std::vector<std::vector<Vide>> vides;   // vide = aucun creux (alloué à la demande)
+    // creux rangés seulement pour les cases qui en ont (copies rapides)
+    std::vector<uint8_t> aVide;                              // 1 = la case a des creux
+    std::unordered_map<uint32_t, std::vector<Vide>> vides;
     static inline bool couches = false;
     bool aDesVides() const { return !vides.empty(); }
+    const std::vector<Vide> *videsDe(size_t k) const {
+        if (aVide.empty() || !aVide[k]) return nullptr;
+        auto it = vides.find(uint32_t(k)); return it == vides.end() ? nullptr : &it->second;
+    }
     bool ajouterVide(size_t k, float lo, float hi, int T);
     void normaliserVides(size_t k);
 
