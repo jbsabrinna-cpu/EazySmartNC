@@ -874,6 +874,7 @@ Sim3DWidget::~Sim3DWidget()
 void Sim3DWidget::setStock(const StockData &s)
 {
     m_stock=s; m_stock.valid=true;
+    qDebug() << "[SIM] brut Z" << s.zMin << s.zMax << "martyr" << s.martyr;
     if(m_autoRes){
         // Résolution selon la taille du brut : ~0,06 mm par case,
         // bornée entre 512 et 3072 cases de côté (= grille 3D max).
