@@ -42,6 +42,12 @@ Test version for Windows 10 / 11 (64-bit) in the [Releases](https://github.com/j
 - **Circular pocket**: reference point 1-9, angular position and entry/exit radius removed (center only).
 - **New version**: startup notice when a newer version is on GitHub (Settings → Display). By e-mail: Watch → Custom → Releases.
 - **Old PLC**: warning if the full PLC is older than 30/12/2026.
+- **Startup: be patient**: when EazySmartNC starts CNC12, it now waits until CNC12 has fully started before connecting (it could hang before). Connecting, then the homing request, may take a while: wait, don't restart.
+- **Spoilboard** (Settings → Programs and BLK FORM): shown in the simulation with its thickness and position (whole CNC12 work area, or a corner from machine home + signed sizes). Depth limiting is optional and **unchecked by default**: the depth you type goes into the G-code as is.
+- **Simulation**: a cut through the part goes through on screen too; no more material hanging below the part; machining time (elapsed / total) in the playback bar; speed in equal steps.
+- **Keyboard like on the control**: up / down = previous / next field, left / right = tabs and leave / enter a block; arrows in tables and in the file manager.
+- **Also**: Tool tab of Hole milling / Thread shows T and S; program name on the Program page; readable font when the Heidenhain font is missing.
+- **Tool table**: now in `Documents\EazyNC\tools.json`, shared by all versions (start the new version once before deleting the old one).
 
 ## What's new (30 December 2026)
 
