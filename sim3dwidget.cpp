@@ -754,6 +754,11 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
                     if (z < best) best = z;
                 }
             }
+            // 01/01/2027 : l'outil qui descend sous le dessous de la matière (brut
+            // ou martyr) ne creuse pas plus bas que ce dessous. Avant : la case
+            // passait sous zBot et la paroi de bord pendait sous la pièce
+            // (« bout de matière qui traîne dessous », trait sous un trou).
+            if (best < zBot) best = zBot;
             // Le dernier outil qui touche la surface (meme sans enlever de matiere,
             // a 0.02 mm pres) en prend la couleur : une finition reprend toute la paroi.
             if (best >= c && best < c + 0.02f && !toolMap.empty()
@@ -799,8 +804,9 @@ void Heightmap::applyTool(float cx,float cy,float r,float z,int toolT)
             float wy=worldY(j);
             if(dx2+(wy-cy)*(wy-cy)<=r*r){
                 float &c=data[i*res+j];
-                if(z<c){ c=z; if(!toolMap.empty()) toolMap[i*res+j]=toolT; }
-                else if(z<c+0.02f && !toolMap.empty()) toolMap[i*res+j]=toolT;
+                const float zz = qMax(z, zBot);          // pas plus bas que le dessous de la matière
+                if(zz<c){ c=zz; if(!toolMap.empty()) toolMap[i*res+j]=toolT; }
+                else if(zz<c+0.02f && !toolMap.empty()) toolMap[i*res+j]=toolT;
             }
         }
     }
