@@ -5065,6 +5065,7 @@ void Sim3DWidget::majAlertesMachine()
             // donnait une fausse alerte. Limite = la plus petite, sur chaque
             // segment, de vMax(axe) x longueur / déplacement de l'axe.
             double lim = 0.0;
+            int axeLim = -1;                     // axe qui limite (X, Y ou Z)
             for (int k = 1; k < mv.pts.size(); ++k) {
                 const QVector3D d = mv.pts[k] - mv.pts[k - 1];
                 const double L = d.length();
@@ -5073,7 +5074,7 @@ void Sim3DWidget::majAlertesMachine()
                     const double da = std::fabs(d[a]);
                     if (da < 1e-6 || vMax[a] <= 0.0) continue;
                     const double l = vMax[a] * L / da;
-                    lim = (lim <= 0.0) ? l : qMin(lim, l);
+                    if (lim <= 0.0 || l < lim) { lim = l; axeLim = a; }
                 }
             }
             if (lim <= 0.0 || mv.feed <= lim * 1.001) continue;
@@ -5081,11 +5082,12 @@ void Sim3DWidget::majAlertesMachine()
             if (m_lgAvance.size() < 5000) m_lgAvance << mv.lineIdx + 1;
             if (mv.feed > m_avFMax) { m_avFMax = mv.feed; m_avLim = lim; }
             if (++nAv <= 3)
-                m_alertLignes << trf(QString::fromUtf8("Ligne %1 : F%2 hors capacité de la machine (maxi %3)"))
+                m_alertLignes << trf(QString::fromUtf8("Ligne %1 : F%2 hors capacité de la machine (axe %4, maxi %3)"))
                                      .arg(mv.lineIdx + 1)
                                      .arg(QString::number(po ? mv.feed / 25.4 : mv.feed, 'f', po ? 1 : 0))
                                      .arg(po ? QString::number(lim / 25.4, 'f', 1) + " in/min"
-                                             : QString::number(lim, 'f', 0) + " mm/min");
+                                             : QString::number(lim, 'f', 0) + " mm/min")
+                                     .arg(QString(QChar("XYZ"[qBound(0, axeLim, 2)])));
         }
         if (nAv > 3) m_alertLignes << trf(QString::fromUtf8("… et %1 autre(s) ligne(s) hors capacité")).arg(nAv - 3);
     }

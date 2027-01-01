@@ -13383,3 +13383,7 @@
 [*]
  fr: "Votre PLC EazySmartNC complet date d'avant le 30 décembre 2026. Réinstallez-le : Configuration → Liaison CNC12 → Fonctions et installation… Sinon le jog peut être trop lent ou ne pas bouger (pas x1 du Wizard à 0,001)."
  en: "Your full EazySmartNC PLC is older than 30 December 2026. Please reinstall it: Settings → CNC12 link → Functions and installation… Otherwise jogging may be too slow or not move at all (Wizard x1 step at 0.001)."
+
+[*]
+ fr: "Ligne %1 : F%2 hors capacité de la machine (axe %4, maxi %3)"
+ en: "Line %1: F%2 beyond machine capacity (%4 axis, max %3)"
