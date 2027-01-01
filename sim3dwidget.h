@@ -114,7 +114,7 @@ struct Heightmap {
     static inline bool couches = false;
     // 01/01/2027 : moteur « couches » pas encore prêt : coupé dans la version
     // distribuée (réglage caché, toujours Classique). Mettre à true pour le tester.
-    static constexpr bool kCouchesDispo = false;
+    static constexpr bool kCouchesDispo = true;
     bool aDesVides() const { return !vides.empty(); }
     const std::vector<Vide> *videsDe(size_t k) const {
         if (aVide.empty() || !aVide[k]) return nullptr;
@@ -295,6 +295,10 @@ public:
 
     // ── Caméra ────────────────────────────────────────────────
     void fitAll();
+    // Temps d'usinage simulé (01/01/2027) : longueur / avance de chaque
+    // trajet (rapides à la vitesse rapide de la machine, sinon 5000 mm/min)
+    double tempsEcouleSec();
+    double tempsTotalSec();
     // Zoom maxi : ~1,5 micron par pixel (la loupe descend à 1 micron par case)
     float minZoomDist() const { return qMax(0.5f, 0.0015f * float(qMax(1, height())) / (m_ortho ? 0.70f : 0.443f)); }
     void zoomIn()  { m_dist=qMax(minZoomDist(),m_dist*0.80f); rebuildProjection(); update(); }
@@ -561,6 +565,10 @@ private:
     void drawAlertesTexte();
     int                m_geoVersion = -1;
     int                m_movesGen   = 0, m_alertGen = -1;
+    QVector<double>    m_tCum;                 // temps cumulé avant chaque trajet (s)
+    QVector<double>    m_tMove;                // durée de chaque trajet (s)
+    int                m_tCumGen    = -1;
+    void majTemps();
     float              m_alertZt    = 1e9f;
     double             m_alertCleV  = -1.0;   // vitesses maxi lues (relecture si la config change)
     QVector<QVector3D> m_alertPts;

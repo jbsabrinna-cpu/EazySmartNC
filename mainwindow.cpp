@@ -266,6 +266,20 @@ MainWindow::MainWindow(QWidget *parent)
     CrashHandler::log("new SimulationPage...");
     CrashHandler::log("new SimulationPage...");
     m_simPage = new SimulationPage(this);
+    // 01/01/2027 (Jb) : temps d'usinage simulé qui défile en haut à droite
+    {
+        auto *tSim = new QTimer(this);
+        connect(tSim, &QTimer::timeout, this, [this]{
+            if (!ui->lblClock) return;
+            if (!m_simPage || !m_simPage->isVisible() || !m_simPage->view()) return;
+            auto hms = [](double s){ const qint64 n = qint64(s + 0.5);
+                return QString("%1:%2:%3").arg(n / 3600).arg((n / 60) % 60, 2, 10, QChar('0')).arg(n % 60, 2, 10, QChar('0')); };
+            ui->lblClock->setText(hms(m_simPage->view()->tempsEcouleSec()));
+            ui->lblClock->setToolTip(QString::fromUtf8("Temps d'usinage simulé : %1 sur %2")
+                                     .arg(hms(m_simPage->view()->tempsEcouleSec()), hms(m_simPage->view()->tempsTotalSec())));
+        });
+        tSim->start(250);
+    }
     // Mode plein uniquement — pas de transparent
     m_simPage->skSetStockOpaque(true);
     CrashHandler::log("SimulationPage OK");

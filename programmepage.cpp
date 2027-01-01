@@ -2865,11 +2865,13 @@ void ProgrammePage::setupUi()
     auto *leftLay = new QVBoxLayout(leftPanel);
     leftLay->setContentsMargins(0,0,0,0); leftLay->setSpacing(0);
 
-    auto *hdr = new QLabel("  PROGRAMME");
+    auto *hdr = new QLabel;
+    m_lblTitre = hdr;
     hdr->setFixedHeight(36);
-    hdr->setStyleSheet("QLabel{background:#EAEAEA;color:#404040;font-weight:bold;"
-                       "font-size:6pt;font-weight:700;letter-spacing:3px;}");
+    hdr->setTextFormat(Qt::RichText);
+    hdr->setStyleSheet("QLabel{background:#EAEAEA;color:#404040;padding-left:8px;}");
     leftLay->addWidget(hdr);
+    majTitre();
 
     m_list = new QListWidget;
     m_list->installEventFilter(this);                 // flèche droite = entrer dans le bloc
@@ -3932,7 +3934,7 @@ void ProgrammePage::newProgram()
 {
     m_affichageBloc = false; setGcodeAJour(false);
     m_blocks.clear(); m_currentIndex=-1; m_nextId=1;
-    m_currentPath.clear(); m_selectionMode=false; m_selectedRows.clear();
+    m_currentPath.clear(); majTitre(); m_selectionMode=false; m_selectedRows.clear();
     BlockData blk; blk.id=m_nextId++; blk.type=BlockType::BlkForm; blk.name="BlkForm";
     blk.data = DefautsProgramme::blkForm();   // réglages par défaut (Configuration > Programmes)
     m_blocks.append(blk);
@@ -4076,6 +4078,7 @@ void ProgrammePage::loadEncFile(const QString &filePath)
     }
     QByteArray raw = f.readAll(); f.close();
     m_currentPath = filePath;
+    majTitre();
     EazyFileDialog::dossierProgramme() = QFileInfo(m_currentPath).absolutePath();
 
     QJsonParseError err;
@@ -4288,6 +4291,7 @@ bool ProgrammePage::saveEncFile(const QString &filePath)
     f.write(QJsonDocument(root).toJson(QJsonDocument::Indented));
     f.close();
     m_currentPath = path;
+    majTitre();
     EazyFileDialog::dossierProgramme() = QFileInfo(m_currentPath).absolutePath();
     qDebug() << "[EazyNC] .enc écrit :" << path;
 
@@ -5515,6 +5519,18 @@ bool BlkFormWidget::navDroite()
         if (m_tabs->isTabVisible(i) && m_tabs->isTabEnabled(i)) { m_tabs->setCurrentIndex(i); return true; }
     return false;
 }
+// Titre de la liste : « PROGRAMME » + nom du programme ouvert (01/01/2027)
+void ProgrammePage::majTitre()
+{
+    if (!m_lblTitre) return;
+    const QString nom = m_currentPath.isEmpty() ? TRF("(nouveau programme)")
+                                                : QFileInfo(m_currentPath).completeBaseName();
+    m_lblTitre->setText(QString("<span style='font-size:6pt;font-weight:700;letter-spacing:3px;'>%1</span>"
+                                "&nbsp;&nbsp;<span style='font-size:11pt;font-weight:700;color:#202020;'>%2</span>")
+                            .arg(TRF("PROGRAMME"), nom.toHtmlEscaped()));
+    m_lblTitre->setToolTip(m_currentPath);
+}
+
 bool ProgrammePage::navGauche()
 {
     if (!m_list) return false;

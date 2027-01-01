@@ -775,7 +775,7 @@ QWidget *ConfigPage::construireAffichage()
         auto *rbClass   = new QRadioButton(TRF("Classique (une hauteur par point, plus rapide)"), w);
         auto *g = new QButtonGroup(w);
         g->addButton(rbCouches); g->addButton(rbClass);
-        const bool c = QSettings("EazyNC", "EazyNC").value("sim/couches", true).toBool();
+        const bool c = QSettings("EazyNC", "EazyNC").value("sim/couches", false).toBool();
         rbCouches->setChecked(c); rbClass->setChecked(!c);
         connect(rbCouches, &QRadioButton::toggled, this, [](bool on) {
             QSettings("EazyNC", "EazyNC").setValue("sim/couches", on);

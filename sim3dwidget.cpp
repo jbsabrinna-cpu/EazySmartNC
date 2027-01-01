@@ -820,7 +820,7 @@ Sim3DWidget::Sim3DWidget(QWidget *parent):QOpenGLWidget(parent)
     setMinimumSize(300,300);
     // 01/01/2027 : moteur de simulation (Configuration → Affichage)
     Heightmap::couches = Heightmap::kCouchesDispo
-                         && QSettings("EazyNC", "EazyNC").value("sim/couches", true).toBool();
+                         && QSettings("EazyNC", "EazyNC").value("sim/couches", false).toBool();
     instances() << this;
     m_occ = new OccData();
     m_animTimer=new QTimer(this); m_animTimer->setInterval(33); // 30fps — adapté i5-4570T
@@ -900,6 +900,50 @@ static void initMatiereZone(Heightmap &h, const StockData &st, float x0, float x
         }
     }
 }
+// ── Temps d'usinage simulé ──────────────────────────────────────
+void Sim3DWidget::majTemps()
+{
+    if (m_tCumGen == m_movesGen && m_tCum.size() == m_moves.size() + 1) return;
+    m_tCumGen = m_movesGen;
+    double vRap = 5000.0;                                  // mm/min
+    {
+        double vm[3] = {0, 0, 0};
+        MachineGeo::vitessesMaxi(vm);
+        double v = 0.0;
+        for (int a = 0; a < 3; ++a) if (vm[a] > 0.0) v = (v <= 0.0) ? vm[a] : qMin(v, vm[a]);
+        if (v > 0.0) vRap = v;
+    }
+    m_tCum.resize(m_moves.size() + 1);
+    m_tMove.resize(m_moves.size());
+    double t = 0.0;
+    for (int i = 0; i < m_moves.size(); ++i) {
+        const SimMove &mv = m_moves[i];
+        double L = 0.0;
+        for (int k = 1; k < mv.pts.size(); ++k) L += double((mv.pts[k] - mv.pts[k-1]).length());
+        const double f = (mv.kind == SimMove::Rapid || mv.feed <= 0.f) ? vRap : double(mv.feed);
+        const double d = (f > 0.0) ? L / f * 60.0 : 0.0;
+        m_tCum[i] = t; m_tMove[i] = d; t += d;
+    }
+    m_tCum[m_moves.size()] = t;
+}
+double Sim3DWidget::tempsTotalSec() { majTemps(); return m_tCum.isEmpty() ? 0.0 : m_tCum.last(); }
+double Sim3DWidget::tempsEcouleSec()
+{
+    majTemps();
+    if (m_moves.isEmpty()) return 0.0;
+    if (m_curMove >= m_moves.size()) return m_tCum.last();
+    const SimMove &mv = m_moves[m_curMove];
+    double L = 0.0, Lfait = 0.0;
+    for (int k = 1; k < mv.pts.size(); ++k) {
+        const double l = double((mv.pts[k] - mv.pts[k-1]).length());
+        if (k - 1 < m_curSeg) Lfait += l;
+        else if (k - 1 == m_curSeg) Lfait += l * double(m_curSegT);
+        L += l;
+    }
+    const double frac = (L > 1e-9) ? Lfait / L : 0.0;
+    return m_tCum[m_curMove] + frac * m_tMove[m_curMove];
+}
+
 void Sim3DWidget::initMatiere(Heightmap &h, const StockData &st)
 {
     if (st.zoneOk) initMatiereZone(h, st, st.hx0, st.hx1, st.hy0, st.hy1);

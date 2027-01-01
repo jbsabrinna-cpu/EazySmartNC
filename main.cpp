@@ -26,6 +26,9 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QAbstractItemView>
+#include <QScrollArea>
+#include <QCheckBox>
+#include <QRadioButton>
 #include <QDoubleSpinBox>
 #include <QSpinBox>
 
@@ -66,6 +69,9 @@ protected:
         if (qobject_cast<QLineEdit *>(w)) {
             QWidget *p = w->parentWidget();
             if (qobject_cast<QAbstractSpinBox *>(p) || qobject_cast<QComboBox *>(p)) return p;
+            // texte ouvert dans une case de tableau
+            for (QWidget *a = p; a; a = a->parentWidget())
+                if (qobject_cast<QAbstractItemView *>(a)) return w;
         }
         return nullptr;
     }
@@ -83,11 +89,35 @@ protected:
         }
         return false;
     }
+    static QAbstractItemView *vueParent(QWidget *c)
+    {
+        for (QWidget *a = c ? c->parentWidget() : nullptr; a; a = a->parentWidget())
+            if (auto *v = qobject_cast<QAbstractItemView *>(a)) return v;
+        return nullptr;
+    }
     bool eventFilter(QObject *o, QEvent *e) override
     {
+        // Pages qui défilent : la zone de défilement ne prend jamais le clavier,
+        // les flèches restent pour passer d'un champ à l'autre (01/01/2027)
+        if (e->type() == QEvent::Polish) {
+            if (auto *sa = qobject_cast<QScrollArea *>(o)) sa->setFocusPolicy(Qt::NoFocus);
+            return false;
+        }
         if (e->type() != QEvent::Wheel && e->type() != QEvent::KeyPress) return false;
         QWidget *w = qobject_cast<QWidget *>(o);
         QWidget *c = champ(w);
+        // cases à cocher / boutons radio d'un formulaire : haut / bas = champ suivant
+        if (!c && e->type() == QEvent::KeyPress
+            && (qobject_cast<QCheckBox *>(w) || qobject_cast<QRadioButton *>(w)) && !vueParent(w)) {
+            auto *ke = static_cast<QKeyEvent *>(e);
+            if (ke->modifiers() == Qt::NoModifier && (ke->key() == Qt::Key_Up || ke->key() == Qt::Key_Down)) {
+                QKeyEvent tab(QEvent::KeyPress, ke->key() == Qt::Key_Down ? Qt::Key_Tab : Qt::Key_Backtab,
+                              ke->key() == Qt::Key_Down ? Qt::NoModifier : Qt::ShiftModifier);
+                QCoreApplication::sendEvent(w, &tab);
+                return true;
+            }
+            return false;
+        }
         if (!c) return false;
         if (e->type() == QEvent::Wheel) {
             // 01/01/2027 (Jb) : la molette ne change JAMAIS une cote, même
@@ -102,6 +132,28 @@ protected:
         if (ke->modifiers() != Qt::NoModifier && ke->modifiers() != Qt::KeypadModifier) return false;
         if (auto *cb = qobject_cast<QComboBox *>(c)) if (cb->view() && cb->view()->isVisible()) return false;
         const int k = ke->key();
+        // Champ ouvert dans un tableau (table d'outils…) : les flèches valident
+        // et passent à la case voisine, comme dans le tableau lui-même
+        if (QAbstractItemView *vue = vueParent(c)) {
+            if (o != c && qobject_cast<QLineEdit *>(o) == nullptr) return false;
+            bool partir = (k == Qt::Key_Up || k == Qt::Key_Down);
+            if (k == Qt::Key_Left || k == Qt::Key_Right) {
+                QLineEdit *le = qobject_cast<QLineEdit *>(w);
+                if (!le) le = c->findChild<QLineEdit *>();
+                if (!le) partir = true;
+                else {
+                    const int n = le->text().size();
+                    const bool tout = le->hasSelectedText() && le->selectedText().size() >= n;
+                    partir = tout || (!le->hasSelectedText() &&
+                             (k == Qt::Key_Left ? le->cursorPosition() == 0 : le->cursorPosition() == n));
+                }
+            }
+            if (!partir) return false;
+            vue->setFocus(Qt::OtherFocusReason);           // valide la case (l'éditeur se ferme)
+            QKeyEvent fl(QEvent::KeyPress, k, Qt::NoModifier);
+            QCoreApplication::sendEvent(vue, &fl);
+            return true;
+        }
         if (k == Qt::Key_Up || k == Qt::Key_Down) {
             if (o != c) return false;                        // une seule fois (champ, pas son texte)
             QKeyEvent tab(QEvent::KeyPress, k == Qt::Key_Down ? Qt::Key_Tab : Qt::Key_Backtab,

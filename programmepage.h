@@ -404,6 +404,8 @@ private:
     int                m_currentIndex = -1;
     int                m_nextId       = 1;
     QString            m_currentPath;
+    QLabel            *m_lblTitre = nullptr;   // « PROGRAMME » + nom du programme ouvert
+    void majTitre();
 
     bool      m_clipValid = false;
     BlockData m_clipboard;
