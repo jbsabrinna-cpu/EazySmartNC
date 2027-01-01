@@ -85,6 +85,7 @@ public slots:
 
 protected:
     void keyPressEvent(QKeyEvent *e) override;
+    bool eventFilter(QObject *o, QEvent *e) override;   // flèches droite / gauche : dossiers <-> fichiers
 
 private slots:
     void onDirSelectionChanged();

@@ -149,6 +149,8 @@ FileBrowserPage::FileBrowserPage(QWidget *parent)
     , ui(new Ui::FileBrowserPage)
 {
     ui->setupUi(this);
+    ui->treeDir->installEventFilter(this);     // flèches droite / gauche (dossiers <-> fichiers)
+    ui->treeFiles->installEventFilter(this);
 
     // Horloge
     m_clockTimer = new QTimer(this);
@@ -800,6 +802,35 @@ void FileBrowserPage::navigateUp()
 // ================================================================
 //  Clavier
 // ================================================================
+// Flèches comme sur la TNC (01/01/2027, Jb) : droite = passer des dossiers
+// aux fichiers, gauche = revenir aux dossiers ; Entrée sur un dossier de
+// l'arbre = l'ouvrir / le fermer.
+bool FileBrowserPage::eventFilter(QObject *o, QEvent *e)
+{
+    if (e->type() == QEvent::KeyPress) {
+        auto *ke = static_cast<QKeyEvent *>(e);
+        if (ke->modifiers() == Qt::NoModifier || ke->modifiers() == Qt::KeypadModifier) {
+            if (o == ui->treeDir && ke->key() == Qt::Key_Right) {
+                if (ui->treeFiles->topLevelItemCount() > 0) {
+                    ui->treeFiles->setFocus(Qt::OtherFocusReason);
+                    if (!ui->treeFiles->currentItem())
+                        ui->treeFiles->setCurrentItem(ui->treeFiles->topLevelItem(0));
+                }
+                return true;
+            }
+            if (o == ui->treeFiles && ke->key() == Qt::Key_Left) {
+                ui->treeDir->setFocus(Qt::OtherFocusReason);
+                return true;
+            }
+            if (o == ui->treeDir && (ke->key() == Qt::Key_Return || ke->key() == Qt::Key_Enter)) {
+                if (QTreeWidgetItem *it = ui->treeDir->currentItem()) it->setExpanded(!it->isExpanded());
+                return true;
+            }
+        }
+    }
+    return QWidget::eventFilter(o, e);
+}
+
 void FileBrowserPage::keyPressEvent(QKeyEvent *e)
 {
     if (e->key() == Qt::Key_Return || e->key() == Qt::Key_Enter)

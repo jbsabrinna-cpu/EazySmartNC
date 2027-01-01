@@ -29,6 +29,8 @@
 #include <QScrollArea>
 #include <QCheckBox>
 #include <QRadioButton>
+#include <QTabWidget>
+#include <algorithm>
 #include <QDoubleSpinBox>
 #include <QSpinBox>
 
@@ -89,6 +91,56 @@ protected:
         }
         return false;
     }
+    // ── Champ suivant / précédent dans l'ordre de l'écran (01/01/2027) ──
+    //  Ligne par ligne de haut en bas, puis de gauche à droite, dans la page
+    //  visible du formulaire (onglet, page qui défile, fenêtre). L'ordre de
+    //  tabulation de Qt suivait l'ordre de création des champs : dans le bloc
+    //  filetage il sautait des cases et partait direct dans « fichier ».
+    static bool estChampSaisie(QWidget *w)
+    {
+        if (!w || !w->isVisible() || !w->isEnabled() || !(w->focusPolicy() & Qt::TabFocus)) return false;
+        if (qobject_cast<QAbstractSpinBox *>(w) || qobject_cast<QComboBox *>(w)
+            || qobject_cast<QCheckBox *>(w) || qobject_cast<QRadioButton *>(w)) return true;
+        if (auto *le = qobject_cast<QLineEdit *>(w)) {
+            QWidget *p = le->parentWidget();
+            return !(qobject_cast<QAbstractSpinBox *>(p) || qobject_cast<QComboBox *>(p));
+        }
+        return false;
+    }
+    static QWidget *racineFormulaire(QWidget *w)
+    {
+        for (QWidget *a = w->parentWidget(); a; a = a->parentWidget()) {
+            QWidget *p = a->parentWidget();
+            if (p && p->parentWidget() && qobject_cast<QTabWidget *>(p->parentWidget())) return a;   // page d'onglet
+            if (p && p->parentWidget() && qobject_cast<QScrollArea *>(p->parentWidget())) return a;  // page qui défile
+            if (a->isWindow()) return a;
+        }
+        return w->window();
+    }
+    static bool allerChamp(QWidget *w, bool suivant)
+    {
+        QWidget *racine = racineFormulaire(w);
+        QList<QWidget *> champs;
+        for (QWidget *c : racine->findChildren<QWidget *>())
+            if (estChampSaisie(c)) champs << c;
+        if (!champs.contains(w)) champs << w;
+        auto pos = [racine](QWidget *c){ return c->mapTo(racine, QPoint(0, 0)); };
+        std::sort(champs.begin(), champs.end(), [&](QWidget *a, QWidget *b) {
+            const QPoint pa = pos(a), pb = pos(b);
+            const int tol = qMax(6, qMin(a->height(), b->height()) / 2);
+            if (std::abs((pa.y() + a->height() / 2) - (pb.y() + b->height() / 2)) > tol) return pa.y() < pb.y();
+            return pa.x() < pb.x();
+        });
+        const int i = champs.indexOf(w);
+        const int j = suivant ? i + 1 : i - 1;
+        if (i < 0 || j < 0 || j >= champs.size()) return true;          // bout du formulaire : on reste
+        QWidget *cible = champs[j];
+        cible->setFocus(suivant ? Qt::TabFocusReason : Qt::BacktabFocusReason);
+        for (QWidget *a = cible->parentWidget(); a; a = a->parentWidget())
+            if (auto *sa = qobject_cast<QScrollArea *>(a)) { sa->ensureWidgetVisible(cible, 20, 30); break; }
+        return true;
+    }
+
     static QAbstractItemView *vueParent(QWidget *c)
     {
         for (QWidget *a = c ? c->parentWidget() : nullptr; a; a = a->parentWidget())
@@ -105,16 +157,29 @@ protected:
         }
         if (e->type() != QEvent::Wheel && e->type() != QEvent::KeyPress) return false;
         QWidget *w = qobject_cast<QWidget *>(o);
+        if (e->type() == QEvent::KeyPress && w && w == QApplication::focusWidget() && !vueParent(w)) {
+            auto *ke = static_cast<QKeyEvent *>(e);
+            const int k = ke->key();
+            const bool tab = (k == Qt::Key_Tab && ke->modifiers() == Qt::NoModifier)
+                          || k == Qt::Key_Backtab;
+            bool formulaire = false;
+            for (QWidget *a = w->parentWidget(); a; a = a->parentWidget())
+                if (a->inherits("UnitEditor") || a->inherits("BlkFormWidget") || a->inherits("ConfigPage")) { formulaire = true; break; }
+            if (formulaire && estChampSaisie(w)) {
+                if (tab) return allerChamp(w, k == Qt::Key_Tab);
+                // texte simple d'un bloc : haut / bas comme les champs à cote
+                if (qobject_cast<QLineEdit *>(w) && (ke->modifiers() == Qt::NoModifier || ke->modifiers() == Qt::KeypadModifier)
+                    && (k == Qt::Key_Up || k == Qt::Key_Down))
+                    return allerChamp(w, k == Qt::Key_Down);
+            }
+        }
         QWidget *c = champ(w);
         // cases à cocher / boutons radio d'un formulaire : haut / bas = champ suivant
         if (!c && e->type() == QEvent::KeyPress
             && (qobject_cast<QCheckBox *>(w) || qobject_cast<QRadioButton *>(w)) && !vueParent(w)) {
             auto *ke = static_cast<QKeyEvent *>(e);
             if (ke->modifiers() == Qt::NoModifier && (ke->key() == Qt::Key_Up || ke->key() == Qt::Key_Down)) {
-                QKeyEvent tab(QEvent::KeyPress, ke->key() == Qt::Key_Down ? Qt::Key_Tab : Qt::Key_Backtab,
-                              ke->key() == Qt::Key_Down ? Qt::NoModifier : Qt::ShiftModifier);
-                QCoreApplication::sendEvent(w, &tab);
-                return true;
+                return allerChamp(w, ke->key() == Qt::Key_Down);
             }
             return false;
         }
@@ -156,10 +221,7 @@ protected:
         }
         if (k == Qt::Key_Up || k == Qt::Key_Down) {
             if (o != c) return false;                        // une seule fois (champ, pas son texte)
-            QKeyEvent tab(QEvent::KeyPress, k == Qt::Key_Down ? Qt::Key_Tab : Qt::Key_Backtab,
-                          k == Qt::Key_Down ? Qt::NoModifier : Qt::ShiftModifier);
-            QCoreApplication::sendEvent(c, &tab);
-            return true;
+            return allerChamp(c, k == Qt::Key_Down);
         }
         if (k == Qt::Key_Left || k == Qt::Key_Right) {
             QLineEdit *le = qobject_cast<QLineEdit *>(w);
