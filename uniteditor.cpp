@@ -4900,8 +4900,10 @@ void UnitEditor::loadFraisageTrou(const FraisageTrouData &d)
 
     // ── Sommaire commun ───────────────────────────────────────
     ui->editSomT->setText(d.toolRef);
+    ui->editToolT->setText(d.toolRef);   // 01/01/2027 : onglet Tool (restait vide)
     m_toolByName = d.toolByName;
     ui->editSomS->setText(QString::number(d.spindleVal, 'f', 0));
+    ui->editToolS->setText(QString::number(d.spindleVal, 'f', 0));   // idem : S vide dans Tool
     m_modeS = d.spindleByVc ? 1 : 0;
     updateBadgeS();
     (d.brocheCW ? ui->radioM03 : ui->radioM04)->setChecked(true);
