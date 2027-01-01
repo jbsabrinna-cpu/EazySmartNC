@@ -221,13 +221,34 @@ QString ToolDatabase::fichierCommun()
     QStringList cand;
     const QDir app(QCoreApplication::applicationDirPath());
     cand << app.filePath("tools.json");
-    QDir parent = app; parent.cdUp();
-    for (const QFileInfo &fi : parent.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        const QString p = fi.absoluteFilePath() + "/tools.json";
-        if (QFile::exists(p)) cand << p;
-        const QString pd = fi.absoluteFilePath() + "/debug/tools.json";      // dossier de compilation
-        if (QFile::exists(pd)) cand << pd;
+    // Dossiers fouillés : celui qui contient le programme, le Bureau, les
+    // Téléchargements, les Documents et la racine de chaque disque. Dans
+    // chacun, les sous-dossiers dont le nom contient « eazy » (les versions
+    // dézippées) et leur sous-dossier debug (compilation).
+    QStringList racines;
+    { QDir parent = app; parent.cdUp(); racines << parent.absolutePath(); }
+    racines << QStandardPaths::writableLocation(QStandardPaths::DesktopLocation)
+            << QStandardPaths::writableLocation(QStandardPaths::DownloadLocation)
+            << QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation);
+    for (const QFileInfo &d : QDir::drives()) racines << d.absolutePath();
+    racines.removeDuplicates();
+    for (const QString &r : racines) {
+        if (r.isEmpty()) continue;
+        const bool parentApp = (r == racines.first());
+        for (const QFileInfo &fi : QDir(r).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            if (!parentApp && !fi.fileName().contains("eazy", Qt::CaseInsensitive)) continue;
+            for (const QString &sous : {QStringLiteral("/tools.json"), QStringLiteral("/debug/tools.json")}) {
+                const QString p = fi.absoluteFilePath() + sous;
+                if (QFile::exists(p)) cand << p;
+            }
+            // D:\EazyNC\build\<kit>\debug\tools.json (dossier de développement)
+            for (const QFileInfo &k : QDir(fi.absoluteFilePath() + "/build").entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+                const QString p = k.absoluteFilePath() + "/debug/tools.json";
+                if (QFile::exists(p)) cand << p;
+            }
+        }
     }
+    cand.removeDuplicates();
     QString best; int nb = 0; QDateTime dBest;
     for (const QString &p : cand) {
         const int n = note(p);
