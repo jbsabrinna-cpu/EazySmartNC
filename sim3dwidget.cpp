@@ -758,7 +758,10 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
             // ou martyr) ne creuse pas plus bas que ce dessous. Avant : la case
             // passait sous zBot et la paroi de bord pendait sous la pièce
             // (« bout de matière qui traîne dessous », trait sous un trou).
-            if (best < zBot) best = zBot;
+            if (best < zBot) {
+                if (c <= zBot + 1e-4f) continue;      // case déjà traversée : rien à enlever, couleur gardée
+                best = zBot;
+            }
             // Le dernier outil qui touche la surface (meme sans enlever de matiere,
             // a 0.02 mm pres) en prend la couleur : une finition reprend toute la paroi.
             if (best >= c && best < c + 0.02f && !toolMap.empty()
@@ -804,6 +807,7 @@ void Heightmap::applyTool(float cx,float cy,float r,float z,int toolT)
             float wy=worldY(j);
             if(dx2+(wy-cy)*(wy-cy)<=r*r){
                 float &c=data[i*res+j];
+                if (z < zBot && c <= zBot + 1e-4f) continue;   // case traversée : couleur gardée
                 const float zz = qMax(z, zBot);          // pas plus bas que le dessous de la matière
                 if(zz<c){ c=zz; if(!toolMap.empty()) toolMap[i*res+j]=toolT; }
                 else if(zz<c+0.02f && !toolMap.empty()) toolMap[i*res+j]=toolT;
@@ -3245,11 +3249,11 @@ void Sim3DWidget::construireColonnesVBO()
         float lo = zBot; int n = 0;
         if (const auto *vv = m_hmap.videsDe(k))
             for (const Heightmap::Vide &v : *vv) {
-                if (v.lo > lo + 1e-4f && n < 30) { m[n++] = lo; m[n++] = v.lo; }
+                if (v.lo > lo + 1e-4f && n < 254) { m[n++] = lo; m[n++] = v.lo; }
                 lo = qMax(lo, v.hi);
             }
         const float top = m_hmap.data[k];
-        if (top > lo + 1e-4f && n < 32) { m[n++] = lo; m[n++] = top; }
+        if (top > lo + 1e-4f && n < 256) { m[n++] = lo; m[n++] = top; }
         return n;
     };
     // Mêmes couleurs que le rendu normal (shader) : aluminium, teinté par
@@ -3283,7 +3287,9 @@ void Sim3DWidget::construireColonnesVBO()
         for (const QVector3D &p : q) verts.push_back({p.x(), p.y(), p.z(), n.x(), n.y(), n.z(), r, g, b, aEff});
     };
     static const int di4[4] = {1, -1, 0, 0}, dj4[4] = {0, 0, 1, -1};
-    float m[32], mn[32];
+    // 01/01/2027 : 128 morceaux par case (avant 16 : un filetage de 30 filets
+    // ne montrait que les 15 du bas, « zone morte » au-dessus)
+    float m[256], mn[256];
     for (int i = 0; i < R; ++i) {
         const float x0 = m_hmap.worldX(i) - dx * 0.5f, x1 = x0 + dx;
         // Dessus de surface : les cases voisines de même hauteur et même
