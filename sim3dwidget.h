@@ -114,7 +114,7 @@ struct Heightmap {
     static inline bool couches = false;
     // 01/01/2027 : moteur « couches » pas encore prêt : coupé dans la version
     // distribuée (réglage caché, toujours Classique). Mettre à true pour le tester.
-    static constexpr bool kCouchesDispo = true;
+    static constexpr bool kCouchesDispo = false;
     bool aDesVides() const { return !vides.empty(); }
     const std::vector<Vide> *videsDe(size_t k) const {
         if (aVide.empty() || !aVide[k]) return nullptr;
