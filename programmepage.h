@@ -125,8 +125,7 @@ private:
     QDoubleSpinBox *m_spZLiaison     = nullptr;
     QDoubleSpinBox *m_spZApproche    = nullptr;
     QDoubleSpinBox *m_spMartyr       = nullptr;   // plateau martyr : descente sous le brut
-    QRadioButton   *m_rbProfProg     = nullptr;   // profondeurs comme programmées
-    QRadioButton   *m_rbProfLimite   = nullptr;   // ne pas dépasser le dessous du brut de m_spMartyr
+    QCheckBox      *m_cbProfLimite   = nullptr;   // limiter les profondeurs : dessous du brut + m_spMartyr
     QCheckBox      *m_cbMartyrVoir   = nullptr;   // martyr dessiné dans la simulation
     QDoubleSpinBox *m_spMartyrEp     = nullptr;   // épaisseur du martyr
     QCheckBox      *m_cbMartyrCourses = nullptr;  // martyr = courses de la machine

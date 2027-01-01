@@ -13467,3 +13467,11 @@
 [*]
  fr: "Coin avant gauche Y machine (G53)"
  en: "Front left corner Y machine (G53)"
+
+[*]
+ fr: "Limiter les profondeurs au dessous du brut +"
+ en: "Limit depths to the stock bottom +"
+
+[*]
+ fr: "Décoché : la profondeur tapée part telle quelle.\nCoché : un usinage qui traverse le brut est ramené au dessous\ndu brut + cette valeur (0 = pile au dessous du brut)."
+ en: "Unchecked: the typed depth is used as is.\nChecked: machining through the stock is brought back to the stock\nbottom + this value (0 = exactly at the stock bottom)."

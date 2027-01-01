@@ -1050,9 +1050,7 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 }
             }
             gMartyr         = qMax(0.0, b.data["martyr"].toDouble(0.3));
-            gMartyrLimite   = b.data.contains("martyrMode")
-                              ? b.data["martyrMode"].toString() == "limite"
-                              : gMartyr > 0.0;               // programme d'avant le 01/01/2027
+            gMartyrLimite   = b.data["martyrMode"].toString() == "limite";   // case « Limiter les profondeurs »
             DonneesCoupe::setMatierePieceCourante(b.data["matierePiece"].toString());
             gBlkZmin        = b.data["zMinus"].toDouble(-1e9);
             gBlkXmin        = b.data["xMinus"].toDouble(0);
@@ -2602,31 +2600,20 @@ QWidget* BlkFormWidget::buildParamsTab()
     // 01/01/2027 (Jb) : le logiciel ne décide pas à la place de l'utilisateur.
     // Par défaut les profondeurs partent telles que programmées ; la limite
     // sous le brut est un choix. Le martyr peut être dessiné en simulation.
-    m_rbProfProg   = new QRadioButton(TRF("Profondeurs comme programmées"));
-    m_rbProfLimite = new QRadioButton(TRF("Ne pas dépasser le dessous du brut de"));
-    for (QRadioButton *rb : {m_rbProfProg, m_rbProfLimite}) {
-        rb->setStyleSheet("QRadioButton{color:#303030;font-size:11pt;}");
-        connect(rb, &QRadioButton::toggled, this, [this](bool on){
-            if (!on) return;
-            if (m_spMartyr) m_spMartyr->setEnabled(m_rbProfLimite->isChecked());
-            emit dataChanged();
-        });
-    }
-    m_rbProfProg->setChecked(true);
+    m_cbProfLimite = new QCheckBox(TRF("Limiter les profondeurs au dessous du brut +"));
+    m_cbProfLimite->setStyleSheet("QCheckBox{color:#303030;font-size:11pt;}");
+    connect(m_cbProfLimite, &QCheckBox::toggled, this, [this](bool on){
+        if (m_spMartyr) m_spMartyr->setEnabled(on);
+        emit dataChanged();
+    });
     m_spMartyr->setEnabled(false);
-    auto *grpProf = new QButtonGroup(this);
-    grpProf->addButton(m_rbProfProg); grpProf->addButton(m_rbProfLimite);
-    auto *vProf = new QVBoxLayout; vProf->setContentsMargins(0,0,0,0); vProf->setSpacing(4);
-    vProf->addWidget(m_rbProfProg);
     auto *hLim = new QHBoxLayout; hLim->setContentsMargins(0,0,0,0); hLim->setSpacing(8);
-    hLim->addWidget(m_rbProfLimite); hLim->addWidget(m_spMartyr); hLim->addStretch();
-    vProf->addLayout(hLim);
+    hLim->addWidget(m_cbProfLimite); hLim->addWidget(m_spMartyr); hLim->addStretch();
     grid->addWidget(makeLabel("Plateau martyr"), 6, 0);
-    grid->addLayout(vProf,                       6, 1);
-    grid->addWidget(makeBadgeG("Usinage qui traverse le brut :\n"
-                               "- comme programmées : la profondeur tapée part telle quelle ;\n"
-                               "- ne pas dépasser : la profondeur est ramenée au dessous du\n"
-                               "  brut + cette valeur (0 = pile au dessous du brut)."), 6, 2);
+    grid->addLayout(hLim,                        6, 1);
+    grid->addWidget(makeBadgeG("Décoché : la profondeur tapée part telle quelle.\n"
+                               "Coché : un usinage qui traverse le brut est ramené au dessous\n"
+                               "du brut + cette valeur (0 = pile au dessous du brut)."), 6, 2);
 
     m_cbMartyrVoir = new QCheckBox(TRF("Afficher le martyr dans la simulation, épaisseur"));
     m_cbMartyrVoir->setStyleSheet("QCheckBox{color:#303030;font-size:11pt;}");
@@ -2815,10 +2802,10 @@ void BlkFormWidget::setMatierePiece(const QString &code)
 }
 double BlkFormWidget::martyr()        const { return m_spMartyr        ? m_spMartyr->value()         : 0.3; }
 void   BlkFormWidget::setMartyr(double v)   { if (m_spMartyr) m_spMartyr->setValue(v); }
-QString BlkFormWidget::martyrMode() const    { return (m_rbProfLimite && m_rbProfLimite->isChecked()) ? "limite" : "programme"; }
+QString BlkFormWidget::martyrMode() const    { return (m_cbProfLimite && m_cbProfLimite->isChecked()) ? "limite" : "programme"; }
 void   BlkFormWidget::setMartyrMode(const QString &m) {
-    if (!m_rbProfProg) return;
-    (m == "limite" ? m_rbProfLimite : m_rbProfProg)->setChecked(true);
+    if (!m_cbProfLimite) return;
+    m_cbProfLimite->setChecked(m == "limite");
     if (m_spMartyr) m_spMartyr->setEnabled(m == "limite");
 }
 bool   BlkFormWidget::martyrVoir() const     { return m_cbMartyrVoir && m_cbMartyrVoir->isChecked(); }
@@ -4596,12 +4583,9 @@ void ProgrammePage::showBlockInEditor(int index)
                     if (it.key() != "martyrMode" && it.key() != "martyr" && !src.contains(it.key()))
                         src.insert(it.key(), it.value());
             }
-            // Bloc neuf : profondeurs comme programmées ; programme d'avant le
-            // 01/01/2027 : même G-code qu'avant (martyr 0 = profondeurs
-            // inchangées, martyr > 0 = ramenées au dessous du brut + martyr)
-            if (!src.contains("martyrMode"))
-                src.insert("martyrMode", (!b.data.isEmpty() && b.data["martyr"].toDouble(0.3) > 0.0)
-                                         ? "limite" : "programme");
+            // Programme d'avant le 01/01/2027 : « Limiter les profondeurs » décoché
+            // (c'est à l'utilisateur de le cocher s'il le veut)
+            if (!src.contains("martyrMode")) src.insert("martyrMode", "programme");
             // Copie locale + signaux bloques : sinon le 1er setValue declenche
             // saveCurrentBlock qui ecrase Z approche / saut de bride / liaison
             // du fichier avec les valeurs encore affichees (programme precedent).

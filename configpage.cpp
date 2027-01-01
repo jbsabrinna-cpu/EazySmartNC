@@ -1150,18 +1150,14 @@ QWidget *ConfigPage::construireProgrammes()
         v->addWidget(st);
         const QJsonObject dm = DefautsProgramme::martyr();
         auto *fm = new QFormLayout;
-        auto *rbProg = new QRadioButton(U("Profondeurs comme programmées"), w);
-        auto *rbLim  = new QRadioButton(U("Ne pas dépasser le dessous du brut de"), w);
-        auto *grpM = new QButtonGroup(w); grpM->addButton(rbProg, 0); grpM->addButton(rbLim, 1);
-        (dm["martyrMode"].toString() == "limite" ? rbLim : rbProg)->setChecked(true);
+        auto *rbLim = new QCheckBox(U("Limiter les profondeurs au dessous du brut +"), w);
+        rbLim->setChecked(dm["martyrMode"].toString() == "limite");
         auto *spLim = spin(dm["martyr"].toDouble()); spLim->setRange(0.0, 100.0); spLim->setMaximumWidth(160);
         spLim->setEnabled(rbLim->isChecked());
         auto *boxM = new QWidget(w); boxM->setObjectName("transparent");
         {
-            auto *vb = new QVBoxLayout(boxM); vb->setContentsMargins(0,0,0,0); vb->setSpacing(2);
-            vb->addWidget(rbProg);
-            auto *hb = new QHBoxLayout; hb->setSpacing(8); hb->addWidget(rbLim); hb->addWidget(spLim); hb->addStretch();
-            vb->addLayout(hb);
+            auto *hb = new QHBoxLayout(boxM); hb->setContentsMargins(0,0,0,0); hb->setSpacing(8);
+            hb->addWidget(rbLim); hb->addWidget(spLim); hb->addStretch();
         }
         fm->addRow(U("Usinage qui traverse le brut"), boxM);
         auto *cbVoir = new QCheckBox(U("Afficher le martyr dans la simulation"), w);
@@ -1189,8 +1185,8 @@ QWidget *ConfigPage::construireProgrammes()
             for (QDoubleSpinBox *sp : {spMX, spMY, spML, spMW}) sp->setEnabled(on && !cbCourses->isChecked());
         };
         majM();
-        connect(grpM, &QButtonGroup::idClicked, this, [majM](int i){
-            DefautsProgramme::enregistrer("martyrMode", i == 1 ? "limite" : "programme"); majM(); });
+        connect(rbLim, &QCheckBox::toggled, this, [majM](bool b){
+            DefautsProgramme::enregistrer("martyrMode", b ? "limite" : "programme"); majM(); });
         connect(cbVoir, &QCheckBox::toggled, this, [majM](bool b){ DefautsProgramme::enregistrer("martyrVoir", b); majM(); });
         connect(cbCourses, &QCheckBox::toggled, this, [majM](bool b){ DefautsProgramme::enregistrer("martyrCourses", b); majM(); });
         const std::pair<QDoubleSpinBox*, const char*> sps[] = {
