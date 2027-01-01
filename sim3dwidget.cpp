@@ -713,7 +713,9 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
                 // les surfaces en pente (finitions 3D à la boule).
                 float ts[4] = { t0, t1, qBound(t0, tc, t1), qBound(t0, tc, t1) };
                 int nts = 3;
-                if (std::fabs(dz) > 1e-7f) {
+                // segment très court (hélices en petits segments) : la pente ne
+                // change rien à l'échelle d'une case, pas de recherche fine
+                if (std::fabs(dz) > 1e-7f && L2 > 4.f * qMax(cw, ch) * qMax(cw, ch)) {
                     const float L = sqrtf(L2), m = dz / L;          // pente du segment
                     if (ti.r2 >= R * 0.85f && ti.r2 > -0.5f) {      // boule : minimum exact
                         const float q = R*R - h2;
