@@ -2059,6 +2059,11 @@ void Sim3DWidget::drawHeightmapGPU()
         m_perfUploadNs += up.nsecsElapsed();
         xMin=m_hmap.xMin; xMax=m_hmap.xMax; yMin=m_hmap.yMin; yMax=m_hmap.yMax;
         zTop=m_hmap.zTop; zBot=m_hmap.zBot;
+        static QElapsedTimer dbgT; if (!dbgT.isValid() || dbgT.elapsed() > 3000) { dbgT.start();
+            QString l; const int ic = R/2;
+            for (int j = 0; j < 4; ++j) l += QString(" j%1=%2").arg(j).arg(m_hmap.data[size_t(ic)*R + j], 0, 'f', 3);
+            for (int j = 0; j < 4; ++j) l += QString(" i%1=%2").arg(j).arg(m_hmap.data[size_t(j)*R + R/2], 0, 'f', 3);
+            qDebug() << "[SIMDBG] R" << R << "zBot" << zBot << l << "loupe" << m_lpValid << m_lpRegion; }
     }
     QElapsedTimer dt; dt.start();
 
@@ -5099,7 +5104,7 @@ void Sim3DWidget::startCheckpoints()
     const qint64 interval = qMax<qint64>(150, total / nCk);
     const int fineRes = m_hmapRes;
     m_ckptFuture = QtConcurrent::run([this, gen, res, fineRes, moves, st, interval]{
-        Heightmap hm; hm.res = res; hm.init(st.xMin, st.xMax, st.yMin, st.yMax, st.zMax, st.zMin);
+        Heightmap hm; hm.res = res; hm.init(st.xMin, st.xMax, st.yMin, st.yMax, st.zMax, st.zMin - qMax(0.f, st.martyr));
         QVector<HmCkpt> local;
         qint64 acc = 0;
         for (int mi = 0; mi < moves.size(); ++mi) {
@@ -5118,7 +5123,7 @@ void Sim3DWidget::startCheckpoints()
             if (m_finalFineValid) return;               // déjà calculée par ailleurs
         }
         if (fineRes <= res) return;
-        Heightmap fh; fh.res = fineRes; fh.init(st.xMin, st.xMax, st.yMin, st.yMax, st.zMax, st.zMin);
+        Heightmap fh; fh.res = fineRes; fh.init(st.xMin, st.xMax, st.yMin, st.yMax, st.zMax, st.zMin - qMax(0.f, st.martyr));
         qint64 tot = 0, fait = 0;
         for (const SimMove &mv : moves) if (mv.kind == SimMove::Cut) tot += qMax(0, int(mv.pts.size()) - 1);
         m_ckptFineProg.store(0);
@@ -5218,7 +5223,7 @@ void Sim3DWidget::computeLoupe()
     const QRectF reg(QPointF(x0, y0), QPointF(x1, y1));
     m_lpFuture = QtConcurrent::run([this, gen, ver, moves, upTo, seg, partial, tp, st, reg, LR]{
         Heightmap lp; lp.res = LR;
-        lp.init(float(reg.left()), float(reg.right()), float(reg.top()), float(reg.bottom()), st.zMax, st.zMin);
+        lp.init(float(reg.left()), float(reg.right()), float(reg.top()), float(reg.bottom()), st.zMax, st.zMin - qMax(0.f, st.martyr));
         const float rx0 = float(reg.left()), rx1 = float(reg.right()), ry0 = float(reg.top()), ry1 = float(reg.bottom());
         auto touches = [&](const QVector3D &a, const QVector3D &b, float r){
             return qMax(a.x(), b.x()) + r >= rx0 && qMin(a.x(), b.x()) - r <= rx1
