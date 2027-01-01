@@ -2873,7 +2873,7 @@ void Sim3DWidget::construireColonnesVBO()
     const int R = m_hmap.res;
     struct Vtx { float x,y,z, nx,ny,nz, r,g,b,a; };
     std::vector<Vtx> verts;
-    verts.reserve(size_t(R) * R * 8);
+    verts.reserve(size_t(R) * 64);   // les dessus plats sont fusionnés par rangée
     const float dx = (m_hmap.xMax - m_hmap.xMin) / (R - 1), dy = (m_hmap.yMax - m_hmap.yMin) / (R - 1);
     const float zTopB = m_stock.zMax, zBot = m_hmap.zBot;
     const float aEff = (m_stockAlpha >= 0.974f) ? 1.0f : m_stockAlpha;
@@ -2911,7 +2911,9 @@ void Sim3DWidget::construireColonnesVBO()
         const QVector3D n(nx, ny, nz);
         const float dif = 0.72f * qMax(0.f, QVector3D::dotProduct(n, L1)) + 0.25f * qMax(0.f, QVector3D::dotProduct(n, L2));
         const float hemi = 0.5f + 0.5f * std::fabs(nz);
-        return 0.16f + (0.30f - 0.16f) * hemi + dif;
+        // lumières fixes (le shader les suit avec la caméra) : plancher pour
+        // que les parois ne tombent pas dans le noir
+        return qMax(0.62f, 0.16f + (0.30f - 0.16f) * hemi + dif);
     };
     const float lumHaut = lum(0, 0, 1), lumBas = lum(0, 0, -1);
     const float lumCote[4] = {lum(1, 0, 0), lum(-1, 0, 0), lum(0, 1, 0), lum(0, -1, 0)};
@@ -2924,11 +2926,22 @@ void Sim3DWidget::construireColonnesVBO()
     float m[32], mn[32];
     for (int i = 0; i < R; ++i) {
         const float x0 = m_hmap.worldX(i) - dx * 0.5f, x1 = x0 + dx;
+        // Dessus de surface : les cases voisines de même hauteur et même
+        // couleur forment une seule bande (sinon des millions de triangles
+        // sur une grille fine : la carte graphique refusait, pièce vide).
+        int runJ0 = -1, runT = 0; float runHi = 0.f, runR = 0.f, runG = 0.f, runB = 0.f; bool runUs = false;
+        auto fermer = [&](int jFin) {
+            if (runJ0 < 0) return;
+            const float ya = m_hmap.worldY(runJ0) - dy * 0.5f, yb = m_hmap.worldY(jFin) + dy * 0.5f;
+            quad({x0,ya,runHi}, {x1,ya,runHi}, {x1,yb,runHi}, {x0,yb,runHi}, {0,0,1}, runR, runG, runB);
+            runJ0 = -1;
+        };
         for (int j = 0; j < R; ++j) {
             const float y0 = m_hmap.worldY(j) - dy * 0.5f, y1 = y0 + dy;
             const size_t k = size_t(i) * R + j;
             const int T = m_hmap.toolMap.empty() ? 0 : m_hmap.toolMap[k];
             const int n = morceaux(i, j, m);
+            if (n == 0) fermer(j - 1);
             for (int s = 0; s + 1 < n; s += 2) {
                 const float lo = m[s], hi = m[s + 1];
                 // outil du creux juste au-dessus / au-dessous (couleur)
@@ -2937,8 +2950,14 @@ void Sim3DWidget::construireColonnesVBO()
                     for (const Heightmap::Vide &v : m_hmap.vides[k]) if (std::fabs(v.lo - hi) < 1e-3f || std::fabs(v.hi - lo) < 1e-3f) Tv = v.T;
                 float r, g, b;
                 const bool dessusSurface = (s + 2 >= n);
-                couleur(dessusSurface ? T : Tv, !dessusSurface || hi < zTopB - 0.05f, lumHaut, r, g, b);
-                quad({x0,y0,hi}, {x1,y0,hi}, {x1,y1,hi}, {x0,y1,hi}, {0,0,1}, r, g, b);
+                const bool us = !dessusSurface || hi < zTopB - 0.05f;
+                couleur(dessusSurface ? T : Tv, us, lumHaut, r, g, b);
+                if (dessusSurface) {
+                    if (runJ0 >= 0 && (std::fabs(runHi - hi) > 1e-4f || runT != T || runUs != us)) fermer(j - 1);
+                    if (runJ0 < 0) { runJ0 = j; runHi = hi; runT = T; runUs = us; runR = r; runG = g; runB = b; }
+                } else {
+                    quad({x0,y0,hi}, {x1,y0,hi}, {x1,y1,hi}, {x0,y1,hi}, {0,0,1}, r, g, b);
+                }
                 if (lo > zBot + 1e-3f) {
                     couleur(Tv, true, lumBas, r, g, b);
                     quad({x0,y1,lo}, {x1,y1,lo}, {x1,y0,lo}, {x0,y0,lo}, {0,0,-1}, r, g, b);
@@ -2966,6 +2985,7 @@ void Sim3DWidget::construireColonnesVBO()
                 }
             }
         }
+        fermer(R - 1);
     }
     if (m_hmapVBO == 0) glGenBuffers(1, &m_hmapVBO);
     glBindBuffer(GL_ARRAY_BUFFER, m_hmapVBO);
