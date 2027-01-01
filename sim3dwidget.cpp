@@ -917,6 +917,18 @@ void Sim3DWidget::majZoneMatiere()
     if (s.martyrCourses && g.coursesOk) {
         x0 = float(g.cMin[0]); y0 = float(g.cMin[1]);
         L = float(g.cMax[0] - g.cMin[0]); W = float(g.cMax[1] - g.cMin[1]);
+    } else if (s.martyrCourses) {
+        // Sans CNC12 : dernière zone de travail connue (mémorisée), sinon le
+        // martyr du BLK FORM ; placé sous le brut plus bas (origine inconnue)
+        QSettings cfg("EazyNC", "EazyNC");
+        const QStringList mn = cfg.value("machine/coursesMin").toString().split(';');
+        const QStringList mx = cfg.value("machine/coursesMax").toString().split(';');
+        if (mn.size() == 3 && mx.size() == 3) {
+            L = float(std::fabs(mx[0].toDouble() - mn[0].toDouble()));
+            W = float(std::fabs(mx[1].toDouble() - mn[1].toDouble()));
+        } else { L = std::fabs(s.martyrL); W = std::fabs(s.martyrW); }
+        if (L < 1.f || W < 1.f) { L = 600.f; W = 400.f; }
+        x0 = 0.f; y0 = 0.f;
     } else {
         // 01/01/2027 (Jb) : dimensions avec leur signe, depuis le coin déclaré
         // (+ ou − en X, + ou − en Y) : chacun selon le sens de ses axes
