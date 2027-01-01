@@ -1172,8 +1172,8 @@ QWidget *ConfigPage::construireProgrammes()
             sp->setValue(val); sp->setMinimumWidth(160);
             return sp;
         };
-        auto *spMX = spinSigne(dm["martyrX"].toDouble());
-        auto *spMY = spinSigne(dm["martyrY"].toDouble());
+        QDoubleSpinBox *spMX = spinSigne(dm["martyrX"].toDouble());
+        QDoubleSpinBox *spMY = spinSigne(dm["martyrY"].toDouble());
         auto *spML = spin(dm["martyrL"].toDouble()); spML->setRange(1.0, 10000.0);
         auto *spMW = spin(dm["martyrW"].toDouble()); spMW->setRange(1.0, 10000.0);
         for (QDoubleSpinBox *sp : {spMX, spMY, spML, spMW}) sp->setMaximumWidth(160);
