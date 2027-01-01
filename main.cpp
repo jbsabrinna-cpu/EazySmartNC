@@ -26,6 +26,8 @@
 #include <QLineEdit>
 #include <QComboBox>
 #include <QAbstractItemView>
+#include <QDoubleSpinBox>
+#include <QSpinBox>
 
 // Champs numériques façon TNC : quand on entre dans un champ à flèches
 // (QSpinBox / QDoubleSpinBox), toute la valeur est sélectionnée, donc la
@@ -112,10 +114,16 @@ protected:
             if (!le) le = c->findChild<QLineEdit *>();
             bool auBord = true;
             if (le && !le->isReadOnly()) {
-                const bool tout = le->hasSelectedText() && le->selectedText() == le->text();
+                // préfixe (« + ») et suffixe (« mm ») d'un champ à cote : hors saisie
+                int pre = 0, suf = 0;
+                if (auto *d = qobject_cast<QDoubleSpinBox *>(c)) { pre = d->prefix().size(); suf = d->suffix().size(); }
+                else if (auto *i = qobject_cast<QSpinBox *>(c))  { pre = i->prefix().size(); suf = i->suffix().size(); }
+                const int n = le->text().size();
+                const bool tout = le->hasSelectedText() && le->selectionStart() <= pre
+                               && le->selectionStart() + le->selectedText().size() >= n - suf;
                 auBord = tout || (!le->hasSelectedText() &&
-                         (k == Qt::Key_Left ? le->cursorPosition() == 0
-                                            : le->cursorPosition() == le->text().length()));
+                         (k == Qt::Key_Left ? le->cursorPosition() <= pre
+                                            : le->cursorPosition() >= n - suf));
             }
             if (!auBord) return false;
             if (o != c && qobject_cast<QLineEdit *>(o) && c != o) {
