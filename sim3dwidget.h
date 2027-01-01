@@ -630,6 +630,7 @@ private:
     QSlider     *m_tpSlider = nullptr;
     QToolButton *m_tpPlay   = nullptr;
     QToolButton *m_tpPersp  = nullptr;
+    QLabel      *m_tpTemps  = nullptr;   // temps d'usinage simulé (écoulé / total)
     QLabel      *m_tpLbl    = nullptr;
     QTimer      *m_rwTimer  = nullptr;   // rembobinage
     QTimer      *m_fineTimer= nullptr;   // grille fine après une recherche

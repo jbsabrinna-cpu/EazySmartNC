@@ -4996,6 +4996,24 @@ void Sim3DWidget::buildTransportBar()
     m_tpLbl = new QLabel(m_tpBar); m_tpLbl->setMinimumWidth(42); m_tpLbl->setAlignment(Qt::AlignCenter);
     h->addWidget(m_tpLbl);
     h->addStretch(1);
+    // Temps d'usinage simulé (01/01/2027, Jb) : écoulé / total, dans la barre
+    m_tpTemps = new QLabel(m_tpBar);
+    m_tpTemps->setStyleSheet("QLabel{color:white;font-size:12px;font-weight:600;}");
+    m_tpTemps->setToolTip(QString::fromUtf8("Temps d'usinage : écoulé / total du programme\n"
+                                            "(longueur des trajets / avance ; rapides à la vitesse maxi de la machine)"));
+    h->addWidget(m_tpTemps);
+    h->addSpacing(10);
+    {
+        auto *tTemps = new QTimer(m_tpTemps);
+        connect(tTemps, &QTimer::timeout, this, [this]{
+            if (!m_tpTemps || !isVisible()) return;
+            auto hms = [](double s){ const qint64 n = qint64(s + 0.5);
+                return QString("%1:%2:%3").arg(n / 3600).arg((n / 60) % 60, 2, 10, QChar('0')).arg(n % 60, 2, 10, QChar('0')); };
+            m_tpTemps->setText(m_moves.isEmpty() ? QString()
+                               : QString::fromUtf8("⏱ %1 / %2").arg(hms(tempsEcouleSec()), hms(tempsTotalSec())));
+        });
+        tTemps->start(250);
+    }
     m_tpPersp = new QToolButton(m_tpBar); m_tpPersp->setFocusPolicy(Qt::NoFocus);
     m_tpPersp->setToolTip("Vue en perspective / orthogonale");
     m_tpPersp->setStyleSheet("QToolButton{color:white;font-size:11px;font-weight:600;padding:3px 8px;"
