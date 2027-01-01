@@ -1050,7 +1050,9 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
                 }
             }
             gMartyr         = qMax(0.0, b.data["martyr"].toDouble(0.3));
-            gMartyrLimite   = b.data["martyrMode"].toString("limite") == "limite";
+            gMartyrLimite   = b.data.contains("martyrMode")
+                              ? b.data["martyrMode"].toString() == "limite"
+                              : gMartyr > 0.0;               // programme d'avant le 01/01/2027
             DonneesCoupe::setMatierePieceCourante(b.data["matierePiece"].toString());
             gBlkZmin        = b.data["zMinus"].toDouble(-1e9);
             gBlkXmin        = b.data["xMinus"].toDouble(0);
@@ -4534,9 +4536,11 @@ void ProgrammePage::showBlockInEditor(int index)
             for (const auto &d : defs)
                 if (!src.contains(d.first)) src.insert(d.first, d.second);
             // Bloc neuf : profondeurs comme programmées ; programme d'avant le
-            // 01/01/2027 : il garde la limite au martyr (son G-code ne change pas)
+            // 01/01/2027 : même G-code qu'avant (martyr 0 = profondeurs
+            // inchangées, martyr > 0 = ramenées au dessous du brut + martyr)
             if (!src.contains("martyrMode"))
-                src.insert("martyrMode", b.data.isEmpty() ? "programme" : "limite");
+                src.insert("martyrMode", (!b.data.isEmpty() && b.data["martyr"].toDouble(0.3) > 0.0)
+                                         ? "limite" : "programme");
             // Copie locale + signaux bloques : sinon le 1er setValue declenche
             // saveCurrentBlock qui ecrase Z approche / saut de bride / liaison
             // du fichier avec les valeurs encore affichees (programme precedent).
@@ -4563,7 +4567,7 @@ void ProgrammePage::showBlockInEditor(int index)
                 bd["avanceLiaison"].toDouble(0.0),
                 bd["m25RetourOrigine"].toBool(true));
             m_blkForm->setMartyr(bd["martyr"].toDouble(0.3));
-            m_blkForm->setMartyrMode(bd["martyrMode"].toString("limite"));
+            m_blkForm->setMartyrMode(bd["martyrMode"].toString("programme"));
             m_blkForm->setMartyrVoir(bd["martyrVoir"].toBool(false));
             m_blkForm->setMartyrEp(bd["martyrEp"].toDouble(10.0));
             m_blkForm->setMatierePiece(bd["matierePiece"].toString());
