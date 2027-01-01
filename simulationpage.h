@@ -412,8 +412,8 @@ protected:
         });
         // Vitesse
         connect(m_sliderSpeed,&QSlider::valueChanged,this,[this](int v){
-            if(m_view) m_view->setSpeed(v);
-            m_lblSpeed->setText(QString("Vitesse : %1x").arg(v));
+            if(m_view) m_view->setSpeed(vitesseCran(v));
+            m_lblSpeed->setText(QString("Vitesse : %1x").arg(vitesseCran(v)));
         });
         // Résolution automatique (≈0,15 mm/case) : voir setResolution ci-dessous
 
@@ -532,6 +532,8 @@ private:
     QLabel       *m_lblSpeed   =nullptr;
     QLabel       *m_lblMesure  =nullptr;   // résultat mesure
     QSlider      *m_sliderSpeed=nullptr;
+    // 01/01/2027 (Jb) : même palier à chaque cran : 1x, puis 10x, 20x … 300x
+    static int vitesseCran(int k) { return k <= 0 ? 1 : 10 * k; }
     QPushButton  *m_btnPlay    =nullptr;
     QPushButton  *m_btnPause   =nullptr;
     QPushButton  *m_btnMesure  =nullptr;
@@ -1110,7 +1112,8 @@ private:
         m_lblSpeed=new QLabel("Vitesse : 10x");
         m_lblSpeed->setStyleSheet("font-size:9pt;color:#404040;min-width:76px;");
         m_sliderSpeed=new QSlider(Qt::Horizontal);
-        m_sliderSpeed->setRange(1,300); m_sliderSpeed->setValue(10);
+        m_sliderSpeed->setRange(0,30); m_sliderSpeed->setValue(1);      // cran 1 = 10x
+        m_sliderSpeed->setSingleStep(1); m_sliderSpeed->setPageStep(1);
         m_sliderSpeed->setStyleSheet(
             "QSlider::groove:horizontal{height:4px;background:#808080;border-radius:2px;}"
             "QSlider::handle:horizontal{background:#00AA00;width:13px;height:13px;"
@@ -1128,17 +1131,8 @@ private:
         };
         auto *btnMoins=mkBtnVit(QString::fromUtf8("−"), QString::fromUtf8("Plus lent"));
         auto *btnPlus =mkBtnVit("+", QString::fromUtf8("Plus rapide"));
-        static const int crans[]={1,2,3,5,7,10,15,20,30,50,75,100,150,200,300};
-        connect(btnMoins,&QPushButton::clicked,this,[this]{
-            const int v=m_sliderSpeed->value(); int n=crans[0];
-            for(int c:crans) if(c<v) n=c;
-            m_sliderSpeed->setValue(n);
-        });
-        connect(btnPlus,&QPushButton::clicked,this,[this]{
-            const int v=m_sliderSpeed->value(); int n=crans[14];
-            for(int i=14;i>=0;--i) if(crans[i]>v) n=crans[i];
-            m_sliderSpeed->setValue(n);
-        });
+        connect(btnMoins,&QPushButton::clicked,this,[this]{ m_sliderSpeed->setValue(m_sliderSpeed->value()-1); });
+        connect(btnPlus, &QPushButton::clicked,this,[this]{ m_sliderSpeed->setValue(m_sliderSpeed->value()+1); });
         hlSpd->addWidget(m_lblSpeed); hlSpd->addWidget(btnMoins);
         hlSpd->addWidget(m_sliderSpeed,1); hlSpd->addWidget(btnPlus);
         lv->addLayout(hlSpd);
@@ -1337,8 +1331,8 @@ private:
             emit gotoLineRequested(row+1);
         });
         connect(m_sliderSpeed,&QSlider::valueChanged,this,[this](int v){
-            m_lblSpeed->setText(QString("Vitesse : %1x").arg(v));
-            if(m_view) m_view->setSpeed(v);
+            m_lblSpeed->setText(QString("Vitesse : %1x").arg(vitesseCran(v)));
+            if(m_view) m_view->setSpeed(vitesseCran(v));
         });
     }
 };
