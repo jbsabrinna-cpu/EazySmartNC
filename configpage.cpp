@@ -15,6 +15,7 @@
 #include "plcinstall.h"
 #include "centroidbridgewrapper.h"
 #include "majversion.h"
+#include "sim3dwidget.h"
 #include <QPushButton>
 
 #include <QHBoxLayout>
@@ -766,7 +767,7 @@ QWidget *ConfigPage::construireAffichage()
     v->addSpacing(12);
     v->addWidget(titre(TRF("Simulation 3D"),
                        TRF("« Couches » montre la matière au-dessus d'un creux : rainure en T, filetage, dessous de chanfrein. "
-                           "Si la simulation est trop lente ou s'affiche mal sur votre PC, prenez « Classique ». Prend effet au prochain démarrage.")));
+                           "Si la simulation est trop lente ou s'affiche mal sur votre PC, prenez « Classique ».")));
     {
         auto *rbCouches = new QRadioButton(TRF("Couches (rainures en T, filetages)"), w);
         auto *rbClass   = new QRadioButton(TRF("Classique (une hauteur par point, plus rapide)"), w);
@@ -774,7 +775,10 @@ QWidget *ConfigPage::construireAffichage()
         g->addButton(rbCouches); g->addButton(rbClass);
         const bool c = QSettings("EazyNC", "EazyNC").value("sim/couches", true).toBool();
         rbCouches->setChecked(c); rbClass->setChecked(!c);
-        connect(rbCouches, &QRadioButton::toggled, this, [](bool on) { QSettings("EazyNC", "EazyNC").setValue("sim/couches", on); });
+        connect(rbCouches, &QRadioButton::toggled, this, [](bool on) {
+            QSettings("EazyNC", "EazyNC").setValue("sim/couches", on);
+            Sim3DWidget::changerMoteur(on);          // appliqué tout de suite
+        });
         v->addWidget(rbCouches);
         v->addWidget(rbClass);
     }

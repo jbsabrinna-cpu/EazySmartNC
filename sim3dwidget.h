@@ -254,6 +254,9 @@ public:
     // Aperçu de la page Configuration : machine dessinée même sans CNC12
     // ni prises d'origine (broche en position de repos, origine machine)
     void setApercuHorsLigne(bool v)  { m_apercuHorsLigne=v; update(); }
+    // 01/01/2027 : changement de moteur (Configuration) appliqué tout de suite
+    static void changerMoteur(bool couches);
+    static QList<Sim3DWidget*> &instances() { static QList<Sim3DWidget*> l; return l; }
     void onRebuildHeightmap() {
         pause();
         if(m_stock.valid){

@@ -781,6 +781,7 @@ Sim3DWidget::Sim3DWidget(QWidget *parent):QOpenGLWidget(parent)
     setMinimumSize(300,300);
     // 01/01/2027 : moteur de simulation (Configuration → Affichage)
     Heightmap::couches = QSettings("EazyNC", "EazyNC").value("sim/couches", true).toBool();
+    instances() << this;
     m_occ = new OccData();
     m_animTimer=new QTimer(this); m_animTimer->setInterval(33); // 30fps — adapté i5-4570T
     connect(m_animTimer,&QTimer::timeout,this,&Sim3DWidget::onAnimTick);
@@ -812,6 +813,7 @@ Sim3DWidget::Sim3DWidget(QWidget *parent):QOpenGLWidget(parent)
 }
 Sim3DWidget::~Sim3DWidget()
 {
+    instances().removeAll(this);
     m_animTimer->stop();
     stopBuild();
     invalidateCheckpoints();
@@ -4963,6 +4965,18 @@ void Sim3DWidget::stopBuild()
     m_buildCancel.store(true);
     m_hmapWatcher->waitForFinished();      // le calcul s'arrête au prochain segment
     m_buildCancel.store(false);
+}
+
+void Sim3DWidget::changerMoteur(bool couches)
+{
+    if (Heightmap::couches == couches) return;
+    Heightmap::couches = couches;
+    for (Sim3DWidget *w : instances()) {
+        w->startCheckpoints();           // les états gardés n'ont pas les creux : recalcul
+        w->m_hmapVBODirty = true;
+        w->onRebuildHeightmap();
+        w->update();
+    }
 }
 
 void Sim3DWidget::invalidateCheckpoints()

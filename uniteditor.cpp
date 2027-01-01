@@ -2156,7 +2156,7 @@ bool UnitEditor::eventFilter(QObject *obj, QEvent *event)
             onSomTFocused(); return false;
         }
         if (obj == ui->editSomS || obj == ui->editToolS) {
-            if (m_blockMode != FraisageTrou) onSomSFocused(); return false;
+            onSomSFocused(); return false;   // 01/01/2027 : aussi le fraisage de trou (Données de coupe)
         }
         if (obj == ui->editSomDescente || obj == ui->editToolDescente) {
             if (m_blockMode != FraisageTrou) onSomDescFocused();
@@ -2169,7 +2169,7 @@ bool UnitEditor::eventFilter(QObject *obj, QEvent *event)
             return false;
         }
         if (obj == ui->editSomAvance || obj == ui->editToolAvance) {
-            if (m_blockMode != FraisageTrou) onSomAvanceFocused();
+            onSomAvanceFocused();
             emit helpRequested("avance");
             return false;
         }
@@ -2418,6 +2418,11 @@ void UnitEditor::onSomDescFocused()
 }
 void UnitEditor::onSomAvanceFocused()
 {
+    if (m_blockMode == FraisageTrou) {     // ce bloc n'a que F ou Fz
+        setSkContext(SK_AVANCE, {"F", "Fz", "Données\nde coupe"}, m_modeAvance == 2 ? 1 : 0,
+                     ui->editSomAvance->text() + (m_modeAvance == 2 ? " mm/dent" : " mm/min"));
+        return;
+    }
     static const QStringList labs  = {"F","Fu","Fz","Données\nde coupe"};
     static const QStringList units = {"mm/min","mm/tr","mm/dent"};
     setSkContext(SK_AVANCE, labs, m_modeAvance,
@@ -2812,10 +2817,18 @@ void UnitEditor::onSoftkeyPressed(int index)
         break;
     case SK_SPINDLE:
         if (index == 2) { ouvrirDonneesCoupe(); onSomSFocused(); break; }
-        m_modeS=index; updateBadgeS(); onSomSFocused(); break;
+        m_modeS=index; updateBadgeS();
+        if (m_blockMode == FraisageTrou && m_somFtRbVc && m_somFtRbRpm)
+            (index == 1 ? m_somFtRbVc : m_somFtRbRpm)->setChecked(true);
+        onSomSFocused(); break;
     case SK_DESCENTE:  m_modeDescente=index; updateBadgeDescente(); onSomDescFocused(); break;
     case SK_PENDUL:    m_modePendul=index;   updateBadgePendul();   onSomPendulFocused(); break;
     case SK_AVANCE:
+        if (m_blockMode == FraisageTrou) {
+            if (index == 2) { ouvrirDonneesCoupe(); onSomAvanceFocused(); break; }
+            if (m_somFtRbF && m_somFtRbFz) (index == 1 ? m_somFtRbFz : m_somFtRbF)->setChecked(true);
+            m_modeAvance = index == 1 ? 2 : 0; updateBadgeAvance(); onSomAvanceFocused(); break;
+        }
         if (index == 3) { ouvrirDonneesCoupe(); onSomAvanceFocused(); break; }
         m_modeAvance=index; updateBadgeAvance(); onSomAvanceFocused(); break;
     case SK_AVANCEFIN: m_modeAvanceFin=index; onPMAvanceFinFocused(); break;

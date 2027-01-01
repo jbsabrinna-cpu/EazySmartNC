@@ -13393,8 +13393,8 @@
  en: "3D simulation"
 
 [*]
- fr: "« Couches » montre la matière au-dessus d'un creux : rainure en T, filetage, dessous de chanfrein. Si la simulation est trop lente ou s'affiche mal sur votre PC, prenez « Classique ». Prend effet au prochain démarrage."
- en: "\"Layers\" shows material above a hollow: T-slot, thread, underside chamfer. If the simulation is too slow or looks wrong on your PC, choose \"Classic\". Takes effect at next start."
+ fr: "« Couches » montre la matière au-dessus d'un creux : rainure en T, filetage, dessous de chanfrein. Si la simulation est trop lente ou s'affiche mal sur votre PC, prenez « Classique »."
+ en: "\"Layers\" shows material above a hollow: T-slot, thread, underside chamfer. If the simulation is too slow or looks wrong on your PC, choose \"Classic\"."
 
 [*]
  fr: "Couches (rainures en T, filetages)"
