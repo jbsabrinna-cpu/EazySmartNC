@@ -55,6 +55,7 @@ public:
     static QString dossierPlc();   // dossier « plc » (installeur), vide si absent
     static bool cnc12Present();    // C:\cncm avec mpucomp.exe et acorn_mill_plc.src
     static bool plcEazyInstalle(); // plc.map de CNC12 contient le bloc EazyNC avec le Départ protégé
+    static bool plcCompletAncien(); // PLC complet d'avant le 30/12/2026 (sans le pas du paramètre 40)
     static bool plcRotInstalle();  // PLC complet : en plus, le jog par le PLC et la manivelle 3D ROT
     static bool obligatoire();     // CNC12 fraisage / Router sans le PLC EazySmartNC à jour
 

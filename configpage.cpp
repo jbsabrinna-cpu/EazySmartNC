@@ -14,6 +14,7 @@
 #include "mpgtourne.h"
 #include "plcinstall.h"
 #include "centroidbridgewrapper.h"
+#include "majversion.h"
 #include <QPushButton>
 
 #include <QHBoxLayout>
@@ -760,6 +761,15 @@ QWidget *ConfigPage::construireAffichage()
     v->addWidget(m_rbClair);
     v->addWidget(m_rbSombre);
     connect(m_rbSombre, &QRadioButton::toggled, this, [this](bool on){ if (on != Theme::sombre()) emit themeDemande(on); });
+
+    // 01/01/2027 : message au démarrage quand une nouvelle version sort
+    v->addSpacing(12);
+    v->addWidget(titre(TRF("Nouvelles versions"),
+                       TRF("Au démarrage, si le PC a Internet, EazySmartNC regarde sur GitHub s'il existe une version plus récente.")));
+    auto *cbMaj = new QCheckBox(TRF("Prévenir des nouvelles versions"), w);
+    cbMaj->setChecked(MajVersion::actif());
+    connect(cbMaj, &QCheckBox::toggled, this, [](bool on) { MajVersion::setActif(on); });
+    v->addWidget(cbMaj);
     v->addStretch(1);
     return w;
 }

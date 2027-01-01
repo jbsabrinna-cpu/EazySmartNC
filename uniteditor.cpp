@@ -2384,7 +2384,7 @@ void UnitEditor::majResultatCoupe()
         }
     }
     if (t.isEmpty()) { m_lblResultatCoupe->hide(); return; }
-    QString txt = QString::fromUtf8("→ ") + t.join(QString::fromUtf8("  ·  ")) + QString::fromUtf8("  (T%1, Ø%2, %3 dents)")
+    QString txt = QString::fromUtf8("→ ") + t.join(QString::fromUtf8("  ·  ")) + trf(QString::fromUtf8("  (T%1, Ø%2, %3 dents)"))
                       .arg(td->T).arg(Unites::nb(D, 2)).arg(z);
     if (!alerte.isEmpty()) txt += "\n" + alerte.join("\n");
     m_lblResultatCoupe->setText(txt);
@@ -2987,6 +2987,14 @@ void UnitEditor::updatePocheTypeVisibility(bool isCirc)
 {
     ui->widgetDimRect->setVisible(!isCirc); ui->widgetDimCirc->setVisible(isCirc);
     ui->widgetPMRect->setVisible(!isCirc);  ui->widgetPMCirc->setVisible(isCirc);
+    // 01/01/2027 : une poche ronde est toujours donnée par son centre ; le
+    // point 1-9 et la position angulaire n'y changent rien : cachés.
+    if (m_blockMode == PocheCirc || m_blockMode == PocheRect) {
+        const bool voir = (m_blockMode == PocheRect);
+        for (QWidget *w : {static_cast<QWidget*>(ui->lblPMPositionPoche), static_cast<QWidget*>(ui->widgetPositionPoche),
+                           static_cast<QWidget*>(ui->lblPMAngulaire), static_cast<QWidget*>(ui->editPMAngulaire)})
+            if (w) w->setVisible(voir);
+    }
 }
 void UnitEditor::onPositionPocheClicked(int id)
 {

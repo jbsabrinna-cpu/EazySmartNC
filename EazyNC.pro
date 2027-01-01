@@ -2,7 +2,7 @@
 TEMPLATE = app
 TARGET   = EazyNC
 
-QT += core gui widgets concurrent svg opengl openglwidgets
+QT += core gui widgets concurrent svg opengl openglwidgets network
 
 CONFIG += c++17
 
@@ -27,6 +27,7 @@ SOURCES += \
     editeurgcode.cpp \
     zoneimd.cpp \
     configpage.cpp \
+    majversion.cpp \
     cadview3d.cpp \
     contour3d.cpp \
     decoupe3d.cpp \
@@ -109,6 +110,7 @@ HEADERS += \
     editeurgcode.h \
     zoneimd.h \
     configpage.h \
+    majversion.h \
     cadview3d.h \
     contour3d.h \
     decoupe3d.h \

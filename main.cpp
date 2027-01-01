@@ -3,6 +3,7 @@
 #include <QStandardPaths>
 #include <QKeyEvent>
 #include "plcinstall.h"
+#include "majversion.h"
 #include "MainWindow.h"
 #include "crashhandler.h"
 #include "tnc620theme.h"
@@ -23,6 +24,7 @@
 #include <QDir>
 #include <QAbstractSpinBox>
 #include <QLineEdit>
+#include <QComboBox>
 
 // Champs numériques façon TNC : quand on entre dans un champ à flèches
 // (QSpinBox / QDoubleSpinBox), toute la valeur est sélectionnée, donc la
@@ -42,6 +44,32 @@ protected:
                 QTimer::singleShot(0, sb, [sb] { sb->selectAll(); });
         }
         return false;
+    }
+};
+// Molette (01/01/2027) : faire défiler une page ou un tableau ne doit
+// jamais changer une valeur. Les listes déroulantes ignorent la molette
+// (on les ouvre d'un clic) ; les champs à flèches ne la prennent que
+// quand on a cliqué dedans. Sinon la molette part au parent (défilement).
+class MoletteSansChangement : public QObject
+{
+public:
+    using QObject::QObject;
+protected:
+    bool eventFilter(QObject *o, QEvent *e) override
+    {
+        if (e->type() != QEvent::Wheel) return false;
+        QWidget *w = qobject_cast<QWidget *>(o);
+        if (!w) return false;
+        QWidget *cible = nullptr;
+        if (qobject_cast<QComboBox *>(w)) cible = w;
+        else if (auto *sb = qobject_cast<QAbstractSpinBox *>(w)) { if (!sb->hasFocus()) cible = w; }
+        else if (auto *sb = qobject_cast<QAbstractSpinBox *>(w->parentWidget())) {
+            if (qobject_cast<QLineEdit *>(w) && !sb->hasFocus()) cible = sb; }
+        else if (auto *cb = qobject_cast<QComboBox *>(w->parentWidget())) {
+            if (qobject_cast<QLineEdit *>(w)) cible = cb; }
+        if (!cible) return false;
+        if (QWidget *p = cible->parentWidget()) QCoreApplication::sendEvent(p, e);
+        return true;   // la valeur ne change pas
     }
 };
 } // namespace
@@ -233,6 +261,7 @@ int main(int argc, char *argv[])
     AppChrono a(argc, argv);
     installerIconesFleches(a);   // icônes des softkeys « < » / « > »
     a.installEventFilter(new SelectionChampsNum(&a));
+    a.installEventFilter(new MoletteSansChangement(&a));
     a.installEventFilter(new CaptureEcran(&a));   // champs à flèches : valeur sélectionnée à l'entrée
     CrashHandler::log("QApplication OK");
 
@@ -356,6 +385,8 @@ int main(int argc, char *argv[])
     if (tDevant) tDevant->stop();         // la fenêtre principale est là
     w.show();
     CrashHandler::log("show() OK - entree boucle evenements");
+    // 01/01/2027 : nouvelle version sur GitHub ? (rien sans Internet)
+    QTimer::singleShot(6000, &w, [&w] { MajVersion::verifier(&w); });
 #ifndef QT_DEBUG
     // Session précédente terminée anormalement : on le dit, et on montre le journal
     if (CrashHandler::plantagePrecedent()) {

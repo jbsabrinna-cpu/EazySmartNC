@@ -13327,3 +13327,59 @@
 
  fr: "⚠  Vous devez installer les fonctions PLC (case « Jog par le PLC ») pour utiliser ces trois avances : PLC EazySmartNC, bouton « Fonctions et installation… » plus haut."
  en: "⚠  You must install the PLC functions (\"PLC jog\" box) to use these three speeds: EazySmartNC PLC, \"Functions and installation…\" button above."
+
+[*]
+ fr: "  (T%1, Ø%2, %3 dents)"
+ en: "  (T%1, Ø%2, %3 teeth)"
+
+[*]
+ fr: "Fonctions et installation…"
+ en: "Functions and installation…"
+
+[*]
+ fr: "Temps pour passer de l'arrêt à la vitesse maxi (pas de codeur : EazyNC attend ce temps)."
+ en: "Time to go from stop to full speed (no encoder: EazyNC waits this long)."
+
+[*]
+ fr: "Montée en vitesse de la broche :"
+ en: "Spindle ramp-up time:"
+
+[*]
+ fr: "Sert au Départ cycle après un Stop (la broche repart, puis le mouvement) et à « Aborder la position » (tempo avant de descendre). Mets un peu de marge."
+ en: "Used by Cycle start after a Stop (spindle restarts, then the motion) and by \"Approach position\" (delay before going down). Leave some margin."
+
+[*]
+ fr: "Une nouvelle version d'EazySmartNC est disponible."
+ en: "A new version of EazySmartNC is available."
+
+[*]
+ fr: "Version : %1\nVotre version : %2\n\nLes nouveautés et le téléchargement sont sur la page GitHub."
+ en: "Version: %1\nYour version: %2\n\nWhat's new and the download are on the GitHub page."
+
+[*]
+ fr: "Voir les nouveautés"
+ en: "See what's new"
+
+[*]
+ fr: "Plus tard"
+ en: "Later"
+
+[*]
+ fr: "Ne plus me prévenir pour cette version"
+ en: "Don't remind me about this version"
+
+[*]
+ fr: "Nouvelles versions"
+ en: "New versions"
+
+[*]
+ fr: "Au démarrage, si le PC a Internet, EazySmartNC regarde sur GitHub s'il existe une version plus récente."
+ en: "At startup, if the PC is online, EazySmartNC checks GitHub for a newer version."
+
+[*]
+ fr: "Prévenir des nouvelles versions"
+ en: "Notify me of new versions"
+
+[*]
+ fr: "Votre PLC EazySmartNC complet date d'avant le 30 décembre 2026. Réinstallez-le : Configuration → Liaison CNC12 → Fonctions et installation… Sinon le jog peut être trop lent ou ne pas bouger (pas x1 du Wizard à 0,001)."
+ en: "Your full EazySmartNC PLC is older than 30 December 2026. Please reinstall it: Settings → CNC12 link → Functions and installation… Otherwise jogging may be too slow or not move at all (Wizard x1 step at 0.001)."

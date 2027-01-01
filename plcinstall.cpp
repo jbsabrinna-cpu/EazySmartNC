@@ -111,6 +111,13 @@ bool PlcInstall::plcRotInstalle()
     return plcEazyInstalle() && planPlc().contains("EzRotWant_W");
 }
 
+bool PlcInstall::plcCompletAncien()
+{
+    // 01/01/2027 : le PLC complet du 30/12/2026 lit le pas x1 du Wizard
+    // (paramètre 40) ; l'ancien supposait 0,01 mm et refuse un pas plus fin
+    return plcRotInstalle() && !planPlc().contains("EzResMax_FW");
+}
+
 bool PlcInstall::obligatoire()
 {
     // Tour ou autre CNC12 : pas de PLC EazySmartNC, rien à imposer

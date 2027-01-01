@@ -5366,7 +5366,7 @@ void Sim3DWidget::drawAlertesTexte()
     p.fillRect(r, QColor(120, 10, 10, 215));
     p.setPen(QColor(255, 230, 120));
     int y = r.top() + 6 + fm.ascent();
-    p.drawText(r.left() + 12, y, QString::fromUtf8("⚠ ALERTE MACHINE"));
+    p.drawText(r.left() + 12, y, TRF("⚠ ALERTE MACHINE"));
     p.setPen(Qt::white);
     for (const QString &s : std::as_const(m_alertLignes)) { y += fm.height(); p.drawText(r.left() + 12, y, s); }
     p.setPen(QColor(255, 230, 120));

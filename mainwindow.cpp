@@ -1560,6 +1560,24 @@ void MainWindow::construirePageManuel()
             // pas de jog par le PLC, CNC12 garde son jog et sa manivelle
             // 28/12/2026 : PLC « sécurité » seul (sans le bloc 3D ROT) : idem
             else if (!PlcInstall::plcRotInstalle()) raison = "PLC EazySmartNC complet (3D ROT) pas installe";
+            // 01/01/2027 : PLC complet d'avant le 30/12/2026 : avec un x1 à 0,001 mm
+            // dans le Wizard, son jog continu ne bouge pas. On le dit une fois.
+            if (PlcInstall::plcCompletAncien()) {
+                static bool ditAncien = false;
+                if (!ditAncien) {
+                    ditAncien = true;
+                    const QString t = TRF("Votre PLC EazySmartNC complet date d'avant le 30 décembre 2026. Réinstallez-le : "
+                                          "Configuration → Liaison CNC12 → Fonctions et installation… "
+                                          "Sinon le jog peut être trop lent ou ne pas bouger (pas x1 du Wizard à 0,001).");
+                    ajouterMessageCnc(t);
+                    QTimer::singleShot(3000, this, [this, t] {
+                        auto *mb = new QMessageBox(QMessageBox::Warning, "EazySmartNC", t, QMessageBox::Ok, this);
+                        mb->setAttribute(Qt::WA_DeleteOnClose);
+                        mb->setModal(false);
+                        mb->show();
+                    });
+                }
+            }
             // 27/12/2026 (PC du garage) : cadence du PLC non mesurée (W60 = 1 au lieu
             // d'environ 50) -> le PLC ne sait pas à quelle vitesse avancer, le jog
             // tourné ne bouge plus du tout. On laisse alors le jog à CNC12 et on le dit.
