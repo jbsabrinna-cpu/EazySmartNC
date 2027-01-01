@@ -2893,11 +2893,10 @@ void Sim3DWidget::construireColonnesVBO()
     // Mêmes couleurs que le rendu normal (shader) : aluminium, teinté par
     // la couleur de l'outil, et le même éclairage (deux lumières + ambiant).
     auto couleur = [&](int T, bool usine, float f, float &r, float &g, float &b) {
-        static const float tint[8][3] = {{0.35f,0.55f,0.90f},{0.40f,0.78f,0.45f},{0.95f,0.60f,0.25f},{0.68f,0.45f,0.88f},
-                                         {0.30f,0.78f,0.82f},{0.92f,0.82f,0.30f},{0.88f,0.40f,0.45f},{0.50f,0.68f,0.55f}};
         float br = 0.72f, bg = 0.74f, bb = 0.77f;
         if (usine && T > 0) {
-            const float *t = tint[(T - 1) % 8];
+            float t[3], ta;
+            toolFaceColor(T, t[0], t[1], t[2], ta, false);   // même teinte que la légende
             const float k = (aEff < 0.999f) ? 0.85f : 0.55f;
             br += (t[0] - br) * k; bg += (t[1] - bg) * k; bb += (t[2] - bb) * k;
         } else if (!usine) { br *= 0.93f; bg *= 0.93f; bb *= 0.93f; }
