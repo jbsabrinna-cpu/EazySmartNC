@@ -574,7 +574,7 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
     }
     const bool sousDep = neckR < R - 1e-3f;
     // bandes [h0,h1] (hauteur au-dessus de la pointe) où l'outil atteint d
-    auto bandes = [&](float d, float *hb, int maxB) -> int {
+    auto bandesCalc = [&](float d, float *hb, int maxB) -> int {
         int n = 0;
         if (ti.prof.size() >= 2) {
             const QVector<QPointF> &p = ti.prof;
@@ -594,6 +594,27 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
         } else if (maxB >= 2) {
             hb[n++] = toolProfileZ(ti, qMin(d, R)); hb[n++] = ti.lCoupe;
         }
+        return n;
+    };
+    // Table des bandes selon la distance à l'axe, calculée une fois par
+    // outil (la coupe d'une fraise à fileter appelait ce calcul des
+    // millions de fois : fin de simulation de 2 minutes).
+    struct TableBandes { int T = -1; float R = 0, neck = 0, lc = 0; int np = 0; std::vector<float> h; std::vector<uint8_t> n; };
+    thread_local TableBandes tb;
+    constexpr int NB = 512, MB = 8;
+    if (sousDep && (tb.T != ti.T || tb.R != R || tb.neck != neckR || tb.lc != ti.lCoupe || tb.np != int(ti.prof.size()))) {
+        tb.T = ti.T; tb.R = R; tb.neck = neckR; tb.lc = ti.lCoupe; tb.np = int(ti.prof.size());
+        tb.h.assign(size_t(NB + 1) * MB, 0.f); tb.n.assign(NB + 1, 0);
+        for (int q = 0; q <= NB; ++q) {
+            const float d = neckR + (R - neckR) * q / NB;
+            tb.n[q] = uint8_t(bandesCalc(qMax(d, neckR + 1e-4f), &tb.h[size_t(q) * MB], MB));
+        }
+    }
+    auto bandes = [&](float d, float *hb, int maxB) -> int {
+        int q = int((d - neckR) / (R - neckR) * NB + 0.5f);
+        q = qBound(0, q, NB);
+        const int n = qMin(int(tb.n[q]), maxB);
+        for (int k = 0; k < n; ++k) hb[k] = tb.h[size_t(q) * MB + k];
         return n;
     };
 
