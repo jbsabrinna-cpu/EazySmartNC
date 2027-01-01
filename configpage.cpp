@@ -1164,7 +1164,7 @@ QWidget *ConfigPage::construireProgrammes()
         auto *cbVoir = new QCheckBox(U("Afficher le martyr dans la simulation"), w);
         cbVoir->setChecked(dm["martyrVoir"].toBool());
         auto *spEp = spin(dm["martyrEp"].toDouble()); spEp->setRange(0.1, 500.0); spEp->setMaximumWidth(160);
-        auto *cbCourses = new QCheckBox(U("Toute la zone de travail de CNC12"), w);
+        auto *cbCourses = new QCheckBox(U("Remplir toute la zone de travail de CNC12"), w);
         cbCourses->setChecked(dm["martyrCourses"].toBool());
         auto spinSigne = [w](double val) {                 // signe toujours affiché (+500 / -200)
             auto *sp = new SpinSigne(w);
@@ -1174,16 +1174,16 @@ QWidget *ConfigPage::construireProgrammes()
         };
         QDoubleSpinBox *spMX = spinSigne(dm["martyrX"].toDouble());
         QDoubleSpinBox *spMY = spinSigne(dm["martyrY"].toDouble());
-        auto *spML = spin(dm["martyrL"].toDouble()); spML->setRange(1.0, 10000.0);
-        auto *spMW = spin(dm["martyrW"].toDouble()); spMW->setRange(1.0, 10000.0);
+        QDoubleSpinBox *spML = spinSigne(dm["martyrL"].toDouble()); spML->setRange(-10000.0, 10000.0);
+        QDoubleSpinBox *spMW = spinSigne(dm["martyrW"].toDouble()); spMW->setRange(-10000.0, 10000.0);
         for (QDoubleSpinBox *sp : {spMX, spMY, spML, spMW}) sp->setMaximumWidth(160);
         fm->addRow(QString(), cbVoir);
         fm->addRow(U("Épaisseur"), spEp);
         fm->addRow(QString(), cbCourses);
-        fm->addRow(U("Coin arrière gauche X machine (G53)"), spMX);
-        fm->addRow(U("Coin arrière gauche Y machine (G53)"), spMY);
-        fm->addRow(U("Longueur en X"), spML);
-        fm->addRow(U("Largeur en Y"), spMW);
+        fm->addRow(U("Coin du martyr X machine (G53)"), spMX);
+        fm->addRow(U("Coin du martyr Y machine (G53)"), spMY);
+        fm->addRow(U("Dimension en X depuis le coin (+/−)"), spML);
+        fm->addRow(U("Dimension en Y depuis le coin (+/−)"), spMW);
         v->addLayout(fm);
         auto majM = [=]{
             spLim->setEnabled(rbLim->isChecked());

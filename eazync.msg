@@ -13491,3 +13491,39 @@
 [*]
  fr: "Depuis l'origine machine (G53) : coin arrière gauche du martyr\n(X−, Y+), comme la table, puis ses dimensions. Exemple : martyr\n600 x 500 posé à X+500 Y-200. Sans la machine (origine pièce\ninconnue), la simulation le centre sous le brut."
  en: "From machine home (G53): back left corner of the spoilboard\n(X−, Y+), like the table, then its size. Example: 600 x 500\nspoilboard placed at X+500 Y-200. Without the machine (work origin\nunknown), the simulation centers it under the stock."
+
+[*]
+ fr: "Remplir toute la zone de travail de CNC12"
+ en: "Fill the whole CNC12 work area"
+
+[*]
+ fr: "Coin du martyr X"
+ en: "Spoilboard corner X"
+
+[*]
+ fr: "Dimension X (+/−)"
+ en: "Size X (+/−)"
+
+[*]
+ fr: "Dimension Y (+/−)"
+ en: "Size Y (+/−)"
+
+[*]
+ fr: "Coin du martyr X machine (G53)"
+ en: "Spoilboard corner X machine (G53)"
+
+[*]
+ fr: "Coin du martyr Y machine (G53)"
+ en: "Spoilboard corner Y machine (G53)"
+
+[*]
+ fr: "Dimension en X depuis le coin (+/−)"
+ en: "Size in X from the corner (+/−)"
+
+[*]
+ fr: "Dimension en Y depuis le coin (+/−)"
+ en: "Size in Y from the corner (+/−)"
+
+[*]
+ fr: "Un coin du martyr depuis l'origine machine (G53), puis ses\ndimensions avec leur sens : + ou − en X, + ou − en Y depuis ce coin.\nExemple : coin X+500 Y-200, dimensions X+600 Y-500.\nSans la machine (origine pièce inconnue), la simulation le centre sous le brut."
+ en: "A spoilboard corner from machine home (G53), then its size\nwith direction: + or − in X, + or − in Y from that corner.\nExample: corner X+500 Y-200, size X+600 Y-500.\nWithout the machine (work origin unknown), the simulation centers it under the stock."

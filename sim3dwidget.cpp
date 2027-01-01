@@ -911,18 +911,21 @@ void Sim3DWidget::majZoneMatiere()
     const MachineGeo &g = MachineGeo::i();
     const bool offOk = g.valide();
     const float ox = offOk ? g.off.x() : 0.f, oy = offOk ? g.off.y() : 0.f;
-    // x0 / y0 = coin X− / Y− du martyr (repère machine). Saisie : coin arrière
-    // gauche (X−, Y+) depuis l'origine machine, comme la table.
+    // x0 / y0 = coin X− / Y− du martyr (repère machine). Saisie : un coin
+    // depuis l'origine machine, puis longueur et largeur signées.
     float L, W, x0, y0;
     if (s.martyrCourses && g.coursesOk) {
         x0 = float(g.cMin[0]); y0 = float(g.cMin[1]);
         L = float(g.cMax[0] - g.cMin[0]); W = float(g.cMax[1] - g.cMin[1]);
     } else {
+        // 01/01/2027 (Jb) : dimensions avec leur signe, depuis le coin déclaré
+        // (+ ou − en X, + ou − en Y) : chacun selon le sens de ses axes
         L = s.martyrL; W = s.martyrW;
-        x0 = s.martyrX; y0 = s.martyrY - W;
+        x0 = qMin(s.martyrX, s.martyrX + L); y0 = qMin(s.martyrY, s.martyrY + W);
+        L = std::fabs(L); W = std::fabs(W);
     }
     if (L <= 0.f || W <= 0.f) { L = s.xMax - s.xMin + 40.f; W = s.yMax - s.yMin + 40.f; }
-    if (offOk && (!s.martyrCourses || g.coursesOk) && s.martyrL + s.martyrW > 0.f) {
+    if (offOk && (!s.martyrCourses || g.coursesOk) && std::fabs(s.martyrL) + std::fabs(s.martyrW) > 0.f) {
         s.mx0 = x0 + ox; s.my0 = y0 + oy;            // pièce = machine + décalage
     } else {
         // Sans la machine (origine inconnue) : martyr centré sous le brut

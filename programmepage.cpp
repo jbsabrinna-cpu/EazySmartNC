@@ -2647,19 +2647,19 @@ QWidget* BlkFormWidget::buildParamsTab()
                           "border-radius:6px;padding:3px 6px;font-size:11pt;font-weight:700;}");
         return sp;
     };
-    m_cbMartyrCourses = new QCheckBox(TRF("Toute la zone de travail de CNC12"));
+    m_cbMartyrCourses = new QCheckBox(TRF("Remplir toute la zone de travail de CNC12"));
     m_cbMartyrCourses->setStyleSheet("QCheckBox{color:#303030;font-size:11pt;}");
     m_spMartyrPos[0] = petitSpin(-5000, 5000, 0, true);    // signe toujours affiché
     m_spMartyrPos[1] = petitSpin(-5000, 5000, 0, true);
-    m_spMartyrPos[2] = petitSpin(1, 10000, 600);
-    m_spMartyrPos[3] = petitSpin(1, 10000, 400);
+    m_spMartyrPos[2] = petitSpin(-10000, 10000, 600, true);    // dimensions signées depuis le coin
+    m_spMartyrPos[3] = petitSpin(-10000, 10000, -400, true);
     auto *gPos = new QGridLayout; gPos->setContentsMargins(0,0,0,0); gPos->setHorizontalSpacing(8); gPos->setVerticalSpacing(4);
     auto lblP = [](const QString &t){ auto *l = new QLabel(t); l->setStyleSheet("color:#303030;font-size:10pt;"); return l; };
     gPos->addWidget(m_cbMartyrCourses, 0, 0, 1, 4);
-    gPos->addWidget(lblP(TRF("Coin arrière gauche X")), 1, 0); gPos->addWidget(m_spMartyrPos[0], 1, 1);
+    gPos->addWidget(lblP(TRF("Coin du martyr X")), 1, 0); gPos->addWidget(m_spMartyrPos[0], 1, 1);
     gPos->addWidget(lblP(TRF("Y")), 1, 2);                   gPos->addWidget(m_spMartyrPos[1], 1, 3);
-    gPos->addWidget(lblP(TRF("Longueur X")), 2, 0);          gPos->addWidget(m_spMartyrPos[2], 2, 1);
-    gPos->addWidget(lblP(TRF("Largeur Y")), 2, 2);           gPos->addWidget(m_spMartyrPos[3], 2, 3);
+    gPos->addWidget(lblP(TRF("Dimension X (+/−)")), 2, 0);          gPos->addWidget(m_spMartyrPos[2], 2, 1);
+    gPos->addWidget(lblP(TRF("Dimension Y (+/−)")), 2, 2);           gPos->addWidget(m_spMartyrPos[3], 2, 3);
     gPos->setColumnStretch(4, 1);
     auto majPos = [this]{
         const bool on = m_cbMartyrVoir->isChecked();
@@ -2672,10 +2672,10 @@ QWidget* BlkFormWidget::buildParamsTab()
     majPos();
     grid->addWidget(makeLabel("Place du martyr"), 8, 0);
     grid->addLayout(gPos,                         8, 1);
-    grid->addWidget(makeBadgeG("Depuis l'origine machine (G53) : coin arrière gauche du martyr\n"
-                               "(X−, Y+), comme la table, puis ses dimensions. Exemple : martyr\n"
-                               "600 x 500 posé à X+500 Y-200. Sans la machine (origine pièce\n"
-                               "inconnue), la simulation le centre sous le brut."), 8, 2);
+    grid->addWidget(makeBadgeG("Un coin du martyr depuis l'origine machine (G53), puis ses\n"
+                               "dimensions avec leur sens : + ou − en X, + ou − en Y depuis ce coin.\n"
+                               "Exemple : coin X+500 Y-200, dimensions X+600 Y-500.\n"
+                               "Sans la machine (origine pièce inconnue), la simulation le centre sous le brut."), 8, 2);
 
     grid->addWidget(makeLabel("Retour Z prog."), 5, 0);
     grid->addLayout(hM25,                        5, 1);
@@ -4621,7 +4621,7 @@ void ProgrammePage::showBlockInEditor(int index)
             m_blkForm->setMartyrPos(0, bd["martyrX"].toDouble(0));
             m_blkForm->setMartyrPos(1, bd["martyrY"].toDouble(0));
             m_blkForm->setMartyrPos(2, bd["martyrL"].toDouble(600));
-            m_blkForm->setMartyrPos(3, bd["martyrW"].toDouble(400));
+            m_blkForm->setMartyrPos(3, bd["martyrW"].toDouble(-400));
             m_blkForm->setMatierePiece(bd["matierePiece"].toString());
             m_blkForm->setModele3D(bd["modele3d"].toObject());
             CrashHandler::log("BlkForm: setValues OK");

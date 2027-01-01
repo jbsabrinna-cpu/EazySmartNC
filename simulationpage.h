@@ -196,7 +196,7 @@ public:
                     stock.martyr=float(qMax(0.0, b.data["martyrEp"].toDouble(0)));
                     stock.martyrCourses=b.data["martyrCourses"].toBool(false);
                     stock.martyrX=float(b.data["martyrX"].toDouble()); stock.martyrY=float(b.data["martyrY"].toDouble());
-                    stock.martyrL=float(b.data["martyrL"].toDouble(600)); stock.martyrW=float(b.data["martyrW"].toDouble(400));
+                    stock.martyrL=float(b.data["martyrL"].toDouble(600)); stock.martyrW=float(b.data["martyrW"].toDouble(-400));
                 }
                 stock.valid=true; break;
             }
@@ -949,7 +949,7 @@ private:
             auto mM=reMartyr.match(raw);
             if(mM.hasMatch()){
                 centroidStock.martyr=mM.captured(1).toFloat();
-                static const QRegularExpression rePos(R"(coin arriere gauche X(-?[\d.]+) Y(-?[\d.]+) machine, ([\d.]+) x ([\d.]+))");
+                static const QRegularExpression rePos(R"(coin X(-?[\d.]+) Y(-?[\d.]+) machine, dimensions X(-?[\d.]+) Y(-?[\d.]+))");
                 auto mP=rePos.match(raw);
                 centroidStock.martyrCourses=raw.contains("zone de travail de CNC12");
                 if(mP.hasMatch()){

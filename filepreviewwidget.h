@@ -234,7 +234,7 @@ private:
                 s.martyr=float(qMax(0.0, d["martyrEp"].toDouble(0)));
                 s.martyrCourses=d["martyrCourses"].toBool(false);
                 s.martyrX=float(d["martyrX"].toDouble()); s.martyrY=float(d["martyrY"].toDouble());
-                s.martyrL=float(d["martyrL"].toDouble(600)); s.martyrW=float(d["martyrW"].toDouble(400));
+                s.martyrL=float(d["martyrL"].toDouble(600)); s.martyrW=float(d["martyrW"].toDouble(-400));
             }
             s.valid=true; break;
         }
