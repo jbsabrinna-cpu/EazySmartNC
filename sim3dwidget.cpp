@@ -1010,7 +1010,9 @@ void Sim3DWidget::setLines(const QVector<GCodeLine> &lines,double rDefault)
 void Sim3DWidget::buildMovesOnly(const QVector<GCodeLine> &lines,double rDefault)
 {
     stopBuild();
-    m_rDefault=rDefault; buildMoves(lines,rDefault); resetSim(); update();
+    m_rDefault=rDefault; buildMoves(lines,rDefault);
+    if (m_stock.valid && m_stock.martyr > 0.f) majZoneMatiere();
+    resetSim(); update();
     startCheckpoints();
 }
 void Sim3DWidget::clear()
@@ -4481,6 +4483,9 @@ void Sim3DWidget::appliquerParcours(Parcours &&p)
 {
     m_moves = std::move(p.moves);
     ++m_movesGen;
+    // zone d'usinage du martyr selon les trajets du programme (avant : celle
+    // du programme d'avant, ou le brut seul à la première simulation)
+    if (m_stock.valid && m_stock.martyr > 0.f) majZoneMatiere();
     m_ebaucheContour = std::move(p.eb);
     m_finitionContour = std::move(p.fin);
     // Position initiale : au-dessus du brut (zMax + longueur outil)
