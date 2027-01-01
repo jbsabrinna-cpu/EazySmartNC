@@ -13437,8 +13437,8 @@
  en: "… and %1 more line(s) into the table"
 
 [*]
- fr: "Toute la course de la machine"
- en: "Whole machine travel"
+ fr: "Toute la zone de travail de CNC12"
+ en: "Whole CNC12 work area"
 
 [*]
  fr: "Coin avant gauche X"

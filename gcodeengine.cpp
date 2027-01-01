@@ -504,7 +504,7 @@ QVector<GCodeLine> GCodeEngine::generateBlkForm(const QJsonObject &data, int blk
     // CNC12 ne lit que les lignes ::::)
     if (data["martyrVoir"].toBool(false) && data["martyrEp"].toDouble(0) > 0) {
         QString t = QString("Martyr sous le brut : %1 mm").arg(fc(data["martyrEp"].toDouble()));
-        if (data["martyrCourses"].toBool(false)) t += ", courses de la machine";
+        if (data["martyrCourses"].toBool(false)) t += ", zone de travail de CNC12";
         else t += QString(", coin avant gauche X%1 Y%2 machine, %3 x %4")
                       .arg(fc(data["martyrX"].toDouble()), fc(data["martyrY"].toDouble()),
                            fc(data["martyrL"].toDouble(600)), fc(data["martyrW"].toDouble(400)));

@@ -31,7 +31,7 @@ inline QJsonObject martyr()
     o["martyr"]        = lire("martyr", 0.3).toDouble();
     o["martyrVoir"]    = lire("martyrVoir", false).toBool();
     o["martyrEp"]      = lire("martyrEp", 10.0).toDouble();
-    o["martyrCourses"] = lire("martyrCourses", false).toBool();
+    o["martyrCourses"] = lire("martyrCourses", true).toBool();
     o["martyrX"]       = lire("martyrX", 0.0).toDouble();
     o["martyrY"]       = lire("martyrY", 0.0).toDouble();
     o["martyrL"]       = lire("martyrL", 600.0).toDouble();

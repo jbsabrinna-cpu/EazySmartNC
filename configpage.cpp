@@ -1163,7 +1163,7 @@ QWidget *ConfigPage::construireProgrammes()
         auto *cbVoir = new QCheckBox(U("Afficher le martyr dans la simulation"), w);
         cbVoir->setChecked(dm["martyrVoir"].toBool());
         auto *spEp = spin(dm["martyrEp"].toDouble()); spEp->setRange(0.1, 500.0); spEp->setMaximumWidth(160);
-        auto *cbCourses = new QCheckBox(U("Toute la course de la machine"), w);
+        auto *cbCourses = new QCheckBox(U("Toute la zone de travail de CNC12"), w);
         cbCourses->setChecked(dm["martyrCourses"].toBool());
         auto *spMX = spin(dm["martyrX"].toDouble()); spMX->setRange(-5000.0, 5000.0);
         auto *spMY = spin(dm["martyrY"].toDouble()); spMY->setRange(-5000.0, 5000.0);

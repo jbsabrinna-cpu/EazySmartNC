@@ -2646,7 +2646,7 @@ QWidget* BlkFormWidget::buildParamsTab()
                           "border-radius:6px;padding:3px 6px;font-size:11pt;font-weight:700;}");
         return sp;
     };
-    m_cbMartyrCourses = new QCheckBox(TRF("Toute la course de la machine"));
+    m_cbMartyrCourses = new QCheckBox(TRF("Toute la zone de travail de CNC12"));
     m_cbMartyrCourses->setStyleSheet("QCheckBox{color:#303030;font-size:11pt;}");
     m_spMartyrPos[0] = petitSpin(-5000, 5000, 0);
     m_spMartyrPos[1] = petitSpin(-5000, 5000, 0);
