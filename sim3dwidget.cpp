@@ -699,6 +699,11 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
                 const float t0 = qMax(0.f, tc - dt);
                 const float t1 = qMin(1.f, tc + dt);
                 if (t0 > t1) continue;
+                // 01/01/2027 : case que l'outil ne peut pas atteindre (même au
+                // plus bas du segment et au plus près de l'axe, il reste
+                // au-dessus) : rien à calculer. Évite la recherche coûteuse
+                // des outils toriques sur les hélices (simulation qui ramait).
+                if (zLow + toolProfileZ(ti, qMin(sqrtf(h2), R)) >= cur + 0.02f) continue;
                 // Le Z varie linéairement : le point le plus bas est à une
                 // extrémité de la plage ou au plus près de l'axe.
                 // Segment en pente : le point le plus bas de l'outil sur cette
@@ -722,7 +727,7 @@ bool Heightmap::cutSegment(const QVector3D &a,const QVector3D &b,const ToolInfo 
                             return az + t*dz + toolProfileZ(ti, qMin(sqrtf(ex*ex + ey*ey), R));
                         };
                         float lo = t0, hi = t1;
-                        for (int it = 0; it < 24; ++it) {
+                        for (int it = 0; it < 14; ++it) {   // 14 : largement assez précis
                             const float m1 = lo + (hi - lo) / 3.f, m2 = hi - (hi - lo) / 3.f;
                             if (f(m1) < f(m2)) hi = m2; else lo = m1;
                         }
