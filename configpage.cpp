@@ -1140,6 +1140,66 @@ QWidget *ConfigPage::construireProgrammes()
         majSaut(i);
     });
     connect(cbM25, &QComboBox::currentIndexChanged, this, [](int i){ DefautsProgramme::enregistrer("m25RetourOrigine", i == 0); });
+
+    // ── Plateau martyr (01/01/2027) ──
+    //  Profondeurs des usinages qui traversent le brut, et plaque dessinée
+    //  sous le brut dans la simulation (place sur la table en repère machine).
+    {
+        auto *st = new QLabel(U("Plateau martyr"), w); st->setObjectName("sousTitre");
+        v->addSpacing(8);
+        v->addWidget(st);
+        const QJsonObject dm = DefautsProgramme::martyr();
+        auto *fm = new QFormLayout;
+        auto *rbProg = new QRadioButton(U("Profondeurs comme programmées"), w);
+        auto *rbLim  = new QRadioButton(U("Ne pas dépasser le dessous du brut de"), w);
+        auto *grpM = new QButtonGroup(w); grpM->addButton(rbProg, 0); grpM->addButton(rbLim, 1);
+        (dm["martyrMode"].toString() == "limite" ? rbLim : rbProg)->setChecked(true);
+        auto *spLim = spin(dm["martyr"].toDouble()); spLim->setRange(0.0, 100.0); spLim->setMaximumWidth(160);
+        spLim->setEnabled(rbLim->isChecked());
+        auto *boxM = new QWidget(w); boxM->setObjectName("transparent");
+        {
+            auto *vb = new QVBoxLayout(boxM); vb->setContentsMargins(0,0,0,0); vb->setSpacing(2);
+            vb->addWidget(rbProg);
+            auto *hb = new QHBoxLayout; hb->setSpacing(8); hb->addWidget(rbLim); hb->addWidget(spLim); hb->addStretch();
+            vb->addLayout(hb);
+        }
+        fm->addRow(U("Usinage qui traverse le brut"), boxM);
+        auto *cbVoir = new QCheckBox(U("Afficher le martyr dans la simulation"), w);
+        cbVoir->setChecked(dm["martyrVoir"].toBool());
+        auto *spEp = spin(dm["martyrEp"].toDouble()); spEp->setRange(0.1, 500.0); spEp->setMaximumWidth(160);
+        auto *cbCourses = new QCheckBox(U("Toute la course de la machine"), w);
+        cbCourses->setChecked(dm["martyrCourses"].toBool());
+        auto *spMX = spin(dm["martyrX"].toDouble()); spMX->setRange(-5000.0, 5000.0);
+        auto *spMY = spin(dm["martyrY"].toDouble()); spMY->setRange(-5000.0, 5000.0);
+        auto *spML = spin(dm["martyrL"].toDouble()); spML->setRange(1.0, 10000.0);
+        auto *spMW = spin(dm["martyrW"].toDouble()); spMW->setRange(1.0, 10000.0);
+        for (QDoubleSpinBox *sp : {spMX, spMY, spML, spMW}) sp->setMaximumWidth(160);
+        fm->addRow(QString(), cbVoir);
+        fm->addRow(U("Épaisseur"), spEp);
+        fm->addRow(QString(), cbCourses);
+        fm->addRow(U("Coin avant gauche X machine (G53)"), spMX);
+        fm->addRow(U("Coin avant gauche Y machine (G53)"), spMY);
+        fm->addRow(U("Longueur en X"), spML);
+        fm->addRow(U("Largeur en Y"), spMW);
+        v->addLayout(fm);
+        auto majM = [=]{
+            spLim->setEnabled(rbLim->isChecked());
+            const bool on = cbVoir->isChecked();
+            spEp->setEnabled(on); cbCourses->setEnabled(on);
+            for (QDoubleSpinBox *sp : {spMX, spMY, spML, spMW}) sp->setEnabled(on && !cbCourses->isChecked());
+        };
+        majM();
+        connect(grpM, &QButtonGroup::idClicked, this, [majM](int i){
+            DefautsProgramme::enregistrer("martyrMode", i == 1 ? "limite" : "programme"); majM(); });
+        connect(cbVoir, &QCheckBox::toggled, this, [majM](bool b){ DefautsProgramme::enregistrer("martyrVoir", b); majM(); });
+        connect(cbCourses, &QCheckBox::toggled, this, [majM](bool b){ DefautsProgramme::enregistrer("martyrCourses", b); majM(); });
+        const std::pair<QDoubleSpinBox*, const char*> sps[] = {
+            {spLim, "martyr"}, {spEp, "martyrEp"}, {spMX, "martyrX"}, {spMY, "martyrY"}, {spML, "martyrL"}, {spMW, "martyrW"}};
+        for (const auto &p : sps) {
+            const QString cle = QString::fromLatin1(p.second);
+            connect(p.first, &QDoubleSpinBox::valueChanged, this, [cle](double x){ DefautsProgramme::enregistrer(cle, x); });
+        }
+    }
     v->addWidget(note(w, U("Enregistré tout de suite, sur ce PC. Chacun garde ses propres réglages.")));
 
     // ── Position repos (softkey du Mode manuel + touche PARK de CNC12) ──

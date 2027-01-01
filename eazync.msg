@@ -13435,3 +13435,35 @@
 [*]
  fr: "… et %1 autre(s) ligne(s) dans la table"
  en: "… and %1 more line(s) into the table"
+
+[*]
+ fr: "Toute la course de la machine"
+ en: "Whole machine travel"
+
+[*]
+ fr: "Coin avant gauche X"
+ en: "Front left corner X"
+
+[*]
+ fr: "Place du martyr"
+ en: "Spoilboard position"
+
+[*]
+ fr: "Coordonnées machine (G53) du coin avant gauche du martyr sur la table,\npuis ses dimensions. Sans la machine (origine pièce inconnue),\nla simulation le centre sous le brut."
+ en: "Machine coordinates (G53) of the spoilboard front left corner on the table,\nthen its size. Without the machine (work origin unknown),\nthe simulation centers it under the stock."
+
+[*]
+ fr: "Usinage qui traverse le brut"
+ en: "Machining through the stock"
+
+[*]
+ fr: "Afficher le martyr dans la simulation"
+ en: "Show the spoilboard in the simulation"
+
+[*]
+ fr: "Coin avant gauche X machine (G53)"
+ en: "Front left corner X machine (G53)"
+
+[*]
+ fr: "Coin avant gauche Y machine (G53)"
+ en: "Front left corner Y machine (G53)"

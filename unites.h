@@ -102,7 +102,7 @@ inline double facteurMm(const Lignes &lignes)
 template <class Stock>
 inline Stock stockEnMm(Stock s, double k)
 {
-    if (k != 1.0) { s.xMin *= k; s.xMax *= k; s.yMin *= k; s.yMax *= k; s.zMin *= k; s.zMax *= k; }
+    if (k != 1.0) { s.xMin *= k; s.xMax *= k; s.yMin *= k; s.yMax *= k; s.zMin *= k; s.zMax *= k; }   // martyr : commentaire du G-code, toujours en mm
     return s;
 }
 
@@ -151,7 +151,7 @@ inline const QSet<QString> &clesLongueur()
         "avanceVal", "avanceFin", "avanceFinition", "descenteVal", "pendulVal", "avanceLiaison",
         "positionnementF", "avancePlongee", "avancePrepos", "avanceRetrait", "filAvApproche", "filChAvance",
         // BLK FORM
-        "xMinus", "xPlus", "yMinus", "yPlus", "zMinus", "zPlus", "zSautBride", "zApproche", "martyr", "martyrEp" };
+        "xMinus", "xPlus", "yMinus", "yPlus", "zMinus", "zPlus", "zSautBride", "zApproche", "martyr", "martyrEp", "martyrX", "martyrY", "martyrL", "martyrW" };
     return k;
 }
 

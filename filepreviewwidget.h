@@ -230,7 +230,12 @@ private:
             s.xMin=d["xMinus"].toDouble(-5); s.xMax=d["xPlus"].toDouble(200);
             s.yMin=d["yMinus"].toDouble(-5); s.yMax=d["yPlus"].toDouble(150);
             s.zMin=d["zMinus"].toDouble(-50);s.zMax=d["zPlus"].toDouble(0);
-            if(d["martyrVoir"].toBool(false)) s.martyr=float(qMax(0.0, d["martyrEp"].toDouble(0)));
+            if(d["martyrVoir"].toBool(false)){
+                s.martyr=float(qMax(0.0, d["martyrEp"].toDouble(0)));
+                s.martyrCourses=d["martyrCourses"].toBool(false);
+                s.martyrX=float(d["martyrX"].toDouble()); s.martyrY=float(d["martyrY"].toDouble());
+                s.martyrL=float(d["martyrL"].toDouble(600)); s.martyrW=float(d["martyrW"].toDouble(400));
+            }
             s.valid=true; break;
         }
         return s;

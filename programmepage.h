@@ -72,6 +72,12 @@ public:
     void    setMartyrVoir(bool v);
     double  martyrEp()     const;   // épaisseur du martyr (simulation)
     void    setMartyrEp(double v);
+    // Place du martyr sur la table (repère machine) : coin avant gauche +
+    // longueur (X) + largeur (Y), ou toute la course de la machine
+    bool    martyrCourses() const;
+    void    setMartyrCourses(bool v);
+    double  martyrPos(int k) const;          // 0 = X, 1 = Y, 2 = longueur, 3 = largeur
+    void    setMartyrPos(int k, double v);
     double avanceLiaison() const;   // 0 = G0 (rapide)
     bool   m25RetourOrigine() const; // true=M25 (origine machine) false=parking (saut de bride seul)
     void   setParamsGlobaux(bool origineDefinie, int origine,
@@ -123,6 +129,8 @@ private:
     QRadioButton   *m_rbProfLimite   = nullptr;   // ne pas dépasser le dessous du brut de m_spMartyr
     QCheckBox      *m_cbMartyrVoir   = nullptr;   // martyr dessiné dans la simulation
     QDoubleSpinBox *m_spMartyrEp     = nullptr;   // épaisseur du martyr
+    QCheckBox      *m_cbMartyrCourses = nullptr;  // martyr = courses de la machine
+    QDoubleSpinBox *m_spMartyrPos[4] = {nullptr, nullptr, nullptr, nullptr};   // X, Y, L, l
     QLabel         *m_lblVerrouBrut  = nullptr;   // « brut figé par le modèle 3D »
     QComboBox      *m_cbMatiere      = nullptr;   // matière de la pièce (30/12/2026)
     QDoubleSpinBox *m_spAvanceLiaison= nullptr;

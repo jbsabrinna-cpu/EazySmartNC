@@ -192,8 +192,12 @@ public:
                 stock.yMax=float(b.data["yPlus"] .toDouble());
                 stock.zMin=float(b.data["zMinus"].toDouble());
                 stock.zMax=float(b.data["zPlus"] .toDouble());
-                if(b.data["martyrVoir"].toBool(false))
+                if(b.data["martyrVoir"].toBool(false)){
                     stock.martyr=float(qMax(0.0, b.data["martyrEp"].toDouble(0)));
+                    stock.martyrCourses=b.data["martyrCourses"].toBool(false);
+                    stock.martyrX=float(b.data["martyrX"].toDouble()); stock.martyrY=float(b.data["martyrY"].toDouble());
+                    stock.martyrL=float(b.data["martyrL"].toDouble(600)); stock.martyrW=float(b.data["martyrW"].toDouble(400));
+                }
                 stock.valid=true; break;
             }
         }
@@ -941,7 +945,16 @@ private:
         for(const GCodeLine &gl:lines){
             QString raw=gl.code + " " + gl.comment;  // chercher dans code ET comment
             auto mM=reMartyr.match(raw);
-            if(mM.hasMatch()) centroidStock.martyr=mM.captured(1).toFloat();
+            if(mM.hasMatch()){
+                centroidStock.martyr=mM.captured(1).toFloat();
+                static const QRegularExpression rePos(R"(coin avant gauche X(-?[\d.]+) Y(-?[\d.]+) machine, ([\d.]+) x ([\d.]+))");
+                auto mP=rePos.match(raw);
+                centroidStock.martyrCourses=raw.contains("courses de la machine");
+                if(mP.hasMatch()){
+                    centroidStock.martyrX=mP.captured(1).toFloat(); centroidStock.martyrY=mP.captured(2).toFloat();
+                    centroidStock.martyrL=mP.captured(3).toFloat(); centroidStock.martyrW=mP.captured(4).toFloat();
+                }
+            }
             auto mX=reCentroidStock.match(raw);
             auto mY=reCentroidStockY.match(raw);
             auto mZ=reCentroidStockZ.match(raw);

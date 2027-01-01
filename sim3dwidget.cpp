@@ -871,22 +871,86 @@ Sim3DWidget::~Sim3DWidget()
 // ═══════════════════════════════════════════════════════════════
 //  API publique — stock / G-code
 // ═══════════════════════════════════════════════════════════════
+// ── Martyr (01/01/2027) ─────────────────────────────────────────
+// Carte de hauteurs d'une zone : dessus du brut dans le brut, dessus du
+// martyr autour (dans le rectangle du martyr), rien ailleurs.
+static void initMatiereZone(Heightmap &h, const StockData &st, float x0, float x1, float y0, float y1)
+{
+    const float zb = st.zMin - qMax(0.f, st.martyr);
+    h.init(x0, x1, y0, y1, st.zMax, zb);
+    if (st.martyr <= 0.f || !st.zoneOk || h.res < 2) return;
+    const int R = h.res;
+    const float cw = (x1 - x0) / float(R - 1), ch = (y1 - y0) / float(R - 1);
+    const float e = 1e-4f;
+    for (int i = 0; i < R; ++i) {
+        const float px = x0 + cw * i;
+        const bool inBx = px >= st.xMin - e && px <= st.xMax + e;
+        const bool inMx = px >= st.mx0 - e && px <= st.mx1 + e;
+        float *row = &h.data[size_t(i) * R];
+        for (int j = 0; j < R; ++j) {
+            const float py = y0 + ch * j;
+            if (inBx && py >= st.yMin - e && py <= st.yMax + e) continue;          // brut
+            row[j] = (inMx && py >= st.my0 - e && py <= st.my1 + e) ? st.zMin : zb; // martyr / vide
+        }
+    }
+}
+void Sim3DWidget::initMatiere(Heightmap &h, const StockData &st)
+{
+    if (st.zoneOk) initMatiereZone(h, st, st.hx0, st.hx1, st.hy0, st.hy1);
+    else           initMatiereZone(h, st, st.xMin, st.xMax, st.yMin, st.yMax);
+}
+// Rectangle du martyr en repère pièce, et zone de la carte de hauteurs :
+// le brut, plus un bord de martyr où l'outil peut descendre (rayon du plus
+// gros outil + 5 mm), sans sortir du martyr.
+void Sim3DWidget::majZoneMatiere()
+{
+    StockData &s = m_stock;
+    s.hx0 = s.xMin; s.hx1 = s.xMax; s.hy0 = s.yMin; s.hy1 = s.yMax;
+    s.zoneOk = false;
+    if (!s.valid || s.martyr <= 0.f) return;
+    const MachineGeo &g = MachineGeo::i();
+    const bool offOk = g.valide();
+    const float ox = offOk ? g.off.x() : 0.f, oy = offOk ? g.off.y() : 0.f;
+    float L, W, x0, y0;
+    if (s.martyrCourses && g.coursesOk) {
+        x0 = float(g.cMin[0]); y0 = float(g.cMin[1]);
+        L = float(g.cMax[0] - g.cMin[0]); W = float(g.cMax[1] - g.cMin[1]);
+    } else {
+        x0 = s.martyrX; y0 = s.martyrY; L = s.martyrL; W = s.martyrW;
+    }
+    if (L <= 0.f || W <= 0.f) { L = s.xMax - s.xMin + 40.f; W = s.yMax - s.yMin + 40.f; }
+    if (offOk && (!s.martyrCourses || g.coursesOk) && s.martyrL + s.martyrW > 0.f) {
+        s.mx0 = x0 + ox; s.my0 = y0 + oy;            // pièce = machine + décalage
+    } else {
+        // Sans la machine (origine inconnue) : martyr centré sous le brut
+        s.mx0 = 0.5f * (s.xMin + s.xMax) - 0.5f * L;
+        s.my0 = 0.5f * (s.yMin + s.yMax) - 0.5f * W;
+    }
+    s.mx1 = s.mx0 + L; s.my1 = s.my0 + W;
+    float rMax = 5.f;
+    for (const SimMove &mv : std::as_const(m_moves)) rMax = qMax(rMax, resolveToolInfo(mv.toolT).r);
+    const float m = qMin(rMax + 5.f, 60.f);
+    s.hx0 = qMin(s.xMin, qMax(s.mx0, s.xMin - m)); s.hx1 = qMax(s.xMax, qMin(s.mx1, s.xMax + m));
+    s.hy0 = qMin(s.yMin, qMax(s.my0, s.yMin - m)); s.hy1 = qMax(s.yMax, qMin(s.my1, s.yMax + m));
+    s.zoneOk = true;
+}
+
 void Sim3DWidget::setStock(const StockData &s)
 {
     m_stock=s; m_stock.valid=true;
-    qDebug() << "[SIM] brut Z" << s.zMin << s.zMax << "martyr" << s.martyr;
+    majZoneMatiere();
     if(m_autoRes){
         // Résolution selon la taille du brut : ~0,06 mm par case,
         // bornée entre 512 et 3072 cases de côté (= grille 3D max).
-        const float maxDim = qMax(s.xMax-s.xMin, s.yMax-s.yMin);
+        const float maxDim = qMax(m_stock.hx1-m_stock.hx0, m_stock.hy1-m_stock.hy0);
         m_hmapRes = qBound(512, int(ceilf(maxDim/0.06f))+1, 3072);
     }
     {
-        const float maxDim = qMax(s.xMax-s.xMin, s.yMax-s.yMin);
+        const float maxDim = qMax(m_stock.hx1-m_stock.hx0, m_stock.hy1-m_stock.hy0);
         m_animRes = qMin(m_hmapRes, qBound(256, int(ceilf(maxDim/0.25f))+1, 1024));
     }
     m_hmap.res=m_hmapRes;
-    m_hmap.init(s.xMin,s.xMax,s.yMin,s.yMax,s.zMax,zBasMatiere());
+    initMatiere(m_hmap, m_stock);
     m_pivot={(s.xMin+s.xMax)/2.f,(s.yMin+s.yMax)/2.f,(s.zMin+s.zMax)/2.f}; m_dRefOk=false;
     float d=sqrtf(powf(s.xMax-s.xMin,2)+powf(s.yMax-s.yMin,2)+powf(s.zMax-s.zMin,2));
     m_dist=d*1.1f;
@@ -901,6 +965,7 @@ void Sim3DWidget::setLines(const QVector<GCodeLine> &lines,double rDefault)
 {
     m_rDefault=rDefault;
     buildMoves(lines,rDefault);
+    if (m_stock.valid && m_stock.martyr > 0.f) majZoneMatiere();   // bord du martyr selon les outils
     // ── Heightmap = brut intact au chargement ───────────────────
     // Plus de buildHeightmapAsync() ici : c'était le bug "matière en
     // avance". Cette fonction calculait par défaut TOUS les moves
@@ -910,9 +975,7 @@ void Sim3DWidget::setLines(const QVector<GCodeLine> &lines,double rDefault)
     if (m_stock.valid) {
         QMutexLocker lk(&m_hmapMutex);
         m_hmap.res = m_hmapRes;
-        m_hmap.init(m_stock.xMin, m_stock.xMax,
-                    m_stock.yMin, m_stock.yMax,
-                    m_stock.zMax, zBasMatiere());
+        initMatiere(m_hmap, m_stock);
         m_hmapNormalsDirty = true;
         m_hmapVBODirty     = true;
     }
@@ -939,7 +1002,7 @@ void Sim3DWidget::clear()
     m_lastIncrValid = false;
     m_lastIncrPos   = QVector3D();
     m_hmap.res=m_hmapRes;
-    if(m_stock.valid) m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,zBasMatiere());
+    if(m_stock.valid) initMatiere(m_hmap, m_stock);
     update();
 }
 
@@ -1213,7 +1276,7 @@ void Sim3DWidget::resetSim()
     ++m_matVer;
     if (m_rwMul > 0) { m_rwMul = 0; m_rwTimer->stop(); }
     { QMutexLocker lk(&m_hmapMutex);
-        if(m_stock.valid){ m_hmap.res=m_hmapRes; m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,zBasMatiere()); }
+        if(m_stock.valid){ m_hmap.res=m_hmapRes; initMatiere(m_hmap, m_stock); }
         m_hmapNormalsDirty=true; m_hmapVBODirty=true; }
     // ── Reset état incrémental ────────────────────────────────
     // La heightmap est vide → prochain applyToolIncremental partira
@@ -1249,7 +1312,7 @@ void Sim3DWidget::applyResolution()
 {
     if(!m_stock.valid) return;
     stopBuild();
-    m_hmap.res=m_hmapRes; m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,zBasMatiere()); m_hmapVBODirty=true;
+    m_hmap.res=m_hmapRes; initMatiere(m_hmap, m_stock); m_hmapVBODirty=true;
     // Heightmap reinit → reset état incrémental
     m_lastIncrValid = false;
     m_lastIncrPos   = QVector3D();
@@ -1663,6 +1726,7 @@ uniform vec4  uHole;        // zone XY dessinée par la loupe (à ne pas dessine
 uniform float uZBot;        // fond du brut
 uniform float uBottom;      // 1 = dessous de la pièce
 uniform float uZMartyr;     // dessus du martyr (dessous du brut), -1e9 = pas de martyr
+uniform vec4  uBrut;        // rectangle du brut (xMin, xMax, yMin, yMax)
 out vec4 fragColor;
 
 // Teinte par outil, mélangée à l'aluminium (T1 bleu, T2 vert, T3 orange...)
@@ -1888,7 +1952,9 @@ void main(){
         if (vWorld.z >= uZTop - 0.001 && tNum == 0) { base *= 0.93; spec *= 0.5; }
     }
     // Martyr (sous le brut) : bois ; là où l'outil l'a creusé, teinte de l'outil
-    if (vWorld.z < uZMartyr - 0.002) {
+    bool horsBrut = vWorld.x < uBrut.x - 0.01 || vWorld.x > uBrut.y + 0.01
+                 || vWorld.y < uBrut.z - 0.01 || vWorld.y > uBrut.w + 0.01;
+    if (vWorld.z < uZMartyr - 0.002 || (uZMartyr > -1e8 && horsBrut && vWorld.z <= uZMartyr + 0.002)) {
         vec3 bois = vec3(0.80, 0.66, 0.45);
         base = (tNum > 0) ? mix(bois, toolTint(tNum), 0.45) : bois;
     }
@@ -2059,11 +2125,6 @@ void Sim3DWidget::drawHeightmapGPU()
         m_perfUploadNs += up.nsecsElapsed();
         xMin=m_hmap.xMin; xMax=m_hmap.xMax; yMin=m_hmap.yMin; yMax=m_hmap.yMax;
         zTop=m_hmap.zTop; zBot=m_hmap.zBot;
-        static QElapsedTimer dbgT; if (!dbgT.isValid() || dbgT.elapsed() > 3000) { dbgT.start();
-            QString l; const int ic = R/2;
-            for (int j = 0; j < 4; ++j) l += QString(" j%1=%2").arg(j).arg(m_hmap.data[size_t(ic)*R + j], 0, 'f', 3);
-            for (int j = 0; j < 4; ++j) l += QString(" i%1=%2").arg(j).arg(m_hmap.data[size_t(j)*R + R/2], 0, 'f', 3);
-            qDebug() << "[SIMDBG] R" << R << "zBot" << zBot << l << "loupe" << m_lpValid << m_lpRegion; }
     }
     QElapsedTimer dt; dt.start();
 
@@ -2111,6 +2172,7 @@ void Sim3DWidget::drawHeightmapGPU()
     m_hmProg->setUniformValue("uNoSkirt", 0.0f);
     m_hmProg->setUniformValue("uBottom", 0.0f);
     m_hmProg->setUniformValue("uZMartyr", (m_stock.valid && m_stock.martyr > 0.f) ? m_stock.zMin : -1e9f);
+    m_hmProg->setUniformValue("uBrut", QVector4D(m_stock.xMin, m_stock.xMax, m_stock.yMin, m_stock.yMax));
     // Loupe active : la pièce globale laisse un trou que la loupe remplit
     const bool loupeOn = m_lpValid && m_lpVerBuilt == m_matVer.load()
                          && !m_playing && m_rwMul == 0 && !m_sliderDrag;
@@ -2227,7 +2289,8 @@ void Sim3DWidget::drawHeightmapGPU()
     {
         QMutexLocker lk(&m_hmapMutex);
         const int Rr = m_hmap.res;
-        if (Rr >= 2 && int(m_hmap.data.size()) >= Rr*Rr) {
+        // martyr autour du brut : le bord de la carte n'est plus le bord du brut
+        if (Rr >= 2 && int(m_hmap.data.size()) >= Rr*Rr && !(m_stock.martyr > 0.f && m_stock.zoneOk)) {
             auto hz = [&](int i, int j){ return m_hmap.data[size_t(i)*Rr + j]; };
             auto px = [&](int i){ return xMin + (xMax-xMin)*float(i)/float(Rr-1); };
             auto py = [&](int j){ return yMin + (yMax-yMin)*float(j)/float(Rr-1); };
@@ -2415,15 +2478,67 @@ void Sim3DWidget::drawStock()
     glEnd();
     if(blend) glDepthMask(GL_TRUE);
 
+    // ── Martyr (01/01/2027) : plaque bois, sauf la zone de la carte de
+    //  hauteurs (brut + bord) qui dessine elle-même le martyr creusé ──
+    // Origine pièce connue / changée (machine connectée) : martyr à sa vraie place
+    if (m_stock.martyr > 0.f && m_zoneGeoVer != MachineGeo::i().version) {
+        m_zoneGeoVer = MachineGeo::i().version;
+        const float a0 = m_stock.mx0, a1 = m_stock.my0, a2 = m_stock.hx0, a3 = m_stock.hy0;
+        majZoneMatiere();
+        if (std::fabs(a0 - m_stock.mx0) + std::fabs(a1 - m_stock.my0)
+            + std::fabs(a2 - m_stock.hx0) + std::fabs(a3 - m_stock.hy0) > 0.01f)
+            QTimer::singleShot(0, this, [this]{ onRebuildHeightmap(); });
+    }
+    if (m_stock.martyr > 0.f && m_stock.zoneOk) {
+        const float zt = m_stock.zMin, zb = zBasMatiere();
+        const float X0 = m_stock.mx0, X1 = m_stock.mx1, Y0 = m_stock.my0, Y1 = m_stock.my1;
+        const float hx0 = m_stock.hx0, hx1 = m_stock.hx1, hy0 = m_stock.hy0, hy1 = m_stock.hy1;
+        const float Ab = qBound(0.05f, aEff, 1.0f);
+        auto rectTrou = [&](float z, float r, float g, float b) {   // plaque moins la zone
+            glColor4f(r, g, b, Ab);
+            auto q = [&](float a0, float a1, float b0, float b1) {
+                if (a1 <= a0 || b1 <= b0) return;
+                glVertex3f(a0, b0, z); glVertex3f(a1, b0, z); glVertex3f(a1, b1, z); glVertex3f(a0, b1, z);
+            };
+            q(X0, X1, Y0, qMin(Y1, hy0));                 // devant
+            q(X0, X1, qMax(Y0, hy1), Y1);                 // derrière
+            q(X0, qMin(X1, hx0), qMax(Y0, hy0), qMin(Y1, hy1));   // gauche
+            q(qMax(X0, hx1), X1, qMax(Y0, hy0), qMin(Y1, hy1));   // droite
+        };
+        if (blend) glDepthMask(GL_FALSE);
+        glBegin(GL_QUADS);
+        rectTrou(zt, 0.80f, 0.66f, 0.45f);                // dessus
+        rectTrou(zb, 0.50f, 0.41f, 0.28f);                // dessous
+        // côtés
+        glColor4f(0.68f, 0.56f, 0.38f, Ab);
+        glVertex3f(X0,Y0,zb); glVertex3f(X1,Y0,zb); glVertex3f(X1,Y0,zt); glVertex3f(X0,Y0,zt);
+        glVertex3f(X0,Y1,zb); glVertex3f(X1,Y1,zb); glVertex3f(X1,Y1,zt); glVertex3f(X0,Y1,zt);
+        glColor4f(0.60f, 0.50f, 0.34f, Ab);
+        glVertex3f(X0,Y0,zb); glVertex3f(X0,Y1,zb); glVertex3f(X0,Y1,zt); glVertex3f(X0,Y0,zt);
+        glVertex3f(X1,Y0,zb); glVertex3f(X1,Y1,zb); glVertex3f(X1,Y1,zt); glVertex3f(X1,Y0,zt);
+        glEnd();
+        if (blend) glDepthMask(GL_TRUE);
+        glColor4f(0.05f,0.05f,0.05f,0.90f); glLineWidth(1.5f);
+        for (float z : {zt, zb}) {
+            glBegin(GL_LINE_LOOP);
+            glVertex3f(X0,Y0,z); glVertex3f(X1,Y0,z); glVertex3f(X1,Y1,z); glVertex3f(X0,Y1,z);
+            glEnd();
+        }
+        glBegin(GL_LINES);
+        for (float x : {X0, X1}) for (float y : {Y0, Y1}) { glVertex3f(x,y,zb); glVertex3f(x,y,zt); }
+        glEnd();
+        glLineWidth(1.f);
+    }
 
     // Arêtes noires du brut — uniquement les arêtes du bas (le haut suit
     // la heightmap qui a son propre wireframe Marching Squares).
     glDisable(GL_LIGHTING);
     glColor4f(0.05f,0.05f,0.05f,0.90f); glLineWidth(1.5f);
     glBegin(GL_LINES);
-    // 4 arêtes du fond uniquement
-    glVertex3f(x0,y0,z0);glVertex3f(x1,y0,z0);glVertex3f(x1,y0,z0);glVertex3f(x1,y1,z0);
-    glVertex3f(x1,y1,z0);glVertex3f(x0,y1,z0);glVertex3f(x0,y1,z0);glVertex3f(x0,y0,z0);
+    // 4 arêtes du fond uniquement (brut posé sur le martyr : à son dessous)
+    { const float zf = m_stock.zMin;
+    glVertex3f(x0,y0,zf);glVertex3f(x1,y0,zf);glVertex3f(x1,y0,zf);glVertex3f(x1,y1,zf);
+    glVertex3f(x1,y1,zf);glVertex3f(x0,y1,zf);glVertex3f(x0,y1,zf);glVertex3f(x0,y0,zf); }
     glEnd();
     glLineWidth(1.f); glEnable(GL_LIGHTING);
 }
@@ -3100,8 +3215,8 @@ QVector<QPointF> Sim3DWidget::extractIsoContour(float zSeuil) const
     const int R = m_hmap.res;
     if (R < 2 || (int)m_hmap.data.size() < R * R) return segs;
 
-    const float cw = (m_stock.xMax - m_stock.xMin) / float(R - 1);
-    const float ch = (m_stock.yMax - m_stock.yMin) / float(R - 1);
+    const float cw = (m_hmap.xMax - m_hmap.xMin) / float(R - 1);
+    const float ch = (m_hmap.yMax - m_hmap.yMin) / float(R - 1);
 
     // Estimation : ~2*R segments par contour (borne large)
     segs.reserve(R * 4);
@@ -3129,9 +3244,9 @@ QVector<QPointF> Sim3DWidget::extractIsoContour(float zSeuil) const
             if (z01 >= zSeuil) idx |= 8;
             if (idx == 0 || idx == 15) continue;
 
-            float x0 = m_stock.xMin + i * cw;
+            float x0 = m_hmap.xMin + i * cw;
             float x1 = x0 + cw;
-            float y0 = m_stock.yMin + j * ch;
+            float y0 = m_hmap.yMin + j * ch;
             float y1 = y0 + ch;
 
             // 4 points d'intersection possibles sur les 4 arêtes
@@ -4366,7 +4481,7 @@ void Sim3DWidget::buildHeightmapSync(int upTo)
     // Jamais de race : paintGL lit m_hmap, buildHeightmapSync écrit m_hmapBack
     // Résolution : m_buildRes (grille légère d'animation ou grille fine)
     m_hmapBack.res = m_buildRes;
-    m_hmapBack.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,m_stock.zMax,zBasMatiere());
+    initMatiere(m_hmapBack, m_stock);
     int limit = (upTo == -1) ? (int)m_moves.size() : qMax(0, qMin(upTo+1, (int)m_moves.size()));
     // Point de sauvegarde le plus proche (grille légère) : on repart de
     // là au lieu de tout recalculer depuis le brut → recherche instantanée
@@ -5104,7 +5219,7 @@ void Sim3DWidget::startCheckpoints()
     const qint64 interval = qMax<qint64>(150, total / nCk);
     const int fineRes = m_hmapRes;
     m_ckptFuture = QtConcurrent::run([this, gen, res, fineRes, moves, st, interval]{
-        Heightmap hm; hm.res = res; hm.init(st.xMin, st.xMax, st.yMin, st.yMax, st.zMax, st.zMin - qMax(0.f, st.martyr));
+        Heightmap hm; hm.res = res; initMatiere(hm, st);
         QVector<HmCkpt> local;
         qint64 acc = 0;
         for (int mi = 0; mi < moves.size(); ++mi) {
@@ -5123,7 +5238,7 @@ void Sim3DWidget::startCheckpoints()
             if (m_finalFineValid) return;               // déjà calculée par ailleurs
         }
         if (fineRes <= res) return;
-        Heightmap fh; fh.res = fineRes; fh.init(st.xMin, st.xMax, st.yMin, st.yMax, st.zMax, st.zMin - qMax(0.f, st.martyr));
+        Heightmap fh; fh.res = fineRes; initMatiere(fh, st);
         qint64 tot = 0, fait = 0;
         for (const SimMove &mv : moves) if (mv.kind == SimMove::Cut) tot += qMax(0, int(mv.pts.size()) - 1);
         m_ckptFineProg.store(0);
@@ -5188,8 +5303,8 @@ void Sim3DWidget::computeLoupe()
     m_lpBuiltCam = cam;
     if (!any) { m_lpVerBuilt = ver; if (m_lpValid) { m_lpValid = false; update(); } return; }
     const float mx = 0.04f * (x1 - x0), my = 0.04f * (y1 - y0);
-    x0 = qMax(m_stock.xMin, x0 - mx); x1 = qMin(m_stock.xMax, x1 + mx);
-    y0 = qMax(m_stock.yMin, y0 - my); y1 = qMin(m_stock.yMax, y1 + my);
+    x0 = qMax(m_hmap.xMin, x0 - mx); x1 = qMin(m_hmap.xMax, x1 + mx);
+    y0 = qMax(m_hmap.yMin, y0 - my); y1 = qMin(m_hmap.yMax, y1 + my);
     // Vue rasante : la zone visible file jusqu'au fond de la pièce. On ne
     // garde que l'entourage du centre de l'écran (le pivot), sur 1,5 fois
     // la largeur visible à cette distance : c'est là que se fait le zoom.
@@ -5202,7 +5317,7 @@ void Sim3DWidget::computeLoupe()
     if (x1 - x0 < 0.05f || y1 - y0 < 0.05f) { m_lpVerBuilt = ver; if (m_lpValid) { m_lpValid = false; update(); } return; }
 
     // ── Finesse visée : ~0,7 pixel par case, sans descendre sous 0,005 mm
-    const float globalCell = (m_stock.xMax - m_stock.xMin) / float(qMax(2, m_hmapRes) - 1);
+    const float globalCell = (m_hmap.xMax - m_hmap.xMin) / float(qMax(2, m_hmapRes) - 1);
     const float mmPerPx = (m_ortho ? 0.70f : 0.443f) * m_dist / float(qMax(1, height()));
     const float target  = qMax(0.001f, 0.7f * mmPerPx);
     const float span    = qMax(x1 - x0, y1 - y0);
@@ -5223,7 +5338,7 @@ void Sim3DWidget::computeLoupe()
     const QRectF reg(QPointF(x0, y0), QPointF(x1, y1));
     m_lpFuture = QtConcurrent::run([this, gen, ver, moves, upTo, seg, partial, tp, st, reg, LR]{
         Heightmap lp; lp.res = LR;
-        lp.init(float(reg.left()), float(reg.right()), float(reg.top()), float(reg.bottom()), st.zMax, st.zMin - qMax(0.f, st.martyr));
+        initMatiereZone(lp, st, float(reg.left()), float(reg.right()), float(reg.top()), float(reg.bottom()));
         const float rx0 = float(reg.left()), rx1 = float(reg.right()), ry0 = float(reg.top()), ry1 = float(reg.bottom());
         auto touches = [&](const QVector3D &a, const QVector3D &b, float r){
             return qMax(a.x(), b.x()) + r >= rx0 && qMin(a.x(), b.x()) - r <= rx1

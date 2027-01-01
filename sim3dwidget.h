@@ -176,6 +176,15 @@ struct SimMove {
 struct StockData {
     float xMin=0,xMax=200,yMin=0,yMax=100,zMin=-50,zMax=0;
     float martyr=0;   // épaisseur du martyr dessiné sous le brut (0 = aucun)
+    // Martyr (01/01/2027) : rectangle en repère machine (coin avant gauche +
+    // longueur + largeur) ou courses de la machine
+    bool  martyrCourses=false;
+    float martyrX=0, martyrY=0, martyrL=0, martyrW=0;
+    // Calculé par la vue (repère pièce) : rectangle du martyr, et zone de la
+    // carte de hauteurs (brut + bord de martyr où l'outil peut passer)
+    float mx0=0, mx1=0, my0=0, my1=0;
+    float hx0=0, hx1=0, hy0=0, hy1=0;
+    bool  zoneOk=false;
     bool  valid=false;
 };
 
@@ -271,12 +280,15 @@ public:
     static QList<Sim3DWidget*> &instances() { static QList<Sim3DWidget*> l; return l; }
     // Dessous de la matière simulée : brut + martyr (01/01/2027)
     float zBasMatiere() const { return m_stock.zMin - qMax(0.f, m_stock.martyr); }
+    // Carte de hauteurs de départ : brut + martyr autour (01/01/2027)
+    static void initMatiere(Heightmap &h, const StockData &st);
+    void majZoneMatiere();
+    int  m_zoneGeoVer = -1;   // version MachineGeo de la dernière place du martyr
     void onRebuildHeightmap() {
         pause();
         if(m_stock.valid){
             m_hmap.res=m_hmapRes;
-            m_hmap.init(m_stock.xMin,m_stock.xMax,m_stock.yMin,m_stock.yMax,
-                        m_stock.zMax,zBasMatiere());
+            initMatiere(m_hmap, m_stock);
         }
         buildHeightmapAsync();
     }

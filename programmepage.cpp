@@ -2637,7 +2637,10 @@ QWidget* BlkFormWidget::buildParamsTab()
     m_spMartyrEp->setSuffix(" mm");
     m_spMartyrEp->setEnabled(false);
     connect(m_cbMartyrVoir, &QCheckBox::toggled, this, [this](bool on){
-        m_spMartyrEp->setEnabled(on); emit dataChanged(); });
+        m_spMartyrEp->setEnabled(on);
+        if (m_cbMartyrCourses) m_cbMartyrCourses->setEnabled(on);
+        for (QDoubleSpinBox *sp : m_spMartyrPos) if (sp) sp->setEnabled(on && !m_cbMartyrCourses->isChecked());
+        emit dataChanged(); });
     connect(m_spMartyrEp, qOverload<double>(&QDoubleSpinBox::valueChanged),
             this, [this](double){ emit dataChanged(); });
     auto *hVoir = new QHBoxLayout; hVoir->setContentsMargins(0,0,0,0); hVoir->setSpacing(8);
@@ -2646,6 +2649,44 @@ QWidget* BlkFormWidget::buildParamsTab()
     grid->addLayout(hVoir,                            7, 1);
     grid->addWidget(makeBadgeG("Plaque dessinée sous le brut : on voit l'outil entrer dedans.\n"
                                "Alerte si l'outil la traverse (il irait dans la table)."), 7, 2);
+
+    // Place du martyr sur la table (repère machine)
+    auto petitSpin = [](double mini, double maxi, double val) {
+        auto *sp = new QDoubleSpinBox;
+        sp->setRange(mini, maxi); sp->setDecimals(2); sp->setValue(val); sp->setSuffix(" mm");
+        sp->setMinimumWidth(110);
+        sp->setStyleSheet("QDoubleSpinBox{background:#FFFFFF;color:#0000FF;border:2px solid #A0A0A0;"
+                          "border-radius:6px;padding:3px 6px;font-size:11pt;font-weight:700;}");
+        return sp;
+    };
+    m_cbMartyrCourses = new QCheckBox(TRF("Toute la course de la machine"));
+    m_cbMartyrCourses->setStyleSheet("QCheckBox{color:#303030;font-size:11pt;}");
+    m_spMartyrPos[0] = petitSpin(-5000, 5000, 0);
+    m_spMartyrPos[1] = petitSpin(-5000, 5000, 0);
+    m_spMartyrPos[2] = petitSpin(1, 10000, 600);
+    m_spMartyrPos[3] = petitSpin(1, 10000, 400);
+    auto *gPos = new QGridLayout; gPos->setContentsMargins(0,0,0,0); gPos->setHorizontalSpacing(8); gPos->setVerticalSpacing(4);
+    auto lblP = [](const QString &t){ auto *l = new QLabel(t); l->setStyleSheet("color:#303030;font-size:10pt;"); return l; };
+    gPos->addWidget(m_cbMartyrCourses, 0, 0, 1, 4);
+    gPos->addWidget(lblP(TRF("Coin avant gauche X")), 1, 0); gPos->addWidget(m_spMartyrPos[0], 1, 1);
+    gPos->addWidget(lblP(TRF("Y")), 1, 2);                   gPos->addWidget(m_spMartyrPos[1], 1, 3);
+    gPos->addWidget(lblP(TRF("Longueur X")), 2, 0);          gPos->addWidget(m_spMartyrPos[2], 2, 1);
+    gPos->addWidget(lblP(TRF("Largeur Y")), 2, 2);           gPos->addWidget(m_spMartyrPos[3], 2, 3);
+    gPos->setColumnStretch(4, 1);
+    auto majPos = [this]{
+        const bool on = m_cbMartyrVoir->isChecked();
+        m_cbMartyrCourses->setEnabled(on);
+        for (QDoubleSpinBox *sp : m_spMartyrPos) sp->setEnabled(on && !m_cbMartyrCourses->isChecked());
+    };
+    connect(m_cbMartyrCourses, &QCheckBox::toggled, this, [this, majPos](bool){ majPos(); emit dataChanged(); });
+    for (QDoubleSpinBox *sp : m_spMartyrPos)
+        connect(sp, qOverload<double>(&QDoubleSpinBox::valueChanged), this, [this](double){ emit dataChanged(); });
+    majPos();
+    grid->addWidget(makeLabel("Place du martyr"), 8, 0);
+    grid->addLayout(gPos,                         8, 1);
+    grid->addWidget(makeBadgeG("Coordonnées machine (G53) du coin avant gauche du martyr sur la table,\n"
+                               "puis ses dimensions. Sans la machine (origine pièce inconnue),\n"
+                               "la simulation le centre sous le brut."), 8, 2);
 
     grid->addWidget(makeLabel("Retour Z prog."), 5, 0);
     grid->addLayout(hM25,                        5, 1);
@@ -2784,6 +2825,14 @@ bool   BlkFormWidget::martyrVoir() const     { return m_cbMartyrVoir && m_cbMart
 void   BlkFormWidget::setMartyrVoir(bool v)  { if (m_cbMartyrVoir) { m_cbMartyrVoir->setChecked(v); m_spMartyrEp->setEnabled(v); } }
 double BlkFormWidget::martyrEp() const       { return m_spMartyrEp ? m_spMartyrEp->value() : 10.0; }
 void   BlkFormWidget::setMartyrEp(double v)  { if (m_spMartyrEp) m_spMartyrEp->setValue(v); }
+bool   BlkFormWidget::martyrCourses() const  { return m_cbMartyrCourses && m_cbMartyrCourses->isChecked(); }
+void   BlkFormWidget::setMartyrCourses(bool v) {
+    if (!m_cbMartyrCourses) return;
+    m_cbMartyrCourses->setChecked(v);
+    for (QDoubleSpinBox *sp : m_spMartyrPos) sp->setEnabled(martyrVoir() && !v);
+}
+double BlkFormWidget::martyrPos(int k) const { return (k >= 0 && k < 4 && m_spMartyrPos[k]) ? m_spMartyrPos[k]->value() : 0.0; }
+void   BlkFormWidget::setMartyrPos(int k, double v) { if (k >= 0 && k < 4 && m_spMartyrPos[k]) m_spMartyrPos[k]->setValue(v); }
 double BlkFormWidget::avanceLiaison() const { return m_spAvanceLiaison ? m_spAvanceLiaison->value()  : 0.0; }
 bool   BlkFormWidget::m25RetourOrigine() const { return m_rbM25Origine ? m_rbM25Origine->isChecked() : true; }
 
@@ -3949,6 +3998,11 @@ void ProgrammePage::saveCurrentBlock()
             o["martyrMode"]    = m_blkForm->martyrMode();
             o["martyrVoir"]    = m_blkForm->martyrVoir();
             o["martyrEp"]      = m_blkForm->martyrEp();
+            o["martyrCourses"] = m_blkForm->martyrCourses();
+            o["martyrX"]       = m_blkForm->martyrPos(0);
+            o["martyrY"]       = m_blkForm->martyrPos(1);
+            o["martyrL"]       = m_blkForm->martyrPos(2);
+            o["martyrW"]       = m_blkForm->martyrPos(3);
             o["matierePiece"]  = m_blkForm->matierePiece();
             o = depuisEditeur(o, m_pouceAffBlk, b.data);   // pouces affichés -> mm
             // Onglet 3 : modèle 3D + origine figée
@@ -4532,9 +4586,16 @@ void ProgrammePage::showBlockInEditor(int index)
             const std::pair<const char*, double> defs[] = {
                 {"xMinus", -5}, {"xPlus", 200}, {"yMinus", -5}, {"yPlus", 150},
                 {"zMinus", -50}, {"zPlus", 0}, {"zSautBride", 50}, {"zLiaison", 5},
-                {"zApproche", 2}, {"avanceLiaison", 0}, {"martyr", 0.3}, {"martyrEp", 10}};
+                {"zApproche", 2}, {"avanceLiaison", 0}, {"martyr", 0.3}};
             for (const auto &d : defs)
                 if (!src.contains(d.first)) src.insert(d.first, d.second);
+            // Martyr : ce qui manque vient de Configuration > Programmes
+            {
+                const QJsonObject dm = DefautsProgramme::martyr();
+                for (auto it = dm.begin(); it != dm.end(); ++it)
+                    if (it.key() != "martyrMode" && it.key() != "martyr" && !src.contains(it.key()))
+                        src.insert(it.key(), it.value());
+            }
             // Bloc neuf : profondeurs comme programmées ; programme d'avant le
             // 01/01/2027 : même G-code qu'avant (martyr 0 = profondeurs
             // inchangées, martyr > 0 = ramenées au dessous du brut + martyr)
@@ -4570,6 +4631,11 @@ void ProgrammePage::showBlockInEditor(int index)
             m_blkForm->setMartyrMode(bd["martyrMode"].toString("programme"));
             m_blkForm->setMartyrVoir(bd["martyrVoir"].toBool(false));
             m_blkForm->setMartyrEp(bd["martyrEp"].toDouble(10.0));
+            m_blkForm->setMartyrCourses(bd["martyrCourses"].toBool(false));
+            m_blkForm->setMartyrPos(0, bd["martyrX"].toDouble(0));
+            m_blkForm->setMartyrPos(1, bd["martyrY"].toDouble(0));
+            m_blkForm->setMartyrPos(2, bd["martyrL"].toDouble(600));
+            m_blkForm->setMartyrPos(3, bd["martyrW"].toDouble(400));
             m_blkForm->setMatierePiece(bd["matierePiece"].toString());
             m_blkForm->setModele3D(bd["modele3d"].toObject());
             CrashHandler::log("BlkForm: setValues OK");
