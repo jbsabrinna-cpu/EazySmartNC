@@ -5059,12 +5059,23 @@ void Sim3DWidget::majAlertesMachine()
         const bool po = Unites::pouces();
         for (const SimMove &mv : std::as_const(m_moves)) {
             if (mv.kind == SimMove::Rapid || mv.feed <= 0.f || mv.pts.size() < 2) continue;
-            float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
-            for (const QVector3D &q : mv.pts)
-                for (int a = 0; a < 3; ++a) { lo[a] = qMin(lo[a], q[a]); hi[a] = qMax(hi[a], q[a]); }
+            // 01/01/2027 : chaque axe ne parcourt qu'une part du trajet. Une hélice
+            // qui descend un peu en Z à F1854 ne demande à Z qu'une petite vitesse :
+            // l'ancienne règle (vitesse maxi du plus lent des axes qui bougent)
+            // donnait une fausse alerte. Limite = la plus petite, sur chaque
+            // segment, de vMax(axe) x longueur / déplacement de l'axe.
             double lim = 0.0;
-            for (int a = 0; a < 3; ++a)
-                if (hi[a] - lo[a] > 0.001f && vMax[a] > 0.0) lim = (lim <= 0.0) ? vMax[a] : qMin(lim, vMax[a]);
+            for (int k = 1; k < mv.pts.size(); ++k) {
+                const QVector3D d = mv.pts[k] - mv.pts[k - 1];
+                const double L = d.length();
+                if (L < 1e-6) continue;
+                for (int a = 0; a < 3; ++a) {
+                    const double da = std::fabs(d[a]);
+                    if (da < 1e-6 || vMax[a] <= 0.0) continue;
+                    const double l = vMax[a] * L / da;
+                    lim = (lim <= 0.0) ? l : qMin(lim, l);
+                }
+            }
             if (lim <= 0.0 || mv.feed <= lim * 1.001) continue;
             m_alertAvance = true;
             if (m_lgAvance.size() < 5000) m_lgAvance << mv.lineIdx + 1;
