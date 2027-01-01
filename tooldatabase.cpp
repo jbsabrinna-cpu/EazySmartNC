@@ -15,6 +15,10 @@ static double kCncMm() { return (Unites::uniteCnc12() == 20) ? Unites::MM_PAR_PO
 
 #include <QJsonDocument>
 #include <QJsonArray>
+#include <QStandardPaths>
+#include <QDateTime>
+#include <QCoreApplication>
+#include <QDirIterator>
 #include <QFile>
 #include <QDebug>
 #include <algorithm>
@@ -194,6 +198,49 @@ ToolDatabase& ToolDatabase::instance()
     return db;
 }
 
+QString ToolDatabase::fichierCommun()
+{
+    const QString dossier = QStandardPaths::writableLocation(QStandardPaths::DocumentsLocation) + "/EazyNC";
+    const QString cible = dossier + "/tools.json";
+    if (QFile::exists(cible)) return cible;
+    QDir().mkpath(dossier);
+    // Nombre d'outils vraiment renseignés (rayon ou longueur) d'un tools.json
+    auto note = [](const QString &p) -> int {
+        QFile f(p);
+        if (!f.open(QIODevice::ReadOnly)) return -1;
+        const QJsonArray a = QJsonDocument::fromJson(f.readAll()).object().value("tools").toArray();
+        int n = 0;
+        for (const QJsonValue &v : a) {
+            const QJsonObject o = v.toObject();
+            if (o.value("Routil").toDouble() > 0 || o.value("Lu").toDouble() > 0 || o.value("Long").toDouble() > 0) ++n;
+        }
+        return n;
+    };
+    // Candidats : à côté du programme, puis les dossiers voisins (autres versions
+    // dézippées au même endroit, par ex. sur le Bureau)
+    QStringList cand;
+    const QDir app(QCoreApplication::applicationDirPath());
+    cand << app.filePath("tools.json");
+    QDir parent = app; parent.cdUp();
+    for (const QFileInfo &fi : parent.entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const QString p = fi.absoluteFilePath() + "/tools.json";
+        if (QFile::exists(p)) cand << p;
+        const QString pd = fi.absoluteFilePath() + "/debug/tools.json";      // dossier de compilation
+        if (QFile::exists(pd)) cand << pd;
+    }
+    QString best; int nb = 0; QDateTime dBest;
+    for (const QString &p : cand) {
+        const int n = note(p);
+        const QDateTime d = QFileInfo(p).lastModified();
+        if (n > nb || (n == nb && n > 0 && d > dBest)) { best = p; nb = n; dBest = d; }
+    }
+    if (!best.isEmpty() && QFile::copy(best, cible)) {
+        QFile::setPermissions(cible, QFile::permissions(cible) | QFileDevice::WriteOwner);
+        qInfo() << "[ToolDatabase] table d'outils reprise de" << best << ":" << nb << "outils";
+    }
+    return cible;
+}
+
 void ToolDatabase::init(CentroidBridgeWrapper *bridge, const QString &jsonPath)
 {
     m_bridge   = bridge;
@@ -299,7 +346,7 @@ void ToolDatabase::loadFromJson()
     // livré avec EazyNC. Jamais avec CNC12 installé : la table de la
     // machine reste la seule référence.
     if (!m_jsonPath.isEmpty() && !QFile::exists(m_jsonPath) && !QDir(Cnc12::dossier()).exists()) {
-        const QString ex = QFileInfo(m_jsonPath).absolutePath() + QStringLiteral("/tools-exemple.json");
+        const QString ex = QCoreApplication::applicationDirPath() + QStringLiteral("/tools-exemple.json");
         if (QFile::exists(ex) && QFile::copy(ex, m_jsonPath)) {
             QFile::setPermissions(m_jsonPath, QFile::permissions(m_jsonPath) | QFileDevice::WriteOwner);
             qInfo() << "[ToolDatabase] table d'outils d'exemple copiée :" << ex;

@@ -324,7 +324,7 @@ MainWindow::MainWindow(QWidget *parent)
                  QDir::toNativeSeparators(Cnc12::exe()), Cnc12::nomVersion());
     };
     m_configPage->dossierProgrammes = []{ return dossierProgrammesDefaut(); };
-    m_configPage->fichierOutils = []{ return QApplication::applicationDirPath() + "/tools.json"; };
+    m_configPage->fichierOutils = []{ return ToolDatabase::fichierCommun(); };
     connect(m_configPage, &ConfigPage::themeDemande, this, [this](bool sombre) {
         Theme::setSombre(sombre); appliquerTheme();
         rechargerDispositions();                          // couleurs choisies pour ce mode
@@ -483,8 +483,8 @@ MainWindow::MainWindow(QWidget *parent)
             });
 
     // ── Base outils ───────────────────────────────────────────
-    // tools.json stocké dans le répertoire programme
-    const QString toolsJson = QApplication::applicationDirPath() + "/tools.json";
+    // 01/01/2027 : tools.json dans Documents\EazyNC (gardé d'une version à l'autre)
+    const QString toolsJson = ToolDatabase::fichierCommun();
     ToolDatabase::instance().init(bridge, toolsJson);
     ToolDatabase::instance().load();
 

@@ -143,6 +143,11 @@ class ToolDatabase
 {
 public:
     static ToolDatabase& instance();
+    // 01/01/2027 : la table d'outils est rangée dans Documents\EazyNC\tools.json,
+    // plus à côté du programme : une nouvelle version (nouveau dossier dézippé)
+    // garde les outils. Au premier appel, reprend la table la plus complète
+    // trouvée à côté du programme ou dans les dossiers des versions voisines.
+    static QString fichierCommun();
 
     void init(CentroidBridgeWrapper *bridge, const QString &jsonPath);
     void load();
