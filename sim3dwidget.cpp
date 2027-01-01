@@ -2041,8 +2041,57 @@ void main(){
 }
 )GLSL";
 
+// Plaque du martyr hors zone d'usinage : même éclairage que le shader de la
+// matière, sinon on voit un rectangle plus clair / plus foncé autour du brut
+static const char *kPlaqueVert = R"GLSL(
+#version 130
+uniform mat4 uMVP;
+uniform mat4 uView;
+out vec3 vViewPos;
+out vec3 vN;
+out vec3 vCol;
+void main(){
+    vViewPos = (uView * gl_Vertex).xyz;
+    vN = gl_Normal;
+    vCol = gl_Color.rgb;
+    gl_Position = uMVP * gl_Vertex;
+}
+)GLSL";
+static const char *kPlaqueFrag = R"GLSL(
+#version 130
+in vec3 vViewPos;
+in vec3 vN;
+in vec3 vCol;
+uniform mat4  uView;
+uniform float uOrtho;
+uniform float uAlpha;
+out vec4 fragColor;
+void main(){
+    vec3 nW = normalize(vN);
+    vec3 n = normalize(mat3(uView) * nW);
+    vec3 V = (uOrtho > 0.5) ? vec3(0.0, 0.0, 1.0) : normalize(-vViewPos);
+    if (dot(n, V) < 0.0) n = -n;
+    vec3 L1 = normalize(vec3(-0.35, 0.55, 0.75));
+    vec3 L2 = normalize(vec3( 0.60,-0.30, 0.40));
+    float dif  = 0.72 * max(dot(n, L1), 0.0) + 0.25 * max(dot(n, L2), 0.0);
+    float hemi = 0.5 + 0.5 * abs(nW.z);
+    float amb  = mix(0.16, 0.30, hemi);
+    vec3  H    = normalize(L1 + V);
+    float spec = pow(max(dot(n, H), 0.0), 48.0) * 0.30;
+    fragColor = vec4(vCol * (amb + dif) + vec3(spec), uAlpha);
+}
+)GLSL";
+
 bool Sim3DWidget::initHeightmapGPU()
 {
+    delete m_plaqueProg;
+    m_plaqueProg = new QOpenGLShaderProgram();
+    if (!(m_plaqueProg->addShaderFromSourceCode(QOpenGLShader::Vertex, kPlaqueVert)
+          && m_plaqueProg->addShaderFromSourceCode(QOpenGLShader::Fragment, kPlaqueFrag)
+          && m_plaqueProg->link())) {
+        qWarning() << "[SIM] shader de la plaque du martyr indisponible :" << m_plaqueProg->log();
+        delete m_plaqueProg; m_plaqueProg = nullptr;
+    }
     m_gpuTried = true;
     m_gpuOk = false;
     delete m_hmProg;
@@ -2557,17 +2606,33 @@ void Sim3DWidget::drawStock()
             q(qMax(X0, hx1), X1, qMax(Y0, hy0), qMin(Y1, hy1));   // droite
         };
         if (blend) glDepthMask(GL_FALSE);
+        const bool sh = m_plaqueProg && m_gpuOk && !Heightmap::couches;
+        if (sh) {
+            m_plaqueProg->bind();
+            m_plaqueProg->setUniformValue("uMVP", m_proj * m_view);
+            m_plaqueProg->setUniformValue("uView", m_view);
+            m_plaqueProg->setUniformValue("uOrtho", m_ortho ? 1.0f : 0.0f);
+            m_plaqueProg->setUniformValue("uAlpha", Ab);
+        }
+        const float wr = 0.80f, wg = 0.66f, wb = 0.45f;   // bois, comme le shader de la matière
         glBegin(GL_QUADS);
-        rectTrou(zt, 0.80f, 0.66f, 0.45f);                // dessus
-        rectTrou(zb, 0.50f, 0.41f, 0.28f);                // dessous
+        glNormal3f(0, 0, 1);
+        rectTrou(zt, wr, wg, wb);                                           // dessus
+        glNormal3f(0, 0, -1);
+        rectTrou(zb, sh ? wr : 0.50f, sh ? wg : 0.41f, sh ? wb : 0.28f);    // dessous
         // côtés
-        glColor4f(0.68f, 0.56f, 0.38f, Ab);
+        if (sh) glColor4f(wr, wg, wb, Ab); else glColor4f(0.68f, 0.56f, 0.38f, Ab);
+        glNormal3f(0, -1, 0);
         glVertex3f(X0,Y0,zb); glVertex3f(X1,Y0,zb); glVertex3f(X1,Y0,zt); glVertex3f(X0,Y0,zt);
+        glNormal3f(0, 1, 0);
         glVertex3f(X0,Y1,zb); glVertex3f(X1,Y1,zb); glVertex3f(X1,Y1,zt); glVertex3f(X0,Y1,zt);
-        glColor4f(0.60f, 0.50f, 0.34f, Ab);
+        if (!sh) glColor4f(0.60f, 0.50f, 0.34f, Ab);
+        glNormal3f(-1, 0, 0);
         glVertex3f(X0,Y0,zb); glVertex3f(X0,Y1,zb); glVertex3f(X0,Y1,zt); glVertex3f(X0,Y0,zt);
+        glNormal3f(1, 0, 0);
         glVertex3f(X1,Y0,zb); glVertex3f(X1,Y1,zb); glVertex3f(X1,Y1,zt); glVertex3f(X1,Y0,zt);
         glEnd();
+        if (sh) m_plaqueProg->release();
         if (blend) glDepthMask(GL_TRUE);
         glColor4f(0.05f,0.05f,0.05f,0.90f); glLineWidth(1.5f);
         for (float z : {zt, zb}) {

@@ -446,6 +446,7 @@ private:
     //  par le vertex shader ; l'éclairage est calculé au pixel.
     //  Si les shaders ne compilent pas, on retombe sur l'ancien rendu.
     QOpenGLShaderProgram *m_hmProg = nullptr;
+    QOpenGLShaderProgram *m_plaqueProg = nullptr;   // plaque du martyr, même éclairage que la matière
     bool   m_gpuTried = false, m_gpuOk = false;
     GLuint m_hmTex = 0;          int m_hmTexRes = 0;
     GLuint m_hmToolTex = 0;      // numéro d'outil par case (couleur par outil)
