@@ -806,7 +806,8 @@ Sim3DWidget::Sim3DWidget(QWidget *parent):QOpenGLWidget(parent)
 {
     setMinimumSize(300,300);
     // 01/01/2027 : moteur de simulation (Configuration → Affichage)
-    Heightmap::couches = QSettings("EazyNC", "EazyNC").value("sim/couches", true).toBool();
+    Heightmap::couches = Heightmap::kCouchesDispo
+                         && QSettings("EazyNC", "EazyNC").value("sim/couches", true).toBool();
     instances() << this;
     m_occ = new OccData();
     m_animTimer=new QTimer(this); m_animTimer->setInterval(33); // 30fps — adapté i5-4570T
@@ -5019,6 +5020,7 @@ void Sim3DWidget::stopBuild()
 
 void Sim3DWidget::changerMoteur(bool couches)
 {
+    if (!Heightmap::kCouchesDispo) couches = false;
     if (Heightmap::couches == couches) return;
     Heightmap::couches = couches;
     for (Sim3DWidget *w : instances()) {

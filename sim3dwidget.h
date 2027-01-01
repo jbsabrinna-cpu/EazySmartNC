@@ -112,6 +112,9 @@ struct Heightmap {
     std::vector<uint8_t> aVide;                              // 1 = la case a des creux
     std::unordered_map<uint32_t, std::vector<Vide>> vides;
     static inline bool couches = false;
+    // 01/01/2027 : moteur « couches » pas encore prêt : coupé dans la version
+    // distribuée (réglage caché, toujours Classique). Mettre à true pour le tester.
+    static constexpr bool kCouchesDispo = false;
     bool aDesVides() const { return !vides.empty(); }
     const std::vector<Vide> *videsDe(size_t k) const {
         if (aVide.empty() || !aVide[k]) return nullptr;

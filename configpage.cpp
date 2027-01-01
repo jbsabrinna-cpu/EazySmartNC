@@ -763,7 +763,8 @@ QWidget *ConfigPage::construireAffichage()
     v->addWidget(m_rbSombre);
     connect(m_rbSombre, &QRadioButton::toggled, this, [this](bool on){ if (on != Theme::sombre()) emit themeDemande(on); });
 
-    // 01/01/2027 : moteur de simulation 3D
+    // 01/01/2027 : moteur de simulation 3D (caché tant qu'il n'est pas prêt)
+    if (Heightmap::kCouchesDispo) {
     v->addSpacing(12);
     v->addWidget(titre(TRF("Simulation 3D"),
                        TRF("« Couches » montre la matière au-dessus d'un creux : rainure en T, filetage, dessous de chanfrein. "
@@ -781,6 +782,7 @@ QWidget *ConfigPage::construireAffichage()
         });
         v->addWidget(rbCouches);
         v->addWidget(rbClass);
+    }
     }
 
     // 01/01/2027 : message au démarrage quand une nouvelle version sort
