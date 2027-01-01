@@ -1013,9 +1013,6 @@ static QVector<GCodeLine> buildGCode(const QVector<BlockData> &blocks,
         if (gMartyr <= 0.0 || gBlkZmin < -1e8) return prof;
         if (zDep - prof > gBlkZmin + 0.001) return prof;             // ne traverse pas
         const double p2 = (zDep - gBlkZmin) + gMartyr;
-        // 01/01/2027 (Jb) : profondeur programmée plus basse que le martyr ->
-        // on la garde telle quelle (avant : ramenée au martyr, 55 -> 50,3)
-        if (prof >= p2 - 0.001) return prof;
         GCodeLine c; c.type = GCodeLine::Comment;
         c.comment = QString("Traverse le brut : profondeur %1 -> %2 (martyr %3 mm)")
                         .arg(prof, 0, 'f', 2).arg(p2, 0, 'f', 2).arg(gMartyr, 0, 'f', 2);
